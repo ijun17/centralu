@@ -45,7 +45,7 @@ vi.mock('../.centralu/apps/project-board/github.mjs', async (importOriginal) => 
     readStatus: async () => ({ state: 'success', description: 'tier:light; passed' }),
     openPrsOnBase: async () => [],
     prsWithHead: async () => [],
-    containsCommit: async (_repo: string, _ancestor: string, head: string) => w().onNewestMain(head),
+    containsCommit: async () => true,
     closePr: async () => null,
     markDraft: async () => undefined,
     markReady: async () => undefined,
@@ -91,8 +91,8 @@ type Run = {
   conclusion: string | null
   checks: CheckRow[]
 }
-type Branch = { sha: string; tree: string; members: { n: number; head: string; files: string[] }[]; steps: Map<string, string>; olderBoard: boolean; late: string[] }
-type Pr = { n: number; head: string; base: string; file: string; state: 'OPEN' | 'MERGED'; mergeCommit: string | null }
+type Branch = { sha: string; tree: string; members: { n: number; head: string; files: string[] }[]; steps: Map<string, string>; late: string[] }
+type Pr = { n: number; head: string; file: string; state: 'OPEN' | 'MERGED'; mergeCommit: string | null }
 type Landing = { n: number; head: string; branch: string }
 
 function proof(run: Run | undefined, { heavy, named, tree }: { heavy: boolean; named?: Run; tree?: string }): string | null {
@@ -120,12 +120,10 @@ class World {
   branches = new Map<string, Branch>()
   runs: Run[] = []
   landings: Landing[] = []
-  heavyLandings = 0
   skippedLandings = 0
   fullRuns = 0
   provenHeads = 0
   mainMovesAsRead = 0
-  directLandings = 0
   wrongNotes = 0
   violations: string[] = []
   trees = new Map<string, string>()
@@ -152,7 +150,7 @@ class World {
   }
 
   open(n: number) {
-    this.prs.set(n, { n, head: this.newHead(n), base: this.main.sha, file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
+    this.prs.set(n, { n, head: this.newHead(n), file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
     if (this.fullRuns > 0 && this.rand() < this.fullRuns) this.finishedFullRun(this.pr(n))
     this.startOwnRun(this.pr(n))
     if (this.provenHeads > 0 && this.rand() < this.provenHeads) this.finishedFullRun(this.pr(n), { plan: 'green', createdAt: new Date(this.clock + 60_000).toISOString() })
@@ -160,7 +158,6 @@ class World {
   push(n: number) {
     const p = this.pr(n)
     p.head = this.newHead(n)
-    p.base = this.main.sha
     p.file = this.pick(FILES)
     this.startOwnRun(p)
   }
@@ -186,8 +183,6 @@ class World {
     }
   }
 
-  onNewestMain = (head: string) => [...this.prs.values()].some((p) => p.head === head && p.base === this.main.sha)
-
   readMain = () => ({ sha: this.main.sha, tree: this.main.tree })
   readCommit(ref: string) {
     const b = this.branches.get(ref)
@@ -207,7 +202,7 @@ class World {
   createBranch(name: string, sha: string) {
     if (this.branches.has(name)) throw new (this.errorClass())('github', `Reference already exists: ${name}`)
     if (sha !== this.main.sha) throw new (this.errorClass())('github', `the branch ${name} was to be made at ${sha}, which is not main`)
-    this.branches.set(name, { sha, tree: this.main.tree, members: [], steps: new Map(), olderBoard: false, late: [] })
+    this.branches.set(name, { sha, tree: this.main.tree, members: [], steps: new Map(), late: [] })
   }
   deleteBranch(name: string) {
     this.branches.delete(name)
@@ -256,19 +251,13 @@ class World {
     if (!p || p.state !== 'OPEN') return `pull request ${n} is not open`
     if (p.head !== sha) return `its head is ${p.head}, not ${sha}`
     const branch = [...this.branches.entries()].find(([, b]) => b.members.some((m) => m.n === n && m.head === sha))
-    if (!branch) {
-      const why = proof(this.runs.filter((r) => r.sha === sha).at(-1), { heavy: true })
-      if (why) this.violations.push(`#${n} was merged from its own run, but ${why}`)
-      if (p.base !== this.main.sha) this.violations.push(`#${n} was merged from its own run, on ${p.base}, onto ${this.main.sha}: nothing ran on the two together`)
-      this.directLandings++
-    } else {
+    if (!branch) this.violations.push(`#${n} was merged outside a batch`)
+    else {
       const [name, b] = branch
-      const heavy = b.olderBoard
       const run = this.runs.filter((r) => r.branch === name && r.sha === b.sha).sort((x, y) => y.attempt - x.attempt)[0]
-      const why = proof(run, { heavy, named: this.runs.find((r) => r.id === run?.names), tree: b.tree })
+      const why = proof(run, { heavy: false, named: this.runs.find((r) => r.id === run?.names), tree: b.tree })
       if (run?.tier === 'none') this.skippedLandings++
-      if (why) this.violations.push(`#${n} landed from ${name}${heavy ? ', an older board\'s batch,' : ''} but ${why}`)
-      if (heavy) this.heavyLandings++
+      if (why) this.violations.push(`#${n} landed from ${name} but ${why}`)
       const expected = b.steps.get(sha)
       const squashed = this.tree(this.main.tree, sha)
       if (squashed !== expected) this.violations.push(`#${n} landed on ${this.main.tree}, not on the tree its batch tested before it`)
@@ -511,11 +500,7 @@ async function simulate(
       else if (r < 0.4) {
         updateQueue(dir, (q: unknown) => {
           const b = activeBatch(q)
-          if (b && b.state === 'ci') {
-            delete b.tier
-            const branch = world.branches.get(b.branch)
-            if (branch) branch.olderBoard = true
-          }
+          if (b && b.state === 'ci') delete b.tier
         })
       } else if (r < 0.52 && world.storm === 0) world.storm = 12 + Math.floor(world.rand() * 12)
       await oneTick()
@@ -566,16 +551,13 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     expect(refused).toBeGreaterThan(5)
   })
 
-  it('lands a pull request from its own full run only on the main it ran on, also when main moves while the queue reads it (#3063)', async () => {
-    let direct = 0
-    let batched = 0
+  it('lands a pull request green on its own full run from a batch too, also when main moves while the queue reads it (#3063)', async () => {
+    let landed = 0
     for (let seed = 301; seed <= 308; seed++) {
       const { world } = await simulate(seed, { setup: (w) => Object.assign(w, { provenHeads: 0.8, mainMovesAsRead: 0.2 }) })
-      direct += world.directLandings
-      batched += world.landings.length
+      landed += world.landings.length
     }
-    expect(direct).toBeGreaterThan(5)
-    expect(batched).toBeGreaterThan(5)
+    expect(landed).toBeGreaterThan(5)
   })
 
   it("keeps the batch's steps the branch's members when answers are lost (#1961)", async () => {

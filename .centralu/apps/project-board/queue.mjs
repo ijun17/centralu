@@ -1,4 +1,4 @@
-import { canMerge, endedUnpassed, unpassedRow, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
+import { canMerge, endedUnpassed, unpassedRow, NO_PERMISSION, ranTier, squashMessage } from './ci.mjs'
 import { CAUSE_TEXT, onFlakyList, RERUN_STUCK_MS } from './run-failure.mjs'
 import { namesRepo, numberKey, sameRepo, short } from './util.mjs'
 
@@ -18,15 +18,12 @@ const subjectAttention = (n, { subject, length }) =>
   )
 export const POLL_MS = { waiting: 15_000, ci: 90_000, acted: 60_000, attention: 120_000, error: 60_000 }
 const NO_CI_MS = 15 * 60_000
-export const FULL_START_MS = 15 * 60_000
 const MISSING_MS = 20 * 60_000
-const UNCLEAN_MS = 30 * 60_000
 export const ERROR_LIMIT = 3
 export const OUTAGE_LIMIT = 6
 const MAX_EVENTS = 200
 const MAX_DONE = 40
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
-const MERGEABLE_STATES = new Set(['CLEAN'])
 
 export const emptyQueue = () => ({ version: 1, seq: 0, pause: null, items: [], events: [], batches: [], batchSeq: 0 })
 export const BATCH_ACTIVE = new Set(['building', 'ci', 'landing'])
@@ -37,7 +34,7 @@ export function normalize(q) {
   const batches = Array.isArray(q.batches) ? q.batches.filter((b) => b && Number.isInteger(b.id) && namesRepo(b.repo) && Array.isArray(b.members)).map((b) => ({ steps: [], cancelled: [], reruns: {}, landed: 0, ...b })) : []
   const running = new Set(batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => b.id))
   const { batchOff: _batchOff, acksFrom: _acksFrom, ...kept } = q
-  if (kept.guard) delete kept.guard.unfinished
+  for (const gone of ['unfinished', 'known', 'hunted', 'rerun']) if (kept.guard) delete kept.guard[gone]
   return {
     ...base,
     ...kept,
@@ -47,7 +44,7 @@ export function normalize(q) {
     items: Array.isArray(q.items)
       ? q.items
           .filter((i) => i && Number.isInteger(i.pr) && namesRepo(i.repo))
-          .map((i) => {
+          .map(({ fullDispatch: _fullDispatch, uncleanSince: _uncleanSince, ...i }) => {
             const it = {
               ...i,
               lowers: Array.isArray(i.lowers) ? i.lowers.filter(Number.isInteger) : [],
@@ -97,7 +94,6 @@ export function enqueue(q, { repo, pr, lowers = [], owner = null, author = null,
       noticeKey: null,
       noCiSince: null,
       missingSince: null,
-      uncleanSince: null,
       stall: null,
       errors: 0,
       updatedAt: at,
@@ -164,6 +160,7 @@ export function decideBefore({ item, permissions, pr, defaultBranch, ref }) {
   if (!canMerge(permissions)) return attention('permission', `${NO_PERMISSION.reason} The queue merges nothing for this account; unqueue ${n}.`)
   if (pr.state === 'MERGED') return { state: 'merged', landed: pr.baseRefName === defaultBranch }
   if (pr.state !== 'OPEN') return { state: 'closed' }
+  if (pr.isCrossRepository) return attention('fork', `${n} comes from a fork, and the queue lands only what it tested in a batch, a branch of this repository, where it runs no fork's code. Push the branch to this repository and open the PR from there, or merge it by hand.`)
   if (pr.isDraft && !item.auto) return attention('draft', `${n} is a draft, and the queue never merges a draft. Mark it ready for review; the queue carries on by itself.`)
   if (pr.mergeStateStatus === 'DIRTY' || pr.mergeable === 'CONFLICTING')
     return attention(
@@ -174,7 +171,6 @@ export function decideBefore({ item, permissions, pr, defaultBranch, ref }) {
 }
 
 export function cannotMergeBase(pr, defaultBranch) {
-  if (pr.isCrossRepository) return `It is a fork's branch, which the queue does not push to.`
   if (pr.baseRefName !== defaultBranch) return `It is based on ${pr.baseRefName}, not ${defaultBranch}, so the queue leaves it to its stack (rebase_stack, once the PR under it has merged).`
   return null
 }
@@ -222,7 +218,7 @@ export function prePrMissing({ n, head, accepted, base }) {
 
 export function resetFor(item, head) {
   if (item.head === head) return {}
-  return { head, reruns: {}, failures: {}, queueCancelled: [], noCiSince: null, missingSince: null, uncleanSince: null, required: null, fullDispatch: null }
+  return { head, reruns: {}, failures: {}, queueCancelled: [], noCiSince: null, missingSince: null, required: null }
 }
 
 export function decideRun({ subject, head, checks, runs = [], failures = {}, now, n }) {
@@ -315,84 +311,21 @@ function runFailure(run, failures, failedJobs) {
   return { real: true, cause: 'test', job: job(failed ?? failedJobs[0]) }
 }
 
-const DECIDED_ONCE_MERGEABLE = new Set(['behind', 'blocked', 'full-tier'])
-
-export function decideCi({ item, pr, checks, runs = [], failures = {}, defaultBranch, lowerBranches = [], supersededOnly = false, now, ref, fullTier = null, canBatch = false, landTier = 'full' }) {
+export function decideCi({ item, pr, checks, runs = [], failures = {}, now, ref }) {
   const n = ref(item.repo, item.pr)
   const head = pr.headRefOid
-  const at = new Date(now).toISOString()
-  if (item.alone?.head === head && item.alone.reason) return { state: 'attention', reason: item.alone.reason }
+  const alone = item.alone?.head === head ? item.alone : null
+  if (alone?.reason) return { state: 'attention', reason: alone.reason }
   const long = longSubject(pr)
   if (long) return subjectAttention(n, long)
-  if (item.auto) {
-    if (!canBatch) return attention('batch', `${n} was handed over with integrate, which lands only through a batch (the quick tier on ${defaultBranch}), and the queue cannot batch it (batches are off, or two tiers of CI are not set). Take it out (unqueue), mark it ready and land it with queue_merge.`)
-    const alone = item.alone?.head === head ? item.alone : null
-    if (alone) return attention('full-tier', `${n}'s batch of one ${ranBatch(alone)}ended without landing it: ${alone.text} Fix it and push (the queue takes the new head), or queue it again with integrate.`)
-    return { state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } }
+  if (!item.auto && !quickGreen(checks, runs)) {
+    const run = decideRun({ subject: item, head, checks, runs, failures, now, n })
+    if (run.state !== 'green') return run
   }
-  if (quickGreen(checks, runs, fullTier)) {
-    const alone = endedAlone(item, head, `${n} passed the quick tier of CI, and ${landsFrom(landTier)}`)
-    if (alone) return alone
-    if (!canBatch) {
-      const why = noBatchWhy(pr)
-      if (!pr.isCrossRepository) {
-        const sent = item.fullDispatch?.head === head ? item.fullDispatch : null
-        if (!sent)
-          return {
-            state: 'ci',
-            action: { type: 'dispatch-full', branch: pr.headRefName },
-            patch: { noCiSince: null, missingSince: null, fullDispatch: { head, at } },
-            event: `${n}: its quick tier passed and the queue cannot batch it (${why}); started the full tier on ${pr.headRefName}.`,
-          }
-        if (sent.refused) return attention('full-tier', `${quickTierReason(n, pr.headRefName)} GitHub refused to start the full tier on ${pr.headRefName}: ${sent.refused}`)
-        if (now - Date.parse(sent.at) <= FULL_START_MS) return { state: 'ci', patch: { noCiSince: null, missingSince: null } }
-        return attention('full-tier', `${quickTierReason(n, pr.headRefName)} The queue started the full tier on ${pr.headRefName} at ${sent.at.slice(11, 16)} UTC, and no full run has reported on ${short(head)} in ${Math.round(FULL_START_MS / 60_000)} minutes (a run queued behind others may still be coming: look at the runs of the build workflow on the branch before starting another).`)
-      }
-      return attention('full-tier', `${quickTierReason(n, pr.headRefName)} The queue cannot batch it (${why}), and lands it once its own full run is green on a head that contains the newest ${defaultBranch}.`)
-    }
-    return { state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } }
-  }
-  const run = decideRun({ subject: item, head, checks, runs, failures, now, n })
-  if (run.state !== 'green') return run
-  if (ranTier(checks, fullTier) !== 'full') return { state: 'ci', patch: { noCiSince: null, missingSince: null } }
-
-  if (pr.baseRefName !== defaultBranch) {
-    if (lowerBranches.includes(pr.baseRefName)) return { state: 'waiting', action: { type: 'retarget', base: defaultBranch }, event: `${n}: green; moved its base from ${pr.baseRefName} to ${defaultBranch} to land the stack through it.` }
-    return attention(
-      'base',
-      `${n} is based on ${pr.baseRefName}, not ${defaultBranch}, and no PR queued under it has that branch. Queue it again with the PRs under it as lowers, or rebase it onto ${defaultBranch}.`,
-    )
-  }
-  if (pr.mergeStateStatus === 'BEHIND') return attention('behind', `${n} is behind ${defaultBranch}, and GitHub requires it up to date. Rebase it onto ${defaultBranch} and push.`)
-  if (pr.mergeStateStatus === 'BLOCKED') return attention('blocked', `${n} is green, but GitHub blocks merging it (a required review or rule). Look at the PR on GitHub.`)
-  const clean = MERGEABLE_STATES.has(pr.mergeStateStatus) || (pr.mergeStateStatus === 'UNSTABLE' && supersededOnly)
-  if (pr.mergeable !== 'MERGEABLE' || !clean) {
-    const since = item.head === head && item.uncleanSince ? item.uncleanSince : at
-    if (now - Date.parse(since) > UNCLEAN_MS)
-      return attention(
-        'not-clean',
-        `${n} is green, but GitHub has said ${pr.mergeStateStatus ?? 'nothing'} (not CLEAN) for ${Math.round(UNCLEAN_MS / 60_000)} minutes, and the queue merges only CLEAN (or UNSTABLE from a cancelled duplicate or an older run of CI on this head, which this is not). UNSTABLE: a check that did not pass, outside the required set or from another run; rerun or fix it.`,
-      )
-    if (pr.mergeStateStatus === 'UNKNOWN' && DECIDED_ONCE_MERGEABLE.has(item.reason?.kind) && item.noticeKey === noticeKey(item.reason, head)) return { state: 'attention', reason: item.reason, patch: { uncleanSince: since } }
-    return { state: 'waiting', patch: { uncleanSince: since } }
-  }
-  return { state: 'ci', action: { type: 'merge' }, patch: { uncleanSince: null, missingSince: null } }
+  if (alone) return attention('full-tier', `${n}'s batch of one ${ranBatch(alone)}ended without landing it: ${alone.text} Fix it and push (the queue takes the new head), or queue it again to try once more.`)
+  return { state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } }
 }
 
-const noBatchWhy = (pr) => (pr.isCrossRepository ? "a fork's pull request" : 'batches are off')
-
-function endedAlone(item, head, passed) {
-  const alone = item.alone?.head === head ? item.alone : null
-  return alone && attention('full-tier', `${passed}, but its batch of one ${ranBatch(alone)}ended without landing it: ${alone.text} Fix it and push (the queue takes the new head), or queue it again to try once more.`)
-}
-
-export function decideBehind({ item, pr, defaultBranch, canBatch, ref }) {
-  const passed = `${ref(item.repo, item.pr)} passed its own full run at ${short(pr.headRefOid)}, which does not contain the newest ${defaultBranch}`
-  if (canBatch) return endedAlone(item, pr.headRefOid, `${passed}, so it lands only through a batch`) ?? { state: 'ci', quick: true }
-  return attention('behind', `${passed}, so nothing has tested the two together, and the queue cannot batch it (${noBatchWhy(pr)}). Rebase it onto ${defaultBranch} and push; the queue lands it once its full run is green on that head.`)
-}
-
-export const landsFrom = (landTier) => (landTier === 'quick' ? "lands from its batch's run (the fast tier: the checks the batch's files can affect)" : 'lands only from a full run')
 const ranBatch = (alone) => (alone?.tier ? `ran the ${alone.tier === 'full' ? 'full' : 'fast'} tier and ` : '')
 
 const FAILED_RUN = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])
@@ -405,7 +338,7 @@ export function lowerFailureCounts(run, provedAt) {
 
 export function quickLanded(checks, runs, fullTier, quickChecks = []) {
   if (!quickChecks?.length) return false
-  if (!quickGreen(checks, runs, fullTier) || ranTier(checks, fullTier) !== 'quick') return false
+  if (!quickGreen(checks, runs) || !ranTier(checks, fullTier)) return false
   return runs.every((r) => OK_CONCLUSIONS.has(r.conclusion)) && quickChecksPassed(checks, quickChecks)
 }
 
@@ -418,8 +351,7 @@ export function quickChecksPassed(checks, quickChecks) {
   })
 }
 
-export function quickGreen(checks, runs, fullTier) {
-  if (!fullTier || ranTier(checks, fullTier) === 'full') return false
+export function quickGreen(checks, runs) {
   if (!runs?.length || runs.some((r) => r.status !== 'completed')) return false
   return checks.verdict !== 'none' && !checks.rows.some((r) => unpassedRow(r) || r.state === 'pending')
 }
@@ -454,13 +386,6 @@ export function twinPassedSuites(runs, checks = []) {
     if (bad.every(twinPassed)) out.add(suite)
   }
   return out
-}
-
-export function onlySupersededFailures(checks, runs) {
-  const moot = supersededSuites(runs, checks)
-  return checks.every((c) =>
-    c.kind === 'status' ? c.state === 'success' : (c.status === 'completed' && OK_CONCLUSIONS.has(c.conclusion)) || moot.has(c.suiteId),
-  )
 }
 
 export function rerunRefused(n, runId, error) {

@@ -6,7 +6,7 @@ import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { GitError, isAncestor, remoteHas, showFile } from '../.centralu/apps/project-board/git.mjs'
 import { judgeBranch } from '../.centralu/apps/project-board/queue-integrate.mjs'
-import { REPO_ROOT, SHA2, ghCheck, ghRun, ghPr, type Gh, ghState, root, fake, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, notices, until, stateOf, morePolls, suiteCheck, short2, itemsOnDisk, appTmp } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, SHA2, ghCheck, ghRun, ghPr, type Gh, ghState, root, fake, runtime, call, gh, patchGh, writes, notices, until, stateOf, morePolls, suiteCheck, short2, itemsOnDisk, appTmp } from './project-board-queue.test-helpers.js'
 
 function integrateRepo(branches: Record<string, Record<string, string>>) {
   const { origin, work } = githubStandIn(root)
@@ -70,7 +70,7 @@ function integrateRuntime(repo: ReturnType<typeof integrateRepo>, branch: string
       on: { 'dispatch:queue/batch-1': { runs: { [one]: [ghRun('success', 1, one, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch', check_suite_id: 6000 })] }, checks: { [one]: integrateBatch(6000) } } },
       ...patch,
     }),
-    { ...FAST_LAND, PROJECT_BOARD_QUEUE_CHECKOUT: checkout, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-gitconfig'), ...tmp },
+    { PROJECT_BOARD_QUEUE_CHECKOUT: checkout, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-gitconfig'), ...tmp },
     gitWrapper(fake.bin),
   )
 }
@@ -415,16 +415,6 @@ describe('the integrator lands an auto-tier branch without a pull request from i
       expect(item.reason.kind).toBe(reason)
       if (reason === 'not-merged') expect(item.reason.text).toContain('it was turned back into a draft, which also stops what GitHub held')
     }
-  })
-
-  it('refuses where the queue does not batch with two tiers of CI: a draft record would have no gate', async () => {
-    const repo = integrateRepo({ 'docs/guide': { 'docs/guide.md': 'read it top down\n' } })
-    mkdirSync(appTmp(), { recursive: true })
-    runtime(ghState({ prs: {}, files: { '.github/PULL_REQUEST_TEMPLATE.md': TEMPLATE } }), { ...NO_TIERS, PROJECT_BOARD_QUEUE_CHECKOUT: repo.work, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-gitconfig') }, gitWrapper(fake.bin))
-    const r = await call('integrate', handOver('docs/guide'))
-    expect(r.data).toMatchObject({ integrated: false, kind: 'setup' })
-    expect(r.text).toContain('does not batch with two tiers of CI')
-    expect(writes()).toEqual([])
   })
 
   it("never takes a fork's open pull request whose branch has the same name as the record", async () => {

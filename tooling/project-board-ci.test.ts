@@ -7,13 +7,11 @@ import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.
 import { Miniapps, resultText, type MiniappCaller, type MiniappRef } from '../packages/agent-host/src/miniapps/runtime/runtime.js'
 import {
   evaluateChecks,
-  failingStepText,
   failureText,
   cleanLog,
   firstFailure,
   failureLineIndex,
   matchKnownFailure,
-  quickTierReason,
   ranTier,
   squashMessage,
   stripAttribution,
@@ -225,11 +223,6 @@ describe('which tier of CI ran on a commit', () => {
     expect(ranTier(evaluateChecks({ required: REQUIRED, reported: [run(TIER, 'skipped'), ...allPassed()] }), TIER)).toBe('quick')
     expect(ranTier(of(run('verify', 'success')), null)).toBe('full')
   })
-
-  it('says how a pull request that ran only the quick tier lands', () => {
-    expect(of(run(TIER, 'skipped'), ...allPassed()).verdict).toBe('green')
-    expect(quickTierReason('PR #7', 'feat/x')).toContain('gh workflow run build.yml --ref feat/x')
-  })
 })
 
 describe('the squash commit message', () => {
@@ -356,12 +349,6 @@ describe("a failed job's log", () => {
     const both = logOf('##[group]Run pnpm e2e', said, '  ✓   1 [app] › e2e/a.spec.ts:5:1 › opens (1.0s)', said, '  ✘   2 [app] › e2e/a.spec.ts:9:1 › closes (1.0s)', '##[error]The operation was canceled.')
     expect(cleanLog(both)).toHaveLength(4)
     expect(cleanLog(both).at(-1)).toBe(said)
-  })
-
-  it('gives every line of the step that failed first, warnings included, and nothing of the steps after it', () => {
-    const log = ['##[group]Run pnpm install', 'W: Could not connect to a mirror', 'E: Unable to locate package x', '##[error]Process completed with exit code 1.', '##[group]Run actions/upload-artifact@x', '##[error]No files were found'].map(stamp).join('\n')
-    expect(failingStepText(log)).toBe(['##[group]Run pnpm install', 'W: Could not connect to a mirror', 'E: Unable to locate package x', '##[error]Process completed with exit code 1.'].join('\n'))
-    expect(failingStepText('nothing failed here')).toBe('')
   })
 
   it('reads the failure of the step that failed first from its first error line, causes included, warnings before it left out', () => {

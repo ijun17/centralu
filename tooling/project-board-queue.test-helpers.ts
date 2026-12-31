@@ -135,13 +135,16 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const body = JSON.parse(stdin)
   if (st.dispatchError) fail(st.dispatchError)
   st.dispatched = [...(st.dispatched ?? []), { ref: body.ref, inputs: body.inputs ?? null }]
-  // A probe the test answers by its branch: a finished run on whatever commit the branch holds in GitHub's stand-in
-  const answer = (st.probeAnswers ?? {})[body.ref]
-  if (answer) {
-    const head = require('node:child_process').execFileSync('git', ['-C', st.origin, 'rev-parse', 'refs/heads/' + body.ref], { encoding: 'utf8' }).trim()
-    st.branchRuns = { ...st.branchRuns, [body.ref]: [{ id: 7000 + st.dispatched.length, run_attempt: 1, head_sha: head, head_branch: body.ref, event: 'workflow_dispatch', status: 'completed', conclusion: answer, created_at: '2099-01-01T00:00:00Z' }] }
-  }
   write(['dispatch', body.ref])
+  // A batch whose run the test says nothing of passes the quick tier at once
+  if (body.ref.startsWith('queue/batch-') && !(st.on && st.on['dispatch:' + body.ref])) {
+    const n = st.dispatched.length
+    const head = st.heads[body.ref].sha
+    const job = (name, conclusion, k) => ({ id: 95000 + n * 10 + k, name, status: 'completed', conclusion, app: { slug: 'github-actions' }, check_suite: { id: 9500 + n }, started_at: '2026-10-17T08:00:00Z' })
+    st.runs = { ...st.runs, [head]: [{ id: 9500 + n, run_attempt: 1, head_sha: head, head_branch: body.ref, event: 'workflow_dispatch', check_suite_id: 9500 + n, status: 'completed', conclusion: 'success', created_at: '2026-10-17T08:00:00Z' }] }
+    st.checks = { ...st.checks, [head]: [job('full tier', 'skipped', 0), job('verify', 'success', 1), job('windows tests', 'success', 2)] }
+    save()
+  }
 } else if (path && /\/actions\/runs\/\d+\/cancel$/.test(path)) {
   if (st.cancelError) fail(st.cancelError)
   write(['cancel', path.split('/')[5]])
@@ -180,7 +183,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const runs = (st.releaseRuns ?? {})[path.split('/workflows/')[1].split('/')[0]] ?? []
   out(args.includes('--slurp') ? [{ workflow_runs: runs }] : { workflow_runs: runs })
 } else if (path && path.includes('/actions/workflows/build.yml/runs?')) {
-  // By commit (a pull request's, a batch's), else by branch (main's push runs, a bisect probe's): the main guard (#1259)
+  // By commit (a pull request's, a batch's), else by branch (main's push runs): the main guard (#1259)
   const query = new URLSearchParams(path.split('?')[1])
   const runs = query.get('head_sha') ? ((st.runs ?? {})[query.get('head_sha')] ?? []) : ((st.branchRuns ?? {})[query.get('branch')] ?? [])
   out(args.includes('--slurp') ? [{ workflow_runs: runs }] : { workflow_runs: runs })
@@ -188,7 +191,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   fail(st.rerunError)
 } else if (path && /\/actions\/runs\/\d+\/rerun(-failed-jobs)?$/.test(path)) {
   const rerun = [path.endsWith('failed-jobs') ? 'rerun-failed' : 'rerun', path.split('/')[5]]
-  // A rerun the test says nothing of starts another attempt of a run on a branch (main's, a bisect probe's) that ends as the last one did
+  // A rerun the test says nothing of starts another attempt of a run on a branch (main's) that ends as the last one did
   if (!(st.on && st.on[rerun.join(':')])) for (const r of Object.values(st.branchRuns ?? {}).flat()) if (String(r.id) === rerun[1]) r.run_attempt = (r.run_attempt ?? 1) + 1
   write(rerun)
 } else if (path && /\/actions\/runs\/\d+\/jobs\?/.test(path)) {
@@ -256,7 +259,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   if (st.finishedElsewhere) {
     const fs = require('node:fs')
     const q = JSON.parse(fs.readFileSync(st.finishedElsewhere, 'utf8'))
-    q.guard = { hunted: [q.guard.acting.red], acting: { red: 'f'.repeat(40) } }
+    q.guard = { ...q.guard, hunt: { red: q.guard.acting.red, outcome: 'reported', endedAt: new Date().toISOString() }, acting: { red: 'f'.repeat(40) } }
     fs.writeFileSync(st.finishedElsewhere, JSON.stringify(q))
   }
   write(['issue', body.title])
@@ -394,11 +397,8 @@ afterAll(() => {
 
 export const FAST = { PROJECT_BOARD_QUEUE_STEP: 'read', PROJECT_BOARD_QUEUE_TICK_MS: '50', PROJECT_BOARD_QUEUE_POLL_MS: '1', PROJECT_BOARD_QUEUE_SEEN_MS: '1' }
 export const IDLE_SERVER = { PROJECT_BOARD_QUEUE_STEP: '', PROJECT_BOARD_QUEUE_TICK_MS: String(3_600_000) }
-export const NO_TIERS = { PROJECT_BOARD_CI_FULL_TIER: '' }
-export const TIERS = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'full' }
-export const NO_BATCH = { ...TIERS, PROJECT_BOARD_QUEUE_BATCH: 'off' }
-export const FAST_LAND = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'quick', PROJECT_BOARD_CI_QUICK_CHECKS: '["verify","windows tests"]' }
-export const REAL_QUICK = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'quick' }
+export const TWO_CHECKS = { PROJECT_BOARD_CI_QUICK_CHECKS: '["verify","windows tests"]' }
+export const REAL_CHECKS = { PROJECT_BOARD_CI_QUICK_CHECKS: '' }
 export const NO_CHECKOUT = { PROJECT_BOARD_QUEUE_CHECKOUT: '' }
 export const NO_GUARD = { PROJECT_BOARD_QUEUE_GUARD: 'off' }
 export const NO_STATUSES = { PROJECT_BOARD_STATUSES: 'off' }
@@ -410,7 +410,7 @@ export function runtime(state?: Gh, env: Record<string, string> = {}, path: stri
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_GUARD, ...NO_STATUSES, ...NO_CODE_CHECK, ...NO_GIT_MAINTENANCE, ...env }, path),
+    env: fake.env({ ...FAST, ...TWO_CHECKS, ...NO_CHECKOUT, ...NO_GUARD, ...NO_STATUSES, ...NO_CODE_CHECK, ...NO_GIT_MAINTENANCE, ...env }, path),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -425,6 +425,8 @@ export async function call(name: string, args: Record<string, unknown> = {}) {
 export const gh = (): Gh => fake.state<Gh>()
 export const patchGh = (fn: (s: Gh) => void) => fake.patchState<Gh>(fn)
 export const writes = (): any[][] => gh().writes ?? []
+export const prWrites = () => writes().filter((w) => !['merge-into', 'status', 'cancel'].includes(w[0]) && !String(w[1]).startsWith('queue/batch-'))
+export const ALONE = (n = 1) => ` Tested in batch queue/batch-${n} with nothing else, in the fast tier.`
 export const ghCalls = () => fake.calls().map((c) => c.args)
 export function filesNamed(dir: string, name: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesNamed(join(dir, e.name), name) : e.name === name ? [join(dir, e.name)] : []))
@@ -465,7 +467,8 @@ export const ownChecks = (suite: number, conclusion: string | null) => [
 ]
 export const BATCH_HEAD = `batch-${B}`
 export const batchRun = (conclusion: string | null, attempt = 1) => ghRun(conclusion, attempt, BATCH_HEAD, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch', check_suite_id: 6000, html_url: `https://github.com/${R}/actions/runs/950` })
-export const batchChecks = (conclusion: string) => [suiteCheck('verify', 'success', 61, 6000), suiteCheck('windows tests', conclusion, 62, 6000)]
+export const batchChecks = (conclusion: string) => [suiteCheck('full tier', 'skipped', 60, 6000), suiteCheck('verify', 'success', 61, 6000), suiteCheck('windows tests', conclusion, 62, 6000)]
+export const ownPassed = { runs: { [A]: [ownRun(77, A, 901, 5001, 'success')], [B]: [ownRun(78, B, 902, 5002, 'success')] }, checks: { [A]: ownChecks(5001, 'success'), [B]: ownChecks(5002, 'success') } }
 export const batchState = (patch: Gh = {}) =>
   ghState({
     prs: { '77': ghPr(77, { headRefOid: A, mergeStateStatus: 'UNSTABLE' }), '78': ghPr(78, { headRefOid: B, mergeStateStatus: 'UNSTABLE' }) },

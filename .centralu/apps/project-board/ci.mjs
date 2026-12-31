@@ -230,9 +230,6 @@ export const SAME_TREE_NOTE = /^Ran no job: run (\d+) on \S+ passed the full tie
 export const standsForTree = (r, { repo, tree, workflows }) =>
   r?.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && workflows.includes(r.path) && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree
 
-export const quickTierReason = (n, branch) =>
-  `${n} ran only the quick tier of CI, and nothing lands without a full run on what lands. Queue it with queue_merge, which lands it through a batch built on main (after the fast tier where project.json ci.landTier is quick, #1259), or start the full tier on its branch (gh workflow run build.yml --ref ${branch ?? '<branch>'}) and try again once that run is green.`
-
 export const canMerge = (permissions) => permissions?.admin === true || permissions?.maintain === true
 
 export const NO_PERMISSION = Object.freeze({
@@ -297,7 +294,6 @@ const FAILS = [
   /\berror\s+TS\d+:/,
   /^\s*\d+:\d+\s+error\s+/,
 ]
-export const isTestFailure = (line) => FAILS.some((re) => re.test(line))
 const BUNDLE_ERROR = /^\s*failed to bundle project:/
 const ERROR = /^\s*(?:→\s+\S|(?:[A-Z]\w*)?Error\b:?|AssertionError|thread '.*' panicked|panicked at|Caused by:|expected\b|failed to bundle project:)/
 
@@ -379,12 +375,6 @@ export function failureText(log) {
   return w ? lines.slice(stepErrorAt(lines, w), w.end + 1).join('\n') : ''
 }
 
-export function failingStepText(log) {
-  const lines = cleanLog(log)
-  const w = firstStepWindow(lines)
-  return w ? lines.slice(w.start, w.end + 1).join('\n') : ''
-}
-
 const MIN_SIGNATURE = 20
 
 function flakeSignatures(issueText) {
@@ -419,7 +409,7 @@ function signaturePattern(sig) {
   return new RegExp(src, 'i')
 }
 
-export const testName = (line) =>
+const testName = (line) =>
   String(line ?? '')
     .replace(/^\s*(?:FAIL|×|✗|✘|❌)\s+/, '')
     .replace(/^\S+\s{2,}(?=\S+\.(?:test|spec)\.)/, '')

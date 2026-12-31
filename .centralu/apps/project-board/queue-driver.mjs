@@ -17,7 +17,6 @@ import {
   openPrsOnBase,
   prsWithHead,
   QUEUE_PR_FIELDS,
-  readChecks,
   readJobLog,
   readPr,
   readRepo,
@@ -36,7 +35,6 @@ import {
   authorRoute,
   cannotMergeBase,
   decideBefore,
-  decideBehind,
   decideCi,
   dueItem,
   emptyQueue,
@@ -48,7 +46,6 @@ import {
   lowerFailureCounts,
   normalize,
   noticeKey,
-  onlySupersededFailures,
   POLL_MS,
   pushEvent,
   rerunRefused,
@@ -63,11 +60,10 @@ import { judgeHead, labelReason } from './queue-integrate.mjs'
 import { classifyRun } from './run-failure.mjs'
 import { rebaseStack, StackRefusal } from './stack.mjs'
 import { activeBatch } from './batch.mjs'
-import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
-import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
+import { GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
 import { actOnRed } from './main-report.mjs'
 import { ciSeen, watchStalls } from './stall.mjs'
 
@@ -127,8 +123,7 @@ export function guardDrives(q, now, role = null) {
   const attentive = (i) => i.state === 'attention' && now - Date.parse(i.attentionAt ?? i.queuedAt ?? i.updatedAt) < GUARD_LANDED_MS
   if (q.items.some((i) => i.state === 'waiting' || i.state === 'ci' || attentive(i)) || activeBatch(q)) return { drives: true, why: 'it holds queued work' }
   const g = q.guard ?? {}
-  const following = followed(g)
-  if (following) return { drives: true, why: following }
+  if (g.acting) return { drives: true, why: `it is filing an issue for main's red ${short(g.acting.red)}` }
   if (Object.values(g.reruns ?? {}).some((r) => now - Date.parse(r.at) < GUARD_LANDED_MS)) return { drives: true, why: 'it asked for a rerun lately' }
   const landed = q.items.filter((i) => i.state === 'merged' && Number.isFinite(Date.parse(i.updatedAt)))
   const last = landed.length ? Math.max(...landed.map((i) => Date.parse(i.updatedAt))) : -Infinity
@@ -153,7 +148,6 @@ export function queueBusy(q) {
   if (active) return `merge queue, ${plural(active, 'item')}`
   if (activeBatch(q)) return 'merge queue, a batch finishing'
   if (q.guard?.passive) return null
-  if (q.guard?.hunt && !q.guard.hunt.outcome) return 'main guard, finding what broke main'
   return q.guard?.pending ? "main guard, waiting for main's full run" : null
 }
 
@@ -266,11 +260,7 @@ export async function failingLine(repo, job) {
   }
 }
 
-export function batchable(pr) {
-  return !pr.isCrossRepository
-}
-
-export async function land(item, pr, ref, renew, defaultBranch, { provedAt = null, lastLook = null, beforeMerge = null } = {}) {
+export async function land(item, pr, ref, renew, defaultBranch, { provedAt = null, beforeMerge = null } = {}) {
   const repo = item.repo
   const n = ref(repo, item.pr)
   if (item.auto) {
@@ -297,12 +287,10 @@ export async function land(item, pr, ref, renew, defaultBranch, { provedAt = nul
         state: 'attention',
         reason: {
           kind: 'lower-failed',
-          text: `${ref(repo, l)}, under ${n}, has a CI run ${red.id} on its head ${short(lp.headRefOid)} that failed after the run that proved ${n}${provedAt ? ` (started ${provedAt.slice(0, 16).replace('T', ' ')} UTC)` : ''}: a failure the top's run may have missed (a flaky or runner-dependent test). Fix ${ref(repo, l)} (or rerun it if it was a flake) and restack ${n}, or queue ${n} again without it.`,
+          text: `${ref(repo, l)}, under ${n}, has a CI run ${red.id} on its head ${short(lp.headRefOid)} that failed after the run that proved ${n}${provedAt ? ` (started ${provedAt.slice(0, 16).replace('T', ' ')} UTC)` : ''}: a failure the top's run may have missed (a flaky or runner-dependent test). Fix ${ref(repo, l)} and restack ${n}, or, if it was a flake, rerun it and queue ${n} again.`,
         },
       }
   }
-  const stop = await lastLook?.()
-  if (stop) return stop
   if (!renew()) return { yielded: true }
   await beforeMerge?.()
   const msg = squashMessage({ number: pr.number, title: pr.title, description: pr.body })
@@ -420,7 +408,7 @@ async function onConflict(item, pr, { now, ref, renew, defaultBranch, landed = [
     }
   }
   const not = cannotMergeBase(pr, defaultBranch)
-  if (not && !pr.isCrossRepository && pr.baseRefName !== defaultBranch && QUEUE.conflicts?.checkout) {
+  if (not && QUEUE.conflicts?.checkout) {
     const keep = setInterval(() => renew(), Math.max(1_000, LEASE_MS / 6))
     keep.unref?.()
     const began = clock()
@@ -549,8 +537,6 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     }
     if (t.tier !== 'auto') d = { state: 'attention', reason: t.reason }
   }
-  let runs = []
-  const canBatch = QUEUE.batch !== null && batchable(pr)
   if (!d) {
     let required = view.required
     if (!required || required.base !== pr.baseRefName || required.head !== pr.headRefOid) {
@@ -560,16 +546,11 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     }
     const scoped = await readWorkflowChecks(repo, pr.headRefOid, { workflows: CI.workflows })
     const checks = evaluateChecks({ required: required.names, reported: scoped.reported, alsoReported: required.unresolved.length > 0 })
-    runs = latestRuns(scoped.runs, pr)
+    const runs = latestRuns(scoped.runs, pr)
     const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, view.failures) : {}
     base.failures = failures
-    base.ci = { head: pr.headRefOid, verdict: checks.verdict, ...ciSeen(checks, runs), batchable: batchable(pr) }
-    let lowerBranches = []
-    if (checks.verdict === 'green' && pr.baseRefName !== defaultBranch && item.lowers?.length)
-      lowerBranches = (await Promise.all(item.lowers.map((l) => readPr(repo, l).catch(() => null)))).filter(Boolean).map((l) => l.headRefName)
-    let supersededOnly = false
-    if (checks.verdict === 'green' && pr.mergeStateStatus === 'UNSTABLE') supersededOnly = onlySupersededFailures(await readChecks(repo, pr.headRefOid), scoped.runs)
-    d = decideCi({ item: view, pr, checks, runs, failures, defaultBranch, lowerBranches, supersededOnly, now, ref, fullTier: CI.fullTier, canBatch, landTier: CI.landTier })
+    base.ci = { head: pr.headRefOid, verdict: checks.verdict, ...ciSeen(checks, runs) }
+    d = decideCi({ item: view, pr, checks, runs, failures, now, ref })
   }
 
   let wait = pollMs(d.state === 'attention' ? 'attention' : d.state === 'waiting' ? 'waiting' : 'ci')
@@ -587,39 +568,13 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
       d = rerunRefused(ref(repo, item.pr), d.action.runId, e.message)
       wait = pollMs('attention')
     }
-  } else if (d.action?.type === 'dispatch-full') {
-    if (!renew()) return { yielded: true }
-    save({ ...base, fullDispatch: patch.fullDispatch })
-    try {
-      await dispatchOn(repo, CI.workflows, d.action.branch, item.head)
-      wait = pollMs('acted')
-    } catch (e) {
-      if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-      patch.fullDispatch = { ...patch.fullDispatch, refused: e.message }
-      d = { state: 'attention', reason: { kind: 'full-tier', text: `${ref(repo, item.pr)}: its quick tier passed, the queue cannot batch it, and GitHub refused to start the full tier on ${d.action.branch}: ${e.message} Start it by hand (gh workflow run build.yml --ref ${d.action.branch}); the queue lands it once that run is green on a head that contains the newest ${defaultBranch}.` } }
-      wait = pollMs('attention')
-    }
-  } else if (d.action?.type === 'retarget') {
-    if (!renew()) return { yielded: true }
-    await setPrBase(repo, item.pr, d.action.base)
-    wait = pollMs('waiting')
-  } else if (d.action?.type === 'merge' && ['refused', 'not-merged'].includes(item.reason?.kind) && item.head === pr.headRefOid) {
-    d = { state: 'attention', reason: item.reason }
-  } else if (d.action?.type === 'merge') {
-    const provedAt = runs.map((r) => r.createdAt).filter(Boolean).sort().at(-1) ?? null
-    const lastLook = async () => (!CI.fullTier || (await containsCommit(repo, defaultBranch, pr.headRefOid)) ? null : decideBehind({ item: view, pr, defaultBranch, canBatch, ref }))
-    const landed = await land(view, pr, ref, renew, defaultBranch, { provedAt, lastLook })
-    if (landed.yielded) return { yielded: true }
-    if (landed.tierAt) patch.tierAt = landed.tierAt
-    d = landed
   }
 
   if (d.quick) base.ci.verdict = 'quick'
 
   if (d.state === 'merged') {
-    const merged = d.merged ?? pr
-    const text = await afterMerge(view, merged, ref, d.subject, { landed: d.landed, defaultBranch })
-    Object.assign(patch, { mergedAt: at, commit: merged.mergeCommit?.oid ?? null })
+    const text = await afterMerge(view, pr, ref, null, { landed: d.landed, defaultBranch })
+    Object.assign(patch, { mergedAt: at, commit: pr.mergeCommit?.oid ?? null })
     events.push({ kind: 'merged', text, notify: true })
   } else if (d.state === 'closed') {
     const back = await boardMoves.closed(item.statusBefore)

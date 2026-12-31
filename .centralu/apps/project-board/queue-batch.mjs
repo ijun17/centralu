@@ -1,17 +1,14 @@
 import {
   activeBatch,
+  BATCH_RUN,
   batchCandidates,
   batchEvent,
   decideLanding,
-  dispatchInputs,
   endBatch,
   formBatch,
-  gateGreen,
   gathering,
   markBatchless,
-  needsFull,
   nextBranch,
-  NOT_STARTED,
   passedPhrase,
   ranNoJob,
   rebatchAfterMove,
@@ -19,7 +16,6 @@ import {
   splitBatch,
   STATUS_CONTEXT,
   tierPhrase,
-  tierToRun,
 } from './batch.mjs'
 import { canMerge, endedUnpassed, evaluateChecks, workflowCheckNames } from './ci.mjs'
 import { CI, QUEUE } from './config.mjs'
@@ -42,7 +38,7 @@ import {
   setPrBase,
 } from './github.mjs'
 import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, findItem, longSubject, noticeKey, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
-import { afterMerge, batchable, failingLine, land, latestRuns, noteFailure, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
+import { afterMerge, failingLine, land, latestRuns, noteFailure, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
 import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { standIn } from './stand-in.mjs'
@@ -51,25 +47,21 @@ import { ciSeen } from './stall.mjs'
 import { systemNow } from './clock.mjs'
 
 const RED = new Set(['failed', 'failing'])
-const TIERS = CI.fullTier !== null
-const KEEP_MIN = TIERS ? 1 : 2
 const list = (b, prs, ref) => prs.map((p) => ref(b.repo, p)).join(', ')
-const startCi = (repo, branch, sha) => dispatchOn(repo, CI.workflows, branch, sha, dispatchInputs({ tiers: TIERS, landTier: CI.landTier }))
+const startCi = (repo, branch, sha) => dispatchOn(repo, CI.workflows, branch, sha, BATCH_RUN)
 
 export function batchWork(q, now) {
-  if (!QUEUE.batch) return null
   const b = activeBatch(q)
   if (b) return Date.parse(b.nextAt ?? 0) <= now ? { batch: b } : null
-  const items = batchCandidates(q, { max: QUEUE.batch.max, tiers: TIERS })
-  if (items.length < QUEUE.batch.min) return null
-  if (gathering(q, { repo: items[0].repo, now, size: items.length, max: QUEUE.batch.max })) return null
+  const items = batchCandidates(q, QUEUE.batchMax)
+  if (!items.length || gathering(q, { repo: items[0].repo, now, size: items.length, max: QUEUE.batchMax })) return null
   return { form: true }
 }
 
 export function formDue(q, now, ref) {
   if (activeBatch(q)) return
-  const items = batchCandidates(q, { max: QUEUE.batch.max, tiers: TIERS })
-  if (items.length >= QUEUE.batch.min) formBatch(q, items, { at: new Date(now).toISOString(), ref })
+  const items = batchCandidates(q, QUEUE.batchMax)
+  if (items.length) formBatch(q, items, { at: new Date(now).toISOString(), ref })
 }
 
 export async function batchTick(dir, b, { q, holder, now, ref }) {
@@ -93,13 +85,16 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
       find: (fresh) => fresh.batches.find((x) => x.id === b.id && BATCH_ACTIVE.has(x.state)),
       atLimit: (fresh, fb, message) => {
         const why = `could not be read or acted on ${fb.errors} times in a row (${message})`
-        batchEvent(fresh, fb, `Batch ${fb.branch} ${why}; its pull requests go back to their own CI.`, at)
+        batchEvent(fresh, fb, `Batch ${fb.branch} ${why}; its pull requests go back to the queue.`, at)
         made = fb.branchMade === true
         endBatch(fresh, fb, 'error', { at, why: `batch ${fb.branch} ${why}.` })
         ended = true
       },
     })
-    if (ended && made && renew()) await deleteBranch(b.repo, b.branch).catch(() => null)
+    if (ended && made) {
+      await cancelBatchRuns(b, renew).catch(() => null)
+      if (renew()) await deleteBranch(b.repo, b.branch).catch(() => null)
+    }
     return { did: 'error', batch: b.id, ...failed }
   }
   if (r?.yielded) return { did: 'busy' }
@@ -147,12 +142,12 @@ async function build(b, ctx) {
       continue
     }
     const pr = await readPr(repo, m.pr, QUEUE_PR_FIELDS)
-    if (pr.state === 'OPEN' && (!pr.isDraft || it.auto) && pr.headRefOid === m.head && pr.mergeStateStatus !== 'DIRTY' && pr.mergeable !== 'CONFLICTING' && batchable(pr) && !longSubject(pr)) kept.push({ ...m, title: pr.title })
+    if (pr.state === 'OPEN' && (!pr.isDraft || it.auto) && pr.headRefOid === m.head && pr.mergeStateStatus !== 'DIRTY' && pr.mergeable !== 'CONFLICTING' && !pr.isCrossRepository && !longSubject(pr)) kept.push({ ...m, title: pr.title })
     else gone.push(m.pr)
   }
-  if (kept.length < KEEP_MIN) {
+  if (!kept.length) {
     save((fq, fb) => {
-      batchEvent(fq, fb, `Batch ${fb.branch}: fewer than ${KEEP_MIN} of ${list(fb, fb.members.map((m) => m.pr), ref)} are still as they were; no batch.`, at)
+      batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, fb.members.map((m) => m.pr), ref)} changed since; no batch.`, at)
       endBatch(fq, fb, 'dropped', { at, batchless: false })
     })
     return { state: 'dropped' }
@@ -164,7 +159,7 @@ async function build(b, ctx) {
     await createBranch(repo, b.branch, main.sha)
   } catch (e) {
     if (!ownFailure(e)) throw e
-    return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go on with their own CI.`, { batchless: false, made: false })
+    return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go back to the queue.`, { batchless: false, made: false })
   }
   const steps = []
   const conflicts = []
@@ -196,12 +191,11 @@ async function build(b, ctx) {
     releaseMembers(fq, fb, [...left, ...gone], { at, batchless: false })
     markBatchless(fq, fb.repo, left, fb.members.length === 1 ? `${conflicts.length ? 'it conflicts with' : 'GitHub would not merge it into a batch on'} ${defaultBranch}.` : null)
   }
-  if (steps.length < KEEP_MIN)
-    return drop(b, ctx, `${conflicts.length ? `${list(b, conflicts, ref)} conflict${conflicts.length === 1 ? 's' : ''} with the others, and ` : ''}${refused.length ? `GitHub would not merge ${list(b, refused, ref)} into it, and ` : ''}fewer than ${KEEP_MIN} merged cleanly; no batch.`, {
+  if (!steps.length)
+    return drop(b, ctx, `${conflicts.length ? `${list(b, conflicts, ref)} conflict${conflicts.length === 1 ? 's' : ''} with ${defaultBranch}, ` : ''}${refused.length ? `GitHub would not merge ${list(b, refused, ref)} into it, ` : ''}and nothing is left; no batch.`, {
       batchless: false,
       then: back,
     })
-  const tier = tierToRun({ tiers: TIERS, landTier: CI.landTier })
   if (!renew()) return { yielded: true }
   save((fq, fb) => (fb.head = steps.at(-1).sha))
   try {
@@ -211,10 +205,9 @@ async function build(b, ctx) {
     return drop(b, ctx, `CI could not be started on it (${e.message}).`)
   }
   const cancelled = [...(b.cancelled ?? [])]
-  const needless = (x) => (TIERS ? x.status !== 'completed' : NOT_STARTED.has(x.status))
   for (const s of steps) {
     const own = await readWorkflowChecks(repo, s.head, { workflows: CI.workflows })
-    for (const run of own.runs.filter(needless)) {
+    for (const run of own.runs.filter((x) => x.status !== 'completed')) {
       if (!renew()) return { yielded: true }
       const entry = { pr: s.pr, run: run.id, attempt: run.run_attempt ?? 1, suite: run.check_suite_id ?? null }
       cancelled.push(entry)
@@ -237,7 +230,7 @@ async function build(b, ctx) {
       state: 'ci',
       base: main,
       steps,
-      tier,
+      tier: BATCH_RUN.tier,
       members: steps.map((s) => ({ pr: s.pr, head: s.head })),
       head: last.sha,
       tree: last.tree,
@@ -247,11 +240,11 @@ async function build(b, ctx) {
       nextAt: new Date(now + pollMs('ci')).toISOString(),
     })
     const fresh = cancelled.slice((b.cancelled ?? []).length)
-    const runs = fresh.length ? ` Cancelled their own runs not started yet (${fresh.map((c) => c.run).join(', ')}).` : ''
+    const runs = fresh.length ? ` Cancelled their own runs still going (${fresh.map((c) => c.run).join(', ')}).` : ''
     const off =
-      (conflicts.length ? ` ${list(fb, conflicts, ref)} conflicted with the ones before, and go${conflicts.length === 1 ? 'es on with its' : ' on with their'} own CI.` : '') +
-      (refused.length ? ` GitHub would not merge ${list(fb, refused, ref)} into it; ${refused.length === 1 ? 'it goes on with its' : 'they go on with their'} own CI.` : '')
-    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}${tier ? `, to run ${tierPhrase({ tier })}` : ''}.${runs}${off}`, at)
+      (conflicts.length ? ` ${list(fb, conflicts, ref)} conflicted with the ones before, and go${conflicts.length === 1 ? 'es' : ''} back to the queue.` : '') +
+      (refused.length ? ` GitHub would not merge ${list(fb, refused, ref)} into it; ${refused.length === 1 ? 'it goes' : 'they go'} back to the queue.` : '')
+    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}, to run ${tierPhrase(BATCH_RUN)}.${runs}${off}`, at)
   })
   return { state: 'ci' }
 }
@@ -277,14 +270,14 @@ async function runCi(b, ctx) {
   if (left.length) {
     await cancelBatchRuns(b, renew)
     const rest = b.steps.map((s) => s.pr).filter((p) => !left.includes(p))
-    return drop(b, ctx, `${list(b, left, ref)} changed while it ran; ${rest.length >= KEEP_MIN ? `${list(b, rest, ref)} are tested again without ${left.length === 1 ? 'it' : 'them'}` : 'the rest go back to their own CI'}.`, {
+    return drop(b, ctx, `${list(b, left, ref)} changed while it ran; ${rest.length ? `${list(b, rest, ref)} are tested again without ${left.length === 1 ? 'it' : 'them'}` : 'nothing is left of it'}.`, {
       then: (fq, fb) => {
         for (const p of drafted) {
           const i = findItem(fq, fb.repo, p)
           if (i && !i.batch) (delete i.batchless, delete i.alone)
         }
         const again = rest.map((p) => findItem(fq, fb.repo, p)).filter((i) => i && !i.batch && ACTIVE.has(i.state))
-        if (again.length >= KEEP_MIN) {
+        if (again.length) {
           for (const i of again) delete i.batchless
           formBatch(fq, again, { at, ref, cancelled: fb.cancelled })
         }
@@ -301,15 +294,14 @@ async function runCi(b, ctx) {
   const runs = latestRuns(scoped.runs, { headRefName: b.branch })
   const n = `Batch ${b.branch}`
   const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, b.failures) : {}
-  const needFull = needsFull({ tiers: TIERS, landTier: CI.landTier, b })
-  const noJob = TIERS && ranNoJob(checks, runs)
-  const quickLanding = TIERS && !needFull && quickLanded(checks, runs, CI.fullTier, CI.quickChecks)
+  const noJob = ranNoJob(checks, runs)
   const own = noJob ? await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, { at: b.head }) : null
-  const stands = own && (await standIn({ repo, tree: b.tree, reported: scoped.reported, required: own.names, alsoReported: own.unresolved.length > 0, passed: (seen) => quickChecksPassed(seen, CI.quickChecks ?? []) }))
+  const stands = own && (await standIn({ repo, tree: b.tree, reported: scoped.reported, required: own.names, alsoReported: own.unresolved.length > 0, passed: (seen) => quickChecksPassed(seen, CI.quickChecks) }))
   if (stands?.refused)
     return drop(b, ctx, `its run ran no job because of run ${stands.id}, and that run does not stand for the batch's tree: ${stands.refused}. ${LOOK_AT_CHANGES}`, { ran: false })
   const nameless = noJob && !stands ? `its run ran no job, and its changes job names no run it stands on. ${LOOK_AT_CHANGES}` : null
-  const d = quickLanding || stands ? { state: 'green' } : decideRun({ subject: b, head: b.head, checks, runs, failures, now, n })
+  const lands = stands || quickLanded(checks, runs, CI.fullTier, CI.quickChecks)
+  const d = lands ? { state: 'green' } : decideRun({ subject: b, head: b.head, checks, runs, failures, now, n })
   if (d.action?.type === 'rerun') {
     if (!renew()) return { yielded: true }
     save((fq, fb) => Object.assign(fb, { required, failures, reruns: d.patch.reruns }))
@@ -317,22 +309,17 @@ async function runCi(b, ctx) {
       await rerunRun(repo, d.action.runId, { failedOnly: d.action.failedOnly })
     } catch (e) {
       if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-      return drop(b, ctx, `GitHub refused to rerun run ${d.action.runId} (${e.message}); its pull requests go back to their own CI.`)
+      return drop(b, ctx, `GitHub refused to rerun run ${d.action.runId} (${e.message}); its pull requests go back to the queue.`)
     }
     save((fq, fb) => (batchEvent(fq, fb, d.event, at), Object.assign(fb, { updatedAt: at, nextAt: new Date(now + pollMs('acted')).toISOString() })))
     return { state: 'ci' }
   }
-  if (d.state === 'ci') {
+  if (d.state === 'ci' || (!lands && d.state === 'green' && runs.some((r) => r.status !== 'completed'))) {
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
-  const gate = d.state === 'green' ? gateGreen({ full: !stands && (needFull || !!nameless), checks, runs, fullTier: CI.fullTier }) : { lands: true }
-  if (gate.wait) {
-    save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
-    return { state: 'ci' }
-  }
-  if (gate.drop === 'tier')
-    return drop(b, ctx, nameless ?? `its run passed without running the full tier (the "${CI.fullTier}" check did not pass). ${LOOK_AT_CHANGES}`, { ran: !nameless })
+  if (nameless) return drop(b, ctx, nameless, { ran: false })
+  if (d.state === 'green' && !lands) return drop(b, ctx, `its run passed, but not with every check ci.quickChecks names, or without a word from the "${CI.fullTier}" check. ${LOOK_AT_CHANGES}`)
   if (d.state === 'green') {
     const run = stands ?? runs[0] ?? null
     save((fq, fb) => {
@@ -344,13 +331,13 @@ async function runCi(b, ctx) {
     })
     return { state: 'landing' }
   }
-  if (RED.has(d.reason.kind) && b.steps.length === 1 && TIERS) {
+  if (RED.has(d.reason.kind) && b.steps.length === 1) {
     const s = b.steps[0]
     const line = await failingLine(repo, d.reason.job)
     const reason = {
       ...d.reason,
       kind: 'failed',
-      text: `${ref(repo, s.pr)} failed alone in batch ${b.branch}, a run of ${tierPhrase(b) || 'the full tier'} on ${defaultBranch} at ${short(b.base?.sha ?? '')}: ${d.reason.text.replace(/^Batch \S+: /, '')}${line}`,
+      text: `${ref(repo, s.pr)} failed alone in batch ${b.branch}, a run of ${tierPhrase(b) || 'CI'} on ${defaultBranch} at ${short(b.base?.sha ?? '')}: ${d.reason.text.replace(/^Batch \S+: /, '')}${line}`,
     }
     return drop(b, ctx, `${d.reason.text.replace(/ Read it with.*$| Look with.*$/, '')} ${ref(repo, s.pr)} failed alone; its session is told.`, {
       state: 'failed',
@@ -369,14 +356,13 @@ async function runCi(b, ctx) {
     await deleteBranch(repo, b.branch)
     let made = []
     save((fq, fb) => {
-      made = splitBatch(fq, fb, { at, ref, min: KEEP_MIN })
+      made = splitBatch(fq, fb, { at, ref })
       const halves = made.map((x) => `${x.branch} (${list(fb, x.members.map((m) => m.pr), ref)})`)
-      batchEvent(fq, fb, `${d.reason.text.replace(/ Read it with.*$| Look with.*$/, '')} Split: ${halves.length ? `${halves.join(' and ')} next; ` : ''}a pull request left alone goes back to its own CI.`, at)
+      batchEvent(fq, fb, `${d.reason.text.replace(/ Read it with.*$| Look with.*$/, '')} Split: ${halves.length ? `${halves.join(' and ')} next` : 'none of its pull requests is left'}.`, at)
     })
     return { state: 'failed' }
   }
-  if (nameless) return drop(b, ctx, nameless, { ran: false })
-  return drop(b, ctx, `${d.reason.text} Its pull requests go back to their own CI.`, { why: d.reason.text })
+  return drop(b, ctx, `${d.reason.text} Its pull requests go back to the queue.`, { why: d.reason.text })
 }
 
 async function cancelBatchRuns(b, renew) {
@@ -434,7 +420,7 @@ async function landNext(b, ctx) {
       b,
       ctx,
       `stopped before ${n}: ${d.text}${k ? ` (${list(b, prs.slice(0, k), ref)} landed)` : ''}. That is no fault of ${list(b, rest, ref)}: ${rest.length === 1 ? 'it is' : 'they are'} tested again on the new ${defaultBranch}.`,
-      { state: 'stopped', batchless: false, why, then: (fq, fb) => rebatchAfterMove(fq, fb, { at, ref, min: KEEP_MIN, why, defaultBranch }) },
+      { state: 'stopped', batchless: false, why, then: (fq, fb) => rebatchAfterMove(fq, fb, { at, ref, why, defaultBranch }) },
     )
   }
   if (d.do === 'stop') {
@@ -446,7 +432,7 @@ async function landNext(b, ctx) {
         delete it.batchless
       }
     }
-    return drop(b, ctx, `stopped before ${n}: ${d.text}. ${list(b, rest, ref)} go${rest.length === 1 ? 'es' : ''} back to ${rest.length === 1 ? 'its' : 'their'} own CI${k ? ` (${list(b, prs.slice(0, k), ref)} landed)` : ''}.`, { state: 'stopped', why: `batch ${b.branch} stopped before ${n}: ${d.text}.`, then: d.subject || d.draft ? fixable : undefined })
+    return drop(b, ctx, `stopped before ${n}: ${d.text}. ${list(b, rest, ref)} go${rest.length === 1 ? 'es' : ''} back to the queue${k ? ` (${list(b, prs.slice(0, k), ref)} landed)` : ''}.`, { state: 'stopped', why: `batch ${b.branch} stopped before ${n}: ${d.text}.`, then: d.subject || d.draft ? fixable : undefined })
   }
   if (d.do === 'wait') {
     save((fq, fb) => Object.assign(fb, d.patch ?? {}, { lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('waiting')).toISOString() }))
@@ -475,12 +461,13 @@ async function landNext(b, ctx) {
     if (r.yielded) return { yielded: true }
     if (r.state !== 'merged') {
       const rest = prs.slice(k + 1)
-      return drop(b, ctx, `${n} did not land (${r.reason.kind})${rest.length ? `; ${list(b, rest, ref)} go back to their own CI` : ''}.`, {
+      return drop(b, ctx, `${n} did not land (${r.reason.kind})${rest.length ? `; ${list(b, rest, ref)} go back to the queue` : ''}.`, {
         state: 'stopped',
         then: (fq) => {
           const it = findItem(fq, repo, step.pr)
           if (!it) return
           if (r.tierAt) it.tierAt = r.tierAt
+          if (r.reason.kind !== 'tier') it.alone = { head: step.head, text: r.reason.text, reason: r.reason }
           Object.assign(it, { state: 'attention', reason: r.reason, noticeKey: `${r.reason.kind}:${step.head}:`, updatedAt: at, nextAt: new Date(now + pollMs('attention')).toISOString() })
           pushEvent(fq, it, { kind: 'attention', text: attentionText(it, r.reason, ref), notify: true, at })
         },
