@@ -195,7 +195,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       operation: this.operation,
       autostart: this.bootStart,
       switchNote: this.switchNote,
-      trashesFolders: this.trashesFolders,
+      trashesFolders: true,
       ...this.credentials.info(),
     }
   }
@@ -218,11 +218,9 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       const answer = await client.call('host.hubOffer', { hub: { ...self, label }, ...(this.deps.hubMail ? { mail: true, mailKinds: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
       if (this.link.client === client) this.mailBack = isObj(answer) && answer.mail === true
       if (this.link.client === client) this.appsBack = isObj(answer) && answer.apps === true
-      if (this.link.client === client) this.trashBack(isObj(answer) && answer.trash === true)
       this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name, party: this.deps.mailParty })
     } catch {
       if (this.link.client === client) this.appsBack = false
-      if (this.link.client === client) this.trashBack(false)
       if (this.link.client === client) this.mailBack = false
     }
     if (this.link.client !== client) return
@@ -269,14 +267,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
 
   get answersApps(): boolean {
     return this.appsBack
-  }
-
-  private trashesFolders = false
-
-  private trashBack(can: boolean): void {
-    if (this.trashesFolders === can) return
-    this.trashesFolders = can
-    this.deps.broadcast({ type: 'machine_status', machine: this.info() })
   }
 
   connect(opts: { start?: boolean; keepBackoff?: boolean } = {}): void {

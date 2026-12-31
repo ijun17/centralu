@@ -65,6 +65,10 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 - **`takesSecrets: true` and `takesSignInKey: true` in `hello_ok`** are sent for windows and hubs up to
   0.1.0-beta.136, which send no secret and no API key without them. This build reads neither. Both go once
   `MIN_SUPPORTED_VERSION` is a later build. Guard: `transport/server.test.ts`.
+- **`trashesFolders: true` on each linked computer, and `trash: true` in the answer to `host.hubOffer`**, are sent for
+  windows and hubs up to 0.1.0-beta.136, which offer to move a project's folder on that computer to its trash only with
+  them. This build reads neither. Both go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `links/linked-project-trash.test.ts`.
 - **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
   0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
   a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
