@@ -150,7 +150,7 @@ describe('set_project_trust', () => {
         if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status }]
         const r = await rpc(method, params)
         if (method === 'projects.list') return (r as ProjectInfo[]).map((x) => (x.id === p.id ? { ...x, machine: 'm1', ...(tweak.path ? { path: tweak.path } : {}), ...(tweak.unreachable ? { unreachable: true } : {}) } : x))
-        if (method === 'apps.list') return (r as Record<string, unknown>[]).map((a) => (a.projectId === p.id ? apps({ ...a, machine: 'm1' }) : a))
+        if (method === 'miniapps.list') return (r as Record<string, unknown>[]).map((a) => (a.projectId === p.id ? apps({ ...a, machine: 'm1' }) : a))
         return r
       }
       mgr.late.window.set(routed)
@@ -182,7 +182,7 @@ describe('set_project_trust', () => {
       const p = await project('Silent', { app: { uses: { agent: true } } })
       const routed = onMachine(p)
       mgr.late.window.set(async (method, params) => {
-        if (method === 'apps.list' && (params as { machine?: string }).machine === 'm1') throw new Error('the machine dropped the call')
+        if (method === 'miniapps.list' && (params as { machine?: string }).machine === 'm1') throw new Error('the machine dropped the call')
         return routed(method, params)
       })
       const orc = await mgr.assistantSlot.assistant()
@@ -332,7 +332,7 @@ describe('app grants', () => {
       if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status: 'connected' }]
       const r = await rpc(method, params)
       if (method === 'projects.list') return (r as ProjectInfo[]).map((x) => (x.id === a.id ? { ...x, machine: 'm1' } : x))
-      if (method === 'apps.list') return (r as Record<string, unknown>[]).map((x) => (x.projectId === a.id ? { ...x, machine: 'm1' } : x))
+      if (method === 'miniapps.list') return (r as Record<string, unknown>[]).map((x) => (x.projectId === a.id ? { ...x, machine: 'm1' } : x))
       return r
     })
     const orc = await mgr.assistantSlot.assistant()

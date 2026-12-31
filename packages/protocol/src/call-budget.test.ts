@@ -28,6 +28,6 @@ describe('callBudgetMs (#2170)', () => {
   })
 
   it('gives an app call a minute more than the host lets the app run', () => {
-    expect(callBudgetMs('apps.invoke')).toBe(APP_CALL_TIMEOUT_MS + 60_000)
+    expect(callBudgetMs('miniapps.invoke')).toBe(APP_CALL_TIMEOUT_MS + 60_000)
   })
 })

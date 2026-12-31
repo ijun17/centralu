@@ -1,5 +1,5 @@
 import WebSocket from 'ws'
-import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, callBudgetMs, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, secretFlags, type SecretFlag, miniappMethodName, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
+import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, callBudgetMs, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, secretFlags, type SecretFlag, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
 import { CREDENTIAL_FILE_UNREADABLE, proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -63,7 +63,6 @@ export class RemoteClient {
   private nextId = 1
   private readonly cursor = new EventCursor()
   private ready = false
-  private miniappNames = false
   private closed = false
   private attempt = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -198,7 +197,7 @@ export class RemoteClient {
     }
     signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      ws.send(JSON.stringify({ kind: 'rpc', id, method: this.miniappNames ? miniappMethodName(method) : method, params }))
+      ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
     } catch (e) {
       this.pending.reject(id, e instanceof Error ? e : new Error(errorMessage(e)))
     }
@@ -237,7 +236,6 @@ export class RemoteClient {
       this.handshakeTimer = undefined
       const { resync, newLifetime } = this.cursor.greet(frame)
       this.ready = true
-      this.miniappNames = frame.miniappNames === true
       this.attempt = 0
       if (this.opts.stableMs !== undefined) {
         this.settling = true

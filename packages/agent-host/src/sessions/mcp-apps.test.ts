@@ -213,12 +213,12 @@ describe('migrates an approved server from the legacy registry', () => {
   })
 })
 
-describe('removal (apps.remove)', () => {
+describe('removal (miniapps.remove)', () => {
   it('an approved server is removed with its project: the Assistant reaches it no more, and its name can be proposed again (#2885)', async () => {
     connect()
     const { orc } = await proposeAndApprove('echoer')
     const { projectId } = rootRef('echoer')
-    await expect(rpc('apps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/A mini app goes with its project/)
+    await expect(rpc('miniapps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/A mini app goes with its project/)
 
     await rpc('projects.delete', { projectId })
     rt.refresh()
@@ -232,7 +232,7 @@ describe('removal (apps.remove)', () => {
     connect()
     plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes', { server: SERVER })
     const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
-    await expect(rpc('apps.remove', { appId: 'notes', projectId })).rejects.toThrow(/A mini app goes with its project/)
+    await expect(rpc('miniapps.remove', { appId: 'notes', projectId })).rejects.toThrow(/A mini app goes with its project/)
     expect(existsSync(join(repo, ...PROJECT_MINIAPPS, 'notes'))).toBe(true)
     expect(rt.list().map((a) => a.appId)).toEqual(['notes'])
   })

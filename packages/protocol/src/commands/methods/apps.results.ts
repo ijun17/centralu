@@ -20,7 +20,7 @@ const AppHomeViewResult = z.object({
 })
 
 export const appsResults = {
-  'apps.viewFrame': z.object({
+  'miniapps.viewFrame': z.object({
     url: z.string(),
     allow: z.string(),
     sandbox: z.object({
@@ -33,18 +33,18 @@ export const appsResults = {
       permissions: z.record(z.string(), z.object({})),
     }),
   }),
-  'apps.viewDocument': z.object({
+  'miniapps.viewDocument': z.object({
     appId: AppId,
     projectId: z.string().nullable(),
     uri: z.string(),
     origin: z.enum(['opaque', 'app']),
     resource: z.looseObject({ contents: z.array(z.unknown()) }),
   }),
-  'apps.openView': AppHomeViewResult,
-  'apps.closeView': z.object({ ok: z.literal(true) }),
-  'apps.recoverView': AppHomeViewResult,
-  'apps.holdViews': z.object({ missing: z.array(z.string()) }),
-  'apps.inlineReopen': z.object({
+  'miniapps.openView': AppHomeViewResult,
+  'miniapps.closeView': z.object({ ok: z.literal(true) }),
+  'miniapps.recoverView': AppHomeViewResult,
+  'miniapps.holdViews': z.object({ missing: z.array(z.string()) }),
+  'miniapps.inlineReopen': z.object({
     instanceId: z.string(),
     appId: AppId,
     projectId: z.string().nullable(),
@@ -53,7 +53,7 @@ export const appsResults = {
     toolResult: z.looseObject({ content: z.array(z.unknown()) }).optional(),
     cancelled: z.string().optional(),
   }),
-  'apps.inlineViews': z.array(
+  'miniapps.inlineViews': z.array(
     z.object({
       callId: z.string(),
       appId: AppId,
@@ -63,33 +63,34 @@ export const appsResults = {
       instanceId: z.string().nullable(),
     }),
   ),
-  'apps.viewMessage': z.object({ ok: z.literal(true) }),
-  'apps.readResource': z.looseObject({ contents: z.array(z.looseObject({ uri: z.string() })) }),
-  'apps.invoke': z.object({
+  'miniapps.viewMessage': z.object({ ok: z.literal(true) }),
+  'miniapps.readResource': z.looseObject({ contents: z.array(z.looseObject({ uri: z.string() })) }),
+  'miniapps.invoke': z.object({
     text: z.string(),
     isError: z.boolean().optional(),
     status: z.enum(['ok', 'error', 'cancelled', 'rejected']).optional(),
     runId: z.string().optional(),
     result: z.unknown().optional(),
   }),
-  'apps.list': z.array(MiniappInfo),
-  'apps.runs': z.array(AppRun),
-  'apps.restart': z.object({ ok: z.literal(true) }),
-  'apps.remove': z.object({ ok: z.literal(true) }),
-  'apps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
-  'apps.reach': AppReach,
-  'apps.permissions': z.array(AppPermission),
-  'apps.forgetPermission': z.object({ ok: z.literal(true) }),
-  'apps.usage': AppUsage,
-  'apps.check': z.object({
+  'miniapps.list': z.array(MiniappInfo),
+  'miniapps.runs': z.array(AppRun),
+  'miniapps.restart': z.object({ ok: z.literal(true) }),
+  'miniapps.remove': z.object({ ok: z.literal(true) }),
+  'miniapps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
+  'miniapps.reach': AppReach,
+  'miniapps.permissions': z.array(AppPermission),
+  'miniapps.forgetPermission': z.object({ ok: z.literal(true) }),
+  'miniapps.usage': AppUsage,
+  'miniapps.check': z.object({
     ok: z.boolean(),
     text: z.string(),
     findings: z.array(
       z.object({ level: z.enum(['problem', 'warning']), where: z.string(), message: z.string() }),
     ),
   }),
-  'apps.setOff': z.object({ ok: z.literal(true) }),
-  'apps.setSecret': z.object({ ok: z.literal(true) }),
-  'apps.versions': AppVersions,
-  'apps.restoreVersion': MiniappInfo,
+  'miniapps.setOff': z.object({ ok: z.literal(true) }),
+  'miniapps.setUsedIn': z.object({ ok: z.literal(true) }),
+  'miniapps.setSecret': z.object({ ok: z.literal(true) }),
+  'miniapps.versions': AppVersions,
+  'miniapps.restoreVersion': MiniappInfo,
 } as const

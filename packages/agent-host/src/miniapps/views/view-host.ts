@@ -263,8 +263,8 @@ export class ViewHost {
       }
       let lease = v.leased === true ? { holder: null, orphanSince: now } : null
       let home: HomeOpen | undefined
-      if (v.home && typeof v.home.key === 'string' && RpcMethods['apps.openView'].params.shape.openKey.safeParse(v.home.key).success) {
-        const outcome = RpcMethods['apps.openView'].result.safeParse(v.home.outcome)
+      if (v.home && typeof v.home.key === 'string' && RpcMethods['miniapps.openView'].params.shape.openKey.safeParse(v.home.key).success) {
+        const outcome = RpcMethods['miniapps.openView'].result.safeParse(v.home.outcome)
         home = { key: v.home.key, ...(outcome.success && outcome.data.instanceId === v.id ? { outcome: outcome.data as HomeView } : {}),
           ...(typeof v.home.error === 'string' ? { error: v.home.error } : {}) }
       }

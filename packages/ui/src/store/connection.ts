@@ -316,7 +316,7 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
       platform.prefs
         .get()
         .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
-      platform.apps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
+      platform.miniapps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
       platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
       platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
       platform.workspace.load().then(

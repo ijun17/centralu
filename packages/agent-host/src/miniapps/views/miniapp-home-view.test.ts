@@ -98,7 +98,7 @@ async function window(port: number) {
 }
 
 const openView = (appId: string) =>
-  rpc('apps.openView', { appId, projectId: 'p1' }) as Promise<{
+  rpc('miniapps.openView', { appId, projectId: 'p1' }) as Promise<{
     instanceId: string
     tool: string
     resourceUri: string
@@ -107,13 +107,13 @@ const openView = (appId: string) =>
     runId: string
   }>
 
-const runs = async (appId: string) => (await rpc('apps.runs', { appId, projectId: 'p1' })) as AppRun[]
+const runs = async (appId: string) => (await rpc('miniapps.runs', { appId, projectId: 'p1' })) as AppRun[]
 
 const statusOf = (appId: string) => rt.list().find((a) => a.appId === appId)?.status
 
 async function idlePassed(appId = 'control') {
   const v = await openView(appId)
-  await rpc('apps.closeView', { instanceId: v.instanceId })
+  await rpc('miniapps.closeView', { instanceId: v.instanceId })
   await until(() => statusOf(appId), (s) => s === 'stopped', 8000)
 }
 
@@ -146,7 +146,7 @@ afterEach(async () => {
   rmSync(fixture, { recursive: true, force: true })
 })
 
-describe('apps.openView', () => {
+describe('miniapps.openView', () => {
   it('calls home once with the view as caller, and opens the view that tool declares — the answer has everything MiniappFrame needs', async () => {
     plant('slider', { home: 'home' })
     await start()
@@ -158,7 +158,7 @@ describe('apps.openView', () => {
 
     expect((await runs('slider')).map((r) => [r.tool, r.callerKind, r.status, r.id])).toEqual([['home', 'view', 'ok', v.runId]])
 
-    const frame = (await rpc('apps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })) as { url: string }
+    const frame = (await rpc('miniapps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })) as { url: string }
     const page = await get(frame.url)
     expect(page.status).toBe(200)
     expect(page.body).toContain(`view from mini app process ${v.toolResult._meta?.['fixture/served-by']}`)
@@ -168,11 +168,11 @@ describe('apps.openView', () => {
     plant('slider', { home: 'home' })
     await start()
     const params = { appId: 'slider', projectId: 'p1', lease: true, openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }
-    const [first, repeated] = await Promise.all([rpc('apps.openView', params, { client: 1 }), rpc('apps.openView', params, { client: 1 })])
+    const [first, repeated] = await Promise.all([rpc('miniapps.openView', params, { client: 1 }), rpc('miniapps.openView', params, { client: 1 })])
     expect(repeated).toEqual(first)
     expect(homeCalls('slider')).toBe(1)
     views.holderGone(1)
-    expect(await rpc('apps.recoverView', params, { client: 2 })).toEqual(first)
+    expect(await rpc('miniapps.recoverView', params, { client: 2 })).toEqual(first)
     expect(homeCalls('slider')).toBe(1)
     expect(views.list()).toHaveLength(1)
   })
@@ -180,7 +180,7 @@ describe('apps.openView', () => {
   it('recovery without an original reservation never runs a home tool', async () => {
     plant('slider', { home: 'home' })
     await start()
-    await expect(rpc('apps.recoverView', { appId: 'slider', projectId: 'p1', openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }))
+    await expect(rpc('miniapps.recoverView', { appId: 'slider', projectId: 'p1', openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }))
       .rejects.toThrow('may or may not')
     expect(homeCalls('slider')).toBe(0)
     expect(views.list()).toHaveLength(0)
@@ -233,7 +233,7 @@ describe('apps.openView', () => {
   })
 })
 
-describe('apps.closeView', () => {
+describe('miniapps.closeView', () => {
   it('an open view holds the app open, and closing it releases the app so the idle shutdown runs again — closing twice is the same', async () => {
     plant('slider', { home: 'home' })
     plant('control', { home: 'home' })
@@ -244,20 +244,20 @@ describe('apps.closeView', () => {
     expect(statusOf('slider')).toBe('running')
     expect(alive(pid)).toBe(true)
 
-    await expect(rpc('apps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
+    await expect(rpc('miniapps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
     await until(() => alive(pid), (a) => a === false, 3000)
     expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('stopped')
-    await expect(rpc('apps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
-    await expect(rpc('apps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
+    await expect(rpc('miniapps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
+    await expect(rpc('miniapps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
   })
 })
 
-describe('apps.viewDocument (a hub asking for a view it serves, #82)', () => {
+describe('miniapps.viewDocument (a hub asking for a view it serves, #82)', () => {
   it('answers an open instance with its app, its origin method and the document the app process served — and a closed one not at all', async () => {
     plant('slider', { home: 'home' })
     await start()
     const v = await openView('slider')
-    const d = (await rpc('apps.viewDocument', { instanceId: v.instanceId })) as {
+    const d = (await rpc('miniapps.viewDocument', { instanceId: v.instanceId })) as {
       appId: string
       projectId: string | null
       uri: string
@@ -267,9 +267,9 @@ describe('apps.viewDocument (a hub asking for a view it serves, #82)', () => {
     expect(d).toMatchObject({ appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', origin: 'opaque' })
     expect(d.resource.contents[0]?.text).toContain(`view from mini app process ${v.toolResult._meta?.['fixture/served-by']}`)
 
-    await rpc('apps.closeView', { instanceId: v.instanceId })
-    await expect(rpc('apps.viewDocument', { instanceId: v.instanceId })).rejects.toThrow(/not open/)
-    await expect(rpc('apps.viewDocument', { instanceId: `m1.${v.instanceId}` })).rejects.toThrow(/not open/)
+    await rpc('miniapps.closeView', { instanceId: v.instanceId })
+    await expect(rpc('miniapps.viewDocument', { instanceId: v.instanceId })).rejects.toThrow(/not open/)
+    await expect(rpc('miniapps.viewDocument', { instanceId: `m1.${v.instanceId}` })).rejects.toThrow(/not open/)
   })
 })
 
@@ -281,7 +281,7 @@ describe('a pinned view leased to the window (#392)', () => {
     plant('control', { home: 'home' })
     const port = await start({ idleMs: 250 }, 300)
     const before = await window(port)
-    const v = await before.call<Opened>('apps.openView', { appId: 'slider', projectId: 'p1', lease: true })
+    const v = await before.call<Opened>('miniapps.openView', { appId: 'slider', projectId: 'p1', lease: true })
     const pid = v.toolResult._meta!['fixture/served-by']!
     await idlePassed()
     expect(statusOf('slider')).toBe('running')
@@ -292,7 +292,7 @@ describe('a pinned view leased to the window (#392)', () => {
     const after = await window(port)
     await until(() => alive(pid), (a) => a === false, 8000)
     expect(views.describe(v.instanceId)).toBeNull()
-    expect(await after.call<{ missing: string[] }>('apps.holdViews', { instanceIds: [v.instanceId] })).toEqual({ missing: [v.instanceId] })
+    expect(await after.call<{ missing: string[] }>('miniapps.holdViews', { instanceIds: [v.instanceId] })).toEqual({ missing: [v.instanceId] })
     after.ws.close()
   })
 
@@ -301,13 +301,13 @@ describe('a pinned view leased to the window (#392)', () => {
     plant('control', { home: 'home' })
     const port = await start({ idleMs: 250 }, 300)
     const first = await window(port)
-    const v = await first.call<Opened>('apps.openView', { appId: 'slider', projectId: 'p1', lease: true })
+    const v = await first.call<Opened>('miniapps.openView', { appId: 'slider', projectId: 'p1', lease: true })
     const pid = v.toolResult._meta!['fixture/served-by']!
-    const unclaimed = await first.call<Opened>('apps.openView', { appId: 'control', projectId: 'p1', lease: true })
+    const unclaimed = await first.call<Opened>('miniapps.openView', { appId: 'control', projectId: 'p1', lease: true })
     first.ws.close()
     await first.gone()
     const back = await window(port)
-    expect(await back.call<{ missing: string[] }>('apps.holdViews', { instanceIds: [v.instanceId, 'm1.other-machine-view-id'] })).toEqual({ missing: [] })
+    expect(await back.call<{ missing: string[] }>('miniapps.holdViews', { instanceIds: [v.instanceId, 'm1.other-machine-view-id'] })).toEqual({ missing: [] })
     await until(() => views.describe(unclaimed.instanceId), (d) => d === null, 8000)
     await until(() => statusOf('control'), (s) => s === 'stopped', 8000)
     expect(statusOf('slider')).toBe('running')
@@ -321,9 +321,9 @@ describe('a pinned view leased to the window (#392)', () => {
     plant('control', { home: 'home' })
     const port = await start({ idleMs: 250 }, 300)
     const old = await window(port)
-    const v = await old.call<Opened>('apps.openView', { appId: 'slider', projectId: 'p1' })
+    const v = await old.call<Opened>('miniapps.openView', { appId: 'slider', projectId: 'p1' })
     const pid = v.toolResult._meta!['fixture/served-by']!
-    const leased = await old.call<Opened>('apps.openView', { appId: 'control', projectId: 'p1', lease: true })
+    const leased = await old.call<Opened>('miniapps.openView', { appId: 'control', projectId: 'p1', lease: true })
     old.ws.close()
     await old.gone()
     await until(() => views.describe(leased.instanceId), (d) => d === null, 8000)

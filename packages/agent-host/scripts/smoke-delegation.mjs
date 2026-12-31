@@ -152,7 +152,7 @@ async function appAccess() {
     const calls = tools(asked)
     console.log(`\n── Trial ${i}: tool calls ──\n` + (calls.join('\n') || '(none)'))
     console.log('── What it said ──\n' + said(asked).trim().slice(0, 600))
-    const runs = await c.call('apps.runs', { appId: 'counter', projectId: pThere.id })
+    const runs = await c.call('miniapps.runs', { appId: 'counter', projectId: pThere.id })
     const poked = runs.some((r) => r.tool === 'poke' && r.callerSessionId === s.id && r.status === 'ok')
     if (
       verdict([

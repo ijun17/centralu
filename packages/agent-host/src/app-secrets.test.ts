@@ -29,7 +29,7 @@ let consoleText: string[] = []
 
 const ref: MiniappRef = { projectId: 'p1', appId: 'keys' }
 const info = () => (rt.list() as MiniappInfo[]).find((a) => a.appId === 'keys')!
-const setSecret = (name: string, value: string | null) => rpc('apps.setSecret', { appId: 'keys', projectId: 'p1', name, value })
+const setSecret = (name: string, value: string | null) => rpc('miniapps.setSecret', { appId: 'keys', projectId: 'p1', name, value })
 const envSeen = async () => {
   const out = await rt.call(ref, 'env', {}, { kind: 'session', sessionId: 's1' })
   const text = out.result?.content.map((c) => (c.type === 'text' ? c.text : '')).join('') ?? ''
@@ -58,7 +58,7 @@ function make(timing: Record<string, number> = {}) {
   rt.refresh()
   onMiniappListChanged(rt, () => {
     broadcasts++
-    events.push({ type: 'external_apps_changed' })
+    events.push({ type: 'miniapps_changed' })
   })
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 }
@@ -206,9 +206,9 @@ describe('the value is left nowhere inside the host', () => {
 
     const places: Record<string, string> = {
       'mini app log': readFileSync(logFile, 'utf8'),
-      'run records': JSON.stringify(await rpc('apps.runs', { appId: 'keys', projectId: 'p1', limit: 100 })),
-      'error bundles': JSON.stringify(await rpc('apps.errors', { appId: 'keys', projectId: 'p1' })) + JSON.stringify(bundles),
-      'mini app list': JSON.stringify(await rpc('apps.list', {})),
+      'run records': JSON.stringify(await rpc('miniapps.runs', { appId: 'keys', projectId: 'p1', limit: 100 })),
+      'error bundles': JSON.stringify(await rpc('miniapps.errors', { appId: 'keys', projectId: 'p1' })) + JSON.stringify(bundles),
+      'mini app list': JSON.stringify(await rpc('miniapps.list', {})),
       broadcasts: JSON.stringify(events) + JSON.stringify(changedRefs),
       'host console': consoleText.join('\n'),
       'setSecret reply': JSON.stringify(reply),
@@ -233,8 +233,8 @@ describe('the value is left nowhere inside the host', () => {
 
     const places: Record<string, string> = {
       refusal: JSON.stringify(refused),
-      'error bundles': JSON.stringify(await rpc('apps.errors', { appId: 'keys', projectId: 'p1' })) + JSON.stringify(bundles),
-      'mini app list': JSON.stringify(await rpc('apps.list', {})),
+      'error bundles': JSON.stringify(await rpc('miniapps.errors', { appId: 'keys', projectId: 'p1' })) + JSON.stringify(bundles),
+      'mini app list': JSON.stringify(await rpc('miniapps.list', {})),
       check: check.text,
       broadcasts: JSON.stringify(events),
       'host console': consoleText.join('\n'),

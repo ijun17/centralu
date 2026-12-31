@@ -135,7 +135,7 @@ describe('trust', () => {
   })
 })
 
-describe('an app off on this computer (apps.setOff, #1938)', () => {
+describe('an app off on this computer (miniapps.setOff, #1938)', () => {
   it("is taken from its own project's sessions and from one that attached it, refused by name, and given back when on", async () => {
     const own = await create(beta, 'claude')
     const ownOpts = claude.last()
@@ -145,22 +145,22 @@ describe('an app off on this computer (apps.setOff, #1938)', () => {
     expect([servers(ownOpts), servers(otherOpts)]).toEqual([['app-board', 'app-secret'], ['app-board']])
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
 
-    await rpc('apps.setOff', { appId: 'board', projectId: beta, off: true })
+    await rpc('miniapps.setOff', { appId: 'board', projectId: beta, off: true })
     expect(store.settings.appSetting(`miniapp_off:${beta}/board`)).toBe('1')
     await eventually(() => servers(ownOpts)!.length === 1 && servers(otherOpts)!.length === 0)
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
-    expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
+    expect(await rpc('miniapps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
     expect((await find(other.id)).text).not.toContain('beta/board')
     expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps).") })
     expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps).") })
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
-    await rpc('apps.setOff', { appId: 'board', projectId: beta, off: false })
+    await rpc('miniapps.setOff', { appId: 'board', projectId: beta, off: false })
     expect(store.settings.appSetting(`miniapp_off:${beta}/board`)).toBeNull()
     await eventually(() => servers(ownOpts)!.length === 2 && servers(otherOpts)!.length === 1)
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
-    await expect(rpc('apps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such mini app/)
+    await expect(rpc('miniapps.setOff', { appId: 'nope', projectId: beta, off: true })).rejects.toThrow(/no such mini app/)
   })
 })
 
@@ -176,7 +176,7 @@ describe('a mini app whose "Used in" list is empty (#3018)', () => {
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
     await attach(other.id, 'beta/board')
     expect((await call(other.id, 'board', 'peek')).isError).toBe(false)
-    await rpc('apps.setOff', { appId: 'board', projectId: beta, off: true })
+    await rpc('miniapps.setOff', { appId: 'board', projectId: beta, off: true })
     await eventually(() => board()?.status === 'stopped')
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
   })

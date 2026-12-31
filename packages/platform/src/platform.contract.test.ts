@@ -957,13 +957,13 @@ describe('Platform contract: app screen (web + real host)', () => {
       await waitFor(() => platform.sessions.list().then(() => true).catch(() => false))
       const { instanceId } = views.open({ projectId: 'p1', appId: 'notes' }, 'ui://notes/board')
 
-      const frame = await platform.apps.viewFrame({ appId: 'notes', instanceId, projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })
+      const frame = await platform.miniapps.viewFrame({ appId: 'notes', instanceId, projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })
       expect(frame.url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/[\\w-]{43}/views/${instanceId}/$`))
       expect(frame.sandbox.csp.connectDomains).toEqual([])
-      await expect(platform.apps.viewFrame({ appId: 'other', instanceId, projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
-      await expect(platform.apps.viewFrame({ appId: 'notes', instanceId, hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
+      await expect(platform.miniapps.viewFrame({ appId: 'other', instanceId, projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
+      await expect(platform.miniapps.viewFrame({ appId: 'notes', instanceId, hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
 
-      const res = await platform.apps.readResource({ appId: 'notes', uri: 'ui://notes/data', projectId: 'p1', instanceId })
+      const res = await platform.miniapps.readResource({ appId: 'notes', uri: 'ui://notes/data', projectId: 'p1', instanceId })
       expect(res.contents[0]).toMatchObject({ uri: 'ui://notes/data', text: '<p>v</p>' })
       expect(reads.at(-1)).toBe('p1/notes ui://notes/data')
     } finally {
@@ -1037,10 +1037,10 @@ describe('Platform contract: tool call from a screen (web + real host + real app
 
       await expect(platform.appViews.callTool('control', 'control_notify', { text: 'x' })).rejects.toThrow(/There is no such mini app: user\/control/)
 
-      await waitFor(() => heard.some((e) => e.type === 'external_app_state_changed'))
-      const changed = heard.filter((e) => e.type === 'external_app_state_changed')
+      await waitFor(() => heard.some((e) => e.type === 'miniapp_state_changed'))
+      const changed = heard.filter((e) => e.type === 'miniapp_state_changed')
       for (const e of changed) {
-        expect(e).toEqual({ type: 'external_app_state_changed', appId: 'slider', projectId: project.id, cause: { kind: 'view', instanceId: 'frame-contract' } })
+        expect(e).toEqual({ type: 'miniapp_state_changed', appId: 'slider', projectId: project.id, cause: { kind: 'view', instanceId: 'frame-contract' } })
       }
     } finally {
       off()
@@ -1069,19 +1069,19 @@ describe('Platform contract: external app list (web + real host)', () => {
     const rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
     const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    onMiniappListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
+    onMiniappListChanged(rt, () => server.broadcast({ type: 'miniapps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const heard: string[] = []
     const off = platform.events.subscribe((e) => void heard.push(e.type))
     try {
       await waitFor(() => platform.sessions.list().then(() => true).catch(() => false))
-      expect((await platform.apps.list()).map((a) => [a.appId, a.projectId, a.status])).toEqual([['notes', project.id, 'untrusted']])
+      expect((await platform.miniapps.list()).map((a) => [a.appId, a.projectId, a.status])).toEqual([['notes', project.id, 'untrusted']])
 
       await mgr.projects.registry.setProjectTrusted(project.id, true)
       rt.refresh()
-      await waitFor(() => heard.includes('external_apps_changed'))
-      expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
+      await waitFor(() => heard.includes('miniapps_changed'))
+      expect((await platform.miniapps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
     } finally {
       off()
       await platform.dispose()
@@ -1135,22 +1135,22 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
 
       const v = await platform.appViews.openView('slider', project.id)
       expect(v).toMatchObject({ tool: 'home', resourceUri: 'ui://fixture/main', toolInput: {}, toolResult: { structuredContent: { interval: 5 } } })
-      const frame = await platform.apps.viewFrame({ appId: 'slider', instanceId: v.instanceId, projectId: project.id, hostOrigin })
+      const frame = await platform.miniapps.viewFrame({ appId: 'slider', instanceId: v.instanceId, projectId: project.id, hostOrigin })
       expect(frame.url).toContain(`/views/${v.instanceId}/`)
       expect(views.list().find((o) => o.id === v.instanceId)?.leased).toBe(true)
-      expect((await platform.apps.holdViews({ instanceIds: [v.instanceId] })).missing).toEqual([])
-      expect((await platform.apps.runs({ appId: 'slider', projectId: project.id })).map((r) => [r.id, r.tool, r.callerKind, r.status])).toEqual([[v.runId, 'home', 'view', 'ok']])
+      expect((await platform.miniapps.holdViews({ instanceIds: [v.instanceId] })).missing).toEqual([])
+      expect((await platform.miniapps.runs({ appId: 'slider', projectId: project.id })).map((r) => [r.id, r.tool, r.callerKind, r.status])).toEqual([[v.runId, 'home', 'view', 'ok']])
 
       await expect(platform.appViews.openView('plain', project.id)).rejects.toThrow('declares no _meta.ui.resourceUri')
 
-      await platform.apps.closeView({ instanceId: v.instanceId })
-      await expect(platform.apps.viewFrame({ appId: 'slider', instanceId: v.instanceId, projectId: project.id, hostOrigin })).rejects.toThrow(/not open/)
-      expect((await platform.apps.holdViews({ instanceIds: [v.instanceId] })).missing).toEqual([v.instanceId])
+      await platform.miniapps.closeView({ instanceId: v.instanceId })
+      await expect(platform.miniapps.viewFrame({ appId: 'slider', instanceId: v.instanceId, projectId: project.id, hostOrigin })).rejects.toThrow(/not open/)
+      expect((await platform.miniapps.holdViews({ instanceIds: [v.instanceId] })).missing).toEqual([v.instanceId])
 
       expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('running')
-      await platform.apps.restart({ appId: 'slider', projectId: project.id })
+      await platform.miniapps.restart({ appId: 'slider', projectId: project.id })
       expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('stopped')
-      await expect(platform.apps.restart({ appId: 'ghost', projectId: project.id })).rejects.toThrow(/ghost/)
+      await expect(platform.miniapps.restart({ appId: 'ghost', projectId: project.id })).rejects.toThrow(/ghost/)
     } finally {
       await platform.dispose()
       await mgr.tenure.disposeAll()
@@ -1178,25 +1178,25 @@ describe('Platform contract: app secrets (web + real host)', () => {
     const rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
     const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    onMiniappListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
+    onMiniappListChanged(rt, () => server.broadcast({ type: 'miniapps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const heard: string[] = []
     const off = platform.events.subscribe((e) => void heard.push(e.type))
-    const slots = async () => (await platform.apps.list()).find((a) => a.appId === 'keys')?.secrets
+    const slots = async () => (await platform.miniapps.list()).find((a) => a.appId === 'keys')?.secrets
     try {
       await waitFor(() => platform.sessions.list().then(() => true).catch(() => false))
       expect(await slots()).toEqual([{ name: 'API_KEY', set: false }])
 
-      await platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: VALUE })
-      await waitFor(() => heard.includes('external_apps_changed'))
+      await platform.miniapps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: VALUE })
+      await waitFor(() => heard.includes('miniapps_changed'))
       expect(await slots()).toEqual([{ name: 'API_KEY', set: true }])
-      expect(JSON.stringify(await platform.apps.list())).not.toContain(VALUE)
+      expect(JSON.stringify(await platform.miniapps.list())).not.toContain(VALUE)
 
-      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'NOPE', value: VALUE })).rejects.toThrow('This mini app does not declare a secret named NOPE')
-      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: '' })).rejects.toThrow('Enter a value, or clear the secret instead')
-      await expect(platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: 'abc' })).rejects.toThrow('A secret needs at least 4 characters')
-      await platform.apps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: null })
+      await expect(platform.miniapps.setSecret({ appId: 'keys', projectId: project.id, name: 'NOPE', value: VALUE })).rejects.toThrow('This mini app does not declare a secret named NOPE')
+      await expect(platform.miniapps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: '' })).rejects.toThrow('Enter a value, or clear the secret instead')
+      await expect(platform.miniapps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: 'abc' })).rejects.toThrow('A secret needs at least 4 characters')
+      await platform.miniapps.setSecret({ appId: 'keys', projectId: project.id, name: 'API_KEY', value: null })
       expect(await slots()).toEqual([{ name: 'API_KEY', set: false }])
     } finally {
       off()

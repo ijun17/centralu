@@ -69,7 +69,7 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
   })
   externalApps.refresh()
   store.projectRoots.onChanged(() => externalApps.refresh())
-  onMiniappListChanged(externalApps, () => push({ type: 'external_apps_changed' }))
+  onMiniappListChanged(externalApps, () => push({ type: 'miniapps_changed' }))
   const linkedApps = new LinkedMiniapps()
   deps.sessions.attachRuntime(externalApps, { linked: linkedApps })
   const projectNameHere = (id: string): string => store.projects.listProjects().find((p) => p.id === id)?.name ?? id
@@ -102,7 +102,7 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
     linked: {
       read: () => readJsonList(store.settings.appSetting(LINKED_VIEWS_KEY), z.string()),
       write: (ids) => store.settings.setAppSetting(LINKED_VIEWS_KEY, JSON.stringify(ids)),
-      close: (instanceId) => deps.views.call('apps.closeView', { instanceId }),
+      close: (instanceId) => deps.views.call('miniapps.closeView', { instanceId }),
     },
   })
   const inlineViews: InlineViews = attachInlineViews(deps.sessions, externalApps, views)

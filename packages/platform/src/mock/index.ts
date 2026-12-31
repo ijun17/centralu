@@ -103,13 +103,12 @@ export class MockPlatform implements Platform {
   readonly assistant: HostCalls['assistant'] = { ...this.assistantMock.assistant, ...this.handoffMock.assistant }
   readonly grid = this.gridMock.grid
   readonly usage = this.usageMock.usage
-  readonly apps: HostCalls['apps'] = {
-    ...this.appsMock.apps,
-    ...this.appReachMock.apps,
-    ...this.appSettingsMock.apps,
-    ...this.appVersionsMock.apps,
+  readonly miniapps: HostCalls['miniapps'] = {
+    ...this.appsMock.miniapps,
+    ...this.appReachMock.miniapps,
+    ...this.appSettingsMock.miniapps,
+    ...this.appVersionsMock.miniapps,
   }
-  readonly miniapps = this.appSettingsMock.miniapps
   readonly appViews = this.appsMock.appViews
   readonly projects: HostCalls['projects'] = {
     ...this.projectsMock.projects,

@@ -7,7 +7,7 @@ import type { Emit } from './event-bus.js'
 export class AppSettingsMock {
   readonly secretWrites: { appId: string; projectId: string | null; name: string; value: string | null }[] = []
   readonly appUsage = new Map<string, AppUsage>()
-  readonly apps: Pick<HostCalls['apps'], 'permissions' | 'forgetPermission' | 'usage' | 'setOff' | 'setSecret'> = {
+  readonly miniapps: Pick<HostCalls['miniapps'], 'permissions' | 'forgetPermission' | 'usage' | 'setOff' | 'setSecret' | 'setUsedIn'> = {
     permissions: async () => [],
     forgetPermission: async () => {},
     usage: async ({ appId, projectId }) => structuredClone(
@@ -21,7 +21,7 @@ export class AppSettingsMock {
       if (!a) throw new Error(`No such mini app: ${appId}`)
       if (off) Object.assign(a, { off: true, status: 'stopped' })
       else delete a.off
-      this.emit({ type: 'external_apps_changed' })
+      this.emit({ type: 'miniapps_changed' })
     },
     setSecret: async ({ appId, projectId, name, value, machine }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId, machine }))
@@ -34,16 +34,13 @@ export class AppSettingsMock {
       }
       this.secretWrites.push({ appId, projectId, name, value })
       if (slot) slot.set = value !== null
-      this.emit({ type: 'external_apps_changed' })
+      this.emit({ type: 'miniapps_changed' })
     },
-  }
-
-  readonly miniapps: HostCalls['miniapps'] = {
     setUsedIn: async ({ miniappId, projectId, projects }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId: miniappId, projectId }))
       if (!a) throw new Error(noSuchAppText({ projectId, appId: miniappId }))
       a.usedIn = projects
-      this.emit({ type: 'external_apps_changed' })
+      this.emit({ type: 'miniapps_changed' })
     },
   }
 

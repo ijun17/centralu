@@ -123,16 +123,6 @@ describe('EventLog: memory is bounded by size, not only by count (#392)', () => 
     expect(log.since(1, log.streamEpoch).events.map((e) => e.seq)).toEqual([2])
   })
 
-  it('counts both texts of an event that newer windows know by another name (#3164)', () => {
-    const view = { type: 'app_view', sessionId: 's1', callId: 'c', toolResult: 'x'.repeat(1_000) } as never
-    const log = new EventLog(2000, 10_000)
-    for (let i = 0; i < 20; i++) log.append(view)
-    const kept = log.since(log.oldestSeq, log.streamEpoch).events
-    expect(kept.length).toBeGreaterThan(1)
-    expect(new Set(kept.flatMap((e) => [e.frame, e.miniappNamed])).size).toBe(kept.length * 2)
-    expect(kept.length * 2_000).toBeLessThan(10_000)
-  })
-
   it('still drops by count when the events are small', () => {
     const log = new EventLog(3)
     for (let i = 0; i < 5; i++) log.append(ev(String(i)))

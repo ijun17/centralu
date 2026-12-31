@@ -31,7 +31,7 @@ export type TrustMethod =
   | 'projects.list'
   | 'machines.list'
   | 'projects.setTrusted'
-  | 'apps.list'
+  | 'miniapps.list'
   | 'prefs.get'
   | 'prefs.set'
 type Calls = WindowCalls<TrustMethod>
@@ -104,7 +104,7 @@ export class TrustFlow {
 
   private async appsOf(call: Calls, p: ProjectInfo): Promise<MiniappInfo[] | null> {
     try {
-      const apps = await call('apps.list', p.machine ? { machine: p.machine } : {})
+      const apps = await call('miniapps.list', p.machine ? { machine: p.machine } : {})
       return apps.filter((a) => a.projectId === p.id && (a.machine ?? null) === (p.machine ?? null))
     } catch {
       return null
@@ -152,7 +152,7 @@ export class TrustFlow {
 
   listAppGrants(named?: string, project?: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
-      const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
+      const [apps, all] = await Promise.all([call('miniapps.list', {}), readProjects(call)])
       let pool = apps
       if (named?.trim()) {
         const found = this.apps().findApp(apps, all, named, project, this.texts)

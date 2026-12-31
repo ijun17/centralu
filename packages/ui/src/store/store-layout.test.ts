@@ -768,12 +768,12 @@ describe('restoring the workspace saves nothing until it is done', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-lists')
     await mock.workspace.save({ layout: { focusedSessionId: null, view: 'grid', foldedProjects: [p.id], sidebarWidth: 301 } })
-    const list = mock.apps.list.bind(mock.apps)
+    const list = mock.miniapps.list.bind(mock.miniapps)
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
     let reading!: () => void
     const started = new Promise<void>((r) => (reading = r))
-    mock.apps.list = async () => {
+    mock.miniapps.list = async () => {
       reading()
       await held
       return list()
@@ -797,12 +797,12 @@ describe('restoring the workspace saves nothing until it is done', () => {
     const p = await trustedProject(mock,'/tmp/restore-connect')
     mock.heldSessions.set('rc-s1', sessionInfo('rc-s1', { projectId: p.id }))
     await mock.workspace.save({ layout: { focusedSessionId: 'rc-s1', view: 'grid', foldedProjects: [p.id] } })
-    const list = mock.apps.list.bind(mock.apps)
+    const list = mock.miniapps.list.bind(mock.miniapps)
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
     let reading!: () => void
     const started = new Promise<void>((r) => (reading = r))
-    mock.apps.list = async () => {
+    mock.miniapps.list = async () => {
       reading()
       await held
       return list()

@@ -75,7 +75,7 @@ describe('attaching to a platform', () => {
     vi.spyOn(mock.grid, 'get').mockRejectedValue(timedOut())
     vi.spyOn(mock.agents, 'detect').mockRejectedValue(timedOut())
     vi.spyOn(mock.prefs, 'get').mockRejectedValue(timedOut())
-    vi.spyOn(mock.apps, 'list').mockRejectedValue(timedOut())
+    vi.spyOn(mock.miniapps, 'list').mockRejectedValue(timedOut())
     vi.spyOn(mock.themes, 'list').mockRejectedValue(timedOut())
     vi.spyOn(mock.machines, 'list').mockRejectedValue(timedOut())
 

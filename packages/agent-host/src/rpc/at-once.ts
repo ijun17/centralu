@@ -8,7 +8,7 @@ const STARTS_NO_PROGRAM: ReadonlySet<string> = new Set<RpcMethodName>([
   'grid.get',
   'agents.known',
   'prefs.get',
-  'apps.list',
+  'miniapps.list',
   'themes.list',
   'machines.list',
   'workspace.load',

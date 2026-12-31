@@ -95,7 +95,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await hub.router.handle('miniapps.setUsedIn', { projectId: 'm1.p-remote', miniappId: 'board', projects: ['m1.p-remote', 'm1.p-other'] })
     expect(machine.apps!.rt.list().find((a) => a.appId === 'board')?.usedIn).toEqual(['p-remote', 'p-other'])
     await expect(hub.router.handle('miniapps.setUsedIn', { projectId: 'm1.p-remote', miniappId: 'board', projects: ['p-hub'] })).rejects.toThrow()
-    await hub.router.handle('apps.setOff', { projectId: 'm1.p-remote', appId: 'board', off: true })
+    await hub.router.handle('miniapps.setOff', { projectId: 'm1.p-remote', appId: 'board', off: true })
     expect(machine.apps!.rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     const r = await live.call('app-board', 'peek', {})
     expect(r.isError).toBe(true)

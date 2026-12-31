@@ -4,7 +4,6 @@ import {
   callBudgetMs,
   SHOWS_MINIAPP_NAMES,
   SHOWS_HOST_REQUESTS,
-  miniappMethodName,
   errorMessage,
   isRecord,
   parseRpcResult,
@@ -65,7 +64,6 @@ export class RpcClient {
   private readonly cursor = new EventCursor()
   private greeted = false
   private ready = false
-  private miniappNames = false
   private takes: readonly SecretFlag[] = []
   private attempt = 0
   private closed = false
@@ -199,7 +197,6 @@ export class RpcClient {
       const greeted = this.greeted
       this.greeted = true
       this.ready = true
-      this.miniappNames = frame.miniappNames === true
       this.takes = secretFlags(frame)
       this.attempt = 0
       const c = this.cursor.greet(frame)
@@ -278,7 +275,7 @@ export class RpcClient {
   }
 
   private callFrame(id: string, method: RpcMethodName, params: string): string {
-    return `{"kind":"rpc","id":"${id}","method":"${this.miniappNames ? miniappMethodName(method) : method}","params":${params}}`
+    return `{"kind":"rpc","id":"${id}","method":"${method}","params":${params}}`
   }
 
   private failInFlight(reason: string): void {
@@ -309,8 +306,8 @@ export class RpcClient {
     return new Promise<unknown>((resolve, reject) => {
       const ws = this.ready ? this.ws : null
       const timer = this.expire(id, ws ? callBudgetMs(method) : unsentBudgetMs(method))
-      const viewRead = ['apps.viewFrame', 'apps.recoverView', 'apps.inlineReopen', 'apps.inlineViews', 'apps.holdViews'].includes(method) ||
-        (method === 'apps.openView' && 'openKey' in params && typeof params.openKey === 'string')
+      const viewRead = ['miniapps.viewFrame', 'miniapps.recoverView', 'miniapps.inlineReopen', 'miniapps.inlineViews', 'miniapps.holdViews'].includes(method) ||
+        (method === 'miniapps.openView' && 'openKey' in params && typeof params.openKey === 'string')
       this.pending.set(id, { method, viewRead, resolve, reject, timer, queued: ws ? null : body, bytes })
       this.queuedBytes += bytes
       ws?.send(this.callFrame(id, method, body))

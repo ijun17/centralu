@@ -35,8 +35,8 @@ describe('a list read that finishes after the platform was swapped', () => {
     const old = new MockPlatform()
     const next = new MockPlatform()
     const oldList = deferred<MiniappInfo[]>()
-    old.apps.list = () => oldList.promise
-    next.apps.list = async () => [{ appId: 'from-next', projectId: 'p1' } as unknown as MiniappInfo]
+    old.miniapps.list = () => oldList.promise
+    next.miniapps.list = async () => [{ appId: 'from-next', projectId: 'p1' } as unknown as MiniappInfo]
 
     useStore.setState({ platform: old })
     void useStore.getState().refreshExternalApps()
@@ -73,7 +73,7 @@ describe('asks that arrive during a read', () => {
     const platform = new MockPlatform()
     const first = deferred<MiniappInfo[]>()
     const list = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue([])
-    platform.apps.list = list
+    platform.miniapps.list = list
     useStore.setState({ platform })
 
     const a = useStore.getState().refreshExternalApps()

@@ -183,7 +183,7 @@ describe('cleanup at startup', () => {
 })
 
 describe('RPC and project deletion', () => {
-  it('apps.runs returns the record, and deleting a project also erases the records for its apps', async () => {
+  it('miniapps.runs returns the record, and deleting a project also erases the records for its apps', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
     const mgr = testHost(store, adapters, () => {})
     const { id } = await mgr.projects.creation.addProject(projRoot)
@@ -197,9 +197,9 @@ describe('RPC and project deletion', () => {
     })
     rt.refresh()
     const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
-    await rpc('apps.invoke', { appId: 'notes', projectId: id, name: 'echo', args: { text: 'via rpc' } })
+    await rpc('miniapps.invoke', { appId: 'notes', projectId: id, name: 'echo', args: { text: 'via rpc' } })
 
-    const listed = (await rpc('apps.runs', { appId: 'notes', projectId: id })) as AppRun[]
+    const listed = (await rpc('miniapps.runs', { appId: 'notes', projectId: id })) as AppRun[]
     expect(listed).toHaveLength(1)
     expect(listed[0]).toMatchObject({ callerKind: 'view', status: 'ok', argsSummary: '{"text":"via rpc"}' })
 
