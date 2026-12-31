@@ -60,14 +60,12 @@ export const QUEUE = {
   runnerHold: holdConf
     ? {
         workflows: (Array.isArray(holdConf.workflows) ? holdConf.workflows : []).filter((w) => typeof w === 'string' && /^[\w.-]+\.ya?ml$/.test(w)),
-        mainRuns: holdConf.mainRuns === true,
         checkMs: process.env.PROJECT_BOARD_QUEUE_RUNNER_HOLD_MS !== undefined ? Number(process.env.PROJECT_BOARD_QUEUE_RUNNER_HOLD_MS) || 0 : 60_000,
         maxMs: (Number(holdConf.maxMinutes ?? 45) || 45) * 60_000,
       }
     : null,
   guard: guardOn
     ? {
-        maxMainRuns: Math.max(1, Number(process.env.PROJECT_BOARD_QUEUE_MAX_MAIN_RUNS) || Number(guardConf.maxMainRuns ?? 3) || 3),
         reachScript: typeof guardConf.reachScript === 'string' && guardConf.reachScript ? guardConf.reachScript : null,
         setupInputs: (Array.isArray(guardConf.setupInputs) ? guardConf.setupInputs : DEFAULT_SETUP_INPUTS).filter((p) => typeof p === 'string' && p),
       }

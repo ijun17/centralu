@@ -19,10 +19,9 @@
   },
   "queue": {
     "batch": { "min": 1, "max": 4 },
-    "runnerHold": { "workflows": ["release.yml", "shell-release.yml"], "mainRuns": false, "maxMinutes": 45 },
+    "runnerHold": { "workflows": ["release.yml", "shell-release.yml"], "maxMinutes": 45 },
     "flakyJobs": ["windows tests (vitest *)", "host tests, remote Node (windows-2022 *)"],
     "guard": {
-      "maxMainRuns": 3,
       "reachScript": ".github/scripts/ci-changes.mjs"
     },
     "conflicts": {

@@ -8,7 +8,7 @@ import { g, GIT_ENV, gitAsT, githubStandIn } from './git-fixture.test-helpers.js
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
 import { actOnRed } from '../.centralu/apps/project-board/main-report.mjs'
-import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, stateOf, short2, watch, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, short2, watch, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('agents find the board tool for the gh command they would type', { timeout: 60_000 * SLOW }, () => {
   it('names the gh command each tool replaces in its description, and help lists only tools that exist, the same text every time', async () => {
@@ -138,10 +138,10 @@ const issues = (): { title: string; body: string }[] => gh().issues ?? []
 const mainRedNotices = () => notices().filter((e) => e.kind === 'main-red') as unknown as { kind: string; text: string; owner: string | null; to?: string }[]
 
 describe('the main guard finds what broke main after it landed (#1259)', { timeout: 120_000 * SLOW }, () => {
-  it("reads every main run: the newest red over an older green, the newest green over an older red, and counts the unfinished", () => {
+  it("reads every main run: the newest red over an older green, the newest green over an older red", () => {
     const r = (id: number, sha: string, status: string, conclusion: string | null) => ({ id, headSha: sha, status, conclusion })
-    expect(mainVerdict([r(4, 'd', 'in_progress', null), r(3, 'c', 'completed', 'failure'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'completed', 'success')])).toMatchObject({ green: 'a', red: { id: 3 }, unfinished: 1 })
-    expect(mainVerdict([r(3, 'c', 'completed', 'success'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'queued', null)])).toMatchObject({ green: 'c', red: null, unfinished: 1 })
+    expect(mainVerdict([r(4, 'd', 'in_progress', null), r(3, 'c', 'completed', 'failure'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'completed', 'success')])).toMatchObject({ green: 'a', red: { id: 3 } })
+    expect(mainVerdict([r(3, 'c', 'completed', 'success'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'queued', null)])).toMatchObject({ green: 'c', red: null })
   })
 
   it('suspects only a commit whose files reach the failed jobs, and blames a suspect only between a green and a red probe', () => {
@@ -297,22 +297,6 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(writes().map(short2)).toContain(`delete ${probe(repo.shas[0]!)}`)
   })
 
-  it("holds landing while more of main's full runs than allowed are unfinished, and lands once they finish", async () => {
-    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
-    landed(repo.shas[0]!)
-    const going = (id: number) => ({ ...mainRun(id, repo.shas[0]!, null), status: 'in_progress' })
-    guardRuntime(repo, { branchRuns: { main: [going(994), going(993), going(992), mainRun(980, repo.green, 'success')] } }, { PROJECT_BOARD_QUEUE_MAX_MAIN_RUNS: '2', ...NO_TIERS })
-    await call('merge_queue')
-    await until(() => guardOnDisk().unfinished === 3, 'the count')
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    const held = await call('merge_queue')
-    expect(held.text).toContain("Landing held: 3 of main's full runs unfinished (at most 2, #1259).")
-    await polls(11)
-    expect(writes().map(short2)).not.toContain('merge 77')
-    patchGh((s) => (s.branchRuns.main = [going(994), mainRun(993, repo.shas[0]!, 'success'), mainRun(992, repo.shas[0]!, 'success'), mainRun(980, repo.green, 'success')]))
-    await until((x) => stateOf(x) === 'merged', 'the landing')
-  })
-
   it('bisects otherwise: the full tier on the middle commit, then on the next, and the culprit is the first that fails', async () => {
     const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
     const [, c2, c3, c4] = repo.shas as [string, string, string, string]
@@ -337,7 +321,7 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(issues()[0]!.title).toBe('Main is red since #83 feat(apps): change 83')
   })
 
-  it('starts a probe once its branch shows the commit, and once more when the run that came is on another commit (#2201)', async () => {
+  it('starts a probe once its branch shows the commit (#2201)', async () => {
     const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
     const [, c2, c3, c4] = repo.shas as [string, string, string, string]
     const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
@@ -346,7 +330,6 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
       branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')] },
       headStale: { n: 2 },
-      dispatchStale: 1,
       on: {
         [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'success')] } },
         [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(992, c3, 'failure')] } },
@@ -355,12 +338,11 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect')
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c3 })
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c2), probe(c3)])
+    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c3)])
     expect(gh().headReads).toBeGreaterThanOrEqual(3)
-    expect(writes().filter((w) => w[0] === 'cancel' && w[1] === '960')).toHaveLength(1)
   })
 
-  it('starts a probe again for a run that came cancelled even after a stray run used up its restart (#2201)', async () => {
+  it('starts a probe again once for a run that came cancelled, then gives up', async () => {
     const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
     const [, c2, , c4] = repo.shas as [string, string, string, string]
     const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
@@ -368,12 +350,11 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     guardRuntime(repo, {
       branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')] },
-      dispatchStale: 1,
       on: { [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'cancelled')] } } },
     })
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect to give up')
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c2), probe(c2)])
+    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c2)])
   })
 
   it('does nothing while main is green, and keeps the app running while main has a run going', async () => {
@@ -515,16 +496,16 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     }
   })
 
-  it("counts main's unfinished runs while GitHub refuses the issue, so a report that waits holds no landing", async () => {
+  it("follows main's runs while GitHub refuses the issue", async () => {
     const repo = twoCommits()
     const [a, b] = repo.shas as [string, string]
     seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
     const going = { ...mainRun(991, b, null), status: 'in_progress' }
     const { branchRuns, jobs } = redOn(repo, a)
     guardRuntime(repo, { branchRuns: { main: [going, ...branchRuns.main] }, jobs, issuesDown: 'before' })
-    await until(() => !!guardOnDisk().acting && guardOnDisk().unfinished === 1, 'the report that waits')
+    await until(() => !!guardOnDisk().acting && guardOnDisk().pending === true, 'the report that waits')
     patchGh((s) => (s.branchRuns.main[0] = mainRun(991, b, 'success')))
-    await until(() => guardOnDisk().unfinished === 0, 'the count')
+    await until(() => guardOnDisk().pending === false, 'the end of the run')
     expect(guardOnDisk().acting).toMatchObject({ red: a })
     expect(mainRedNotices()).toEqual([])
   })

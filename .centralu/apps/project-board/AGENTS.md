@@ -241,13 +241,8 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   a failure alone in a batch on this head), whatever CI says yet: a quick run still going, not reported, failed or green, a record handed
   over with integrate, or a full run. A batch takes an item whose quick run is still going too, so the item must not be in `ci`:
   it is no candidate. It is polled again
-  like any attention, and once the title is shortened the next poll carries on, with no new push. To make that true, the board
-  app is kept running for it (`queueBusy`, `holdsApp`): an item in attention `subject` counts as work for `SUBJECT_HOLD_MS` (6 hours)
-  from when it began (`attentionAt`, set with the notice and cleared when it leaves attention), where every other attention waits for a
-  push or a person and holds nothing. The bound is the cost: a pull request nobody shortens would otherwise keep the app polling for
-  good; after it the item is still polled whenever the app runs for another reason. The watch command exits once with the
-  notice, as for any attention (that is how a session without the posted notice hears it), and run again (`--after` the seq it
-  names) it waits and drives the queue, since an item in attention is still left. The length is counted in
+  like any attention, and once the title is shortened the next poll carries on, with no new push. The app is not kept running for it, so
+  the message says to call `merge_queue` once the title is shorter: any call starts the app, and it polls. The length is counted in
   characters (code points) of `squashSubject` (queue.mjs, with `SUBJECT_MAX` and `longSubject`: the one definition that
   `queue_merge`, the poll, a batch's build and landing all read). Only the CI workflows' own checks count (`readWorkflowChecks`, their
   check suites: a release job of the same name is not CI, #624), and the run to rerun is the PR's own
@@ -299,7 +294,7 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   open screen and no call after 5 minutes unless it says it is busy (packages/agent-host/app-template/AGENTS.md "Background work"): the manifest declares
   `uses.background`, and this server holds busy exactly while the queue has an item waiting or in CI, or a batch
   with its end to do (not one needing attention: it waits on a session, and one forgotten would keep the app polling
-  for good; except one in attention `subject`, for 6 hours: it waits on a title edit only a poll sees, #1593) (`queueBusy`, after every tick and every change a tool makes; the row's Stop icon says "Running: merge queue, N
+  for good) (`queueBusy`, after every tick and every change a tool makes; the row's Stop icon says "Running: merge queue, N
   items"), so the queue carries on overnight with nothing open (#1236). The queue has two drivers: this server, and
   the **watch command** a session runs in the background. One drives at a time through `merge-queue.lease.json` (renewed
   every tick and before every write, free after 3 minutes of silence or as soon as its process is gone,
@@ -659,9 +654,9 @@ default 4: the owner's, 2026-10-19, this repository's too).
   others (`batchless`). A rate limit, no network, no login or a 5xx before that pauses and builds the same batch again from the start.
   With two or more merged, the branch is read until it shows the last step's commit (`branchShows`, dispatch.mjs: six reads a second apart),
   since a `workflow_dispatch` names a branch and GitHub resolved it to the commit before the merges in run 43113309704 (#2201: the batch
-  waited 15 minutes for a run that could not come). A run found on the branch on another commit, with none on the batch's, is cancelled (it holds a full run's runners) and CI is started
-  once more, and the batch's line says so (`strayRuns`, `cancelStray`; `redispatched`). The main guard's probes and the full tier of a pull request the queue cannot batch start the same way
-  (`dispatchOn` is the one way the queue starts CI); a probe counts its stray restart (`strays`) apart from its restart for a cancelled run (`tries`). The CI
+  waited 15 minutes for a run that could not come). A run that starts on another commit all the same is not the batch's:
+  after 15 minutes with no run of its own the batch is dropped. The main guard's probes and the full tier of a pull request the queue
+  cannot batch start the same way (`dispatchOn` is the one way the queue starts CI). The CI
   workflows are started on the branch (`workflow_dispatch`); an outage there pauses the queue
   and the batch is built again; GitHub refusing it (no trigger, no permission) ends the batch before anything is cancelled, and
   each member is tried alone once, then its session is told in GitHub's words (`alone`).
@@ -717,9 +712,9 @@ default 4: the owner's, 2026-10-19, this repository's too).
   batch's tree after it (a driver stopped before writing it down), it counts as landed. The batch
   branch is deleted when the batch ends, whatever the end, but only once the queue has written down
   that it made it (`branchMade`), and only while it is still the driver.
-- **No new batch while a release or main's run waits for a runner** (#2115, 2026-11-07: a release rehearsal's last job
+- **No new batch while a release waits for a runner** (#2115, 2026-11-07: a release rehearsal's last job
   waited more than 30 minutes behind 40 running jobs). With `queue.runnerHold` in project.json (`workflows`: release workflow
-  files; `mainRuns`: main's full tier, the guard's runs, off in this repository's project.json because after every landing a main run has queued jobs, which would come close to serialising the queue; `maxMinutes`, 45), the tick forms no new batch while a run of one of
+  files; `maxMinutes`, 45), the tick forms no new batch while a run of one of
   those, not finished, has a job whose status is `queued` (`holdBatches`, `runnerPressure`, queue-driver.mjs; asked at most once a
   minute, and a GitHub that cannot be asked holds nothing). A batch's run of the quick tier is work nobody waits on, and GitHub
   schedules queued jobs without priority. The items are polled as ever, a running batch goes on, landing is not held, and
@@ -851,14 +846,11 @@ last fully green commit of main), `pending` (main's newest push run still going)
 looked into).
 
 - **Main's state** (`mainVerdict`): build.yml's push runs on the default branch, newest first. A run
-  on main is never cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false
-  for `refs/heads/main`, #1259 review), so every landed commit's full run finishes and is seen. One
+  that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`),
+  but one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
+  commit has a finished full run: the next one that finishes speaks for it. One
   still running (or cancelled by hand) says nothing; the newest that passed is `green`; the newest
-  that failed, when newer than it, is the red to look into; `unfinished` counts those still going.
-- **Holding landing**: while more than `queue.guard.maxMainRuns` (3) of main's full runs are
-  unfinished, the queue lands nothing and moves nothing (`tick` answers `held`; `merge_queue` says
-  "Landing held: N of main's full runs unfinished"): each landing adds a full run, and the runners
-  are shared.
+  that failed, when newer than it, is the red to look into.
 - **One guard per repository (#2087, 2026-11-06)**: reverts #2079 and #2084 were filed by the guard of the board app on a second
   machine, started because sessions there open pull requests; the maintainer's queue knew nothing of them. The lease is per data
   folder, so it cannot tell two machines apart; the guard therefore runs only in an instance that has work of its own
@@ -999,7 +991,7 @@ looked into).
   are, and seen by its watch command. Both landed by hand: only the issue remains. The hunt then ends `reported`.
 - **A report begun is finished** (#3324): what it says is noted (`guard.acting`) before the issue is filed, and one write adds the
   message, ends the hunt and clears the note (nothing when the note is no longer this red's: another driver finished it). The guard finishes a noted report before
-  it judges main again, whatever main's state is now; main's runs are counted at every step, so a report GitHub refuses holds no landing.
+  it judges main again, whatever main's state is now; main's runs are read at every step all the same.
   Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (its title, and the red commit in
   its body), so a stop, or an answer of GitHub's that was lost, does not file it again.
 - **The release** still needs a fully green commit: its CI gate reads main's own push run (always
@@ -1007,8 +999,7 @@ looked into).
   "refuses to tag a commit whose only green run is a batch's quick run …").
 - **Keeping running**: the board holds busy while main's newest run is going or a hunt is under way
   (`queueBusy`), so the guard sees the full run that follows a landing.
-- `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`), `PROJECT_BOARD_QUEUE_GUARD_MS`, `PROJECT_BOARD_QUEUE_PROBE_MS`
-  and `PROJECT_BOARD_QUEUE_MAX_MAIN_RUNS` are for tests only.
+- `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`), `PROJECT_BOARD_QUEUE_GUARD_MS` and `PROJECT_BOARD_QUEUE_PROBE_MS` are for tests only.
   Tests: `tooling/project-board-queue-guard.test.ts` ("the main guard …"), with a real git checkout and a
   fake `gh`.
 
@@ -1348,7 +1339,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `plan-items.mjs`, `close-tools.mjs` — the items an issue's body plans (pure), and `close_issue` with the check `queue_merge` makes of what a pull request closes (#2488).
 - `answers.mjs` — the owner's saved answers: save, delete, mark recorded (pure; decision-tools.mjs keeps them in the data folder).
 - `stand-in.mjs` — whether the full run a skipped run names stands for a tree (`standIn`), for the queue and the release (#3034).
-- `dispatch.mjs` — the one way the queue starts CI on a branch (`dispatchOn`, `branchShows`), and the runs that came of it on another commit (`strayRuns`, `cancelStray`) (#2201).
+- `dispatch.mjs` — the one way the queue starts CI on a branch (`dispatchOn`, `branchShows`) (#2201).
 - `read-back.mjs` — `readBack`: what GitHub shows after a write whose answer was lost.
 - `stack.mjs`, `git.mjs` — rebase_stack's procedure (the queue runs it too, for a stack top), and local git through `runProgram`.
 - `system.mjs` — the app's one door for starting programs (`runProgram`, `stopTree`: gh, git, Node, the conflict commands, pre-pr's script).

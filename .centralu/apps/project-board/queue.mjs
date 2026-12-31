@@ -12,12 +12,10 @@ export function longSubject(pr) {
   return length > SUBJECT_MAX ? { subject, length } : null
 }
 export const longSubjectText = (long) => `the squash subject "${long.subject}" is ${long.length} characters, over ${SUBJECT_MAX}. Shorten the title.`
-export const SUBJECT_HOLD_MS = 6 * 3_600_000
-export const holdsApp = (item, now) => item.state === 'attention' && item.reason?.kind === 'subject' && now - Date.parse(item.attentionAt ?? '') < SUBJECT_HOLD_MS
 const subjectAttention = (n, { subject, length }) =>
   attention(
     'subject',
-    `${n}: the squash subject "${subject}" is ${length} characters, over ${SUBJECT_MAX}. Shorten the PR title; the queue carries on by itself (the board app keeps polling it for ${SUBJECT_HOLD_MS / 3_600_000} hours, and a watch command run again does too).`,
+    `${n}: the squash subject "${subject}" is ${length} characters, over ${SUBJECT_MAX}. Shorten the PR title, then call merge_queue once: the queue looks at it again and carries on by itself.`,
   )
 export const POLL_MS = { waiting: 15_000, ci: 90_000, acted: 60_000, attention: 120_000, error: 60_000 }
 const NO_CI_MS = 15 * 60_000
@@ -39,9 +37,11 @@ export function normalize(q) {
   if (!q || typeof q !== 'object') return base
   const batches = Array.isArray(q.batches) ? q.batches.filter((b) => b && Number.isInteger(b.id) && namesRepo(b.repo) && Array.isArray(b.members)).map((b) => ({ steps: [], cancelled: [], reruns: {}, landed: 0, ...b })) : []
   const running = new Set(batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => b.id))
+  const { batchOff: _batchOff, ...kept } = q
+  if (kept.guard) delete kept.guard.unfinished
   return {
     ...base,
-    ...q,
+    ...kept,
     seq: Number.isFinite(q.seq) ? q.seq : 0,
     acksFrom: Number.isInteger(q.acksFrom) ? q.acksFrom : Number.isFinite(q.seq) ? q.seq : 0,
     batchSeq: Number.isInteger(q.batchSeq) ? q.batchSeq : Math.max(0, ...batches.map((b) => b.id)),

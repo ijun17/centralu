@@ -789,7 +789,7 @@ describe('what the merge queue decides with two tiers of CI', () => {
       expect(long).toMatchObject({ state: 'attention', reason: { kind: 'subject' } })
       expect(long.quick).toBeUndefined()
       expect(long.reason.text).toContain(subjectOf(55))
-      expect(long.reason.text).toContain('is 73 characters, over 72. Shorten the PR title; the queue carries on by itself (the board app keeps polling it for 6 hours')
+      expect(long.reason.text).toContain('is 73 characters, over 72. Shorten the PR title, then call merge_queue once')
       const q = queueOf({ ...fresh({ state: long.state, ci: { head: SHA, verdict: 'quick', runs: [], batchable: true } }) })
       expect(batchCandidates(q, { max: 4, tiers: true })).toEqual([])
       expect(ci({ pr: titled(54) })).toEqual({ state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } })
@@ -1204,20 +1204,6 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
     expect(queueBusy(q)).toBe(null)
     q.batches.push({ id: 1, state: 'landing', members: [{ pr: 77 }] })
     expect(queueBusy(q)).toBe('merge queue, a batch finishing')
-  })
-
-  it('is busy for an item in attention `subject` for six hours from when it began, and not for another attention', () => {
-    const q = emptyQueue()
-    const began = '2026-10-26T10:00:00.000Z'
-    const at = (hours: number) => Date.parse(began) + hours * 3_600_000
-    q.items.push({ ...fresh(), state: 'attention', reason: { kind: 'subject', text: 'x' }, attentionAt: began }, { ...fresh({ pr: 78 }), state: 'attention', reason: { kind: 'failed', text: 'x' }, attentionAt: began })
-    expect(queueBusy(q, at(1))).toBe('merge queue, 1 item')
-    expect(queueBusy(q, at(5.9))).toBe('merge queue, 1 item')
-    expect(queueBusy(q, at(6.1))).toBe(null)
-    delete q.items[0].attentionAt
-    expect(queueBusy(q, at(1))).toBe(null)
-    q.items[0].state = 'ci'
-    expect(queueBusy(q, at(1))).toBe('merge queue, 1 item')
   })
 
   it("writes the lease on the system clock, which another process shares, not on the queue's stepped one (#1656)", async () => {

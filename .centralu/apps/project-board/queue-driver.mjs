@@ -44,7 +44,6 @@ import {
   OUTAGE_LIMIT,
   errorReason,
   handoffReason,
-  holdsApp,
   itemKey,
   lowerFailureCounts,
   normalize,
@@ -151,8 +150,8 @@ export function guardStatus(dir, now = clock()) {
 }
 
 export const WORKING = new Set(['waiting', 'ci'])
-export function queueBusy(q, now = clock()) {
-  const active = q.items.filter((i) => WORKING.has(i.state) || holdsApp(i, now)).length
+export function queueBusy(q) {
+  const active = q.items.filter((i) => WORKING.has(i.state)).length
   if (active) return `merge queue, ${plural(active, 'item')}`
   if (activeBatch(q)) return 'merge queue, a batch finishing'
   if (q.guard?.passive) return null
@@ -168,7 +167,7 @@ export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act
   if (q.guard?.nextAt && Date.parse(q.guard.nextAt) > now) return { did: 'wait' }
   const { drives, why } = guardDrives(q, now, role)
   if (!drives) {
-    if (q.guard?.passive?.why !== why) updateQueue(dir, (fq) => (fq.guard = { ...(fq.guard ?? {}), pending: false, unfinished: 0, passive: { at: new Date(now).toISOString(), why } }))
+    if (q.guard?.passive?.why !== why) updateQueue(dir, (fq) => (fq.guard = { ...(fq.guard ?? {}), pending: false, passive: { at: new Date(now).toISOString(), why } }))
     return { did: 'passive', why }
   }
   if (q.guard?.passive) updateQueue(dir, (fq) => void delete fq.guard?.passive)
@@ -653,10 +652,6 @@ async function runnerPressure(conf, now) {
     const repo = config.repository
     const lists = []
     for (const wf of conf.workflows) lists.push([wf, await workflowRuns(repo, wf)])
-    if (conf.mainRuns && QUEUE.guard) {
-      const { defaultBranch } = await readRepo(repo)
-      lists.push(["main's full tier", await workflowRuns(repo, 'build.yml', { event: 'push', branch: defaultBranch })])
-    }
     const live = new Set()
     let found = null
     for (const [name, runs] of lists) {
@@ -678,7 +673,7 @@ async function runnerPressure(conf, now) {
 
 async function holdBatches(dir, now) {
   const conf = QUEUE.runnerHold
-  if (!conf || (!conf.workflows.length && !conf.mainRuns)) return false
+  if (!conf?.workflows.length) return false
   const q = readQueue(dir)
   const read = await runnerPressure(conf, now)
   if (!read) {
@@ -731,7 +726,6 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
     return { did: 'idle' }
   }
   if (q.pause && Date.parse(q.pause.until) > now) return { did: 'paused', until: q.pause.until }
-  if (QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns) return { did: 'held', unfinished: q.guard.unfinished }
   if (!takeLease(dir, holder, systemNow())) return { did: 'busy', holder: readLease(dir)?.holder ?? null }
   q = readQueue(dir)
   if (watchStalls(q, now, { ref })) {

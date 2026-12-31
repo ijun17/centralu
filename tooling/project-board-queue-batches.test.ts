@@ -106,26 +106,6 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-1'])
   })
 
-  it('starts CI once more when the run that came is on another commit, says so, and does so only once', async () => {
-    runtime(batchState({ dispatchStale: 5 }))
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until(() => batchEvents().some((t) => t.includes('it was started again')), 'the second dispatch')
-    await morePolls(6)
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-1', 'queue/batch-1'])
-    expect(batchEvents().filter((t) => t.includes('it was started again'))).toEqual([`Batch queue/batch-1: CI started on another commit than the batch's batch-b (GitHub did not show the branch there yet), so it was started again.`])
-    expect(batchesOnDisk()[0].redispatched).toBeTruthy()
-    expect(writes().filter((w) => w[0] === 'cancel' && w[1] === '960')).toHaveLength(1)
-  })
-
-  it('lands the batch from the run of the second dispatch', async () => {
-    runtime(batchState({ dispatchStale: 1 }))
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
-    expect(gh().dispatched).toHaveLength(2)
-  })
-
   it("reruns a batch whose job was cancelled at its time limit once, then sends its pull requests back saying the limit was hit again", async () => {
     const base = batchState()
     runtime(
@@ -442,18 +422,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
       })
       await until(() => queueOnDisk().runnerHold?.run === 'release.yml 7002', 'the hold of the other run')
       expect(queueOnDisk().runnerHold.since).not.toBe(since)
-    })
-
-    it("holds for main's full run with a job queued when mainRuns is on (this repository leaves it off: after every landing a main run has queued jobs)", async () => {
-      const main = ghRun(null, 1, SHA, { id: 7100, head_branch: 'main', event: 'push' })
-      runtime(
-        tieredState({ branchRuns: { main: [main] }, jobs: { 7100: [{ id: 2, name: 'e2e (chromium 1/10)', status: 'queued', conclusion: null, steps: [] }] } }),
-        { ...hold({ workflows: [], mainRuns: true }), PROJECT_BOARD_QUEUE_GUARD: 'on' },
-      )
-      await call('queue_merge', { pr: 77, owner: 'tester' })
-      await until(() => queueOnDisk().runnerHold, 'the hold')
-      expect(queueOnDisk().runnerHold).toMatchObject({ why: "main's full tier run 7100 has 1 job waiting for a runner" })
-      expect(batchesOnDisk()).toEqual([])
     })
 
     it('holds for no longer than maxMinutes, so jobs that never start cannot stop the queue', async () => {

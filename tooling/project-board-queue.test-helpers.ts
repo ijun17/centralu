@@ -140,13 +140,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
     const head = require('node:child_process').execFileSync('git', ['-C', st.origin, 'rev-parse', 'refs/heads/' + body.ref], { encoding: 'utf8' }).trim()
     st.branchRuns = { ...st.branchRuns, [body.ref]: [{ id: 7000 + st.dispatched.length, run_attempt: 1, head_sha: head, head_branch: body.ref, event: 'workflow_dispatch', status: 'completed', conclusion: answer, created_at: '2099-01-01T00:00:00Z' }] }
   }
-  // dispatchStale: the first n dispatches ran on the commit the branch had before (main's), as run 43113309704 did, and the batch's own run never comes
-  if (st.dispatchStale > 0) {
-    st.dispatchStale--
-    st.branchRuns = { ...st.branchRuns, [body.ref]: [{ id: 960, run_attempt: 1, head_sha: (st.main ?? { sha: 'main0' }).sha, head_branch: body.ref, event: 'workflow_dispatch', status: 'in_progress', conclusion: null, created_at: new Date().toISOString() }] }
-    st.writes = [...(st.writes ?? []), ['dispatch', body.ref]]
-    save()
-  } else write(['dispatch', body.ref])
+  write(['dispatch', body.ref])
 } else if (path && /\/actions\/runs\/\d+\/cancel$/.test(path)) {
   if (st.cancelError) fail(st.cancelError)
   write(['cancel', path.split('/')[5]])

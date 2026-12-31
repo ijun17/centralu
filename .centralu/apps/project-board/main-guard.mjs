@@ -2,7 +2,7 @@ import { createBranch, deleteBranch, GitHubError, FATAL, GUARD_NOTE, jobNotes, p
 import { failingStepText, failureText, isTestFailure, testName } from './ci.mjs'
 import { CI, config, QUEUE } from './config.mjs'
 import { fetchRefs, git, GitError, remoteFor, topLevel } from './git.mjs'
-import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
+import { dispatchOn } from './dispatch.mjs'
 import { short } from './util.mjs'
 import { pathMatches } from './versions.mjs'
 import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
@@ -24,7 +24,7 @@ export function mainVerdict(runs) {
   const redAt = done.findIndex((r) => r.conclusion !== 'success')
   const green = greenAt >= 0 ? done[greenAt].headSha : null
   const red = redAt >= 0 && (greenAt < 0 || redAt < greenAt) ? done[redAt] : null
-  return { green, red, unfinished: runs.filter((r) => r.status !== 'completed').length }
+  return { green, red }
 }
 
 async function reachOf(root, red, jobs, commits) {
@@ -217,13 +217,13 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   const repo = config.repository
   const { defaultBranch } = await readRepo(repo)
   const runs = await workflowRuns(repo, WORKFLOW, { event: 'push', branch: defaultBranch })
-  const { green, red, unfinished } = mainVerdict(runs)
+  const { green, red } = mainVerdict(runs)
   await noteFlakes({ repo, runs, g, update })
   const pending = runs.length > 0 && runs[0].status !== 'completed'
   const pendingShas = runs.filter((r) => r.status !== 'completed').map((r) => r.headSha).filter(Boolean).slice(0, 10)
   const save = (patch) =>
     update((fresh) => {
-      fresh.guard = { ...(fresh.guard ?? {}), pending, pendingShas, unfinished, ...patch, nextAt: new Date(now + GUARD_MS).toISOString() }
+      fresh.guard = { ...(fresh.guard ?? {}), pending, pendingShas, ...patch, nextAt: new Date(now + GUARD_MS).toISOString() }
     })
   save({})
   if (g.acting?.found) return { did: (await act(g.acting.found)) ? 'finished' : 'yielded' }
@@ -380,20 +380,12 @@ async function stepHunt(ctx) {
       }
     }
     await dispatchOn(repo, [WORKFLOW], branch, head, CI.fullTier ? { tier: 'full' } : undefined)
-    const same = probe?.sha === step.probe.sha
-    const tries = same ? (probe.tries ?? 1) + (probe.stray ? 0 : 1) : 1
-    const strays = same ? (probe.strays ?? 0) + (probe.stray ? 1 : 0) : 0
-    save({ hunt: { ...hunt, probe: { sha: step.probe.sha, head, without, index: step.index, end: step.end === true, branch, at: new Date(now).toISOString(), tries, strays } } })
+    const tries = probe?.sha === step.probe.sha ? (probe.tries ?? 1) + 1 : 1
+    save({ hunt: { ...hunt, probe: { sha: step.probe.sha, head, without, index: step.index, end: step.end === true, branch, at: new Date(now).toISOString(), tries } } })
     return { did: 'probing', sha: step.probe.sha }
   }
   const runs = (await workflowRuns(repo, WORKFLOW, { branch: probe.branch, event: 'workflow_dispatch' })).filter((r) => r.headSha === (probe.head ?? probe.sha))
   const run = runs.find((r) => !r.createdAt || Date.parse(r.createdAt) >= Date.parse(probe.at) - 60_000)
-  const onOldCommit = !run && (probe.strays ?? 0) < 1 ? await strayRuns(repo, [WORKFLOW], probe.branch, probe.head ?? probe.sha, probe.at) : []
-  if (onOldCommit.length) {
-    await cancelStray(repo, onOldCommit)
-    save({ hunt: { ...hunt, probe: { ...probe, again: true, stray: true } } })
-    return { did: 'retry', sha: probe.sha }
-  }
   if (!run || run.status !== 'completed') {
     if (now - Date.parse(probe.at) > PROBE_MAX_MS) {
       await deleteBranch(repo, probe.branch).catch(() => {})

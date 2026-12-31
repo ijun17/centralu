@@ -43,7 +43,7 @@ import {
 } from './github.mjs'
 import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, findItem, longSubject, noticeKey, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
 import { afterMerge, batchable, failingLine, land, latestRuns, noteFailure, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
-import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
+import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { standIn } from './stand-in.mjs'
 import { short } from './util.mjs'
@@ -317,18 +317,6 @@ async function runCi(b, ctx) {
     return { state: 'ci' }
   }
   if (d.state === 'ci') {
-    const strays = !runs.length && !b.redispatched ? await strayRuns(repo, CI.workflows, b.branch, b.head, b.startedAt) : []
-    if (strays.length) {
-      if (!renew()) return { yielded: true }
-      await cancelStray(repo, strays)
-      await startCi(repo, b.branch, b.head)
-      save((fq, fb) => {
-        fb.redispatched = at
-        batchEvent(fq, fb, `Batch ${fb.branch}: CI started on another commit than the batch's ${short(fb.head)} (GitHub did not show the branch there yet), so it was started again.`, at)
-        Object.assign(fb, { updatedAt: at, nextAt: new Date(now + pollMs('acted')).toISOString() })
-      })
-      return { state: 'ci' }
-    }
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }

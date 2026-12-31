@@ -112,10 +112,9 @@ function driverLine(q, now = clock()) {
   const lease = readLease(dataDir())
   const active = q.items.some((i) => ACTIVE.has(i.state))
   const pause = q.pause && Date.parse(q.pause.until) > now ? ` Paused until ${q.pause.until.slice(11, 19)} UTC: ${q.pause.reason}` : ''
-  const held = QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns ? ` Landing held: ${q.guard.unfinished} of main's full runs unfinished (at most ${QUEUE.guard.maxMainRuns}, #1259).` : ''
-  if (!active) return `Nothing queued.${pause}${held}`
-  if (lease && Date.parse(lease.until) > systemNow()) return `Driven by ${String(lease.holder).startsWith('server:') ? 'the board app' : 'a watch command'}.${pause}${held}`
-  return `Driven by the board app, which keeps running while the queue has work, and by a watch command while one runs.${pause}${held}`
+  if (!active) return `Nothing queued.${pause}`
+  if (lease && Date.parse(lease.until) > systemNow()) return `Driven by ${String(lease.holder).startsWith('server:') ? 'the board app' : 'a watch command'}.${pause}`
+  return `Driven by the board app, which keeps running while the queue has work, and by a watch command while one runs.${pause}`
 }
 
 const COUNTS = [
