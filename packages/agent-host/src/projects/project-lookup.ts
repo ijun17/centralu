@@ -1,7 +1,7 @@
 import type { LinkedProject, LinkedSessions } from '../kernel/linked-sessions.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { find } from '../kernel/find.js'
-import { projectsToName } from '../kernel/session-ref.js'
+import { projectShortId, projectsToName } from '../kernel/session-ref.js'
 import { awayFor, matchProjects } from './project-match.js'
 
 export type ProjectChoice = { name: string; id: string; machine: string | null; away?: AcrossFact }
@@ -23,18 +23,19 @@ export async function projectNamed<P extends HereProject>(
   reader: LinkedSessions | null,
   texts: ProjectLookupTexts,
 ): Promise<{ ok: true; here: P } | { ok: true; there: LinkedProject } | { ok: false; error: string; like?: string[] }> {
-  const exactHere = all.some((p) => p.id === wanted)
+  const byId = (p: { id: string }) => p.id === wanted || projectShortId(p) === wanted.toLowerCase()
   const here = all.map((p) => ({ ...p, machine: null, machineId: null }))
   const nameable = (lookup: Awaited<ReturnType<LinkedSessions['projects']>> | null) => projectsToName([...here, ...(lookup?.projects ?? [])])
-  let there = reader && wanted && !exactHere ? await reader.projects({ ref: wanted }) : null
+  let there = reader && wanted && !all.some(byId) ? await reader.projects({ ref: wanted }) : null
   let matched = matchProjects(wanted, nameable(there), { everyOne: true })
-  if (reader && there && !matched.length) {
+  const unknownTo = (lookup: { projects: readonly LinkedProject[] }) => !matched.length && !lookup.projects.some(byId)
+  if (reader && there && unknownTo(there)) {
     there = await reader.projects({ ref: wanted, anyDown: true, prior: there })
     matched = matchProjects(wanted, nameable(there), { everyOne: true })
   }
   const local = matched.flatMap((m) => all.filter((p) => m.machineId === null && p.id === m.id))
   const remote = matched.flatMap((m) => (there?.projects ?? []).filter((p) => m.machineId !== null && p.id === m.id))
-  const missing = there && !matched.length ? awayFor(wanted, there.away, there.machines.map((m) => m.machineId)) : []
+  const missing = there && unknownTo(there) ? awayFor(wanted, there.away, there.machines.map((m) => m.machineId)) : []
   const [down] = missing
   if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: texts.projectMachineDown(wanted, down.machine, down.said) }
   if (missing.length) return { ok: false, error: texts.projectsMissing(wanted, missing) }
