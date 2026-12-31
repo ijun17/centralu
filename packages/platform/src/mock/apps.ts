@@ -20,14 +20,14 @@ export class AppsMock {
   inlineInstanceProvider: ((appId: string, projectId: string | null) => string | Promise<string>) | null = null
   openViewProvider: ((appId: string, projectId: string | null, openKey?: string, recover?: boolean) => Promise<AppHomeView>) | null = null
   viewFrameProvider:
-    | ((appId: string, instanceId: string, opts: Omit<RpcParams<'apps.viewFrame'>, 'appId' | 'instanceId'>) => Promise<AppViewFrame>)
+    | ((appId: string, instanceId: string, opts: Omit<RpcParams<'miniapps.viewFrame'>, 'appId' | 'instanceId'>) => Promise<AppViewFrame>)
     | null = null
   readonly appToolCalls: { appId: string; tool: string; args: Record<string, unknown>; from: AppCallOrigin }[] = []
   appToolHandler: ((appId: string, tool: string, args: Record<string, unknown>, from: AppCallOrigin) => AppToolResult | Promise<AppToolResult>) | null =
     null
-  readonly appResources = new Map<string, RpcResult<'apps.readResource'>>()
+  readonly appResources = new Map<string, RpcResult<'miniapps.readResource'>>()
   readonly appResourceReads: { appId: string; uri: string; from: AppCallOrigin }[] = []
-  readonly apps: Pick<HostCalls['apps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'runs' | 'restart'> = {
+  readonly miniapps: Pick<HostCalls['miniapps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'runs' | 'restart'> = {
     viewFrame: async ({ appId, instanceId, ...opts }) => {
       if (!this.viewFrameProvider) throw new Error('This mini app view is not open')
       return this.viewFrameProvider(appId, instanceId, opts)
@@ -85,7 +85,7 @@ export class AppsMock {
       if (!a) throw new Error(noSuchAppText({ projectId, appId }))
       if (a.status === 'failed' || a.status === 'crashed' || a.status === 'running') Object.assign(a, { status: 'stopped', error: null })
       delete a.busy
-      this.emit({ type: 'external_apps_changed' })
+      this.emit({ type: 'miniapps_changed' })
     },
   }
 

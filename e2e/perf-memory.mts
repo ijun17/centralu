@@ -1293,7 +1293,7 @@ async function measureEngine(
         console.error(`[${engine}] appview: ${outOfPage} of the view's frames run outside the page's renderer, in ${viewCdp.length} renderer(s)`)
       }
       await open(seed.longSessionId)
-      const changed = () => wire.inject({ type: 'external_app_state_changed', appId: boardApp!.appId, projectId: boardApp!.projectId })
+      const changed = () => wire.inject({ type: 'miniapp_state_changed', appId: boardApp!.appId, projectId: boardApp!.projectId })
       await revisit('appview', values['appview-idle'], changed)
       console.error(`[${engine}] appview: ${await card.textContent({ timeout: 10_000 }).catch(() => 'the view is gone')}`)
     }

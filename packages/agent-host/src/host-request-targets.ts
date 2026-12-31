@@ -33,7 +33,7 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'projects.delete': (p) =>
     'The project leaves Centralu with its usage. Its sessions go to the session archive, and their worktrees are deleted if nothing in them is unsaved. ' +
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
-  'apps.remove': (p) =>
+  'miniapps.remove': (p) =>
     typeof p.machine === 'string'
       ? "If that machine runs an older Centralu, the mini app's folder moves out of its project into that machine's data folder, which keeps it, and the mini app is taken off every session it was attached to. Otherwise nothing changes: a mini app goes with its project."
       : 'Nothing changes: a mini app goes with its project.',
@@ -76,7 +76,7 @@ export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ o
       const appId = p.appId
       const machine = typeof p.machine === 'string' ? p.machine : undefined
       const projectId = typeof p.projectId === 'string' ? p.projectId : null
-      const a = (await list('apps.list', AppRow, machine ? { machine } : {})).find((x) => sameApp(x, { appId, projectId, machine }))
+      const a = (await list('miniapps.list', AppRow, machine ? { machine } : {})).find((x) => sameApp(x, { appId, projectId, machine }))
       if (!a) return { ok: false, why: 'it names a mini app this computer does not have' }
       parts.push(`the mini app ${quoted(a.name ?? a.appId)} [${a.appId}]${on(a.machine)}`)
       machineNamed ||= !!a.machine

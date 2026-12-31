@@ -15,7 +15,7 @@ export function RunsPanel({ appId, projectId }: { appId: string; projectId: stri
   const sessions = useStore((s) => s.sessions)
   const apps = useStore((s) => s.externalApps)
   const focusSession = useStore((s) => s.focusSession)
-  const read = useLoad(() => platform.apps.runs({ appId, projectId, limit: 100 }), [platform, appId, projectId], [changed])
+  const read = useLoad(() => platform.miniapps.runs({ appId, projectId, limit: 100 }), [platform, appId, projectId], [changed])
   const runs = read.data ?? null
   const error = read.error
   const load = read.reload
@@ -61,7 +61,7 @@ export function RunsPanel({ appId, projectId }: { appId: string; projectId: stri
 
 function AgentUseSection({ appId, projectId, runs }: { appId: string; projectId: string; runs: AppRun[] | null }) {
   const platform = usePlatform()
-  const use: AppUsage | undefined = useLoad(() => platform.apps.usage({ appId, projectId }), [platform, appId, projectId], [runs]).data
+  const use: AppUsage | undefined = useLoad(() => platform.miniapps.usage({ appId, projectId }), [platform, appId, projectId], [runs]).data
   if (!use || use.month.runs === 0) return null
   return (
     <section className="border-b border-line px-3 py-2" data-testid="runs-agent-use">

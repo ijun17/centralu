@@ -103,7 +103,7 @@ const externalApps = new Miniapps({
 })
 externalApps.refresh()
 onMiniappListChanged(externalApps, () => {
-  if (up) server.broadcast({ type: 'external_apps_changed' })
+  if (up) server.broadcast({ type: 'miniapps_changed' })
 })
 mgr.apps.attachRuntime(externalApps)
 let port = 0

@@ -124,7 +124,7 @@ describe('EventLog: memory is bounded by size, not only by count (#392)', () => 
   })
 
   it('counts both texts of an event that newer windows know by another name (#3164)', () => {
-    const view = { type: 'app_view', sessionId: 's1', callId: 'c', toolResult: 'x'.repeat(1_000) } as never
+    const view = { type: 'miniapp_view', sessionId: 's1', callId: 'c', toolResult: 'x'.repeat(1_000) } as never
     const log = new EventLog(2000, 10_000)
     for (let i = 0; i < 20; i++) log.append(view)
     const kept = log.since(log.oldestSeq, log.streamEpoch).events

@@ -39,7 +39,7 @@ export interface RoutedMachine {
 const callOn = (m: RoutedMachine, method: string, params: unknown, ctx?: CallContext): Promise<unknown> =>
   m.call(method, params, ctx === undefined ? undefined : callBudgetMs(method))
 
-const FIRST_SCREEN_LISTS: ReadonlySet<string> = new Set(['sessions.list', 'projects.list', 'apps.list'])
+const FIRST_SCREEN_LISTS: ReadonlySet<string> = new Set(['sessions.list', 'projects.list', 'miniapps.list'])
 const FIRST_SCREEN_LIST_MS = 10_000
 const MERGED_READ_MS = 25_000
 const REPORTS_WAIT_MS = 300
@@ -114,7 +114,7 @@ export class Router {
       case 'machine':
         return this.byMachine(method, params, route, ctx)
       case 'merge':
-        if (method === 'apps.list' && isObj(params) && typeof params.machine === 'string') {
+        if (method === 'miniapps.list' && isObj(params) && typeof params.machine === 'string') {
           return this.byMachine(method, params, { result: (r, q) => (Array.isArray(r) ? r.map((a) => q.app(a)) : r) }, ctx)
         }
         return this.merge(method as RpcMethodName, params, ctx)
@@ -415,7 +415,7 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
   switch (method) {
     case 'messages.search':
       return [...list(acc), ...list(q.hits(r))]
-    case 'apps.list':
+    case 'miniapps.list':
       return [...list(acc), ...list(r).map((a) => q.app(a))]
     case 'reports.list':
       return [...list(acc), ...list(r).map((x) => q.report(x))]

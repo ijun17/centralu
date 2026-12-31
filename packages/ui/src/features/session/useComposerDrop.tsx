@@ -67,7 +67,7 @@ export function useComposerDrop({
     clearNotice()
     const ask = asked.current
     const { appId, projectId: appProject } = drop.from
-    platform.apps.reach({ sessionId, appId, projectId: appProject }).then(
+    platform.miniapps.reach({ sessionId, appId, projectId: appProject }).then(
       (r) => {
         if (ask !== asked.current || r.reachable) return
         const s = useStore.getState()

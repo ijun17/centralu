@@ -168,7 +168,7 @@ export function linkedHostsUiTests(): void {
         expect(src).not.toContain(`:${pair.remotePort}/`)
         await view.locator('#increment').click()
         await expect(view.locator('#count')).toHaveText('1')
-        expect(calls.find((c) => c.method === 'apps.invoke')?.params).toMatchObject({ appId: 'board', projectId: `${MACHINE}.p-remote` })
+        expect(calls.find((c) => c.method === 'miniapps.invoke')?.params).toMatchObject({ appId: 'board', projectId: `${MACHINE}.p-remote` })
       })
 
       await test.step('a mini app that asks for its own origin gets one of the hub’s per-app ports', async () => {
@@ -188,27 +188,27 @@ export function linkedHostsUiTests(): void {
         await expect(page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-title')).toHaveText('Remote notes')
         await expect(appView(page, THEIR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
         const openKey = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
-        expect(calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
+        expect(calls.filter((c) => c.method === 'miniapps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
           { appId: 'notes', projectId: `${MACHINE}.p-remote`, lease: true, openKey },
         ])
 
         await page.getByTestId(`app-row-${OUR_NOTES}`).click()
         await expect(page.getByTestId(`pinned-app-${OUR_NOTES}`).getByTestId('pinned-title')).toHaveText('Hub notes')
         await expect(appView(page, OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
-        expect(calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
+        expect(calls.filter((c) => c.method === 'miniapps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
           { appId: 'notes', projectId: `${MACHINE}.p-remote`, lease: true, openKey },
           { appId: 'notes', projectId: 'p-hub', lease: true, openKey },
         ])
       })
 
       await test.step('each logical-open key recovers the original instance on its owning host', async () => {
-        const opens = calls.filter((c) => c.method === 'apps.openView')
+        const opens = calls.filter((c) => c.method === 'miniapps.openView')
         expect(opens).toHaveLength(4)
         expect(new Set(opens.map((c) => c.params.openKey)).size).toBe(4)
-        expect(calls.filter((c) => c.method === 'apps.recoverView')).toEqual([])
+        expect(calls.filter((c) => c.method === 'miniapps.recoverView')).toEqual([])
         for (const { params } of opens) {
           const { lease: _lease, ...query } = params
-          const recovered = await hubCall(pair.hub.port, 'apps.recoverView', query) as { instanceId: string }
+          const recovered = await hubCall(pair.hub.port, 'miniapps.recoverView', query) as { instanceId: string }
           const key = `${params.projectId}/${params.appId}`
           const src = await page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').getAttribute('src')
           expect(src).toContain(`/views/${recovered.instanceId}/`)
@@ -236,14 +236,14 @@ export function linkedHostsUiTests(): void {
         await expect(view.locator('#count')).toHaveText('2')
         await page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-runs-toggle').click()
         await expect.poll(async () => (await tools(THEIR_NOTES).allTextContents()).filter((t) => t === 'increment').length).toBe(2)
-        expect(calls.find((c) => c.method === 'apps.runs')?.params).toMatchObject({ appId: 'notes', projectId: `${MACHINE}.p-remote` })
+        expect(calls.find((c) => c.method === 'miniapps.runs')?.params).toMatchObject({ appId: 'notes', projectId: `${MACHINE}.p-remote` })
       })
 
       await test.step('their Versions panel asks that machine', async () => {
         await page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('pinned-versions-toggle').click()
         await expect(page.getByTestId(`pinned-app-${THEIR_NOTES}`).getByTestId('versions-panel')).toBeVisible()
         await expect(page.getByTestId('versions-error')).toHaveCount(0)
-        await expect.poll(() => calls.find((c) => c.method === 'apps.versions')?.params).toMatchObject({ appId: 'notes', projectId: `${MACHINE}.p-remote` })
+        await expect.poll(() => calls.find((c) => c.method === 'miniapps.versions')?.params).toMatchObject({ appId: 'notes', projectId: `${MACHINE}.p-remote` })
       })
 
       await test.step('this computer’s notes keeps its own runs: none of their calls', async () => {
@@ -286,7 +286,7 @@ export function linkedHostsUiTests(): void {
         await expect(gridView(THEIR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
         await expect(gridView(OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
         await expect
-          .poll(() => calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params.projectId).sort())
+          .poll(() => calls.filter((c) => c.method === 'miniapps.openView' && c.params.appId === 'notes').map((c) => c.params.projectId).sort())
           .toEqual([`${MACHINE}.p-remote`, 'p-hub'])
       })
 

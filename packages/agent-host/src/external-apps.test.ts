@@ -17,7 +17,7 @@ let store: Store
 let rt: Miniapps
 let rpc: ReturnType<typeof createRpcHandler>
 
-const list = async () => (await rpc('apps.list', {})) as MiniappInfo[]
+const list = async () => (await rpc('miniapps.list', {})) as MiniappInfo[]
 
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-apps-rpc-')))
@@ -63,10 +63,10 @@ describe('external app RPC — trust', () => {
     expect(await list()).toEqual([])
   })
 
-  it('apps.restart only reaches discovered apps — a nonexistent app is rejected with its name', async () => {
+  it('miniapps.restart only reaches discovered apps — a nonexistent app is rejected with its name', async () => {
     const { id } = (await rpc('projects.add', { path: projRoot })) as { id: string }
-    await expect(rpc('apps.restart', { appId: 'notes', projectId: id })).resolves.toEqual({ ok: true })
-    await expect(rpc('apps.restart', { appId: 'ghost', projectId: id })).rejects.toThrow(/There is no such mini app: .*\/ghost/)
+    await expect(rpc('miniapps.restart', { appId: 'notes', projectId: id })).resolves.toEqual({ ok: true })
+    await expect(rpc('miniapps.restart', { appId: 'ghost', projectId: id })).rejects.toThrow(/There is no such mini app: .*\/ghost/)
   })
 
   it('setting trust on a nonexistent project does not silently succeed', async () => {
@@ -74,23 +74,23 @@ describe('external app RPC — trust', () => {
   })
 })
 
-describe('external app RPC — apps.invoke', () => {
+describe('external app RPC — miniapps.invoke', () => {
   it("given a projectId, it routes through external app mediation — the caller is the view, and the app's answer is carried through as is, once", async () => {
     const { id } = (await rpc('projects.add', { path: projRoot })) as { id: string }
     await rpc('projects.setTrusted', { projectId: id, trusted: true })
 
-    const ok = (await rpc('apps.invoke', { appId: 'live', projectId: id, name: 'app_only', args: {} })) as Record<string, unknown>
+    const ok = (await rpc('miniapps.invoke', { appId: 'live', projectId: id, name: 'app_only', args: {} })) as Record<string, unknown>
     expect(ok).toMatchObject({ text: '', isError: false, status: 'ok', result: { content: [{ type: 'text', text: 'app_only ran' }] } })
     expect(ok.runId).toMatch(/^run_/)
 
-    const refused = (await rpc('apps.invoke', { appId: 'live', projectId: id, name: 'model_only', args: {} })) as Record<string, unknown>
+    const refused = (await rpc('miniapps.invoke', { appId: 'live', projectId: id, name: 'model_only', args: {} })) as Record<string, unknown>
     expect(refused).toMatchObject({ status: 'rejected', isError: true })
     expect(refused.text).toContain('visibility')
     expect(refused.result).toBeUndefined()
   })
 
   it("with no projectId the call goes to the user folder — the retired control app's tools are gone (#372)", async () => {
-    await expect(rpc('apps.invoke', { appId: 'control', name: 'control_notify', args: { text: 'x' } })).rejects.toThrow(
+    await expect(rpc('miniapps.invoke', { appId: 'control', name: 'control_notify', args: { text: 'x' } })).rejects.toThrow(
       /There is no such mini app: user\/control/,
     )
   })

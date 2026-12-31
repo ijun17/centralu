@@ -161,7 +161,7 @@ describe('the first screen (#3188)', () => {
 
   it('is ready on a host that answers only what starts no program, its login shell not having answered yet', async () => {
     const { mock } = await withProject()
-    const answered = ['projects.list', 'sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load']
+    const answered = ['projects.list', 'sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'miniapps.list', 'themes.list', 'machines.list', 'workspace.load']
     const calls = mock as unknown as Record<string, Record<string, () => Promise<unknown>> | undefined>
     for (const method of Object.keys(RpcMethods).filter((m) => !answered.includes(m))) {
       const [area, name] = method.split('.') as [string, string]
@@ -405,7 +405,7 @@ describe('what the window could not read is said', () => {
     mock.grid.get = async () => {
       throw new Error('no')
     }
-    mock.apps.list = async () => {
+    mock.miniapps.list = async () => {
       throw new Error('no')
     }
     useStore.setState({ toast: null })

@@ -138,7 +138,7 @@ export class SessionAppWiring {
     this.appsHub?.names.reload()
   }
 
-  recordAppView(e: Extract<NormalizedEvent, { type: 'app_view' }>): void {
+  recordAppView(e: Extract<NormalizedEvent, { type: 'miniapp_view' }>): void {
     if (!this.host.meta.has(e.sessionId)) return
     this.own().events.onEvent(e)
   }

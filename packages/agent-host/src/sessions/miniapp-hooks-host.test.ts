@@ -77,7 +77,7 @@ describe('a mini app with hooks, in a host', () => {
       ['compact', 'done'],
       ['turn.start', 'centralu'],
     ])
-    expect(await w.rpc('apps.runs', { appId: 'memory', projectId: w.projectId })).toEqual([])
+    expect(await w.rpc('miniapps.runs', { appId: 'memory', projectId: w.projectId })).toEqual([])
   })
 
   it('shows its hook tool to no agent and no view', async () => {

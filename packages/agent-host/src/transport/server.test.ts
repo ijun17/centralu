@@ -1404,7 +1404,7 @@ describe('a card and the limited credential', () => {
 })
 
 describe('the mini app names beside the app names (#2868)', () => {
-  const changed: NormalizedEvent = { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' }
+  const changed: NormalizedEvent = { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' }
   const greeted = async (port: number, hello: object) => {
     const c = connect(port)
     await c.open()
@@ -1442,12 +1442,12 @@ describe('the mini app names beside the app names (#2868)', () => {
       return {}
     })
     const full = await greeted(port, {})
-    await rpcCall(full, 'a', 'apps.remove', {})
+    await rpcCall(full, 'a', 'miniapps.remove', {})
     await rpcCall(full, 'b', 'miniapps.remove', {})
-    expect(called).toEqual(['apps.remove', 'apps.remove'])
+    expect(called).toEqual(['miniapps.remove', 'miniapps.remove'])
 
     const limited = await greeted(port, { token: limitedToken(TOKEN) })
-    const [old, renamed] = [await rpcCall(limited, 'c', 'apps.remove', {}), await rpcCall(limited, 'd', 'miniapps.remove', {})]
+    const [old, renamed] = [await rpcCall(limited, 'c', 'miniapps.remove', {}), await rpcCall(limited, 'd', 'miniapps.remove', {})]
     expect(old.ok).toBe(false)
     expect(renamed.error).toEqual(old.error)
     expect(called).toHaveLength(2)

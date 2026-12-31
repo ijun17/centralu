@@ -46,12 +46,12 @@ const namesAProject = (params: unknown): boolean => {
 }
 
 export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
-  declare('apps.viewFrame', {
+  declare('miniapps.viewFrame', {
     rights: 'window',
     route: HUB,
     handler: async ({ appId, projectId, instanceId, hostOrigin }, { views }) => requireService(views, NO_VIEWS).frame({ app: { appId, projectId }, instanceId, hostOrigin }),
   }),
-  declare('apps.viewDocument', {
+  declare('miniapps.viewDocument', {
     rights: 'window',
     route: view(['instanceId'], (r, q) => q.viewDocument(r)),
     handler: async ({ instanceId }, { views }) => {
@@ -59,19 +59,19 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return { appId: d.app.appId, projectId: d.app.projectId, uri: d.uri, origin: d.origin, resource: d.resource }
     },
   }),
-  declare('apps.openView', {
+  declare('miniapps.openView', {
     rights: 'window',
     route: LEASED_VIEW,
     handler: async ({ appId, projectId, lease, openKey }, { externalApps, views }, ctx) => {
       return openHomeView(requireService(externalApps, NO_EXTERNAL_APPS), requireService(views, NO_VIEWS), { appId, projectId }, lease && ctx ? ctx.client : undefined, openKey)
     },
   }),
-  declare('apps.closeView', {
+  declare('miniapps.closeView', {
     rights: 'window',
     route: { kind: 'view', keys: ['instanceId'], thenHere: true },
     handler: async ({ instanceId }, { inlineViews, views }) => ack(inlineViews?.close(instanceId) || requireService(views, NO_VIEWS).close(instanceId)),
   }),
-  declare('apps.recoverView', {
+  declare('miniapps.recoverView', {
     rights: 'window',
     route: LEASED_VIEW,
     handler: async ({ appId, projectId, openKey, lease }, { views }, ctx) => {
@@ -80,7 +80,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       throw new Error('The original mini app open could not be recovered — the home tool may or may not have run; check before opening again')
     },
   }),
-  declare('apps.holdViews', {
+  declare('miniapps.holdViews', {
     rights: 'window',
     route: HUB,
     handler: async ({ instanceIds }, { views }, ctx) => {
@@ -88,7 +88,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return { missing: requireService(views, NO_VIEWS).hold(instanceIds, ctx.client) }
     },
   }),
-  declare('apps.inlineReopen', {
+  declare('miniapps.inlineReopen', {
     rights: 'window',
     route: session((r, q) => q.inlineView(r)),
     handler: async ({ sessionId, callId }, { inlineViews }) => {
@@ -96,13 +96,13 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return inlineViews.reopen(sessionId, callId)
     },
   }),
-  declare('apps.inlineViews', {
+  declare('miniapps.inlineViews', {
     rights: 'everyday',
     route: session(each((r, q) => q.inlineView(r))),
     raw: true,
-    handler: async (p: unknown, { inlineViews }) => inlineViews?.list(RpcMethods['apps.inlineViews'].params.parse(p).sessionId) ?? [],
+    handler: async (p: unknown, { inlineViews }) => inlineViews?.list(RpcMethods['miniapps.inlineViews'].params.parse(p).sessionId) ?? [],
   }),
-  declare('apps.viewMessage', {
+  declare('miniapps.viewMessage', {
     rights: 'window',
     route: view(['sessionId', 'instanceId']),
     handler: async ({ sessionId, instanceId, text }, { inlineViews, views, externalApps, inputs }) => {
@@ -117,67 +117,67 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return { ok: true as const }
     },
   }),
-  declare('apps.readResource', {
+  declare('miniapps.readResource', {
     rights: 'window',
     route: view(['projectId', 'instanceId']),
     handler: async ({ appId, projectId, uri, instanceId }, { views }) => {
-      return RpcMethods['apps.readResource'].result.parse(await requireService(views, NO_VIEWS).readResource({ appId, projectId }, uri, instanceId))
+      return RpcMethods['miniapps.readResource'].result.parse(await requireService(views, NO_VIEWS).readResource({ appId, projectId }, uri, instanceId))
     },
   }),
-  declare('apps.invoke', {
+  declare('miniapps.invoke', {
     rights: 'window',
     route: view(['projectId', 'instanceId']),
     handler: async (p, { inlineViews, externalApps }) => invokeFromView(p, inlineViews, externalApps),
   }),
-  declare('apps.list', {
+  declare('miniapps.list', {
     rights: 'everyday',
     route: MERGE,
     raw: true,
     handler: async (_p: unknown, { externalApps }) => externalApps?.list() ?? [],
   }),
-  declare('apps.runs', {
+  declare('miniapps.runs', {
     rights: 'everyday',
     route: app(each((r, q) => q.appRun(r))),
     handler: async ({ appId, projectId, limit }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).runs({ appId, projectId }, limit),
   }),
-  declare('apps.restart', {
+  declare('miniapps.restart', {
     rights: 'everyday',
     route: app(),
     handler: async ({ appId, projectId }, { externalApps }) => ack(await requireService(externalApps, NO_EXTERNAL_APPS).restart({ appId, projectId })),
   }),
-  declare('apps.remove', {
+  declare('miniapps.remove', {
     rights: 'asks',
     route: app(),
     handler: async () => {
       throw rpcError("A mini app goes with its project: delete the project, or remove the mini app's folder from the project's repository")
     },
   }),
-  declare('apps.errors', {
+  declare('miniapps.errors', {
     rights: 'everyday',
     route: app((r, q) => q.errorBundles(r)),
     handler: async ({ appId, projectId }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).errors({ appId, projectId }),
   }),
-  declare('apps.reach', {
+  declare('miniapps.reach', {
     rights: 'everyday',
     route: session(undefined, (p, q) => ({ ...p, projectId: q.stripMaybe(p.projectId, 'The mini app') })),
     handler: async ({ sessionId, appId, projectId }, { apps }) => apps.appReach(sessionId, { appId, projectId }),
   }),
-  declare('apps.permissions', {
+  declare('miniapps.permissions', {
     rights: 'everyday',
     route: app(),
     handler: async () => [],
   }),
-  declare('apps.forgetPermission', {
+  declare('miniapps.forgetPermission', {
     rights: 'everyday',
     route: app(),
     handler: async () => ack(undefined),
   }),
-  declare('apps.usage', {
+  declare('miniapps.usage', {
     rights: 'everyday',
     route: app(),
     handler: async ({ appId, projectId }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).agentUse({ appId, projectId }),
   }),
-  declare('apps.check', {
+  declare('miniapps.check', {
     rights: 'everyday',
     route: project(),
     handler: async ({ appId, projectId }, { appsModule }) => {
@@ -185,12 +185,12 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return { ok: r.ok, text: r.text, findings: r.findings }
     },
   }),
-  declare('apps.setSecret', {
+  declare('miniapps.setSecret', {
     rights: 'window',
     route: app(),
     handler: async ({ appId, projectId, name, value }, { externalApps }) => ack(requireService(externalApps, NO_EXTERNAL_APPS).updateSecret({ appId, projectId }, name, value)),
   }),
-  declare('apps.versions', {
+  declare('miniapps.versions', {
     rights: 'everyday',
     route: app(),
     handler: async ({ appId, projectId }, { externalApps, projects }) => {
@@ -203,7 +203,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return { kind: 'git' as const, repo, commits }
     },
   }),
-  declare('apps.restoreVersion', {
+  declare('miniapps.restoreVersion', {
     rights: 'everyday',
     route: app(appInfo),
     handler: async ({ appId, projectId, id }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).restoreVersion({ appId, projectId }, id),
@@ -250,7 +250,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       return ack(list.write(miniapp, projects))
     },
   }),
-  declare('apps.setOff', {
+  declare('miniapps.setOff', {
     rights: { asks: notSwitchedOn('off'), when: 'it turns the mini app back on' },
     route: project(),
     handler: async ({ appId, projectId, off }, ctx) => {

@@ -309,8 +309,8 @@ export class RpcClient {
     return new Promise<unknown>((resolve, reject) => {
       const ws = this.ready ? this.ws : null
       const timer = this.expire(id, ws ? callBudgetMs(method) : unsentBudgetMs(method))
-      const viewRead = ['apps.viewFrame', 'apps.recoverView', 'apps.inlineReopen', 'apps.inlineViews', 'apps.holdViews'].includes(method) ||
-        (method === 'apps.openView' && 'openKey' in params && typeof params.openKey === 'string')
+      const viewRead = ['miniapps.viewFrame', 'miniapps.recoverView', 'miniapps.inlineReopen', 'miniapps.inlineViews', 'miniapps.holdViews'].includes(method) ||
+        (method === 'miniapps.openView' && 'openKey' in params && typeof params.openKey === 'string')
       this.pending.set(id, { method, viewRead, resolve, reject, timer, queued: ws ? null : body, bytes })
       this.queuedBytes += bytes
       ws?.send(this.callFrame(id, method, body))

@@ -48,10 +48,10 @@ describe('the hub router', () => {
     const { router, m1 } = rig()
     const window = { client: 1, rights: 'full', window: true } as const
     await router.handle('git.commit', { projectId: 'm1.p1', message: 'x' }, window)
-    await router.handle('apps.invoke', { projectId: 'm1.p1', appId: 'a', tool: 't', args: {} }, window)
+    await router.handle('miniapps.invoke', { projectId: 'm1.p1', appId: 'a', tool: 't', args: {} }, window)
     await router.handle('agents.resumeSession', { sessionId: 'm1.s1' }, window)
     await router.handle('git.status', { projectId: 'm1.p1' }, window)
-    expect(m1.timeouts).toEqual({ 'git.commit': 11 * 60_000, 'apps.invoke': 11 * 60_000, 'agents.resumeSession': 180_000, 'git.status': 30_000 })
+    expect(m1.timeouts).toEqual({ 'git.commit': 11 * 60_000, 'miniapps.invoke': 11 * 60_000, 'agents.resumeSession': 180_000, 'git.status': 30_000 })
   })
 
   it('leaves the link’s own 200 s to a call the hub made itself: no window waits on it, and a delete there can outlast a window’s 30 s (#2170)', async () => {
@@ -150,12 +150,12 @@ describe('the hub router', () => {
     })
   })
 
-  it('qualifies the project a declined request names, so the screen can tell its own app from another (apps.errors)', async () => {
+  it('qualifies the project a declined request names, so the screen can tell its own app from another (miniapps.errors)', async () => {
     const { router, m1 } = rig()
     const bundle = (denied: unknown) => ({ kind: 'tool', at: 1, message: 'm', stderr: [], tool: 't', args: null, runId: 'run-1', denied, text: 't' })
     const denied = { appId: 'todo', projectId: 'p1', name: 'Todo', capability: 'run_agent', text: 'start an agent' }
-    m1.answers['apps.errors'] = { latest: bundle(denied), recent: [bundle(denied), bundle(null)] }
-    const r = (await router.handle('apps.errors', { appId: 'todo', projectId: 'm1.p1' })) as {
+    m1.answers['miniapps.errors'] = { latest: bundle(denied), recent: [bundle(denied), bundle(null)] }
+    const r = (await router.handle('miniapps.errors', { appId: 'todo', projectId: 'm1.p1' })) as {
       latest: { denied: { projectId: string }; runId: string }
       recent: { denied: { projectId: string } | null }[]
     }
@@ -252,24 +252,24 @@ describe('the hub router', () => {
   describe('app views of a linked machine (security.md §6.10)', () => {
     it('opens a remote project app’s pinned view there and hands the window its instance qualified', async () => {
       const { router, local, m1 } = rig()
-      m1.answers['apps.openView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'show', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
-      const r = await router.handle('apps.openView', { appId: 'board', projectId: 'm1.p1' })
-      expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
+      m1.answers['miniapps.openView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'show', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
+      const r = await router.handle('miniapps.openView', { appId: 'board', projectId: 'm1.p1' })
+      expect(m1.calls).toEqual([{ method: 'miniapps.openView', params: { appId: 'board', projectId: 'p1' } }])
       expect(r).toMatchObject({ instanceId: 'm1.inst-aaaaaaaaaaaaaaaa', resourceUri: 'ui://board/main' })
       expect(local).toEqual([])
     })
 
     it('opens a remote user-folder app’s pinned view on the machine `machine` names, and only there', async () => {
       const { router, local, m1, m2 } = rig()
-      m2.answers['apps.openView'] = { instanceId: 'inst-u', tool: 'show', resourceUri: 'ui://notes/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
-      expect(await router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm2' })).toMatchObject({ instanceId: 'm2.inst-u' })
-      expect(m2.calls).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null } }])
-      await router.handle('apps.openView', { appId: 'notes', projectId: null })
-      await router.handle('apps.openView', { appId: 'board', projectId: 'm1.p1', machine: 'm2' })
-      expect(local).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null } }])
-      expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
-      await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
-      await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow('No linked machine m9')
+      m2.answers['miniapps.openView'] = { instanceId: 'inst-u', tool: 'show', resourceUri: 'ui://notes/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
+      expect(await router.handle('miniapps.openView', { appId: 'notes', projectId: null, machine: 'm2' })).toMatchObject({ instanceId: 'm2.inst-u' })
+      expect(m2.calls).toEqual([{ method: 'miniapps.openView', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.openView', { appId: 'notes', projectId: null })
+      await router.handle('miniapps.openView', { appId: 'board', projectId: 'm1.p1', machine: 'm2' })
+      expect(local).toEqual([{ method: 'miniapps.openView', params: { appId: 'notes', projectId: null } }])
+      expect(m1.calls).toEqual([{ method: 'miniapps.openView', params: { appId: 'board', projectId: 'p1' } }])
+      await expect(router.handle('miniapps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
+      await expect(router.handle('miniapps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow('No linked machine m9')
     })
 
     it.each([
@@ -278,24 +278,24 @@ describe('the hub router', () => {
     ])('recovers a keyed view on its own machine without recalling home ($appId)', async ({ projectId, machine, appId, localProject }) => {
       const { router, local, m1 } = rig()
       const openKey = 'aabbccdd-1234-4567-8123-aabbccddeeff'
-      m1.answers['apps.recoverView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'home', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'once' }
-      expect(await router.handle('apps.recoverView', { appId, projectId, ...(machine ? { machine } : {}), openKey, lease: true }))
+      m1.answers['miniapps.recoverView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'home', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'once' }
+      expect(await router.handle('miniapps.recoverView', { appId, projectId, ...(machine ? { machine } : {}), openKey, lease: true }))
         .toMatchObject({ instanceId: 'm1.inst-aaaaaaaaaaaaaaaa', runId: 'once' })
-      expect(m1.calls).toEqual([{ method: 'apps.recoverView', params: { appId, projectId: localProject, openKey } }])
+      expect(m1.calls).toEqual([{ method: 'miniapps.recoverView', params: { appId, projectId: localProject, openKey } }])
       expect(local).toEqual([])
     })
 
     it('opens a linked machine’s view without the window’s lease, which only the hub’s own views carry (#392)', async () => {
       const { router, local, m1, m2 } = rig()
-      m1.answers['apps.openView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'show', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
-      m2.answers['apps.openView'] = { instanceId: 'inst-u', tool: 'show', resourceUri: 'ui://notes/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
+      m1.answers['miniapps.openView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'show', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
+      m2.answers['miniapps.openView'] = { instanceId: 'inst-u', tool: 'show', resourceUri: 'ui://notes/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
       const openKey = 'aabbccdd-1234-4567-8123-aabbccddeeff'
-      await router.handle('apps.openView', { appId: 'board', projectId: 'm1.p1', lease: true, openKey })
-      await router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm2', lease: true, openKey })
-      await router.handle('apps.openView', { appId: 'notes', projectId: null, lease: true, openKey })
-      expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1', openKey } }])
-      expect(m2.calls).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null, openKey } }])
-      expect(local).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null, lease: true, openKey } }])
+      await router.handle('miniapps.openView', { appId: 'board', projectId: 'm1.p1', lease: true, openKey })
+      await router.handle('miniapps.openView', { appId: 'notes', projectId: null, machine: 'm2', lease: true, openKey })
+      await router.handle('miniapps.openView', { appId: 'notes', projectId: null, lease: true, openKey })
+      expect(m1.calls).toEqual([{ method: 'miniapps.openView', params: { appId: 'board', projectId: 'p1', openKey } }])
+      expect(m2.calls).toEqual([{ method: 'miniapps.openView', params: { appId: 'notes', projectId: null, openKey } }])
+      expect(local).toEqual([{ method: 'miniapps.openView', params: { appId: 'notes', projectId: null, lease: true, openKey } }])
     })
 
     it('hands the hub’s own handler the window’s connection whatever the route, and never a linked machine (#392)', async () => {
@@ -310,29 +310,29 @@ describe('the hub router', () => {
         reportsChanged: () => {},
       })
       const ctx = { client: 7 }
-      await router.handle('apps.openView', { appId: 'board', projectId: 'p1', lease: true }, ctx)
-      await router.handle('apps.openView', { appId: 'notes', projectId: null, lease: true }, ctx)
-      await router.handle('apps.holdViews', { instanceIds: ['own-instance-0000'] }, ctx)
-      await router.handle('apps.closeView', { instanceId: 'own-instance-0000' }, ctx)
+      await router.handle('miniapps.openView', { appId: 'board', projectId: 'p1', lease: true }, ctx)
+      await router.handle('miniapps.openView', { appId: 'notes', projectId: null, lease: true }, ctx)
+      await router.handle('miniapps.holdViews', { instanceIds: ['own-instance-0000'] }, ctx)
+      await router.handle('miniapps.closeView', { instanceId: 'own-instance-0000' }, ctx)
       await router.handle('agents.send', { sessionId: 's1', text: 'x' }, ctx)
-      expect(seen).toEqual(['apps.openView', 'apps.openView', 'apps.holdViews', 'apps.closeView', 'agents.send'].map((method) => ({ method, client: 7 })))
-      await router.handle('apps.openView', { appId: 'board', projectId: 'm1.p1', lease: true }, ctx)
-      expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
+      expect(seen).toEqual(['miniapps.openView', 'miniapps.openView', 'miniapps.holdViews', 'miniapps.closeView', 'agents.send'].map((method) => ({ method, client: 7 })))
+      await router.handle('miniapps.openView', { appId: 'board', projectId: 'm1.p1', lease: true }, ctx)
+      expect(m1.calls).toEqual([{ method: 'miniapps.openView', params: { appId: 'board', projectId: 'p1' } }])
     })
 
     it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, Restart', async () => {
       const { router, local, m2 } = rig()
       const named = { appId: 'notes', projectId: null, machine: 'm2' }
       const calls: [string, Record<string, unknown>][] = [
-        ['apps.runs', { ...named, limit: 100 }],
-        ['apps.restart', named],
-        ['apps.errors', named],
-        ['apps.permissions', named],
-        ['apps.forgetPermission', { ...named, capability: 'agent:claude' }],
-        ['apps.usage', named],
-        ['apps.setSecret', { ...named, name: 'TOKEN', value: 'x' }],
-        ['apps.versions', named],
-        ['apps.restoreVersion', { ...named, id: 'v1' }],
+        ['miniapps.runs', { ...named, limit: 100 }],
+        ['miniapps.restart', named],
+        ['miniapps.errors', named],
+        ['miniapps.permissions', named],
+        ['miniapps.forgetPermission', { ...named, capability: 'agent:claude' }],
+        ['miniapps.usage', named],
+        ['miniapps.setSecret', { ...named, name: 'TOKEN', value: 'x' }],
+        ['miniapps.versions', named],
+        ['miniapps.restoreVersion', { ...named, id: 'v1' }],
       ]
       for (const [method, params] of calls) await router.handle(method, params)
       expect(m2.calls).toEqual(calls.map(([method, params]) => ({ method, params: (({ machine: _m, ...rest }) => rest)(params) })))
@@ -344,79 +344,79 @@ describe('the hub router', () => {
 
     it('removes a machine’s user-folder app on that machine only, never this computer’s app of the same id', async () => {
       const { router, local, m1, m2 } = rig()
-      await router.handle('apps.remove', { appId: 'notes', projectId: null, machine: 'm2' })
-      expect(m2.calls).toEqual([{ method: 'apps.remove', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm2' })
+      expect(m2.calls).toEqual([{ method: 'miniapps.remove', params: { appId: 'notes', projectId: null } }])
       expect(local).toEqual([])
       expect(m1.calls).toEqual([])
-      await router.handle('apps.remove', { appId: 'notes', projectId: null })
-      expect(local).toEqual([{ method: 'apps.remove', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.remove', { appId: 'notes', projectId: null })
+      expect(local).toEqual([{ method: 'miniapps.remove', params: { appId: 'notes', projectId: null } }])
       expect(m2.calls).toHaveLength(1)
-      await expect(router.handle('apps.remove', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
+      await expect(router.handle('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
       expect(local).toHaveLength(1)
     })
 
     it('qualifies a remote app’s runs, so the panel’s link reaches the agent session on that machine', async () => {
       const { router, m1 } = rig()
-      m1.answers['apps.runs'] = [{ id: 'r1', projectId: null, appId: 'notes', callerSessionId: 's1', sessionId: 's9', parentRunId: null }]
-      expect(await router.handle('apps.runs', { appId: 'notes', projectId: null, machine: 'm1', limit: 10 })).toEqual([
+      m1.answers['miniapps.runs'] = [{ id: 'r1', projectId: null, appId: 'notes', callerSessionId: 's1', sessionId: 's9', parentRunId: null }]
+      expect(await router.handle('miniapps.runs', { appId: 'notes', projectId: null, machine: 'm1', limit: 10 })).toEqual([
         { id: 'r1', projectId: null, appId: 'notes', callerSessionId: 'm1.s1', sessionId: 'm1.s9', parentRunId: null },
       ])
     })
 
     it('keeps every view address on the hub, which serves a remote one itself', async () => {
       const { router, local, m1 } = rig()
-      await router.handle('apps.viewFrame', { appId: 'board', projectId: 'm1.p1', instanceId: 'm1.inst', hostOrigin: 'tauri://localhost' })
+      await router.handle('miniapps.viewFrame', { appId: 'board', projectId: 'm1.p1', instanceId: 'm1.inst', hostOrigin: 'tauri://localhost' })
       expect(local).toEqual([
-        { method: 'apps.viewFrame', params: { appId: 'board', projectId: 'm1.p1', instanceId: 'm1.inst', hostOrigin: 'tauri://localhost' } },
+        { method: 'miniapps.viewFrame', params: { appId: 'board', projectId: 'm1.p1', instanceId: 'm1.inst', hostOrigin: 'tauri://localhost' } },
       ])
       expect(m1.calls).toEqual([])
     })
 
     it('sends a view’s calls to the machine it is open on, every id stripped', async () => {
       const { router, local, m1, m2 } = rig()
-      await router.handle('apps.invoke', { appId: 'board', name: 'add', args: { n: 1 }, projectId: 'm1.p1', instanceId: 'm1.inst' })
-      await router.handle('apps.readResource', { appId: 'board', projectId: 'm1.p1', uri: 'ui://board/data', instanceId: 'm1.inst' })
-      await router.handle('apps.closeView', { instanceId: 'm1.inst' })
-      await router.handle('apps.viewMessage', { sessionId: 'm1.s1', instanceId: 'm1.inst', text: 'hi' })
+      await router.handle('miniapps.invoke', { appId: 'board', name: 'add', args: { n: 1 }, projectId: 'm1.p1', instanceId: 'm1.inst' })
+      await router.handle('miniapps.readResource', { appId: 'board', projectId: 'm1.p1', uri: 'ui://board/data', instanceId: 'm1.inst' })
+      await router.handle('miniapps.closeView', { instanceId: 'm1.inst' })
+      await router.handle('miniapps.viewMessage', { sessionId: 'm1.s1', instanceId: 'm1.inst', text: 'hi' })
       expect(m1.calls).toEqual([
-        { method: 'apps.invoke', params: { appId: 'board', name: 'add', args: { n: 1 }, projectId: 'p1', instanceId: 'inst' } },
-        { method: 'apps.readResource', params: { appId: 'board', projectId: 'p1', uri: 'ui://board/data', instanceId: 'inst' } },
-        { method: 'apps.closeView', params: { instanceId: 'inst' } },
-        { method: 'apps.viewMessage', params: { sessionId: 's1', instanceId: 'inst', text: 'hi' } },
+        { method: 'miniapps.invoke', params: { appId: 'board', name: 'add', args: { n: 1 }, projectId: 'p1', instanceId: 'inst' } },
+        { method: 'miniapps.readResource', params: { appId: 'board', projectId: 'p1', uri: 'ui://board/data', instanceId: 'inst' } },
+        { method: 'miniapps.closeView', params: { instanceId: 'inst' } },
+        { method: 'miniapps.viewMessage', params: { sessionId: 's1', instanceId: 'inst', text: 'hi' } },
       ])
-      expect(local).toEqual([{ method: 'apps.closeView', params: { instanceId: 'm1.inst' } }])
+      expect(local).toEqual([{ method: 'miniapps.closeView', params: { instanceId: 'm1.inst' } }])
       expect(m2.calls).toEqual([])
     })
 
     it('a view that could not be closed on its machine stays open here too', async () => {
       const { router, local, m1 } = rig()
       m1.reachable = false
-      await expect(router.handle('apps.closeView', { instanceId: 'm1.inst' })).rejects.toThrow()
+      await expect(router.handle('miniapps.closeView', { instanceId: 'm1.inst' })).rejects.toThrow()
       expect(local).toEqual([])
     })
 
     it('a remote user-folder app’s view is named by its instance alone, and still reaches its own machine', async () => {
       const { router, local, m2 } = rig()
-      await router.handle('apps.invoke', { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'm2.inst' })
-      expect(m2.calls).toEqual([{ method: 'apps.invoke', params: { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'inst' } }])
+      await router.handle('miniapps.invoke', { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'm2.inst' })
+      expect(m2.calls).toEqual([{ method: 'miniapps.invoke', params: { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'inst' } }])
       expect(local).toEqual([])
     })
 
     it('the hub’s own views and calls stay on the hub', async () => {
       const { router, local, m1 } = rig()
-      await router.handle('apps.invoke', { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'inst' })
-      await router.handle('apps.invoke', { appId: 'notes', name: 'add', args: {} })
-      await router.handle('apps.closeView', { instanceId: 'inst' })
-      expect(local.map((c) => c.method)).toEqual(['apps.invoke', 'apps.invoke', 'apps.closeView'])
+      await router.handle('miniapps.invoke', { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'inst' })
+      await router.handle('miniapps.invoke', { appId: 'notes', name: 'add', args: {} })
+      await router.handle('miniapps.closeView', { instanceId: 'inst' })
+      expect(local.map((c) => c.method)).toEqual(['miniapps.invoke', 'miniapps.invoke', 'miniapps.closeView'])
       expect(m1.calls).toEqual([])
     })
 
     it('refuses a view call that names two machines, or a machine and the hub', async () => {
       const { router, local, m1, m2 } = rig()
-      await expect(router.handle('apps.viewMessage', { sessionId: 'h1', instanceId: 'm1.inst', text: 'hi' })).rejects.toThrow(/only the machine it is open on/)
-      await expect(router.handle('apps.viewMessage', { sessionId: 'm1.s1', instanceId: 'inst', text: 'hi' })).rejects.toThrow(/only the machine it is open on/)
+      await expect(router.handle('miniapps.viewMessage', { sessionId: 'h1', instanceId: 'm1.inst', text: 'hi' })).rejects.toThrow(/only the machine it is open on/)
+      await expect(router.handle('miniapps.viewMessage', { sessionId: 'm1.s1', instanceId: 'inst', text: 'hi' })).rejects.toThrow(/only the machine it is open on/)
       await expect(
-        router.handle('apps.invoke', { appId: 'board', name: 'add', args: {}, projectId: 'm1.p1', instanceId: 'm2.inst' }),
+        router.handle('miniapps.invoke', { appId: 'board', name: 'add', args: {}, projectId: 'm1.p1', instanceId: 'm2.inst' }),
       ).rejects.toThrow(/only the machine it is open on/)
       expect(local).toEqual([])
       expect(m1.calls).toEqual([])
@@ -425,42 +425,42 @@ describe('the hub router', () => {
 
     it('asks the machine for a view’s document and qualifies the app it names', async () => {
       const { router, m1 } = rig()
-      m1.answers['apps.viewDocument'] = { appId: 'board', projectId: 'p1', uri: 'ui://board/main', origin: 'app', resource: { contents: [] } }
-      expect(await router.handle('apps.viewDocument', { instanceId: 'm1.inst' })).toEqual({
+      m1.answers['miniapps.viewDocument'] = { appId: 'board', projectId: 'p1', uri: 'ui://board/main', origin: 'app', resource: { contents: [] } }
+      expect(await router.handle('miniapps.viewDocument', { instanceId: 'm1.inst' })).toEqual({
         appId: 'board',
         projectId: 'm1.p1',
         uri: 'ui://board/main',
         origin: 'app',
         resource: { contents: [] },
       })
-      m1.answers['apps.viewDocument'] = { appId: 'notes', projectId: null, uri: 'ui://notes/main', origin: 'opaque', resource: { contents: [] } }
-      expect(await router.handle('apps.viewDocument', { instanceId: 'm1.inst2' })).toMatchObject({ projectId: null })
+      m1.answers['miniapps.viewDocument'] = { appId: 'notes', projectId: null, uri: 'ui://notes/main', origin: 'opaque', resource: { contents: [] } }
+      expect(await router.handle('miniapps.viewDocument', { instanceId: 'm1.inst2' })).toMatchObject({ projectId: null })
       expect(m1.calls.map((c) => c.params)).toEqual([{ instanceId: 'inst' }, { instanceId: 'inst2' }])
     })
 
     it('qualifies the instances of a remote conversation’s inline views', async () => {
       const { router, m1 } = rig()
-      m1.answers['apps.inlineViews'] = [
+      m1.answers['miniapps.inlineViews'] = [
         { callId: 'c1', appId: 'board', projectId: 'p1', tool: 'show', kept: true, instanceId: 'inst' },
         { callId: 'c2', appId: 'notes', projectId: null, tool: 'show', kept: false, instanceId: null },
       ]
-      expect(await router.handle('apps.inlineViews', { sessionId: 'm1.s1' })).toEqual([
+      expect(await router.handle('miniapps.inlineViews', { sessionId: 'm1.s1' })).toEqual([
         { callId: 'c1', appId: 'board', projectId: 'm1.p1', tool: 'show', kept: true, instanceId: 'm1.inst' },
         { callId: 'c2', appId: 'notes', projectId: null, tool: 'show', kept: false, instanceId: null },
       ])
-      m1.answers['apps.inlineReopen'] = { instanceId: 'inst3', appId: 'board', projectId: 'p1', tool: 'show', toolInput: {} }
-      expect(await router.handle('apps.inlineReopen', { sessionId: 'm1.s1', callId: 'c1' })).toMatchObject({ instanceId: 'm1.inst3', projectId: 'm1.p1' })
-      expect(m1.calls.at(-1)).toEqual({ method: 'apps.inlineReopen', params: { sessionId: 's1', callId: 'c1' } })
+      m1.answers['miniapps.inlineReopen'] = { instanceId: 'inst3', appId: 'board', projectId: 'p1', tool: 'show', toolInput: {} }
+      expect(await router.handle('miniapps.inlineReopen', { sessionId: 'm1.s1', callId: 'c1' })).toMatchObject({ instanceId: 'm1.inst3', projectId: 'm1.p1' })
+      expect(m1.calls.at(-1)).toEqual({ method: 'miniapps.inlineReopen', params: { sessionId: 's1', callId: 'c1' } })
     })
 
     it('qualifies the view instance in a remote session’s events, so the window opens, calls and closes the right one', () => {
       const q = new Qualifier('m1')
-      expect(q.event({ type: 'app_view', sessionId: 's1', callId: 'c1', appId: 'board', projectId: 'p1', tool: 'show', phase: 'open', instanceId: 'inst' })).toMatchObject({
+      expect(q.event({ type: 'miniapp_view', sessionId: 's1', callId: 'c1', appId: 'board', projectId: 'p1', tool: 'show', phase: 'open', instanceId: 'inst' })).toMatchObject({
         sessionId: 'm1.s1',
         projectId: 'm1.p1',
         instanceId: 'm1.inst',
       })
-      expect(q.event({ type: 'external_app_state_changed', appId: 'board', projectId: 'p1', cause: { kind: 'view', instanceId: 'inst' } })).toMatchObject({
+      expect(q.event({ type: 'miniapp_state_changed', appId: 'board', projectId: 'p1', cause: { kind: 'view', instanceId: 'inst' } })).toMatchObject({
         projectId: 'm1.p1',
         cause: { kind: 'view', instanceId: 'm1.inst' },
       })
@@ -569,7 +569,7 @@ describe('the hub router', () => {
   it('refuses a call that mixes two machines rather than passing a stranger’s id on', async () => {
     const { router, m1 } = rig()
     await expect(router.handle('sessions.reorder', { projectId: 'm1.p1', orderedIds: ['m1.a', 'm2.b'] })).rejects.toThrow(/another machine/)
-    await expect(router.handle('apps.reach', { sessionId: 'm1.s', appId: 'x', projectId: 'p-hub' })).rejects.toThrow(/another machine/)
+    await expect(router.handle('miniapps.reach', { sessionId: 'm1.s', appId: 'x', projectId: 'p-hub' })).rejects.toThrow(/another machine/)
     expect(m1.calls).toEqual([])
   })
 
@@ -682,17 +682,17 @@ describe('the hub router', () => {
       expect((m1.mirror.sessions as { id: string }[]).map((s) => s.id)).toEqual(['a', 'orch', 'co'])
     })
 
-    it('lists one machine apps alone when apps.list names it, and its failure is an error, not an empty list', async () => {
+    it('lists one machine apps alone when miniapps.list names it, and its failure is an error, not an empty list', async () => {
       const { router, local, m1, m2 } = rig()
-      m1.answers['apps.list'] = [{ appId: 'notes', projectId: 'p1' }]
-      m2.answers['apps.list'] = [{ appId: 'other', projectId: 'p9' }]
-      expect(await router.handle('apps.list', { machine: 'm1' })).toEqual([expect.objectContaining({ appId: 'notes', projectId: 'm1.p1', machine: 'm1' })])
-      expect(m1.calls).toEqual([{ method: 'apps.list', params: {} }])
+      m1.answers['miniapps.list'] = [{ appId: 'notes', projectId: 'p1' }]
+      m2.answers['miniapps.list'] = [{ appId: 'other', projectId: 'p9' }]
+      expect(await router.handle('miniapps.list', { machine: 'm1' })).toEqual([expect.objectContaining({ appId: 'notes', projectId: 'm1.p1', machine: 'm1' })])
+      expect(m1.calls).toEqual([{ method: 'miniapps.list', params: {} }])
       expect(m2.calls).toEqual([])
       expect(local).toEqual([])
-      m1.answers['apps.list'] = new Error('dropped')
-      await expect(router.handle('apps.list', { machine: 'm1' })).rejects.toThrow()
-      expect(await router.handle('apps.list', {})).toEqual(expect.arrayContaining([expect.objectContaining({ appId: 'other' })]))
+      m1.answers['miniapps.list'] = new Error('dropped')
+      await expect(router.handle('miniapps.list', { machine: 'm1' })).rejects.toThrow()
+      expect(await router.handle('miniapps.list', {})).toEqual(expect.arrayContaining([expect.objectContaining({ appId: 'other' })]))
     })
 
     it("lists every reachable machine's reports with the hub's, newest first, each naming its machine, and leaves out a machine that is away (#2919)", async () => {
@@ -864,15 +864,15 @@ describe('the hub router', () => {
         const { router, localAnswers, m1 } = silentRig()
         localAnswers['sessions.list'] = [session('h1')]
         localAnswers['projects.list'] = [{ id: 'p-hub' }]
-        localAnswers['apps.list'] = [{ appId: 'own' }]
+        localAnswers['miniapps.list'] = [{ appId: 'own' }]
         m1.mirror = { sessions: [session('a')], projects: [{ id: 'p1' }] }
         const lists: Record<string, unknown> = {}
-        for (const method of ['sessions.list', 'projects.list', 'apps.list']) void router.handle(method, {}, window).then((list) => (lists[method] = list))
+        for (const method of ['sessions.list', 'projects.list', 'miniapps.list']) void router.handle(method, {}, window).then((list) => (lists[method] = list))
         await vi.advanceTimersByTimeAsync(DEFAULT_CALL_BUDGET_MS / 2)
         expect(lists).toEqual({
           'sessions.list': [expect.objectContaining({ id: 'h1' }), expect.objectContaining({ id: 'm1.a', unreachable: true })],
           'projects.list': [{ id: 'p-hub' }, expect.objectContaining({ id: 'm1.p1', unreachable: true })],
-          'apps.list': [{ appId: 'own' }],
+          'miniapps.list': [{ appId: 'own' }],
         })
       })
 
@@ -882,7 +882,7 @@ describe('the hub router', () => {
         for (const method of reads) await router.handle(method, {}, window)
         for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)
         const agent = rig()
-        const lists = ['sessions.list', 'projects.list', 'apps.list']
+        const lists = ['sessions.list', 'projects.list', 'miniapps.list']
         for (const method of lists) agent.localAnswers[method] = []
         for (const method of [...reads, ...lists]) {
           await agent.router.handle(method, {})

@@ -571,7 +571,7 @@ test.describe('pinned views', () => {
       ({ key, extra }) => {
         const m = (window as any).__mock
         m.appRuns.set(key, [extra, ...m.appRuns.get(key)])
-        m.emit({ type: 'external_app_runs_changed', appId: 'slider', projectId: extra.projectId })
+        m.emit({ type: 'miniapp_runs_changed', appId: 'slider', projectId: extra.projectId })
       },
       { key: `${pid}/slider`, extra: mk('r5', 'get_interval', 'view', 'ok', 3, null, t0 + 1000) },
     )
@@ -622,7 +622,7 @@ test.describe('pinned views', () => {
       ({ key, runs, pid }) => {
         const m = (window as any).__mock
         m.appRuns.set(key, runs)
-        m.emit({ type: 'external_app_runs_changed', appId: 'slider', projectId: pid })
+        m.emit({ type: 'miniapp_runs_changed', appId: 'slider', projectId: pid })
       },
       { key: `${pid}/slider`, runs: chain({ status: 'ok', durationMs: 4200, sessionId: agentSession }), pid },
     )

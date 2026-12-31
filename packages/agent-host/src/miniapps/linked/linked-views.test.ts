@@ -53,8 +53,8 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
     asked: [],
     async call(method, params) {
       const p = params as { instanceId: string }
-      if (method === 'apps.closeView') return views.close(p.instanceId)
-      if (method !== 'apps.viewDocument') throw new Error(`unexpected ${method}`)
+      if (method === 'miniapps.closeView') return views.close(p.instanceId)
+      if (method !== 'miniapps.viewDocument') throw new Error(`unexpected ${method}`)
       this.asked.push(params)
       if (this.answer) return this.answer(p)
       const d = await views.document(p.instanceId)
@@ -71,7 +71,7 @@ async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: 
   const router = new Router({
     routes: ROUTES,
     local: async (method, params) => {
-      if (method !== 'apps.closeView') throw new Error('This mini app view is not open')
+      if (method !== 'miniapps.closeView') throw new Error('This mini app view is not open')
       views.close((params as { instanceId: string }).instanceId)
     },
     machines: () => [m],
@@ -93,7 +93,7 @@ async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: 
     await views.dispose()
     await server.close()
   })
-  return { views, port, book, close: (instanceId: string) => router.handle('apps.closeView', { instanceId }) }
+  return { views, port, book, close: (instanceId: string) => router.handle('miniapps.closeView', { instanceId }) }
 }
 
 function get(url: string) {

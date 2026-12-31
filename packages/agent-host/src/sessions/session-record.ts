@@ -122,7 +122,7 @@ export class SessionRecord {
     if (e.type === 'message_image') return this.persistImage(e, m)
     if (!kind) return null
     const seq = this.host.store.messages.nextSeq(m.id)
-    const payload = e.type === 'app_view' ? appViewRecord(e) : e
+    const payload = e.type === 'miniapp_view' ? appViewRecord(e) : e
     const msg: StoredMessage = { sessionId: m.id, seq, role: 'system', kind, payload, ts: Date.now() }
     this.host.store.messages.appendMessages([msg])
     this.host.writeSession(m, { lastSeq: seq })

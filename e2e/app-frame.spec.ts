@@ -618,7 +618,7 @@ test('a held view hears no change until it is shown, then one notification for a
   await expect(heard).toHaveCount(1)
 })
 
-test('the host\'s external_app_state_changed passes through the store and reaches only the open views of that app as a notification', async ({ page }) => {
+test('the host\'s miniapp_state_changed passes through the store and reaches only the open views of that app as a notification', async ({ page }) => {
   const idA = fx.open({ projectId: 'p1', appId: 'fixture' }, 'ui://fixture/main')
   const idB = fx.open({ projectId: 'p2', appId: 'fixture' }, 'ui://fixture/main')
   const idC = fx.open({ projectId: 'p1', appId: 'other' }, 'ui://other/main')
@@ -626,7 +626,7 @@ test('the host\'s external_app_state_changed passes through the store and reache
   await mount(page, 'b', { appId: 'fixture', projectId: 'p2', instanceId: idB })
   await mount(page, 'c', { appId: 'other', projectId: 'p1', instanceId: idC })
   const hostSays = (appId: string, projectId: string | null) =>
-    page.evaluate((e) => (window as any).__mock.emit({ type: 'external_app_state_changed', ...e }), { appId, projectId })
+    page.evaluate((e) => (window as any).__mock.emit({ type: 'miniapp_state_changed', ...e }), { appId, projectId })
 
   await hostSays('fixture', 'p1')
   expect(await entry(view(page, 'a'), 'notification')).toEqual({ method: 'centralu/notifications/changed', params: {} })
@@ -651,7 +651,7 @@ test('a view does not receive its own instance\'s change as a notification, but 
   const a = view(page, 'a')
   const b = view(page, 'b')
   const heard = (v: FrameLocator) => v.locator('li[data-k="notification"]')
-  const change = (cause?: Record<string, unknown>) => ({ type: 'external_app_state_changed', appId: 'fixture', projectId: 'p1', ...(cause ? { cause } : {}) })
+  const change = (cause?: Record<string, unknown>) => ({ type: 'miniapp_state_changed', appId: 'fixture', projectId: 'p1', ...(cause ? { cause } : {}) })
   const hostSays = (...events: Record<string, unknown>[]) =>
     page.evaluate((es) => es.forEach((e) => (window as any).__mock.emit(e)), events)
   const roundTrip = async (v: FrameLocator, nth: number) => {

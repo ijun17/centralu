@@ -98,7 +98,7 @@ export class SessionStore {
     if (endsStreamRow(event)) this.streams.delete(s.id)
     const recorded = recordedRowKind(event)
     if (recorded) {
-      const row = this.append(s, 'system', recorded, event.type === 'app_view' ? appViewRecord(event) : event)
+      const row = this.append(s, 'system', recorded, event.type === 'miniapp_view' ? appViewRecord(event) : event)
       if (setAside) {
         this.aside.add(open)
         this.streams.set(s.id, open)

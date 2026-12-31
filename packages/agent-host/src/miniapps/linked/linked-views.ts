@@ -8,12 +8,12 @@ export function linkedViews(call: RpcHandler): RemoteViews {
     async document(instanceId) {
       let answer: unknown
       try {
-        answer = await call('apps.viewDocument', { instanceId })
+        answer = await call('miniapps.viewDocument', { instanceId })
       } catch (err) {
         if (err instanceof MachineUnreachableError) throw new MachineUnreachableError(err.machine, true)
         throw err
       }
-      const d = parseTolerant(RpcMethods['apps.viewDocument'].result, answer)
+      const d = parseTolerant(RpcMethods['miniapps.viewDocument'].result, answer)
       const projectId: unknown = d?.projectId
       if (typeof d?.appId !== 'string' || typeof d.uri !== 'string' || !(typeof projectId === 'string' || projectId === null) || !Array.isArray(d.resource?.contents)) {
         throw rpcError("The machine's answer for this mini app view could not be read. Update Centralu on both computers to the same version.")

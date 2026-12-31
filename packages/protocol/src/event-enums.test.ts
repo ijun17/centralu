@@ -4,7 +4,7 @@ import { NormalizedEvent, eventEnum } from './events.js'
 import { nextStateFor } from './session-state.js'
 
 const DROPPED = [
-  'app_view.phase',
+  'miniapp_view.phase',
 ]
 
 const HELD = [

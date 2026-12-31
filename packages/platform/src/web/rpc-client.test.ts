@@ -807,14 +807,14 @@ describe('RpcClient — an answer that cannot be read', () => {
 
 describe('view reads versus calls with side effects during a swap', () => {
   it.each([
-    ['apps.viewFrame', { appId: 'notes', projectId: null, instanceId: 'view', hostOrigin: 'http://localhost' }, true],
-    ['apps.inlineReopen', { sessionId: 's', callId: 'c' }, true],
-    ['apps.recoverView', { appId: 'notes', projectId: null, openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }, true],
-    ['apps.holdViews', { instanceIds: ['view'] as string[] }, true],
-    ['apps.inlineViews', { sessionId: 's' }, true],
-    ['apps.openView', { appId: 'notes', projectId: null, openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }, true],
-    ['apps.openView', { appId: 'notes', projectId: null }, false],
-    ['apps.invoke', { appId: 'notes', name: 'save', args: {} }, false],
+    ['miniapps.viewFrame', { appId: 'notes', projectId: null, instanceId: 'view', hostOrigin: 'http://localhost' }, true],
+    ['miniapps.inlineReopen', { sessionId: 's', callId: 'c' }, true],
+    ['miniapps.recoverView', { appId: 'notes', projectId: null, openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }, true],
+    ['miniapps.holdViews', { instanceIds: ['view'] as string[] }, true],
+    ['miniapps.inlineViews', { sessionId: 's' }, true],
+    ['miniapps.openView', { appId: 'notes', projectId: null, openKey: 'aabbccdd-1234-4567-8123-aabbccddeeff' }, true],
+    ['miniapps.openView', { appId: 'notes', projectId: null }, false],
+    ['miniapps.invoke', { appId: 'notes', name: 'save', args: {} }, false],
   ] as const)('%s reports uncertainty only for a call with side effects (%j)', async (method, params, safe) => {
     const rpc = makeClient()
     rpc.connect()
@@ -966,16 +966,16 @@ describe('RpcClient — the mini app names beside the app names (#2868)', () => 
     rpc.connect()
     const newer = FakeWebSocket.last
     newer.ready({ miniappNames: true })
-    void rpc.call('apps.list', {}).catch(() => {})
+    void rpc.call('miniapps.list', {}).catch(() => {})
     void rpc.call('sessions.list', {}).catch(() => {})
     expect(calls(newer)).toEqual(['miniapps.list', 'sessions.list'])
 
     newer.drop()
-    const waited = rpc.call('apps.runs', { appId: 'notes', projectId: null })
+    const waited = rpc.call('miniapps.runs', { appId: 'notes', projectId: null })
     await vi.advanceTimersByTimeAsync(1000)
     const older = FakeWebSocket.last
     older.ready()
-    expect(calls(older)).toEqual(['apps.runs'])
+    expect(calls(older)).toEqual(['miniapps.runs'])
     older.receive({ kind: 'res', id: lastRpcId(older), ok: true, result: { runs: [] } })
     await expect(waited).resolves.toMatchObject({ runs: [] })
     rpc.close()
@@ -990,8 +990,8 @@ describe('RpcClient — the mini app names beside the app names (#2868)', () => 
     ws.ready({ miniappNames: true })
     expect(JSON.parse(ws.sent[0]!)).toMatchObject({ shows: ['host_requests', 'miniapp_names'] })
     ws.receive({ kind: 'event', seq: 1, event: { type: 'miniapps_changed' } })
-    ws.receive({ kind: 'event', seq: 2, event: { type: 'external_apps_changed' } })
-    expect(seen).toEqual([{ type: 'external_apps_changed' }, { type: 'external_apps_changed' }])
+    ws.receive({ kind: 'event', seq: 2, event: { type: 'miniapps_changed' } })
+    expect(seen).toEqual([{ type: 'miniapps_changed' }, { type: 'miniapps_changed' }])
     rpc.close()
   })
 })

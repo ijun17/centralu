@@ -43,7 +43,7 @@ export function recordedRowKind(e: NormalizedEvent): RecordedRowKind | null {
     case 'notice':
     case 'error':
       return 'marker'
-    case 'app_view':
+    case 'miniapp_view':
       return e.phase === 'open' || e.phase === 'rejected' ? 'app_view' : null
     default:
       return null
@@ -60,9 +60,9 @@ export function endsStreamRow(e: NormalizedEvent): boolean {
   )
 }
 
-export function appViewRecord(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown> {
-  const { type, sessionId, callId, appId, projectId, tool, phase, reason } = e
-  return { type, sessionId, callId, appId, projectId, tool, phase, ...(reason ? { reason } : {}) }
+export function appViewRecord(e: Extract<NormalizedEvent, { type: 'miniapp_view' }>): Record<string, unknown> {
+  const { sessionId, callId, appId, projectId, tool, phase, reason } = e
+  return { type: 'app_view', sessionId, callId, appId, projectId, tool, phase, ...(reason ? { reason } : {}) }
 }
 
 export function subagentStepRow(step: SubagentStep): Pick<StoredMessage, 'kind' | 'role'> {

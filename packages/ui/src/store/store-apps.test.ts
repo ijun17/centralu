@@ -12,9 +12,9 @@ describe('an external app\'s change signal', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
 
-    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
+    mock.emit({ type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
+    mock.emit({ type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
+    mock.emit({ type: 'miniapp_state_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().externalAppChanges[appKeyOf('p2', 'notes')]).toBe(1))
 
     expect(useStore.getState().externalAppChanges).toEqual({ 'p1/notes': 2, 'p2/notes': 1 })
@@ -24,8 +24,8 @@ describe('an external app\'s change signal', () => {
   it('a run signal only bumps the runs panel\'s counter — the counter the view listens to stays untouched', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
-    mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
+    mock.emit({ type: 'miniapp_runs_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
+    mock.emit({ type: 'miniapp_runs_changed', appId: 'notes', projectId: 'p2' } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().externalAppRunChanges).toEqual({ 'p1/notes': 1, 'p2/notes': 1 }))
     expect(useStore.getState().externalAppChanges).toEqual({})
   })
@@ -35,7 +35,7 @@ describe('an external app\'s change signal', () => {
     await useStore.getState().attach(mock)
     const key = appKeyOf('p1', 'notes')
     const say = (cause?: Record<string, unknown>) =>
-      mock.emit({ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1', ...(cause ? { cause } : {}) } as NormalizedEvent)
+      mock.emit({ type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1', ...(cause ? { cause } : {}) } as NormalizedEvent)
     const seen = () => [useStore.getState().externalAppChanges[key], useStore.getState().externalAppChangedBy[key]]
 
     say({ kind: 'view', instanceId: 'frame-a' })
@@ -87,7 +87,7 @@ describe('the external app list', () => {
   it('another broadcast arriving mid-read triggers one more read after it finishes — the last list wins', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const list = vi.spyOn(mock.apps, 'list')
+    const list = vi.spyOn(mock.miniapps, 'list')
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     list.mockImplementationOnce(async () => {
@@ -363,7 +363,7 @@ describe('a pinned view', () => {
     const order: string[] = []
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    vi.spyOn(mock.apps, 'restart').mockImplementation(async () => {
+    vi.spyOn(mock.miniapps, 'restart').mockImplementation(async () => {
       order.push('restart:begin')
       await gate
       order.push('restart:end')
@@ -467,7 +467,7 @@ describe('a parked in-conversation view lets go of its call (#392)', () => {
     mock.heldSessions.set('iv392', sessionInfo('iv392'))
     await useStore.getState().attach(mock)
     const big = 'x'.repeat(200_000)
-    const base = { type: 'app_view', sessionId: 'iv392', callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show' } as const
+    const base = { type: 'miniapp_view', sessionId: 'iv392', callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show' } as const
     mock.emit({ ...base, phase: 'open', instanceId: 'inst-iv392', toolInput: { text: big } } as NormalizedEvent)
     mock.emit({ ...base, phase: 'result', toolResult: { content: [{ type: 'text', text: big }] }, kept: true } as NormalizedEvent)
     const view = () => useStore.getState().inlineViews['iv392']!['c1']!
@@ -490,7 +490,7 @@ describe('a conversation view opening across a host swap', () => {
     const mock = new MockPlatform()
     mock.heldSessions.set('iv-swap', sessionInfo('iv-swap'))
     await useStore.getState().attach(mock)
-    const base = { type: 'app_view', sessionId: 'iv-swap', callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show' } as const
+    const base = { type: 'miniapp_view', sessionId: 'iv-swap', callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show' } as const
     mock.emit({ ...base, phase: 'open', instanceId: 'first-inline', toolInput: { once: true } } as NormalizedEvent)
     mock.emit({ ...base, phase: 'result', toolResult: { content: [] }, kept: true } as NormalizedEvent)
     await useStore.getState().closeInlineView('iv-swap', 'c1', 'Scrolled away')
@@ -519,11 +519,11 @@ describe('an orphaned in-conversation view is remembered only while its close is
     const mock = new MockPlatform()
     mock.heldSessions.set('orph392', sessionInfo('orph392'))
     await useStore.getState().attach(mock)
-    vi.spyOn(mock.apps, 'inlineViews').mockResolvedValue([
+    vi.spyOn(mock.miniapps, 'inlineViews').mockResolvedValue([
       { callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show', kept: true, instanceId: 'orphan-392' },
     ])
     let fail: (e: Error) => void = () => {}
-    const close = vi.spyOn(mock.apps, 'closeView').mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)))
+    const close = vi.spyOn(mock.miniapps, 'closeView').mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)))
 
     await useStore.getState().loadHistory('orph392')
     await useStore.getState().loadHistory('orph392')
@@ -565,7 +565,7 @@ describe('turning an app off on this computer, or on (#1938)', () => {
     const mock = new MockPlatform()
     mock.externalAppList = [appInfo('board', { name: 'Project board' })]
     await useStore.getState().attach(mock)
-    vi.spyOn(mock.apps, 'setOff').mockRejectedValue(new Error('the machine is not reachable right now'))
+    vi.spyOn(mock.miniapps, 'setOff').mockRejectedValue(new Error('the machine is not reachable right now'))
     await useStore.getState().setAppOff('p1', 'board', true)
     expect(useStore.getState().toast).toBe('Could not turn Project board off: the machine is not reachable right now')
     await useStore.getState().setAppOff('p1', 'board', false)

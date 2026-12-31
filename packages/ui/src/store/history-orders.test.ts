@@ -91,7 +91,7 @@ async function world(stored: number) {
     }
     if (pick < 0.3) {
       const view = { callId: 'view', appId: 'a', projectId: null, tool: 't', phase: 'rejected' }
-      return emit({ type: 'app_view', ...view, seq: store('system', 'app_view', view) }, heard)
+      return emit({ type: 'miniapp_view', ...view, seq: store('system', 'app_view', view) }, heard)
     }
     if (pick < 0.5) {
       const callId = `c${rows.length + 1}`

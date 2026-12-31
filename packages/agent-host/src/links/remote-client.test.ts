@@ -336,7 +336,7 @@ describe('the link client (#82)', () => {
 
   it.each([
     ['one that knows the mini app names', { miniappNames: true }, 'miniapps.list', 'miniapps_changed'],
-    ['an older one', {}, 'apps.list', 'external_apps_changed'],
+    ['an older one', {}, 'miniapps.list', 'miniapps_changed'],
   ])('calls a host by the names it knows, and reads its event by either: %s', async (_host, greeting, method, type) => {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
@@ -356,9 +356,9 @@ describe('the link client (#82)', () => {
     const { c, seen } = client((wss.address() as { port: number }).port)
     c.connect()
     await eventually(() => c.connected)
-    await c.call('apps.list', {})
+    await c.call('miniapps.list', {})
     expect(fromHub).toEqual([expect.objectContaining({ kind: 'hello', shows: [SHOWS_MINIAPP_NAMES] }), expect.objectContaining({ kind: 'rpc', method })])
-    expect(seen.events).toEqual([{ type: 'external_apps_changed' }])
+    expect(seen.events).toEqual([{ type: 'miniapps_changed' }])
   })
 
   it('terminal output arrives with its exit', async () => {

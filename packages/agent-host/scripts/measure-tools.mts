@@ -389,7 +389,7 @@ async function tidy(d: Driver, keep: string[]): Promise<void> {
   const others = ((await host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).filter((s) => !keep.includes(s.id))
   for (const s of others) await host.rpc('agents.interrupt', { sessionId: s.id }).catch(() => {})
   for (const s of others) await d.remove(s.id)
-  for (const a of (await host.rpc('apps.list', {}).catch(() => [])) as unknown as Json[]) {
+  for (const a of (await host.rpc('miniapps.list', {}).catch(() => [])) as unknown as Json[]) {
     if (a.appId === 'counter') continue
     const project = [d.w.pHere, d.w.pThere].find((p) => p.id === a.projectId)
     if (project) rmSync(join(project.path as string, '.centralu', 'miniapps', String(a.appId)), { recursive: true, force: true })

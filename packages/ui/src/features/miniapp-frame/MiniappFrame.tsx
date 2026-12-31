@@ -170,7 +170,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
     void (async () => {
       const [{ AppBridge, PostMessageTransport }, frame] = await Promise.all([
         import('@modelcontextprotocol/ext-apps/app-bridge'),
-        known ?? viewReconnect(platform, () => platform.apps.viewFrame({ appId, instanceId, projectId, hostOrigin: window.location.origin }), () => { if (!cancelled) setPhase('reconnecting') }),
+        known ?? viewReconnect(platform, () => platform.miniapps.viewFrame({ appId, instanceId, projectId, hostOrigin: window.location.origin }), () => { if (!cancelled) setPhase('reconnecting') }),
       ])
       if (cancelled) return
       bridge = new AppBridge(
@@ -197,7 +197,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
           stop()
         }
       }
-      bridge.onreadresource = async (params) => (await platform.apps.readResource({ appId, uri: params.uri, ...from })) as never
+      bridge.onreadresource = async (params) => (await platform.miniapps.readResource({ appId, uri: params.uri, ...from })) as never
       bridge.onopenlink = async ({ url }) => {
         if (typeof url !== 'string' || !OPENABLE.test(url)) return { isError: true }
         if (!(await askToOpen(url))) return { isError: true }
@@ -267,7 +267,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
     resyncsSeen.current = hostResyncs
     const loaded = loadedUrl.current
     if (loaded === null || refreshing.current?.url === loaded) return
-    const request = viewReconnect(platform, () => platform.apps.viewFrame({ appId, instanceId, projectId, hostOrigin: window.location.origin }), () => {
+    const request = viewReconnect(platform, () => platform.miniapps.viewFrame({ appId, instanceId, projectId, hostOrigin: window.location.origin }), () => {
       if (loadedUrl.current === loaded) setPhase('reconnecting')
     }).then(
       (frame) => {

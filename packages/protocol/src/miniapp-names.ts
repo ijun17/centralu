@@ -5,10 +5,10 @@ import { isRecord } from './tolerant.js'
 export const SHOWS_MINIAPP_NAMES = 'miniapp_names'
 
 const EVENT_NAMES = [
-  ['external_app_state_changed', 'miniapp_state_changed'],
-  ['external_app_runs_changed', 'miniapp_runs_changed'],
-  ['external_apps_changed', 'miniapps_changed'],
-  ['app_view', 'miniapp_view'],
+  ['miniapp_state_changed', 'miniapp_state_changed'],
+  ['miniapp_runs_changed', 'miniapp_runs_changed'],
+  ['miniapps_changed', 'miniapps_changed'],
+  ['miniapp_view', 'miniapp_view'],
 ] as const satisfies readonly (readonly [NormalizedEvent['type'], string])[]
 
 const METHOD_NAMES = rpcMethodNames

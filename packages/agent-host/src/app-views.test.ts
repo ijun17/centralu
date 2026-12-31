@@ -79,7 +79,7 @@ function pageConfig(body: string): Record<string, string> {
 }
 
 async function servingPid(appId: string): Promise<number> {
-  const out = (await rpc('apps.invoke', { appId, projectId: 'p1', name: 'get_interval', args: {} })) as { result: { _meta: Record<string, number> } }
+  const out = (await rpc('miniapps.invoke', { appId, projectId: 'p1', name: 'get_interval', args: {} })) as { result: { _meta: Record<string, number> } }
   return out.result._meta['fixture/served-by']!
 }
 
@@ -99,12 +99,12 @@ afterEach(async () => {
 })
 
 describe('the view document is what the runtime read from the app', () => {
-  it("apps.viewFrame's proxy page carries the HTML the app process served and the CSP that document declared", async () => {
+  it("miniapps.viewFrame's proxy page carries the HTML the app process served and the CSP that document declared", async () => {
     plant('slider')
     await start()
     const { instanceId } = views.open(ref('slider'), 'ui://fixture/main')
 
-    const frame = (await rpc('apps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId, hostOrigin: HOST_ORIGIN })) as { url: string; sandbox: { csp: { connectDomains: string[] } } }
+    const frame = (await rpc('miniapps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId, hostOrigin: HOST_ORIGIN })) as { url: string; sandbox: { csp: { connectDomains: string[] } } }
     expect(frame.sandbox.csp.connectDomains).toEqual(['https://api.fixture.test'])
     const page = await get(frame.url)
     expect(page.status).toBe(200)
@@ -112,7 +112,7 @@ describe('the view document is what the runtime read from the app', () => {
     expect(pageConfig(page.body).html).toBe(withDragRelay(`<!doctype html><p id="served">view from mini app process ${pid}</p>`))
     expect(page.csp).toContain('connect-src https://api.fixture.test')
 
-    const read = (await rpc('apps.readResource', { appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', instanceId })) as { contents: { text: string }[] }
+    const read = (await rpc('miniapps.readResource', { appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', instanceId })) as { contents: { text: string }[] }
     expect(read.contents[0]?.text).toContain(`view from mini app process ${pid}`)
   })
 
