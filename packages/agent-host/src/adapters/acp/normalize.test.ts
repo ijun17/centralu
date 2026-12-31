@@ -115,6 +115,12 @@ describe('the title of a call', () => {
     expect(titled({ kind, title: 'patch', rawInput: { x: 1 }, locations: [{ path: '/w/b.txt' }, { path: long }] })).toEqual([`/w/b.txt, ${long}`, ['/w/b.txt', long]])
   })
 
+  it('of a command is the command whole, all its lines; a title of the agent of several lines says that it is cut', () => {
+    const command = 'python - <<EOF\nprint(1)\nEOF'
+    expect(titled({ kind: 'execute', title: 'Run', rawInput: { command } })).toEqual([command, []])
+    expect(titled({ kind: 'execute', title: command })).toEqual(['python - <<EOF …', []])
+  })
+
   it("of a search is what it looks for, not the folder its place names; a call that holds neither keeps the agent's own", () => {
     expect(titled({ kind: 'search', title: 'grep', rawInput: { pattern: 'plover', path: 'src' }, locations: [{ path: '/w/src' }] })).toEqual(['plover', ['/w/src']])
     expect(titled({ kind: 'edit', title: 'write', rawInput: { x: 1 } })).toEqual(['write', []])

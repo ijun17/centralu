@@ -127,6 +127,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `repoNameOf` | `(url: string): string` | paths.ts |
 | `reportKey` | `(r: Pick<ReportEntry, 'id' \| 'machine'>): string` | entities/reports.ts |
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | agent-version.ts |
+| `runsShell` | `(tool: string): boolean` | events.ts |
 | `saidState` | `<S>(s: CardFacts & { state: S }): S \| 'waiting_approval'` | session-state.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
 | `saysNoRelease` | `(v: string): boolean` | semver.ts |

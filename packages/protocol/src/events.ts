@@ -118,6 +118,9 @@ export type SubagentStep = z.infer<typeof SubagentStep>
 const SUBAGENT_LAUNCH_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task', 'spawnAgent'])
 export const launchesSubagent = (tool: string): boolean => SUBAGENT_LAUNCH_TOOLS.has(tool)
 
+const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell'])
+export const runsShell = (tool: string): boolean => SHELL_TOOLS.has(tool)
+
 export const NormalizedEvent = z.discriminatedUnion('type', [
   MessageDelta,
   ReasoningDelta,

@@ -5,7 +5,7 @@ import { normalizeNotification } from './codex/normalize.js'
 import type { SessionApps } from './contract/session-apps.js'
 import { EVENTS_OF, receivedFrames, type Frame } from './frames/readers.test-helpers.js'
 import { of } from './frames/replay.test-helpers.js'
-import { followCentraluCalls, keepAttachedAppMarks } from './tool-titles.js'
+import { firstLine, followCentraluCalls, keepAttachedAppMarks } from './tool-titles.js'
 
 const codex = (server: string, tool: string, args: unknown): ToolSummary =>
   (normalizeNotification('s', { method: 'item/started', params: { item: { type: 'mcpToolCall', id: 'm', server, tool, status: 'inProgress', arguments: args } } })[0] as { summary: ToolSummary }).summary
@@ -226,4 +226,8 @@ it('a title that is the main argument, or holds every argument, asks for nothing
   expect(titleHoldsInput(codex('tracker', 'close', { number: 4 }))).toBe(true)
   expect(titleHoldsInput(toolSummary('Bash', { command: 'echo {…}' }))).toBe(true)
   expect(titleHoldsInput(toolSummary('Read', { file_path: '/a.ts' }))).toBe(true)
+})
+
+it('a title cut to its first line asks for the rest', () => {
+  expect(titleHoldsInput({ tool: 'Bash', title: firstLine('python - <<EOF\nprint(1)\nEOF') })).toBe(false)
 })

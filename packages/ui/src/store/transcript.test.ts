@@ -171,6 +171,16 @@ describe('appendChat — live events', () => {
     expect(drawn(stored)).toEqual(drawn(live))
   })
 
+  it('gives an answer to the newest call when a model server uses an id again, live and stored', () => {
+    const call = (seq: number, title: string) => ({ type: 'tool_call', callId: 'c1', seq, summary: { tool: 'Bash', title, paths: [] } })
+    const result = (seq: number, summary: string) => ({ type: 'tool_result', callId: 'c1', seq, ok: true, summary })
+    const events = [call(1, 'old'), result(2, 'old answer'), call(3, 'new'), { type: 'tool_output_delta', callId: 'c1', text: 'new li' }, result(4, 'new answer')]
+    const live = feed(events)
+    const stored = messagesToChat(events.flatMap((e) => ('seq' in e ? [row(e.seq, e.type as StoredMessage['kind'], e)] : [])))
+    for (const items of [live, stored]) expect(items).toMatchObject([{ title: 'old', result: 'old answer' }, { title: 'new', result: 'new answer' }])
+    expect(feed(events.slice(0, 4))).toMatchObject([{ result: 'old answer' }, { live: 'new li' }])
+  })
+
   it('a live key is always above every key brought in from the store', () => {
     bumpChatKeysAbove([{ seq: 100_000 }])
     const [item] = feed([{ type: 'message_delta', role: 'assistant', text: 'hi' }])
