@@ -180,27 +180,33 @@ fn the_workspace_root_is_the_repository_root() {
 
 #[test]
 fn a_store_this_host_refuses_is_final_like_a_lock_conflict() {
-    assert!(is_final_refusal("[agent-host] Another Centralu is already using this data (pid 42)."));
+    assert!(is_final_refusal("Another Centralu is already using this data (pid 42)."));
     assert!(is_final_refusal(
-        "[agent-host] This data was written by a newer Centralu.\n  It can be read from store version 45 on"
+        "This data was written by a newer Centralu.\n  It can be read from store version 45 on"
     ));
-    assert!(!is_final_refusal("agent-host exited (code Some(1))\nTypeError: x is undefined"));
+    assert!(!is_final_refusal("TypeError: x is undefined"));
     let gate = std::fs::read_to_string(Path::new(&workspace_root()).join("packages/agent-host/src/dev-services/store/reader-gate.ts")).unwrap();
-    let refusals: Vec<&str> = gate.lines().filter(|line| line.contains("[agent-host] This data was written by")).collect();
+    let refusals: Vec<&str> = gate.lines().filter(|line| line.contains("`This data was written by")).collect();
     assert_eq!(refusals.len(), 3, "{refusals:?}");
     for refusal in refusals {
-        assert_eq!(after_exit(0, Duration::ZERO, refusal, Some(1)), AfterExit::GiveUp(refusal.into()));
+        assert_eq!(after_exit(0, Duration::ZERO, refusal, None), AfterExit::GiveUp(refusal.into()));
     }
 }
 
 #[test]
 fn counts_consecutive_failures_and_gives_up_after_five() {
     let quick = Duration::from_secs(1);
-    assert_eq!(after_exit(0, quick, "", Some(1)), AfterExit::Retry { attempt: 1 });
-    assert_eq!(after_exit(4, quick, "", Some(1)), AfterExit::Retry { attempt: 5 });
-    match after_exit(5, quick, "boom", Some(1)) {
-        AfterExit::GiveUp(m) => assert!(m.contains("boom") && m.contains("Some(1)"), "{m}"),
-        other => panic!("expected to give up, got {other:?}"),
+    assert_eq!(after_exit(0, quick, "", None), AfterExit::Retry { attempt: 1 });
+    assert_eq!(after_exit(4, quick, "", None), AfterExit::Retry { attempt: 5 });
+    assert_eq!(after_exit(5, quick, "boom", Some("exit code 1".into())), AfterExit::GiveUp("boom".into()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_host_that_ended_without_a_reason_is_shown_with_its_exit_code_or_its_signal() {
+    let ended = |script: &str| HostProc(Command::new("/bin/sh").args(["-c", script]).spawn().unwrap()).wait();
+    for (script, shown) in [("exit 3", "It ended without saying why (exit code 3)"), ("kill -9 $$", "It ended without saying why (signal: 9 (SIGKILL))")] {
+        assert_eq!(after_exit(MAX_RESTARTS, Duration::ZERO, "", ended(script)), AfterExit::GiveUp(shown.into()));
     }
 }
 
@@ -211,8 +217,8 @@ fn a_death_after_a_stable_run_starts_the_count_over() {
 
 #[test]
 fn another_owner_of_the_data_is_reported_at_once() {
-    let reason = "[agent-host] Another Centralu is already using this data (pid 7).";
-    assert_eq!(after_exit(0, Duration::ZERO, reason, Some(1)), AfterExit::GiveUp(reason.into()));
+    let reason = "Another Centralu is already using this data (pid 7).";
+    assert_eq!(after_exit(0, Duration::ZERO, reason, None), AfterExit::GiveUp(reason.into()));
 }
 
 #[test]
@@ -228,7 +234,7 @@ fn a_supervisor_that_gave_up_can_be_claimed_again() {
     assert!(sup.claim(false), "starts for the first time");
     assert!(!sup.claim(true), "does not launch a second one while the watcher thread is running");
 
-    sup.set_error("agent-host exited (code Some(1))");
+    sup.set_error("It ended without saying why (exit code 1)");
     drop(Running(sup.clone()));
 
     assert!(sup.claim(true), "launches again once it has ended");

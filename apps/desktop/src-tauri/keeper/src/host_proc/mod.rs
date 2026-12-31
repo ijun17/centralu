@@ -135,15 +135,15 @@ pub enum AfterExit {
     GiveUp(String),
 }
 
-pub fn after_exit(attempt: u32, uptime: Duration, reason: &str, code: Option<i32>) -> AfterExit {
+pub fn after_exit(attempt: u32, uptime: Duration, reason: &str, ended: Option<String>) -> AfterExit {
     if is_final_refusal(reason) {
         return AfterExit::GiveUp(reason.to_string());
     }
     let attempt = if uptime >= STABLE_UPTIME { 1 } else { attempt + 1 };
     let msg = if reason.is_empty() {
-        format!("agent-host exited (code {code:?})")
+        format!("It ended without saying why ({})", ended.as_deref().unwrap_or("no exit status"))
     } else {
-        format!("agent-host exited (code {code:?})\n{reason}")
+        reason.to_string()
     };
     if attempt > MAX_RESTARTS {
         AfterExit::GiveUp(msg)
@@ -282,12 +282,12 @@ impl Supervisor {
                 let outcome = me.spawn_once(&*sink, &launch);
 
                 match outcome {
-                    Ok(code) => {
+                    Ok(ended) => {
                         if leaving() {
                             return;
                         }
                         let reason = me.take_last_output();
-                        match after_exit(attempt, started.elapsed(), &reason, code) {
+                        match after_exit(attempt, started.elapsed(), &reason, ended) {
                             AfterExit::Retry { attempt: next } => {
                                 if !me.was_ready() {
                                     launch.never_got_ready();
@@ -304,7 +304,7 @@ impl Supervisor {
                         launch.never_got_ready();
                         attempt += 1;
                         if attempt > MAX_RESTARTS {
-                            me.give_up(&*sink, format!("failed to start agent-host: {e}"));
+                            me.give_up(&*sink, e);
                             return;
                         }
                     }
@@ -318,7 +318,7 @@ impl Supervisor {
         sink.status(&HostStatus::Failed { message });
     }
 
-    fn spawn_once(&self, sink: &dyn StatusSink, launch: &HostLaunch) -> Result<Option<i32>, String> {
+    fn spawn_once(&self, sink: &dyn StatusSink, launch: &HostLaunch) -> Result<Option<String>, String> {
         if let Ok(mut inner) = self.inner.lock() {
             inner.last_output.clear();
             inner.was_ready = false;
@@ -342,7 +342,7 @@ impl Supervisor {
         Ok(self.pump(sink, lines, launch.node.as_ref().map(|n| &n.remembered)))
     }
 
-    fn pump(&self, sink: &dyn StatusSink, lines: Lines, remembered: Option<&RememberedNode>) -> Option<i32> {
+    fn pump(&self, sink: &dyn StatusSink, lines: Lines, remembered: Option<&RememberedNode>) -> Option<String> {
         for line in lines {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
                 if let Some(info) = parse_ready(&v) {
@@ -524,8 +524,9 @@ impl HostProc {
         let _ = self.0.kill();
     }
 
-    fn wait(&mut self) -> Option<i32> {
-        self.0.wait().ok().and_then(|s| s.code())
+    fn wait(&mut self) -> Option<String> {
+        let status = self.0.wait().ok()?;
+        Some(status.code().map_or_else(|| status.to_string(), |code| format!("exit code {code}")))
     }
 }
 
