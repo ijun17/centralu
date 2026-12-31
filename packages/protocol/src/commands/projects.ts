@@ -82,3 +82,6 @@ export const CommandRunInfo = z.object({
   startedAt: z.number(),
 })
 export type CommandRunInfo = z.infer<typeof CommandRunInfo>
+
+export const untrustedRefusal = (project: string | null, boundary: string, remedy = 'trust it from the project menu.'): string =>
+  `Project "${project}" is not trusted, so ${boundary} is refused — ${remedy}`

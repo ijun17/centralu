@@ -1,7 +1,11 @@
 import type { HostCalls } from '../ports/index.js'
 import type { GitBranch, GitCommit, GitFileStatus } from '@cc/protocol/client'
 
+const READING = 'reading its git state'
+
 export class GitMock {
+  constructor(private readonly requireTrusted: (projectId: string, boundary: string) => void) {}
+
   readonly gitDiffCalls: { path: string; staged: boolean }[] = []
   gitState: {
     files: GitFileStatus[]
@@ -26,8 +30,12 @@ export class GitMock {
   }
 
   readonly git: HostCalls['git'] = {
-    status: async () => [...this.gitState.files],
-    diff: async ({ path, staged }) => {
+    status: async ({ projectId }) => {
+      this.requireTrusted(projectId, READING)
+      return [...this.gitState.files]
+    },
+    diff: async ({ projectId, path, staged }) => {
+      this.requireTrusted(projectId, READING)
       this.gitDiffCalls.push({ path, staged: staged ?? false })
       return {
         diff: this.gitState.diffs[path] ?? '',
@@ -35,25 +43,36 @@ export class GitMock {
         binary: false,
       }
     },
-    log: async ({ limit = 50 }) => this.gitState.commits.slice(0, limit),
-    commitDetail: async ({ sha }) => ({
-      files: [`file-${sha}.ts`],
-      diff: this.gitState.diffs[sha] ?? '',
-      truncated: this.gitState.truncated.includes(sha),
-    }),
-    branches: async () => [...this.gitState.branches],
-    ignoredEntries: async () => [...this.gitState.ignored],
-    checkout: async ({ branch, dryRun }) => {
+    log: async ({ projectId, limit = 50 }) => {
+      this.requireTrusted(projectId, READING)
+      return this.gitState.commits.slice(0, limit)
+    },
+    commitDetail: async ({ projectId, sha }) => {
+      this.requireTrusted(projectId, READING)
+      return { files: [`file-${sha}.ts`], diff: this.gitState.diffs[sha] ?? '', truncated: this.gitState.truncated.includes(sha) }
+    },
+    branches: async ({ projectId }) => {
+      this.requireTrusted(projectId, READING)
+      return [...this.gitState.branches]
+    },
+    ignoredEntries: async ({ projectId }) => {
+      this.requireTrusted(projectId, READING)
+      return [...this.gitState.ignored]
+    },
+    checkout: async ({ projectId, branch, dryRun }) => {
+      this.requireTrusted(projectId, 'switching its branch')
       if (dryRun) return { ok: this.gitState.dirty.length === 0, conflicts: [...this.gitState.dirty] }
       this.gitState.branches = this.gitState.branches.map((b) => ({ ...b, current: b.name === branch }))
       return { ok: true, conflicts: [] }
     },
-    stage: async ({ paths, unstage }) => {
+    stage: async ({ projectId, paths, unstage }) => {
+      this.requireTrusted(projectId, 'staging')
       this.gitState.files = this.gitState.files.map((f) =>
         paths.includes(f.path) ? { ...f, staged: !unstage } : f,
       )
     },
-    commit: async ({ message }) => {
+    commit: async ({ projectId, message }) => {
+      this.requireTrusted(projectId, 'committing')
       if (!this.gitState.files.some((f) => f.staged)) {
         return {
           ok: false,
@@ -68,7 +87,8 @@ export class GitMock {
       this.gitState.files = this.gitState.files.filter((f) => !f.staged)
       return { ok: true }
     },
-    push: async () => {
+    push: async ({ projectId }) => {
+      this.requireTrusted(projectId, 'pushing')
       const cancelled = await this.hold()
       if (cancelled) return cancelled
       this.gitState.pushed = true

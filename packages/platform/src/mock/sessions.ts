@@ -1,5 +1,5 @@
 import type { Attachment, SessionInfo, MessageImage, RpcParams, RpcResult } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, lossWithoutStop, stopSeen } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, lossWithoutStop, stopSeen, untrustedRefusal } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -58,9 +58,7 @@ export class SessionsMock {
       this.createParamsLog.push(params)
       if (params.worktree) this.checkWorktree(params)
       const held = this.projectStore.list.find((p) => p.id === params.projectId)
-      if (held && !held.trusted) {
-        throw mockError(`Could not start ${params.tool} session: Project "${held.name}" is not trusted, so starting sessions is refused — trust it from the project menu.`)
-      }
+      if (held && !held.trusted) throw mockError(`Could not start ${params.tool} session: ${untrustedRefusal(held.name, 'starting sessions')}`)
       const id = `mock-session-${this.clock.next()}`
       const worktree = params.worktree
         ? {
@@ -378,13 +376,11 @@ export class SessionsMock {
   }
 
   private checkWorktree(params: RpcParams<'agents.createSession'>): void {
+    this.projectStore.requireTrusted(params.projectId, 'checking out a worktree')
     const p = this.projectStore.list.find((x) => x.id === params.projectId)
     const refuse = (message: string) => mockError(message)
     if (!p?.git?.isRepo || p.git.denied) {
       throw refuse(p?.git?.denied ? 'Cannot read this git repository — grant folder access and try again' : 'Worktrees need a git repository. This directory is not one.')
-    }
-    if (!p.trusted) {
-      throw refuse(`Project "${p.name}" is not trusted, so checking out a worktree is refused — trust it from the project menu.`)
     }
     const requested = params.worktreeBranch?.trim()
     if (requested && !validBranchName(requested)) throw refuse(`Not a valid branch name: ${requested}`)
