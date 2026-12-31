@@ -332,7 +332,6 @@ pub fn run() {
         .setup({
             let sup = supervisor.clone();
             move |app| {
-                #[cfg(target_os = "macos")]
                 animate_without_waking_the_app(app);
                 sup.start(app.handle().clone());
                 sidecar::ending::install(app.handle());

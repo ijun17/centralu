@@ -156,31 +156,33 @@ pub(crate) fn draw_without_acceleration() {
     }
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn animate_without_waking_the_app(app: &tauri::App) {
-    use tauri::Manager;
-    let Some(window) = app.get_webview_window("main") else { return };
-    let _ = window.with_webview(|webview| unsafe { leave_animations_to_the_render_server(&*webview.inner().cast()) });
-}
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::Manager;
+        let Some(window) = app.get_webview_window("main") else { return };
+        let _ = window.with_webview(|webview| unsafe { leave_animations_to_the_render_server(&*webview.inner().cast()) });
 
-#[cfg(target_os = "macos")]
-unsafe fn leave_animations_to_the_render_server(view: &objc2::runtime::AnyObject) {
-    use objc2::{class, msg_send, rc::Retained, runtime::{AnyObject, Sel}, sel};
-    use objc2_foundation::{ns_string, NSArray, NSString};
-    let knows = |object: &AnyObject, name: Sel| -> bool { msg_send![object, respondsToSelector: name] };
-    let configuration: Retained<AnyObject> = msg_send![view, configuration];
-    let preferences: Retained<AnyObject> = msg_send![&*configuration, preferences];
-    let class: &AnyObject = class!(WKPreferences).as_ref();
-    if !knows(class, sel!(_features)) || !knows(&preferences, sel!(_setEnabled:forFeature:)) {
-        return;
-    }
-    let features: Retained<NSArray<AnyObject>> = msg_send![class, _features];
-    for feature in features.iter().filter(|feature| knows(feature, sel!(key))) {
-        let key: Retained<NSString> = msg_send![&*feature, key];
-        if key.isEqualToString(ns_string!("ThreadedTimeBasedAnimationsEnabled")) {
-            let _: () = msg_send![&*preferences, _setEnabled: false, forFeature: &*feature];
+        unsafe fn leave_animations_to_the_render_server(view: &objc2::runtime::AnyObject) {
+            use objc2::{class, msg_send, rc::Retained, runtime::{AnyObject, Sel}, sel};
+            use objc2_foundation::{ns_string, NSArray, NSString};
+            let knows = |object: &AnyObject, name: Sel| -> bool { msg_send![object, respondsToSelector: name] };
+            let configuration: Retained<AnyObject> = msg_send![view, configuration];
+            let preferences: Retained<AnyObject> = msg_send![&*configuration, preferences];
+            let class: &AnyObject = class!(WKPreferences).as_ref();
+            if !knows(class, sel!(_features)) || !knows(&preferences, sel!(_setEnabled:forFeature:)) {
+                return;
+            }
+            let features: Retained<NSArray<AnyObject>> = msg_send![class, _features];
+            for feature in features.iter().filter(|feature| knows(feature, sel!(key))) {
+                let key: Retained<NSString> = msg_send![&*feature, key];
+                if key.isEqualToString(ns_string!("ThreadedTimeBasedAnimationsEnabled")) {
+                    let _: () = msg_send![&*preferences, _setEnabled: false, forFeature: &*feature];
+                }
+            }
         }
     }
+    let _ = app;
 }
 
 pub(crate) fn own_title_bar(app: &tauri::App) {
