@@ -69,7 +69,6 @@ packages/agent-host/src/dev-services/fs.ts
 packages/agent-host/src/dev-services/git-exec-run.test.ts
 packages/agent-host/src/dev-services/git-exec.test.ts
 packages/agent-host/src/dev-services/git-exec.ts
-packages/agent-host/src/dev-services/git-untrusted.test.ts
 packages/agent-host/src/dev-services/git-worktree.test.ts
 packages/agent-host/src/dev-services/git-worktree.ts
 packages/agent-host/src/dev-services/git-write-cancel.test.ts

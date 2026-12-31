@@ -170,6 +170,12 @@ describe('project_git_status and search_project_files', () => {
     expect((await run(orc.id, 'project_git_status', { project: 'ghost' })).text).toContain('No project is called "ghost"; list_projects names them.')
   })
 
+  it('says of a project that is not trusted that its git state is not read, and how to ask for trust', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    await rpc('projects.setTrusted', { projectId: project.id, trusted: false })
+    expect((await run(orc.id, 'project_git_status', { project: project.id })).text).toMatch(/^proj \(p_[0-9a-f]{8}\) is not trusted, so its git state is not read\. set_project_trust asks the person to trust it\.$/)
+  })
+
   it('finds files by part of their name, quoted, and says when none match', async () => {
     const orc = await mgr.assistantSlot.assistant()
     mkdirSync(join(dir, 'docs'))

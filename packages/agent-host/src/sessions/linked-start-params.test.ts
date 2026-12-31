@@ -37,12 +37,12 @@ function repo(name: string, origin: string | null): string {
 
 describe("a project's origin remote (#1038)", () => {
   it('is what git has for origin, and null with no origin or no repository', async () => {
-    const withOrigin = (await rpc('projects.add', { path: repo('app', 'git@github.com:me/app.git') })) as { id: string }
-    const noOrigin = (await rpc('projects.add', { path: repo('bare', null) })) as { id: string }
+    const withOrigin = await trustedProject(rpc, repo('app', 'git@github.com:me/app.git'))
+    const noOrigin = await trustedProject(rpc, repo('bare', null))
     const plain = join(root, 'plain')
     execFileSync('git', ['init', '-q', plain], { stdio: 'ignore' })
     rmSync(join(plain, '.git'), { recursive: true, force: true })
-    const notRepo = (await rpc('projects.add', { path: plain })) as { id: string }
+    const notRepo = await trustedProject(rpc, plain)
     expect(await rpc('projects.origin', { projectId: withOrigin.id })).toEqual({ origin: 'git@github.com:me/app.git' })
     expect(await rpc('projects.origin', { projectId: noOrigin.id })).toEqual({ origin: null })
     expect(await rpc('projects.origin', { projectId: notRepo.id })).toEqual({ origin: null })

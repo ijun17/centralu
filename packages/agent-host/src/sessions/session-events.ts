@@ -336,8 +336,10 @@ export class SessionEvents {
     const { tool, title } = asObj(call?.payload.summary)
     const { id, projectId } = m
     if (!call || !projectId || !runsShell(str(tool)) || !/\bcommit\b/.test(str(title))) return
+    const { git } = this.modules().projects.files.workspace(projectId, this.own().access.cwdFor(m))
+    if (!git) return
     const shown = e.output?.match(/[0-9a-f]{7,40}/g) ?? []
-    void gitCommitsSince(this.own().access.cwdFor(m), call.ts, e.ok ? ['HEAD', ...shown] : shown)
+    void gitCommitsSince(git, call.ts, e.ok ? ['HEAD', ...shown] : shown)
       .then((made) => made.forEach((sha) => this.host.store.sessions.recordCommit(projectId, sha, id)))
       .catch(() => {})
   }

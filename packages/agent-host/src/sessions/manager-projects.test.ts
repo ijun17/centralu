@@ -5,11 +5,8 @@ import { basename, join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { plantedRepo } from '../dev-services/planted-repo.test-helpers.js'
-import { removeTree } from '../temp-dir.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -93,35 +90,6 @@ describe('projects', () => {
     expect(one.path).toBe(p.path)
     await expect(rpc('projects.gitStatus', { projectId: 'nope' })).rejects.toThrow(/Project not found/)
   })
-
-  it('runs none of the repository’s programs before project trust, through every door that reads it', async () => {
-    const planted = plantedRepo()
-    try {
-      const project = (await rpc('projects.add', { path: planted.dir })) as { id: string }
-      const projectId = project.id
-      await rpc('projects.list', {})
-      await rpc('projects.gitStatus', { projectId })
-      await rpc('git.status', { projectId })
-      await rpc('git.diff', { projectId, path: 'a.txt' })
-      await rpc('git.diff', { projectId, path: 'new.txt' })
-      await rpc('git.log', { projectId })
-      await rpc('git.commitDetail', { projectId, sha: planted.signed })
-      await rpc('git.ignoredEntries', { projectId })
-      await rpc('git.checkout', { projectId, branch: 'main', dryRun: true })
-      await rpc('fs.listDir', { projectId, path: '' })
-      await rpc('files.search', { projectId, query: 'new' })
-      await expect(
-        rpc('agents.createSession', { projectId, cwd: planted.dir, tool: 'claude', worktree: true }),
-      ).rejects.toThrow(/is not trusted, so checking out a worktree is refused/)
-      expect(planted.ran()).toEqual([])
-
-      await rpc('projects.setTrusted', { projectId, trusted: true })
-      await rpc('projects.gitStatus', { projectId })
-      expect(planted.ran()).toContain('fsmonitor')
-    } finally {
-      await removeTree(planted.root)
-    }
-  }, 30_000 * SLOW)
 
   it("a session the person starts in their window is the project's pick and the last one, for projects with none and after a restart; no other start is (#3388)", async () => {
     const [p, other] = [await addProject(), (await trustedProject(rpc, projectDir('cc-other-'))) as { id: string; path: string }]

@@ -29,7 +29,7 @@ import {
   resolveTarget,
   safeJoin,
 } from './fs.js'
-import { runGit } from './git-exec.js'
+import { boundGit } from './git-exec.js'
 import { assertCreatePath, assertExistingPathSync } from './path-guard.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
 import { traitsFor } from '../os.js'
@@ -128,7 +128,7 @@ describe('listDir — a project that is not a repository', () => {
   it('the host survives even if git dies before reading a list longer than the pipe holds', async () => {
     const input = Array.from({ length: 5_000 }, (_, i) => `${String(i).padStart(4, '0')}-${'n'.repeat(200)}.txt`).join('\0')
     expect(input.length).toBeGreaterThan(16 * 65_536)
-    const failed = await runGit(root, ['check-ignore', '--stdin', '-z'], { input }).then(
+    const failed = await boundGit(root).run(['check-ignore', '--stdin', '-z'], { input }).then(
       () => null,
       (e: { code?: unknown }) => e,
     )
@@ -138,7 +138,7 @@ describe('listDir — a project that is not a repository', () => {
   it('nothing is ignored, so every entry is listed as not ignored', async () => {
     const names = ['a.txt', 'b.log', 'c.md']
     for (const n of names) writeFileSync(join(root, n), '')
-    const entries = await listDir(root, '')
+    const entries = await listDir(root, boundGit(root), '')
     expect(entries.map((e) => e.name)).toEqual(names)
     expect(entries.every((e) => !e.ignored)).toBe(true)
   })
@@ -150,7 +150,7 @@ describe('listDir — the ignore decision for a Korean name (#176)', () => {
     writeFileSync(join(root, '.gitignore'), '무시됨.log\nascii.log\n')
     for (const n of ['무시됨.log', 'ascii.log', '한글파일.md']) writeFileSync(join(root, n), '')
 
-    const ignored = Object.fromEntries((await listDir(root, '')).map((e) => [e.name.normalize('NFC'), e.ignored]))
+    const ignored = Object.fromEntries((await listDir(root, boundGit(root), '')).map((e) => [e.name.normalize('NFC'), e.ignored]))
     expect(ignored).toMatchObject({ '무시됨.log': true, 'ascii.log': true, '한글파일.md': false })
   })
 })
@@ -287,7 +287,7 @@ describe('a symlink is only resolved within the project root', () => {
     writeFileSync(join(outside, 'nested', 'secret.txt'), 'leak')
     linkDir(outside, join(root, 'linked'))
 
-    await expect(listDir(root, 'linked/nested')).rejects.toThrow(/outside the project/i)
+    await expect(listDir(root, boundGit(root), 'linked/nested')).rejects.toThrow(/outside the project/i)
   })
 
   itSymlink('Given a link at the end of the path points to a file outside When a shell path is created Then it is rejected as outside the project', async () => {
@@ -351,7 +351,7 @@ describe('a symlink is only resolved within the project root', () => {
     mkdirSync(join(root, 'node_modules'))
     linkDir(join(root, 'store/pkg'), join(root, 'node_modules/pkg'))
 
-    await expect(listDir(root, 'node_modules/pkg')).resolves.toEqual([
+    await expect(listDir(root, boundGit(root), 'node_modules/pkg')).resolves.toEqual([
       { name: 'index.js', path: 'node_modules/pkg/index.js', isDir: false, ignored: false },
     ])
   })
@@ -365,7 +365,7 @@ describe('moveEntry', () => {
     const res = await moveEntry(root, 'a.ts', 'src')
     expect(res).toEqual({ path: 'src/a.ts', moved: true })
     expect(readFileSync(join(root, 'src/a.ts'), 'utf8')).toBe('hello')
-    expect((await listDir(root, '')).map((e) => e.name)).toEqual(['src'])
+    expect((await listDir(root, boundGit(root), '')).map((e) => e.name)).toEqual(['src'])
   })
 
   it('a folder moves along with everything inside it', async () => {
@@ -526,7 +526,7 @@ describe('a .. past a symlink cannot split the guard from the syscall (#119)', (
   })
 
   it('cannot be listed', async () => {
-    await expect(listDir(root, 'link/../evil')).rejects.toThrow(/outside the project/i)
+    await expect(listDir(root, boundGit(root), 'link/../evil')).rejects.toThrow(/outside the project/i)
   })
 
   it('cannot be read', async () => {
@@ -546,8 +546,8 @@ describe('a .. past a symlink cannot split the guard from the syscall (#119)', (
   })
 
   it('a path leaving the root is still blocked even after folding', async () => {
-    await expect(listDir(root, '../')).rejects.toThrow(/outside the project/i)
-    await expect(listDir(root, 'sub/../../')).rejects.toThrow(/outside the project/i)
+    await expect(listDir(root, boundGit(root), '../')).rejects.toThrow(/outside the project/i)
+    await expect(listDir(root, boundGit(root), 'sub/../../')).rejects.toThrow(/outside the project/i)
   })
 
   it('a .. that stays inside still works as usual', async () => {
@@ -577,7 +577,7 @@ const itApartByCase = (name: string, fn: (folders: { project: string; sibling: s
 
 describe('a project beside a folder whose name differs only in case', () => {
   itApartByCase('Given a path that names the sibling When it is listed, written or moved Then only the project itself is ever used', async ({ project, sibling }) => {
-    const listed = await listDir(project, '../Proj').catch(() => [])
+    const listed = await listDir(project, boundGit(project), '../Proj').catch(() => [])
     expect(listed.map((e) => e.name)).not.toContain('theirs.txt')
     await moveEntry(project, '../Proj/theirs.txt', 'sub').catch(() => undefined)
     await moveEntry(project, 'mine.txt', '../Proj').catch(() => undefined)
@@ -595,7 +595,7 @@ describe('a project beside a folder whose name differs only in case', () => {
 
   itApartByCase('Given a link in the project to the sibling When anything goes through it Then it is refused and nothing is written', async ({ project, sibling }) => {
     linkDir(sibling, join(project, 'link'))
-    await expect(listDir(project, 'link')).rejects.toThrow(/outside the project/i)
+    await expect(listDir(project, boundGit(project), 'link')).rejects.toThrow(/outside the project/i)
     await expect(readTextFile(project, 'link/theirs.txt')).rejects.toThrow(/outside the project/i)
     await expect(importFile(project, 'link', 'planted.txt', Buffer.from('x'))).rejects.toThrow(/outside the project/i)
     await expect(moveEntry(project, 'mine.txt', 'link')).rejects.toThrow(/outside the project/i)

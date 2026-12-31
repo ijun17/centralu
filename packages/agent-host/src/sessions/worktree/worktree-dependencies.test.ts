@@ -227,28 +227,18 @@ describe('the install a worktree gets', () => {
     vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`)
     vi.stubEnv('FAKE_PNPM_EXIT', '0')
     try {
-      expect(await prepareWorktreeDependencies(main, child, { trusted: false, until })).toEqual([])
-      await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
-      expect(await readFile(join(child, 'node_modules', '.store', 'dep', 'index.js'), 'utf8')).toBe('original')
-      await rm(join(child, 'node_modules'), { recursive: true, force: true })
-      await rm(join(main, 'node_modules'), { recursive: true, force: true })
-      expect(await prepareWorktreeDependencies(main, child, { trusted: false, until })).toEqual([
-        'dependencies: not installed, as the project is not trusted, and none could be copied from it; pnpm install --frozen-lockfile installs them',
-      ])
-      await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
-      await installed()
       vi.stubEnv('FAKE_PNPM_EXIT', '1')
-      const failed = await prepareWorktreeDependencies(main, child, { trusted: true, until })
+      const failed = await prepareWorktreeDependencies(main, child, until)
       expect(failed).toEqual([expect.stringMatching(/^dependencies: pnpm install --frozen-lockfile failed \(exit 1: Progress: resolved 1, reused 1 \/ ERR_PNPM_OUTDATED_LOCKFILE\); copied the project's node_modules instead$/)])
       await expect(lstat(join(child, 'node_modules', 'half'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await readFile(join(child, 'node_modules', '.store', 'dep', 'index.js'), 'utf8')).toBe('original')
       await rm(join(child, 'node_modules'), { recursive: true, force: true })
       vi.stubEnv('FAKE_PNPM_EXIT', '0')
-      expect(await prepareWorktreeDependencies(main, child, { trusted: true, until })).toEqual([])
+      expect(await prepareWorktreeDependencies(main, child, until)).toEqual([])
       await expect(lstat(join(child, 'pnpm-ran'))).resolves.toBeTruthy()
       await expect(lstat(join(child, 'node_modules'))).rejects.toThrow()
       await rm(join(child, 'pnpm-ran'))
-      expect(await prepareWorktreeDependencies(main, child, { trusted: true, until: Date.now() })).toEqual([
+      expect(await prepareWorktreeDependencies(main, child, Date.now())).toEqual([
         "dependencies: not installed, as the worktree's setup had no time left; copied the project's node_modules instead",
       ])
       await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })

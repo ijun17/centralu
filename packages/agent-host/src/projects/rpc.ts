@@ -87,6 +87,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     route: project(),
     handler: async ({ projectId, trusted }, { projects }) => {
       void projects.registry.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
+      await projects.registry.joinWorktrees(projectId)
       return { ok: true as const }
     },
   }),

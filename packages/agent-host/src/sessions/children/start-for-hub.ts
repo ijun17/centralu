@@ -38,7 +38,7 @@ function placeSeat(deps: StartForHubDeps, hub: StartingHub, place: Place, by: ob
     ready: async (branch = '') => {
       const made = await creation.makePlace(hub, { ...place, branch })
       path = made.path
-      const setupProblems = await deps.own().worktree.worktrees.setUp(null, { path: made.path, branch }, made.id, true)
+      const setupProblems = await deps.own().worktree.worktrees.setUp(null, { path: made.path, branch }, made.id)
       wanted?.throwIfAborted()
       path = null
       return {

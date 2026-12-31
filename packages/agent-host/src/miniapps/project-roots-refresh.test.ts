@@ -11,7 +11,7 @@ import { CapturingAdapter } from './reach/session-miniapps.test-helpers.js'
 import { MANIFEST_FILE, MANIFEST_VERSION } from './rules/manifest.js'
 import { PROJECT_MINIAPPS, plantMiniapp } from './runtime/test-helpers.js'
 import { realOs } from '../os/real.js'
-import { runGit } from '../dev-services/git-exec.js'
+import { boundGit } from '../dev-services/git-exec.js'
 
 const { files, paths } = realOs()
 const join = paths.path.join
@@ -109,7 +109,7 @@ describe("a place's apps never run on the machine that holds it (#2932)", () => 
     const clone = join(root, 'worktrees', 'places', id, 'board')
     plantMiniapp(join(clone, ...PROJECT_MINIAPPS), 'notes')
     rootManifest(clone)
-    await runGit(clone, ['init', '-q'])
+    await boundGit(clone).run(['init', '-q'])
     files.writeFileSync(join(clone, '.git', 'info', 'exclude'), '/*\n')
     return { id, clone }
   }

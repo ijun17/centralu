@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { boundGit } from './git-exec.js'
 import { GitWriteRuns, gitCommit, gitPush, gitStage } from './git-write.js'
 import { settle } from './process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -37,7 +38,7 @@ describe('a git write the person cancels (#1007)', () => {
   it('ends a commit held by its hook, and says it was cancelled', { timeout: 30_000 * SLOW }, async () => {
     const repo = slowCommit()
     const runs = new GitWriteRuns()
-    const commit = runs.run('p1', (signal) => gitCommit(repo, 'two', signal))
+    const commit = runs.run('p1', (signal) => gitCommit(boundGit(repo), 'two', signal))
     try {
       expect(await settle(() => existsSync(hookStarted(repo)), Boolean, 10_000 * SLOW)).toBe(true)
       expect(runs.cancel('p2')).toBe(false)
@@ -57,9 +58,9 @@ describe('a git write the person cancels (#1007)', () => {
   it('starts no git once cancelled', async () => {
     const repo = slowCommit()
     const cancelled = AbortSignal.abort()
-    expect(await gitCommit(repo, 'two', cancelled)).toEqual({ ok: false, message: 'Cancelled', cancelled: true })
-    expect(await gitPush(repo, cancelled)).toEqual({ ok: false, message: 'Cancelled', cancelled: true })
-    await expect(gitStage(repo, ['a.txt'], true, cancelled)).rejects.toMatchObject({ message: 'Cancelled', aborted: true })
+    expect(await gitCommit(boundGit(repo), 'two', cancelled)).toEqual({ ok: false, message: 'Cancelled', cancelled: true })
+    expect(await gitPush(boundGit(repo), cancelled)).toEqual({ ok: false, message: 'Cancelled', cancelled: true })
+    await expect(gitStage(boundGit(repo), ['a.txt'], true, cancelled)).rejects.toMatchObject({ message: 'Cancelled', aborted: true })
     expect(git(repo, 'log', '--format=%s').trim()).toBe('one')
     expect(git(repo, 'diff', '--cached', '--name-only').trim()).toBe('a.txt')
   })
@@ -68,8 +69,8 @@ describe('a git write the person cancels (#1007)', () => {
     const repo = slowCommit()
     rmSync(join(repo, '.git', 'hooks', 'pre-commit'))
     const runs = new GitWriteRuns()
-    expect(await runs.run('p1', (signal) => gitCommit(repo, 'two', signal))).toEqual({ ok: true })
-    expect(await runs.run('p1', (signal) => gitCommit(repo, 'three', signal))).toMatchObject({ ok: false, message: expect.stringContaining('nothing to commit') })
+    expect(await runs.run('p1', (signal) => gitCommit(boundGit(repo), 'two', signal))).toEqual({ ok: true })
+    expect(await runs.run('p1', (signal) => gitCommit(boundGit(repo), 'three', signal))).toMatchObject({ ok: false, message: expect.stringContaining('nothing to commit') })
     expect(runs.cancel('p1')).toBe(false)
   })
 })

@@ -95,7 +95,7 @@ export class LeftoverWorktrees {
 
   private async remove({ repo, path }: Claim): Promise<void> {
     if (!realOs().files.existsSync(path)) return
-    await gitWorktreeRemove(repo, path, { worktreeRoot: this.d.host.worktreeRoot, leftoverOnly: true }).then(
+    await gitWorktreeRemove(this.d.projects().files.madeHere(path).at(repo), path, { worktreeRoot: this.d.host.worktreeRoot, leftoverOnly: true }).then(
       () => console.error(`[worktree] removed ${path}: a worktree removal had left it part way, and no session owns it`),
       (e: unknown) => console.error(`[worktree] kept ${path}, which no session owns: ${errorMessage(e).trim()}`),
     )

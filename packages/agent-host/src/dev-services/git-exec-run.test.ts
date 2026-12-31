@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runGit, streamGit, stopGitChildren } from './git-exec.js'
+import { boundGit, stopGitChildren } from './git-exec.js'
 import { settle } from './process-tree.test-helpers.js'
 import { ownProcesses, pidIn } from '../process.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -49,7 +49,7 @@ describe("git's messages untranslated, text still UTF-8 (#982)", () => {
   it("gives git, and the hooks it runs, an untranslated UTF-8 locale whatever the host's", async () => {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-locale-')))
     german()
-    const env = await runGit(root, ['-c', 'alias.showenv=!env', 'showenv'], { allowRepoPrograms: true })
+    const env = await boundGit(root).run(['-c', 'alias.showenv=!env', 'showenv'])
     const lcAll = env.split(/\r?\n/).find((line) => line.startsWith('LC_ALL='))
     expect(lcAll).toBe('LC_ALL=C.UTF-8')
   })
@@ -85,7 +85,7 @@ describe('a git that runs past its time ends with what it started (#982)', () =>
     chmodSync(hook, 0o755)
 
     const started = Date.now()
-    const outcome = runGit(repo, ['commit', '--allow-empty', '-m', 'x'], { allowRepoPrograms: true, timeout: BOUND }).then(
+    const outcome = boundGit(repo).run(['commit', '--allow-empty', '-m', 'x'], { timeout: BOUND }).then(
       () => 'committed',
       (e: unknown) => (execFailure(e).timedOut ? 'timed out' : `failed: ${errorMessage(e)}`),
     )
@@ -132,7 +132,7 @@ ${shPath(process.execPath)} ${shPath(program)}
 
   it('runGit: the failure says the bound, with no output of its own', { timeout: 30_000 * SLOW }, async () => {
     const { repo, said } = talkative()
-    const failed = await runGit(repo, ['commit', '--allow-empty', '-m', 'x'], { allowRepoPrograms: true, timeout: BOUND }).then(
+    const failed = await boundGit(repo).run(['commit', '--allow-empty', '-m', 'x'], { timeout: BOUND }).then(
       () => null,
       (e: unknown) => e,
     )
@@ -143,7 +143,7 @@ ${shPath(process.execPath)} ${shPath(program)}
   it('streamGit: the failure says the bound, with no output of its own', { timeout: 30_000 * SLOW }, async () => {
     const { repo, said } = talkative()
     git(repo, 'config', 'core.fsmonitor', `${shPath(process.execPath)} ${shPath(join(root, 'talk.cjs'))}`)
-    const failed = await streamGit(repo, ['status', '-z'], () => false, { allowRepoPrograms: true, timeout: BOUND }).then(
+    const failed = await boundGit(repo).stream(['status', '-z'], () => false, { timeout: BOUND }).then(
       () => null,
       (e: unknown) => e,
     )
@@ -177,7 +177,7 @@ describe('a git that is stopped takes its lock away (#982)', () => {
 
   it.skipIf(process.platform === 'win32')('at its bound', { timeout: 30_000 * SLOW }, async () => {
     const repo = slowCommit(30)
-    const failed = await runGit(repo, ['commit', '-a', '-m', 'two'], { allowRepoPrograms: true, timeout: 1_000 * SLOW }).then(
+    const failed = await boundGit(repo).run(['commit', '-a', '-m', 'two'], { timeout: 1_000 * SLOW }).then(
       () => null,
       (e: { timedOut?: boolean }) => e,
     )
@@ -187,7 +187,7 @@ describe('a git that is stopped takes its lock away (#982)', () => {
 
   async function commitStopped(stop: () => unknown, signal?: AbortSignal): Promise<{ outcome: string; signal?: unknown; repo: string; tableRead: boolean }> {
     const repo = slowCommit(30)
-    const call = runGit(repo, ['commit', '-a', '-m', 'two'], { allowRepoPrograms: true, timeout: 120_000 * SLOW, signal }).then(
+    const call = boundGit(repo).run(['commit', '-a', '-m', 'two'], { timeout: 120_000 * SLOW, signal }).then(
       () => ({ outcome: 'committed' }),
       (e: { signal?: unknown }) => ({ outcome: 'ended', signal: e.signal }),
     )
@@ -218,7 +218,7 @@ describe('a git that is stopped takes its lock away (#982)', () => {
     try {
       const repos = [slowCommit(30), slowCommit(30)]
       const calls = repos.map((repo) =>
-        runGit(repo, ['commit', '-a', '-m', 'two'], { allowRepoPrograms: true, timeout: 120_000 * SLOW }).then(
+        boundGit(repo).run(['commit', '-a', '-m', 'two'], { timeout: 120_000 * SLOW }).then(
           () => 'committed',
           () => 'ended',
         ),

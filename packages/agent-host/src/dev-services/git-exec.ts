@@ -1,39 +1,35 @@
 import { execFailure } from './exec-error.js'
 import { devNull } from 'node:os'
-import { randomUUID } from 'node:crypto'
 import { programPath } from '../tool-launch.js'
 import { raceTimeout } from '../timing.js'
-import { execText } from '../os/exec.js'
 import { realOs } from '../os/real.js'
 import type { OsChild, RunOptions } from '../os/port.js'
 import { RUN_STOP_GRACE_MS } from '../os/run.js'
 import { GIT_CHILDREN_END_MS } from '../os/stop-bounds.js'
-import { rpcError } from '../kernel/rpc-error.js'
 
 export type GitIn = {
   readonly cwd: string
-  readonly trusted: boolean
-  run(args: string[], opts?: Omit<RunGitOptions, 'allowRepoPrograms'>): Promise<string>
+  run(args: string[], opts?: RunGitOptions): Promise<string>
   stream(args: string[], onEntry: (entry: Buffer) => boolean, opts?: Pick<RunGitOptions, 'timeout'>): Promise<StreamGitEnd>
+  at(checkout: string): GitIn
 }
 
-export type GitAt = string | GitIn
-
-export function gitIn(at: GitAt): GitIn {
-  return typeof at === 'string' ? boundGit(at, false) : at
-}
-
-export function boundGit(cwd: string, trusted: boolean): GitIn {
+export function boundGit(cwd: string): GitIn {
   return {
     cwd,
-    trusted,
-    run: (args, opts) => runGit(cwd, args, { ...opts, allowRepoPrograms: trusted }),
-    stream: (args, onEntry, opts) => streamGit(cwd, args, onEntry, { ...opts, allowRepoPrograms: trusted }),
+    run: (args, opts) => runGit(cwd, args, opts),
+    stream: (args, onEntry, opts) => streamGit(cwd, args, onEntry, opts),
+    at: boundGit,
   }
 }
 
+const NO_REPOSITORY = { GIT_DIR: devNull }
+
+export function gitOutsideRepositories(args: string[]): Promise<string> {
+  return runGit(process.cwd(), args, { env: NO_REPOSITORY })
+}
+
 export type RunGitOptions = {
-  allowRepoPrograms?: boolean
   input?: string
   timeout?: number
   maxBuffer?: number
@@ -46,72 +42,8 @@ const DEFAULTS = { timeout: 10_000, maxBuffer: 32 * 1024 * 1024 }
 
 const BASE = ['-c', 'core.quotePath=false']
 
-const LOCKED = [
-  '--no-optional-locks',
-  '-c', `core.hooksPath=${devNull}`,
-  '-c', 'core.fsmonitor=',
-  '-c', 'log.showSignature=false',
-  '-c', `gpg.program=${devNull}`,
-  '-c', `gpg.x509.program=${devNull}`,
-  '-c', `gpg.ssh.program=${devNull}`,
-  '-c', 'fetch.bundleURI=',
-]
-
-const NAME_OF_NO_PROTOCOL = randomUUID()
-const NO_REMOTE = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: NAME_OF_NO_PROTOCOL }
-
-const LOCKED_SUBCOMMAND: Record<string, string[]> = {
-  status: ['--ignore-submodules=all'],
-  diff: ['--no-textconv', '--no-ext-diff', '--ignore-submodules=all'],
-  show: ['--no-textconv', '--no-ext-diff', '--submodule=short'],
-  log: ['--no-textconv', '--no-ext-diff'],
-}
-
-const TURNED_OFF: Record<string, string[]> = {
-  filter: ['clean=', 'smudge=', 'process=', 'required=false'],
-  hook: ['enabled=false'],
-}
-
-export const WITHOUT_FILTER_OR_HOOK = [
-  'rev-parse HEAD',
-  'rev-parse --verify *',
-  'check-ref-format --branch *',
-  'config --get branch.*',
-  'config --get core.sshCommand',
-  'config --get remote.origin.url',
-  'remote',
-  'symbolic-ref --quiet --short refs/remotes/origin/HEAD',
-  'worktree list --porcelain',
-]
-
-function startsFilterOrHook(args: string[]): boolean {
-  const call = args.join(' ')
-  return !WITHOUT_FILTER_OR_HOOK.some((form) => (form.endsWith('*') ? call.startsWith(form.slice(0, -1)) : call === form))
-}
-
-async function namedOverrides(cwd: string): Promise<string[]> {
-  const { stdout } = await execText(programPath('git'), [...BASE, ...LOCKED, 'config', '-z', '--name-only', '--list'], {
-    cwd,
-    timeoutMs: DEFAULTS.timeout,
-    maxBuffer: DEFAULTS.maxBuffer,
-  })
-  const named = new Set(stdout.split('\0').map((key) => key.slice(0, key.lastIndexOf('.'))).filter((name) => /^(filter|hook)\./.test(name)))
-  return [...named].flatMap((name) => {
-    const [kind = ''] = name.split('.', 1)
-    if (/[=\uFFFD]/.test(name)) throw rpcError(`git ${kind} "${name.slice(kind.length + 1)}" cannot be turned off for a read before trust`)
-    return (TURNED_OFF[kind] ?? []).flatMap((off) => ['-c', `${name}.${off}`])
-  })
-}
-
-export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false): Promise<string[]> {
-  if (allowRepoPrograms) return [...BASE, ...args]
-  const [sub = '', ...rest] = args
-  const overrides = startsFilterOrHook(args) ? await namedOverrides(cwd) : []
-  return [...BASE, ...LOCKED, ...overrides, sub, ...(LOCKED_SUBCOMMAND[sub] ?? []), ...rest]
-}
-
-function gitEnv({ env, allowRepoPrograms }: RunGitOptions): NodeJS.ProcessEnv {
-  return { ...process.env, ...env, ...(allowRepoPrograms ? {} : NO_REMOTE), LC_ALL: 'C.UTF-8', LANGUAGE: 'C' }
+function gitEnv({ env }: RunGitOptions): NodeJS.ProcessEnv {
+  return { ...process.env, ...env, LC_ALL: 'C.UTF-8', LANGUAGE: 'C' }
 }
 
 const live = new Set<OsChild>()
@@ -143,11 +75,10 @@ export async function stopGitChildren(graceMs = GIT_STOP_GRACE_MS): Promise<void
   await raceTimeout(Promise.all(children.map((c) => c.exited)), GIT_CHILDREN_END_MS - stopsMs, undefined)
 }
 
-export async function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<string> {
-  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms)
+async function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<string> {
   if (opts.signal?.aborted) throw gitCancelled()
   const timeout = opts.timeout ?? DEFAULTS.timeout
-  const r = await realOs().processes.run(programPath('git'), argv, {
+  const r = await realOs().processes.run(programPath('git'), [...BASE, ...args], {
     ...runOptions(cwd, opts, timeout),
     input: opts.input ?? '',
     maxBuffer: opts.maxBuffer ?? DEFAULTS.maxBuffer,
@@ -175,17 +106,15 @@ export function isGitCancelled(e: unknown): boolean {
 
 export type StreamGitEnd = 'done' | 'stopped'
 
-
-export async function streamGit(
+async function streamGit(
   cwd: string,
   args: string[],
   onEntry: (entry: Buffer) => boolean,
-  opts: Pick<RunGitOptions, 'allowRepoPrograms' | 'timeout'> = {},
+  opts: Pick<RunGitOptions, 'timeout'> = {},
 ): Promise<StreamGitEnd> {
-  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms)
   let rest: Buffer = Buffer.alloc(0)
   let stopped = false
-  const r = await realOs().processes.run(programPath('git'), argv, {
+  const r = await realOs().processes.run(programPath('git'), [...BASE, ...args], {
     ...runOptions(cwd, { ...opts, env: { GIT_OPTIONAL_LOCKS: '0' } }, opts.timeout ?? DEFAULTS.timeout),
     stderrKeep: { bytes: 64 * 1024, from: 'head' },
     onStdout: (chunk) => {

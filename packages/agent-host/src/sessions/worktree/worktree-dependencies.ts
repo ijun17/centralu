@@ -44,14 +44,13 @@ export const NO_TIME_LEFT = "as the worktree's setup had no time left"
 export async function prepareWorktreeDependencies(
   projectCwd: string,
   worktreeCwd: string,
-  { trusted, until }: { trusted: boolean; until: number },
+  until: number,
 ): Promise<string[]> {
   const install = await installCommand(worktreeCwd)
   if (!install) {
     await copyWorktreeDependencies(projectCwd, worktreeCwd)
     return []
   }
-  if (!trusted) return (await copyWorktreeDependencies(projectCwd, worktreeCwd)) ? [] : [`dependencies: not installed, as the project is not trusted, and none could be copied from it; ${install} installs them`]
   const timeoutMs = Math.min(INSTALL_TIMEOUT_MS, until - COPY_RESERVE_MS - Date.now())
   if (timeoutMs <= 0) {
     const copied = await copyWorktreeDependencies(projectCwd, worktreeCwd)

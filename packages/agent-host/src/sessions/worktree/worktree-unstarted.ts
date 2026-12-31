@@ -1,5 +1,5 @@
 import { APP_SLUG, errorMessage } from '@cc/protocol'
-import { git, gitIgnoredPaths, gitRevParse } from '../../dev-services/git.js'
+import { gitIgnoredPaths, gitRevParse, type GitIn } from '../../dev-services/git.js'
 import { gitWorkOutOfStatus } from '../../dev-services/git-hidden-work.js'
 import { gitWorktreeDirty, gitWorktreeList, type Worktree } from '../../dev-services/git-worktree.js'
 import { uncommittedWork } from '../../kernel/tool-answers.js'
@@ -31,7 +31,7 @@ type UnstartedDeps = {
   pathFor(projectId: string, id: string): string
   owned(path: string): boolean
   holdingFolder(id: string, path: string, refused: (why: string) => void, remove: () => Promise<void>): Promise<void>
-  discard(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]>
+  discard(cwd: string, worktree: Worktree, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]>
 }
 
 export class UnstartedWorktrees {
@@ -77,34 +77,36 @@ export class UnstartedWorktrees {
   private async removeHeld(id: string, start: StartingWorktree, path: string): Promise<void> {
     const { projectId, branch, base } = start
     const cwd = this.d.projects().registry.cwdOf(projectId)
-    const { entry, tip } = await this.inGit(cwd, path, branch)
+    const made = this.d.projects().files.madeHere(path)
+    const repo = made.at(cwd)
+    const { entry, tip } = await this.inGit(repo, path, branch)
     const neverMade = !entry && worktreeFolderState(realOs().paths.path.dirname(path)) === 'gone'
     const folder = neverMade ? 'gone' : worktreeFolderState(path)
     if (typeof folder === 'object') throw new Error(`${path} cannot be read (${folder.unreachable})`)
     if (folder === 'gone' && !entry && (tip === null || (!start.removing && branch !== ownBranch(id)))) return this.forget(id)
-    const ignored = folder === 'present' ? await this.ignoredOnly(path, start, entry?.branch, tip) : []
+    const ignored = folder === 'present' ? await this.ignoredOnly(made, start, entry?.branch, tip) : []
     console.error(`[worktree] removing ${path}: its session never started, and it holds no work${ignored.length ? ` (ignored files that go with it: ${ignored.slice(0, IGNORED_NAMED).join(', ')}${ignored.length > IGNORED_NAMED ? ` and ${ignored.length - IGNORED_NAMED} more` : ''})` : ''}`)
     const recheck = async () => {
-      const now = await this.inGit(cwd, path, branch)
-      await this.ignoredOnly(path, { ...start, removing: true }, now.entry?.branch, now.tip)
+      const now = await this.inGit(repo, path, branch)
+      await this.ignoredOnly(made, { ...start, removing: true }, now.entry?.branch, now.tip)
     }
-    await this.d.discard(cwd, { path, branch }, projectId, start.branchWasThere || tip !== base, folder === 'present' ? recheck : undefined)
+    await this.d.discard(cwd, { path, branch }, start.branchWasThere || tip !== base, folder === 'present' ? recheck : undefined)
   }
 
-  private async inGit(cwd: string, path: string, branch: string) {
-    const entry = (await gitWorktreeList(cwd)).find((w) => canonicalKey(w.path) === canonicalKey(path))
-    return { entry, tip: await gitRevParse(cwd, `refs/heads/${branch}`) }
+  private async inGit(repo: GitIn, path: string, branch: string) {
+    const entry = (await gitWorktreeList(repo)).find((w) => canonicalKey(w.path) === canonicalKey(path))
+    return { entry, tip: await gitRevParse(repo, `refs/heads/${branch}`) }
   }
 
-  private async ignoredOnly(path: string, { projectId, branch, base, removing }: StartingWorktree, on: string | null | undefined, tip: string | null): Promise<string[]> {
+  private async ignoredOnly(at: GitIn, { projectId, branch, base, removing }: StartingWorktree, on: string | null | undefined, tip: string | null): Promise<string[]> {
+    const path = at.cwd
     if (removing && !realOs().files.existsSync(realOs().paths.path.join(path, '.git'))) {
       if (realOs().files.readdirSync(path).length === 0) return []
       throw new Error(`${path} holds files and is no git folder any more`)
     }
     if (on !== branch) throw new Error(`${path} is not on ${branch}`)
     if (tip !== base) throw new Error(`${path} may hold commits of its own on ${branch}`)
-    const at = this.d.projects().files.workspace(projectId, path).git
-    const changes = removing ? (await git(at, ['status', '--porcelain', '-z', '--untracked-files=all'])).split('\0').filter(Boolean) : []
+    const changes = removing ? (await at.run(['status', '--porcelain', '-z', '--untracked-files=all'])).split('\0').filter(Boolean) : []
     const uncommitted = removing
       ? changes.some((line) => !line.startsWith(' D ')) && CHANGED_MEANWHILE
       : uncommittedWork(await gitWorktreeDirty(at))
