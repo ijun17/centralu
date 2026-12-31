@@ -38,6 +38,9 @@ export class CredentialsThere {
   }
 
   opensWith({ auth }: Endpoint): void {
+    this.listed = null
+    this.usedUnderHubLabels = []
+    this.fileUnreadable = false
     if (auth) this.pairedHere.add(auth.key.publicKey.text)
   }
 
@@ -155,8 +158,6 @@ export class CredentialsThere {
 
   watch(client: RemoteClient): void {
     clearInterval(this.timer)
-    this.listed = null
-    this.fileUnreadable = false
     const stop = () => {
       clearInterval(this.timer)
       if (this.read === read) this.read = null
@@ -185,9 +186,9 @@ export class CredentialsThere {
           this.forgetRevoked(known, listed, startedAt)
           for (const u of this.reportedUsed) if (u.seq <= told) u.answered = true
           this.listed = listed
+          this.usedUnderHubLabels = credentialsOf(r.usedUnderHubLabels) ?? []
         }
         this.fileUnreadable = unreadable
-        this.usedUnderHubLabels = credentialsOf(r.usedUnderHubLabels) ?? []
         if (JSON.stringify(this.info()) !== before) this.changed()
       } catch (err) {
         this.deps.log?.(`[links] ${this.link.name}: could not read its full credentials: ${errorMessage(err)}`)
