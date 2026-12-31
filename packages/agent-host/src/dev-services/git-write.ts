@@ -51,7 +51,7 @@ export async function gitPush(cwd: string, signal?: AbortSignal): Promise<GitWri
     const branches = await gitBranches(cwd)
     const current = branches.find((b) => b.current)
     if (!current) return { ok: false, message: 'Current branch is unknown (detached HEAD)' }
-    const args = current.upstream ? ['push'] : ['push', '--set-upstream', 'origin', current.name]
+    const args = current.upstream ? ['push'] : ['push', '--set-upstream', 'origin', `refs/heads/${current.name}`]
     await gitWrite(cwd, args, signal)
     return { ok: true }
   } catch (e) {

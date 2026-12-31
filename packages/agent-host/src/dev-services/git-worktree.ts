@@ -45,9 +45,9 @@ const NO_COMMIT: ForkFound = { sha: null, ref: 'HEAD', fact: { how: 'noCommit' }
 
 export const UNTRUSTED_NO_FETCH = "the project is not trusted, and a fetch runs the repository's network settings"
 
-async function commitCount(cwd: string, range: string): Promise<number | null> {
-  const n = Number((await git(cwd, ['rev-list', '--count', range]).catch(() => '')).trim())
-  return Number.isFinite(n) && n >= 0 ? n : null
+async function commitCount(cwd: string, ...revisions: string[]): Promise<number | null> {
+  const n = (await git(cwd, ['rev-list', '--count', ...revisions]).catch(() => '')).trim()
+  return n ? Number(n) : null
 }
 
 async function configValue(cwd: string, key: string): Promise<string> {
@@ -185,7 +185,7 @@ export async function gitBranchMerged(
   try {
     const tip = (await git(projectCwd, ['rev-parse', '--verify', `refs/heads/${branch}`])).trim()
     if (!tip || tip === baseSha) return false
-    await git(projectCwd, ['merge-base', '--is-ancestor', tip, trunk])
+    await git(projectCwd, ['merge-base', '--is-ancestor', '--', tip, trunk])
     return true
   } catch {
     return false
@@ -250,18 +250,12 @@ async function removeWhileGitCanTell(path: string, recheck?: () => Promise<unkno
   await removeData(path)
 }
 
-export async function gitUnpublishedCommits(repoCwd: string, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {
-  try {
-    const n = Number((await git(repoCwd, ['rev-list', '--count', head, `refs/heads/${branch}`, '--not', trunk, '--remotes', ...pushed])).trim())
-    return Number.isFinite(n) ? n : null
-  } catch {
-    return null
-  }
+export function gitUnpublishedCommits(repoCwd: string, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {
+  return commitCount(repoCwd, head, `refs/heads/${branch}`, '--not', '--remotes', ...pushed, '--end-of-options', trunk, '--')
 }
 
-export async function gitCommitsOnlyHere(checkout: string, clone: boolean): Promise<number | null> {
-  const n = (await git(checkout, ['rev-list', '--count', ...(clone ? ['--all', '--not', '--remotes'] : ['HEAD', '--not', '--branches', '--tags', '--remotes'])]).catch(() => '')).trim()
-  return n ? Number(n) : null
+export function gitCommitsOnlyHere(checkout: string, clone: boolean): Promise<number | null> {
+  return commitCount(checkout, ...(clone ? ['--all', '--not', '--remotes'] : ['HEAD', '--not', '--branches', '--tags', '--remotes']))
 }
 
 export async function gitBranchDelete(repo: GitAt, branch: string): Promise<void> {
