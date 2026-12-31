@@ -88,6 +88,15 @@
 > centralu {"action":"list_reports","args":{}}
 < No report yet, here or on a linked machine.
 
+## list_reports (#2948) > names each linked machine whose reports are missing, with and without a report to list (#3514)
+> centralu {"action":"list_reports","args":{}}
+< No report yet on the machines that answered.
+Not listed: the reports on "Studio Mac", which could not be reached just now.
+> centralu {"action":"list_reports","args":{}}
+< The reports, newest first:
+- "Report 3": "/home/person/Centralu/reports/<date>-r3/index.html", updated <date> UTC
+Not listed: the reports on "Studio Mac", which could not be reached just now.
+
 ## list_reports (#2948) > lists the newest twenty as the host gives them, a linked machine by its name, and counts the rest
 > centralu {"action":"list_reports","args":{}}
 < The reports, newest first:

@@ -31,8 +31,6 @@ export const HelloServer = z.object({
   updateContinued: z.array(z.object({ sessionId: z.string(), at: z.number() })).optional().catch(undefined),
   rights: z.enum(['full', 'limited']).optional().catch(undefined),
   trustedDev: z.literal(true).optional().catch(undefined),
-  takesSecrets: z.literal(true).optional().catch(undefined),
-  takesSignInKey: z.literal(true).optional().catch(undefined),
 })
 export type HelloServer = z.infer<typeof HelloServer>
 

@@ -133,7 +133,7 @@ describe('apps on the grid (#288)', () => {
     const list = [app(other, 'notes'), sessionGridPanel('ga-s1'), app(pid, 'slider')]
     await useStore.getState().setGridPanels(list)
     expect(useStore.getState().gridPanels).toEqual(list)
-    expect(await mock.grid.get({ tagged: true })).toEqual(list)
+    expect(await mock.grid.get()).toEqual(list)
   })
 
   it('panels changed in one window and then in the other lose nothing (#2469)', async () => {
@@ -144,7 +144,7 @@ describe('apps on the grid (#288)', () => {
 
     await useStore.getState().setGridPanels([...useStore.getState().gridPanels, app(other, 'notes')])
 
-    expect(await mock.grid.get({ tagged: true })).toEqual([sessionGridPanel('ga-s1'), app(pid, 'slider'), app(other, 'notes')])
+    expect(await mock.grid.get()).toEqual([sessionGridPanel('ga-s1'), app(pid, 'slider'), app(other, 'notes')])
   })
 
   it('panels changed in the other window while a change here is being saved show here too', async () => {
@@ -158,7 +158,7 @@ describe('apps on the grid (#288)', () => {
       return kept
     }
     const saving = useStore.getState().setGridPanels([sessionGridPanel('ga-s1')])
-    await vi.waitFor(async () => expect(await get({ tagged: true })).toHaveLength(1))
+    await vi.waitFor(async () => expect(await get()).toHaveLength(1))
     mock.grid.get = async (p) => {
       const now = await get(p)
       await new Promise<void>((r) => (read = r))

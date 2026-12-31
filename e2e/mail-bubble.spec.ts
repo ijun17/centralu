@@ -73,7 +73,7 @@ test('A mail to the person can be answered from its bubble while it waits, then 
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
   await expect.poll(() => page.evaluate((id) => (window as any).__store.getState().mail.waiting.some((m: { id: string }) => m.id === id) as boolean, ask)).toBe(false)
 
-  const answer = await page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.replies[0].id as string), ask)
+  const answer = await page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.chain.at(-1).id as string), ask)
   await mailLine(page, sid, [answer])
   await expect(bubble(page, answer)).toContainText('From')
   await page.evaluate((s) => (window as any).__store.getState().focusSession(s), other)

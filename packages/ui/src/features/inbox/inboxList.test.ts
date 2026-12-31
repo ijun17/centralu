@@ -9,7 +9,7 @@ const party = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name:
 const session = (id: string, waitingSince: number): InboxItem => ({ id, projectId: 'p', name: id, state: 'error', waitingSince })
 const ids = (rows: readonly InboxRow[]) => rows.map((r) => r.mail.id)
 const mail = (id: string): MailItem =>
-  ({ id, sender: party, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
+  ({ id, sender: party, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, rootId: id, chainSize: 1 })
 
 describe('the inbox list (#2213)', () => {
   it('puts each mail that waits on the person’s reply first, as the host orders them, then the sessions in their order (#2229)', () => {
@@ -94,7 +94,7 @@ describe('All mail by reply chain (#2817)', () => {
   const m = (id: string, rootId: string, more: Partial<MailItem> = {}): MailItem => ({ ...mail(id), rootId, needsReply: false, unread: false, ...more })
 
   it('lists one row per chain at its latest mail, ordered by it, with its size, unread while any mail of it is, and the mail of it waiting on the person', () => {
-    const feed = [m('a3', 'a1', { chainSize: 4 }), m('b2', 'b1', { chainSize: 2 }), m('a2', 'a1', { chainSize: 4, unread: true, needsReply: true }), m('b1', 'b1', { chainSize: 2 }), { ...mail('old'), rootId: undefined, unread: false, needsReply: false }]
+    const feed = [m('a3', 'a1', { chainSize: 4 }), m('b2', 'b1', { chainSize: 2 }), m('a2', 'a1', { chainSize: 4, unread: true, needsReply: true }), m('b1', 'b1', { chainSize: 2 }), m('old', 'old')]
     const rows = mailChains(feed)
     expect(rows.map((r) => [r.latest.id, r.size, r.unread, r.waits?.id ?? null])).toEqual([
       ['a3', 4, true, 'a2'],
@@ -114,10 +114,9 @@ describe('All mail by reply chain (#2817)', () => {
     expect(rows.map((r) => r.size)).toEqual([2])
   })
 
-  it('opens the chain whole in the pane; an older host, which sends none, shows the mail and its replies', () => {
+  it('opens the chain whole in the pane', () => {
     const one = mail('x')
     const reply = { ...mail('y'), replyTo: 'x' }
-    expect(paneShows({ mail: one, answers: null, replies: [reply], chain: [mail('w'), one, reply] }, undefined)).toMatchObject({ thread: [{ id: 'w' }, { id: 'x' }, { id: 'y' }] })
-    expect(paneShows({ mail: one, answers: null, replies: [reply], chain: [] }, undefined)).toMatchObject({ thread: [{ id: 'x' }, { id: 'y' }] })
+    expect(paneShows({ mail: one, chain: [mail('w'), one, reply] }, undefined)).toMatchObject({ thread: [{ id: 'w' }, { id: 'x' }, { id: 'y' }] })
   })
 })

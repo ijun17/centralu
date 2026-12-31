@@ -145,7 +145,7 @@ test('Project row: hovering row background lights the chevron and row tint, whil
     store.setState({
       machines: {
         ...store.getState().machines,
-        'remote-box': { id: 'remote-box', name: 'remote-box', sshTarget: 'dev@remote', status: 'connected' },
+        'remote-box': { id: 'remote-box', name: 'remote-box', sshTarget: 'dev@remote', status: 'connected', reach: { reachable: true } },
       },
       projects: {
         ...store.getState().projects,

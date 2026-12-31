@@ -117,7 +117,7 @@ export function rows<T>(items: readonly T[], line: (t: T) => string, max = ROWS)
 
 export const PROJECT_TRUST_TEXTS = {
   projects: (all) => {
-    const away = awayLine(all, 'the projects')
+    const away = awayLine(all.away, 'the projects')
     if (!all.projects.length) return ['No project is registered. add_project and create_project make one.', ...away].join('\n')
     const line = (p: (typeof all.projects)[number]) =>
       `- ${projectPlace(p, all.machines)}: ${shownPath(p.path)}; ${p.trusted ? 'trusted' : 'not trusted'}${p.unreachable ? ' (its machine is not reachable: as last known)' : ''}`

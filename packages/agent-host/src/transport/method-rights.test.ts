@@ -32,7 +32,6 @@ describe('the method classification (#1405)', () => {
       'projects.setTrusted',
       'projects.setCommands',
       'projects.setWorktreeSetup',
-      'miniapps.remove',
       'machines.add',
       'machines.remove',
       'machines.install',

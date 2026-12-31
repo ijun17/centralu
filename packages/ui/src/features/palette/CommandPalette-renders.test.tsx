@@ -2,7 +2,6 @@ import { act, createElement, Profiler } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
-import type { MachineInfo } from '@cc/protocol/client'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { standInPage } from '../../app/stand-in-page.test-helpers.js'
 import { sessionFromInfo } from '../../store/sessionList.js'
@@ -84,15 +83,20 @@ describe('an open palette', () => {
     expect(openSearchHit).toHaveBeenCalledWith('s1', 40)
   })
 
-  it('names the linked computers a message search leaves out, and only while it searches messages', async () => {
+  it('names the linked computers the answer of a message search says it lacks, and none where an older host gives the rows alone (#3514)', async () => {
     vi.useFakeTimers()
-    const machine = (id: string, name: string, status: MachineInfo['status']) => ({ [id]: { id, name, status } as MachineInfo })
-    useStore.setState({ paletteOpen: true, machines: { ...machine('m1', 'Box', 'away'), ...machine('m2', 'Studio', 'connected'), ...machine('m3', 'Laptop', 'versions_differ') } })
-    draw(new MockPlatform(), () => {})
+    const platform = new MockPlatform()
+    const search = vi.spyOn(platform.messages, 'search').mockResolvedValueOnce([]).mockResolvedValue({ list: [], unreached: [{ machineId: 'm1', name: 'Box' }, { machineId: 'm3', name: 'Laptop' }] })
+    useStore.setState({ paletteOpen: true })
+    draw(platform, () => {})
     const said = () => made.map(propsOf).flatMap((p) => (p?.['data-testid'] === 'palette-not-searched' ? [[p.children].flat().join('')] : []))
     type('n')
     expect(said()).toEqual([])
     type('needle')
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    expect(search).toHaveBeenCalledWith({ query: 'needle', limit: 20, unreached: true })
+    expect(said()).toEqual([])
+    type('needles')
     await act(() => vi.advanceTimersByTimeAsync(200))
     expect(said()).toEqual(['Not listed: messages on Box, Laptop, which could not be reached just now.'])
   })

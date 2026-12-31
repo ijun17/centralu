@@ -103,7 +103,6 @@ describe('the line under a link from an app the session cannot reach', () => {
     expect(say({ reachable: false, reason: 'other-project' }, true)).toBe('Project board is not attached to this session yet. Ask the agent to use Project board, and it is attached.')
     expect(say({ reachable: false, reason: 'untrusted' })).toMatch(/alpha is not trusted\. Trust the project/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'failed' })).toMatch(/Restart it from its view/)
-    expect(say({ reachable: false, reason: 'app-unusable', status: 'unconfirmed' })).toMatch(/: the mini app is not turned on yet\.$/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'off' })).toBe(
       "This session can't use Project board's tools: the mini app is turned off on its computer. Turn it on in Settings → Mini apps.",
     )

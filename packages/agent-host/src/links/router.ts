@@ -6,7 +6,7 @@ import { awaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
 import { SCRIPT_TEXT, type Route } from './routes.js'
 import type { DownReason } from '../kernel/across-fact.js'
-import { isObj, type Obj } from '../kernel/json-value.js'
+import { asObj, isObj, type Obj } from '../kernel/json-value.js'
 import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import { parseMailId } from '../kernel/ids.js'
 import { raceTimeout } from '../timing.js'
@@ -115,7 +115,7 @@ export class Router {
         return this.byMachine(method, params, route, ctx)
       case 'merge':
         if (method === 'miniapps.list' && isObj(params) && typeof params.machine === 'string') {
-          return this.byMachine(method, params, { result: (r, q) => (Array.isArray(r) ? r.map((a) => q.app(a)) : r) }, ctx)
+          return this.byMachine(method, { machine: params.machine }, { result: (r, q) => (Array.isArray(r) ? r.map((a) => q.app(a)) : r) }, ctx)
         }
         return this.merge(method as RpcMethodName, params, ctx)
     }
@@ -373,7 +373,8 @@ export class Router {
     return newest
   }
 
-  private async mergeSimple(method: RpcMethodName, machines: RoutedMachine[], params: unknown, ctx?: CallContext): Promise<unknown> {
+  private async mergeSimple(method: RpcMethodName, machines: RoutedMachine[], asked: unknown, ctx?: CallContext): Promise<unknown> {
+    const { unreached, ...params } = asObj(asked)
     const local = await this.opts.local(method, params)
     const missed: RoutedMachine[] = machines.filter((m) => !m.reachable)
     const answers = await Promise.all(
@@ -396,10 +397,8 @@ export class Router {
     }
     if (method === 'trash.list' && isObj(out) && Array.isArray(out.sessions)) out = { ...out, sessions: newestBy(out.sessions, 'deletedAt') }
     if (method === 'reports.list' && Array.isArray(out)) out = newestBy(out, 'modifiedAt')
-    if ((method === 'trash.list' || method === 'subagents.usage') && missed.length && isObj(out)) {
-      out = { ...out, unreached: missed.map((m) => ({ machineId: m.id, name: m.name })) }
-    }
-    return out
+    if (unreached === true && Array.isArray(out)) out = { list: out }
+    return isObj(out) && missed.length ? { ...out, unreached: missed.map((m) => ({ machineId: m.id, name: m.name })) } : out
   }
 }
 
@@ -422,15 +421,12 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
     case 'trash.list': {
       const a = isObj(acc) ? acc : { sessions: [], bytes: 0 }
       const b = isObj(r) ? r : { sessions: [], bytes: 0 }
-      const runs = [...list(a.runs), ...list(b.runs).map((t) => q.trashedRun(t))]
       return {
         ...a,
         sessions: [...list(a.sessions), ...list(b.sessions).map((t) => q.trashed(t))],
-        ...(runs.length ? { runs } : {}),
+        runs: [...list(a.runs), ...list(b.runs).map((t) => q.trashedRun(t))],
         bytes: (typeof a.bytes === 'number' ? a.bytes : 0) + (typeof b.bytes === 'number' ? b.bytes : 0),
-        ...('subagentSteps' in a || 'subagentSteps' in b
-          ? { subagentSteps: [...list(a.subagentSteps), ...list(b.subagentSteps).map((t) => q.subagentSteps(t))] }
-          : {}),
+        subagentSteps: [...list(a.subagentSteps), ...list(b.subagentSteps).map((t) => q.subagentSteps(t))],
       }
     }
     case 'subagents.usage': {

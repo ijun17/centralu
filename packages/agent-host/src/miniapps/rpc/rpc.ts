@@ -145,13 +145,6 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
     route: app(),
     handler: async ({ appId, projectId }, { externalApps }) => ack(await requireService(externalApps, NO_EXTERNAL_APPS).restart({ appId, projectId })),
   }),
-  declare('miniapps.remove', {
-    rights: 'asks',
-    route: app(),
-    handler: async () => {
-      throw rpcError("A mini app goes with its project: delete the project, or remove the mini app's folder from the project's repository")
-    },
-  }),
   declare('miniapps.errors', {
     rights: 'everyday',
     route: app((r, q) => q.errorBundles(r)),
@@ -161,16 +154,6 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
     rights: 'everyday',
     route: session(undefined, (p, q) => ({ ...p, projectId: q.stripMaybe(p.projectId, 'The mini app') })),
     handler: async ({ sessionId, appId, projectId }, { apps }) => apps.appReach(sessionId, { appId, projectId }),
-  }),
-  declare('miniapps.permissions', {
-    rights: 'everyday',
-    route: app(),
-    handler: async () => [],
-  }),
-  declare('miniapps.forgetPermission', {
-    rights: 'everyday',
-    route: app(),
-    handler: async () => ack(undefined),
   }),
   declare('miniapps.usage', {
     rights: 'everyday',

@@ -1,6 +1,6 @@
 import { isObj } from '../kernel/json-value.js'
-import { refusedWith, rpcError } from '../kernel/rpc-error.js'
-import { HostHandover, secretCall, type HostLogon, type MachineInfo, type MachineSide, type MachineStatus, type NormalizedEvent, type SecretFlag } from '@cc/protocol'
+import { rpcError } from '../kernel/rpc-error.js'
+import { HostHandover, type HostLogon, type MachineInfo, type MachineSide, type MachineStatus, type NormalizedEvent } from '@cc/protocol'
 import { CallReach } from './call-reach.js'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
@@ -70,7 +70,6 @@ export class LinkedMachineConnection {
   private logon: HostLogon | null = null
   private handover: HostHandover | null = null
   private updateContinued: ReadonlyMap<string, number> | null = null
-  private takes: readonly SecretFlag[] = []
   private parked = false
   private second: string | null = null
   private readsOnly = false
@@ -199,10 +198,6 @@ export class LinkedMachineConnection {
       return Promise.reject(
         rpcError(`This question from ${this.name} could not be read in full here, so it cannot be allowed always. Allow it once or deny it.`, 'internal', { retryable: false }),
       )
-    }
-    const secret = secretCall(method)
-    if (secret && !this.takes.includes(secret.flag)) {
-      return Promise.reject(refusedWith(`${this.name} runs an older Centralu that cannot take ${secret.what}. Update it, then ${secret.again}. Nothing was sent.`, { reason: 'older_computer' }))
     }
     return this.socket.call(method, params, timeoutMs, signal)
   }
@@ -514,7 +509,6 @@ export class LinkedMachineConnection {
     this.logon = logon
     this.handover = h.handover ?? null
     this.updateContinued = h.updateContinued ? new Map(h.updateContinued.map((c) => [c.sessionId, c.at])) : null
-    this.takes = h.takes ?? []
     this.steps.hello()
     this.seen()
     this.setStatus('connected', null)

@@ -10,17 +10,12 @@ export const MAIL_SECRET_FILE = /^[0-9a-f]{32}$/
 export const SIGN_IN_KEY_MAX_CHARS = 4096
 
 export const SECRET_CALLS = {
-  'secrets.save': { flag: 'takesSecrets', what: 'a secret', again: 'send again' },
-  'agents.signInWithKey': { flag: 'takesSignInKey', what: 'an API key', again: 'save it again' },
+  'secrets.save': { what: 'a secret', again: 'send again' },
+  'agents.signInWithKey': { what: 'an API key', again: 'save it again' },
 } as const
-
-export type SecretFlag = (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS]['flag']
 
 export const secretCall = (method: string): (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS] | null =>
   method === 'secrets.save' || method === 'agents.signInWithKey' ? SECRET_CALLS[method] : null
-
-export const secretFlags = (hello: Partial<Record<SecretFlag, true>>): SecretFlag[] =>
-  Object.values(SECRET_CALLS).flatMap(({ flag }) => (hello[flag] === true ? [flag] : []))
 
 export const FS_EXISTS_MAX_PATHS = 200
 

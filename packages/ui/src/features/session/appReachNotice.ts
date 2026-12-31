@@ -23,7 +23,6 @@ export function appReachNotice(r: Unreachable, { title: app, root }: DroppedApp,
     case 'app-unusable':
       if (r.status === 'failed') return `${cannot}: the mini app stopped after repeated failures. Restart it from its view.`
       if (r.status === 'off') return `${cannot}: the mini app is turned off on its computer. Turn it on in Settings → Mini apps.`
-      if (r.status === 'unconfirmed') return `${cannot}: the mini app is not turned on yet.`
       return `${cannot}: the mini app's manifest is not valid. Once it is fixed, the mini app attaches again.`
     case 'restart':
       return `${cannot} yet: its Codex thread started before the mini app was attached. Restart the session to attach it.`

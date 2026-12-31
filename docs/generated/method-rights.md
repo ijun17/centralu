@@ -84,10 +84,8 @@ With the limited credential: runs.
 - `messages.subagentTrashed`
 - `miniapps.check`
 - `miniapps.errors`
-- `miniapps.forgetPermission`
 - `miniapps.inlineViews`
 - `miniapps.list`
-- `miniapps.permissions`
 - `miniapps.reach`
 - `miniapps.restart`
 - `miniapps.restoreVersion`
@@ -155,7 +153,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `machines.remove`
 - `machines.rollback`
 - `machines.uninstall`
-- `miniapps.remove`
 - `projects.add`
 - `projects.create`
 - `projects.delete`

@@ -13,7 +13,7 @@ import {
   UsageSnapshot,
 } from '../../entities.js'
 import { MessageFile, MessageImage } from '../files.js'
-import { UnreachedMachine } from '../../machines.js'
+import { mergedList, UnreachedMachine } from '../../machines.js'
 import { CommandInfo } from '../projects.js'
 import {
   SessionInfo,
@@ -120,7 +120,7 @@ export const sessionsResults = {
   'agents.setSleepPolicy': SleepPolicy,
   'messages.image': MessageImage,
   'messages.resolveFile': MessageFile,
-  'messages.search': z.array(z.object({ sessionId: z.string(), seq: z.number(), snippet: z.string() })),
+  'messages.search': mergedList(z.object({ sessionId: z.string(), seq: z.number(), snippet: z.string() })),
   'sessions.reorder': z.array(SessionInfo),
   'sessions.list': z.array(SessionInfo),
   'sessions.rename': z.object({ ok: z.literal(true) }),

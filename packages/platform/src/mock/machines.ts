@@ -5,6 +5,9 @@ import type { Emit } from './event-bus.js'
 import { ProgramsMock } from './programs.js'
 import { mockError } from './mock-error.js'
 
+const mockReach = (m: MachineInfo): MachineInfo['reach'] =>
+  m.status === 'connected' ? { reachable: true } : { reachable: false, ...(m.autoReconnect ? {} : { waitsForPerson: true as const }) }
+
 export class MachinesMock {
   readonly programsMock: ProgramsMock
   machinesList: MachineInfo[] = []
@@ -22,7 +25,8 @@ export class MachinesMock {
     const at = this.machinesList.findIndex((m) => m.id === id)
     const current = this.machinesList[at]
     if (at === -1 || !current) throw mockError(`No linked machine ${id}`)
-    const next = { ...current, ...patch }
+    const next: MachineInfo = { ...current, ...patch }
+    next.reach = patch.reach ?? mockReach(next)
     this.machinesList[at] = next
     this.emit({ type: 'machine_status', machine: { ...next } })
     return { ...next }
@@ -67,6 +71,7 @@ export class MachinesMock {
         logon: null,
         handover: null,
         autoReconnect: true,
+        reach: { reachable: true },
         otherCredentials: null,
         otherCredentialsMore: 0,
         ownCredentialGone: false,

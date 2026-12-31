@@ -17,7 +17,7 @@ function linked() {
 }
 
 describe("a linked machine's mail, opened from the hub (#2268)", () => {
-  const opened = (mail: string, sender: unknown) => ({ mail: { id: mail, sender, to: sender, body: 'Translate the guide' }, answers: null, replies: [] })
+  const opened = (mail: string, sender: unknown) => ({ mail: { id: mail, sender, to: sender, body: 'Translate the guide' }, chain: [] })
 
   it('is read on that machine and comes back in the hub’s terms', async () => {
     const { router, local, m1 } = linked()

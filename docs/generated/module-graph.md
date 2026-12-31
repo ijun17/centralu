@@ -79,7 +79,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | mail | 8 |
 | mcp | miniapps/main | 7 |
 | mcp | preferences | 4 |
-| mcp | projects | 7 |
+| mcp | projects | 6 |
 | mcp | sessions | 12 |
 | mcp | sessions/archive | 7 |
 | mcp | sessions/assistant | 3 |
@@ -312,7 +312,7 @@ other's port is no cycle.
 | mcp | mail port | 8 |
 | mcp | miniapps/main port | 7 |
 | mcp | preferences port | 4 |
-| mcp | projects port | 7 |
+| mcp | projects port | 6 |
 | mcp | sessions | 6 |
 | mcp | sessions port | 12 |
 | mcp | sessions/archive port | 1 |

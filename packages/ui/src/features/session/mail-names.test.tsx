@@ -18,7 +18,7 @@ const { ReplyStrip } = await import('./ReplyStrip.jsx')
 
 const held = (id: string, name: string, machine?: string) => ({ id, name, machine, state: 'idle', pendingQuestions: [] }) as unknown as SessionSummary
 const party = (sessionId: string, name: string | null): MailParty => ({ address: `session:h/${sessionId}`, kind: 'session', sessionId, name, state: null })
-const mailOf = (sender: MailParty, to: MailParty): MailItem => ({ id: 'm', sender, to, body: 'Go on.', replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, chainSize: 1 })
+const mailOf = (sender: MailParty, to: MailParty): MailItem => ({ id: 'm', sender, to, body: 'Go on.', replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, rootId: 'm', chainSize: 1 })
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join: '' } } } as unknown as Platform
 const drawn = (node: React.ReactNode) => renderToStaticMarkup(<PlatformProvider platform={platform}>{node}</PlatformProvider>)
 const line = (sender: MailParty) => {

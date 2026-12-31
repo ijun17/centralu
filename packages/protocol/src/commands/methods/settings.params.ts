@@ -5,7 +5,7 @@ import { ThemeFileContent, ThemeId } from '../../theme.js'
 export const settingsParams = {
   'workspace.save': z.object({ layout: z.record(z.string(), z.unknown()) }),
   'workspace.load': z.object({}),
-  'grid.get': z.object({ tagged: z.literal(true).optional() }),
+  'grid.get': z.object({}),
   'grid.set': z.object({ panels: z.array(GridPanel).max(256) }),
   'prefs.get': z.object({}),
   'prefs.set': z.object({ patch: UiPreferencesPatch, stamp: HubSettingsStamp.optional() }),

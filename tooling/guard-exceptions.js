@@ -184,7 +184,7 @@ export const EXCEPTIONS = {
   },
   'rpc-declarations': {
     'packages/agent-host/src/host-request-targets.ts': {
-      count: 8,
+      count: 7,
       reason: "`EFFECTS`: the sentence a delete's card says, by method; none of them handles the call",
     },
   },

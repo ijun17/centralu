@@ -26,7 +26,7 @@ const replyTo = (page: Page, mailId: string) => bubble(page, mailId).getByRole('
 const FIRST_WORDS = 'this task'
 const turnsSent = (page: Page, sid: string) => page.evaluate((s) => ((window as any).__store.getState().chat[s] ?? []).filter((i: any) => i.kind === 'user').map((i: any) => i.text as string), sid)
 
-const repliesTo = (page: Page, ask: string) => page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.replies.map((x: any) => x.body as string).sort()), ask)
+const repliesTo = (page: Page, ask: string) => page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.chain.filter((m: any) => m.replyTo === id).map((x: any) => x.body as string).sort()), ask)
 
 const answeredElsewhere = (page: Page, mailId: string) => page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'main' }), mailId)
 
@@ -410,7 +410,7 @@ test('A choice pressed with the keyboard keeps the focus (#3021)', async ({ page
   await expect(choice).toBeDisabled()
   await expect(choice).toBeFocused()
   await page.keyboard.press('Enter')
-  expect(await page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.replies.length), ask)).toBe(1)
+  expect(await page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.chain.length), ask)).toBe(2)
 })
 
 test('A reader a little above the end keeps their place when the agent stops working (#3013)', async ({ page }) => {

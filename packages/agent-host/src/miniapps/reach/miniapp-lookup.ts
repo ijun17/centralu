@@ -5,7 +5,7 @@ import type { ProjectFindTexts, Projects, SessionProjects } from '../../projects
 export type LookupTexts = ProjectFindTexts & {
   appsListedBy: string
   noAppArg(listedBy: string): string
-  noAppCalled(named: string, project: string | undefined, listedBy: string): string
+  noAppCalled(named: string, project: string | undefined, listedBy: string, away: Projects['away']): string
   appsCalled(named: string, labels: readonly string[]): string
 }
 
@@ -24,7 +24,7 @@ export const miniappFinder = (find: SessionProjects['findProject']): FindMiniapp
   const matches = byId.length ? byId : pool.filter((a) => (a.name ?? '').trim().toLowerCase() === want)
   const only = matches[0]
   if (matches.length === 1 && only) return { app: only }
-  if (!matches.length) return { error: texts.noAppCalled(named.trim(), project, listedBy) }
+  if (!matches.length) return { error: texts.noAppCalled(named.trim(), project, listedBy, all.away) }
   return { error: texts.appsCalled(named.trim(), matches.map((a) => appPlaceLabel(a, all))) }
 }
 

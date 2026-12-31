@@ -305,7 +305,7 @@ describe('what is read after a loss (#3329)', () => {
     mock.mail.peek = () => new Promise((resolve) => waits.push(() => resolve({ mail: { id: 'm_1', body: 'Which branch?' } as MailItem })))
     void s().loadHistory(ID)
     await vi.waitFor(() => expect(waits).toHaveLength(1))
-    mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } })
+    mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable', reach: { reachable: false } } })
     mock.heldMessages.set(ID, [...lines(99), mail, ...lines(180).slice(100)])
     mock.emit({ type: 'machine_status', machine })
     mock.emit({ type: 'machine_resync', machineId: machine.id })

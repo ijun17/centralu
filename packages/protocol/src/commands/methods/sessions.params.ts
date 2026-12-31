@@ -90,7 +90,7 @@ export const sessionsParams = {
   }),
   'messages.image': z.object({ sessionId: SessionId, path: z.string().min(1).max(4096) }),
   'messages.resolveFile': z.object({ sessionId: SessionId, path: z.string().min(1).max(4096) }),
-  'messages.search': z.object({ query: z.string(), limit: z.number().optional() }),
+  'messages.search': z.object({ query: z.string(), limit: z.number().optional(), unreached: z.literal(true).optional() }),
   'sessions.reorder': z.object({ projectId: ProjectId, orderedIds: z.array(z.string()) }),
   'sessions.list': z.object({}),
   'sessions.rename': z.object({ sessionId: SessionId, name: z.string() }),

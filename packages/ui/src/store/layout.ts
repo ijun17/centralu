@@ -346,7 +346,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
       get,
       (platform) => {
         asked = gridWrites
-        return platform.grid.get({ tagged: true })
+        return platform.grid.get()
       },
       (kept) => {
         if (asked !== gridWrites) return true

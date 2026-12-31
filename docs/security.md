@@ -101,8 +101,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 6. **A secret the person puts in a mail reply is in one file, on the computer its session runs on.** Only a full
    credential can write it, and only the person asks for its field. The value is in no mail, conversation, log or event;
    the mail holds its name and the file's place. The agent is told to have a command read the file, and never gets it as
-   an `@` path, which a tool may read into the model by itself. A computer that cannot take a secret is not sent one,
-   nor the reply. Each Send writes the file anew in the same place, so a linked computer knows a resend by its words;
+   an `@` path, which a tool may read into the model by itself. A computer that is away is not sent one, nor the
+   reply, and nothing of them waits for it. Each Send writes the file anew in the same place, so a linked computer knows a resend by its words;
    the host deletes it 24 hours after the last write, or at its next start. It deletes nothing else in that folder and
    follows no link. Left open: an agent can open the file against the
    instruction, any program of the same user can read it, and a backup can keep a copy (security-known-gaps.md §3.7). A

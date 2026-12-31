@@ -32,7 +32,7 @@ describe('mail kinds between linked machines (#2689)', () => {
 })
 
 const party = { address: 'session:h/s1', kind: 'session' }
-const message = (over: Record<string, unknown>) => ({ id: 'm1', sender: party, to: party, body: 'Which?', createdAt: 1, ...over })
+const message = (over: Record<string, unknown>) => ({ id: 'm1', sender: party, to: party, body: 'Which?', createdAt: 1, rootId: 'm1', ...over })
 
 describe('a mail’s kind (#2985)', () => {
   it('reads ask, answer and note, and a mail from an older host or a kind this build does not know as one without a kind', () => {

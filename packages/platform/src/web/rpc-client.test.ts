@@ -959,39 +959,38 @@ describe('RpcClient — received events go out once per frame (#2792)', () => {
 })
 
 describe.each([
-  { method: 'secrets.save', secret: { sessionId: 's1', file: 'ab'.repeat(16), value: 'marker-value-3014' }, takes: 'takesSecrets', other: 'takesSignInKey', result: { path: '/s/1' } },
-  { method: 'agents.signInWithKey', secret: { tool: 'codex', key: 'marker-value-3014' }, takes: 'takesSignInKey', other: 'takesSecrets', result: { state: 'ready', install: 'terminal', signIn: 'terminal' } },
-] as const)('a secret for the host: $method (#3014, #3104)', ({ method, secret, takes, other, result }) => {
+  { method: 'secrets.save', secret: { sessionId: 's1', file: 'ab'.repeat(16), value: 'marker-value-3014' }, result: { path: '/s/1' } },
+  { method: 'agents.signInWithKey', secret: { tool: 'codex', key: 'marker-value-3014' }, result: { state: 'ready', install: 'terminal', signIn: 'terminal' } },
+] as const)('a secret for the host: $method (#3014, #3104)', ({ method, secret, result }) => {
   const MARKER = 'marker-value-3014'
   const everSent = () => FakeWebSocket.instances.flatMap((ws) => ws.sent).join('\n')
 
-  it('goes to a host that takes one', async () => {
+  it('goes to a connected host', async () => {
     const rpc = makeClient()
     rpc.connect()
     const ws = FakeWebSocket.last
-    ws.ready({ [takes]: true })
+    ws.ready()
     const saved = rpc.call(method, secret)
     ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result })
     await expect(saved).resolves.toEqual(result)
     rpc.close()
   })
 
-  it('never waits for a host that is away, and never reaches an older one: each refusal says so, and nothing goes later', async () => {
+  it('never waits for a host that is away: each refusal says so, and nothing goes later', async () => {
     FakeWebSocket.instances = []
     const rpc = makeClient()
     rpc.connect()
-    const refused = async (says: RegExp) => {
+    const refused = async () => {
       const why = await rpc.call(method, secret).then(() => null, (e: unknown) => e)
-      expect(String(why)).toMatch(says)
+      expect(String(why)).toMatch(/not connected right now.*Nothing was sent/)
       expect(JSON.stringify(why) + String(why)).not.toContain(MARKER)
     }
-    await refused(/not connected right now.*Nothing was sent/)
-    FakeWebSocket.last.ready({ [takes]: true })
+    await refused()
+    FakeWebSocket.last.ready()
     FakeWebSocket.last.drop()
-    await refused(/not connected right now/)
+    await refused()
     await vi.advanceTimersByTimeAsync(1000)
-    FakeWebSocket.last.ready({ [other]: true })
-    await refused(/older than the window.*Nothing was sent/)
+    FakeWebSocket.last.ready()
     expect(everSent()).not.toContain(method)
     expect(everSent()).not.toContain(MARKER)
     rpc.close()

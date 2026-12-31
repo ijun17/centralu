@@ -192,7 +192,7 @@ describe('a hub linked to another host (#82)', () => {
     const listed = await u.call('sessions.list')
     expect(listed).toEqual([expect.objectContaining({ id: s.id, live: true, unreachable: true, machine: 'm1' })])
     expect(await u.call('projects.list')).toEqual([expect.objectContaining({ id: `m1.${p.id}`, unreachable: true })])
-    expect(await u.call('grid.get', { tagged: true })).toEqual([{ kind: 'session', sessionId: s.id }])
+    expect(await u.call('grid.get')).toEqual([{ kind: 'session', sessionId: s.id }])
     const err = await u.call('agents.send', { sessionId: s.id, text: 'x' }).catch((e) => e)
     expect(err).toMatchObject({ retryable: true, data: { machine: 'm1', reason: 'unreachable' } })
     expect(u.events().some((e: any) => e.type === 'machine_status' && e.machine.status === 'unreachable')).toBe(true)
@@ -250,7 +250,7 @@ describe('a hub linked to another host (#82)', () => {
     const { heir: hereHeir } = await u.call('agents.handoff', { sessionId: here.id, tool: 'claude', deleteOld: false })
     expect(thereHeir.id).toMatch(/^m1\./)
     const moved = [{ kind: 'session', sessionId: thereHeir.id }, { kind: 'session', sessionId: hereHeir.id }]
-    await eventually(async () => JSON.stringify(await u.call('grid.get', { tagged: true })) === JSON.stringify(moved))
+    await eventually(async () => JSON.stringify(await u.call('grid.get')) === JSON.stringify(moved))
   })
 
   it("counts a start and a handoff over the link as the person's pick there, and not one an agent asked for (#3388)", async () => {
@@ -435,7 +435,7 @@ describe('a hub linked to another host (#82)', () => {
     await u.call('machines.remove', { machineId: 'remote-box' })
     expect(await u.call('machines.list')).toEqual([])
     expect(await u.call('sessions.list')).toEqual([])
-    expect(await u.call('grid.get', { tagged: true })).toEqual([])
+    expect(await u.call('grid.get')).toEqual([])
     expect(u.events().some((e: any) => e.type === 'machine_resync' && e.machineId === 'remote-box')).toBe(true)
   })
 
@@ -455,10 +455,10 @@ describe('a hub linked to another host (#82)', () => {
     ]
     const kept = [panels[0], panels[1], panels[2]]
     expect(await u.call('grid.set', { panels })).toEqual(kept)
-    expect(await u.call('grid.get', { tagged: true })).toEqual(kept)
+    expect(await u.call('grid.get')).toEqual(kept)
 
     await u.call('machines.remove', { machineId: 'remote-box' })
-    expect(await u.call('grid.get', { tagged: true })).toEqual([{ kind: 'app', projectId: null, appId: 'notes' }])
+    expect(await u.call('grid.get')).toEqual([{ kind: 'app', projectId: null, appId: 'notes' }])
   })
 
   it('closes what the tunnel opened when the machine is removed while it was opening', async () => {
@@ -560,7 +560,7 @@ describe('a link to a host that can prove it holds the token', () => {
 describe('a secret for a linked computer (#3014, #3104)', () => {
   const MARKER = 'marker-value-3014'
 
-  async function behindRelay(toHub: (frame: Record<string, unknown>) => Record<string, unknown>, cutAt?: string) {
+  async function behindRelay(cutAt?: string) {
     vi.stubEnv('CC_DATA_DIR', folder())
     const logged: string[] = []
     for (const to of ['log', 'warn', 'error'] as const) vi.spyOn(console, to).mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(' ')))
@@ -575,7 +575,7 @@ describe('a secret for a linked computer (#3014, #3104)', () => {
       const host = new WebSocket(`ws://127.0.0.1:${remote.port}`)
       const early: string[] = []
       host.on('open', () => early.splice(0).forEach((d) => host.send(d)))
-      host.on('message', (d: Buffer) => ws.send(JSON.stringify(toHub(JSON.parse(d.toString()) as Record<string, unknown>))))
+      host.on('message', (d: Buffer) => ws.send(d.toString()))
       host.on('close', () => ws.close())
       ws.on('close', () => host.close())
       ws.on('message', (d: Buffer) => {
@@ -597,32 +597,21 @@ describe('a secret for a linked computer (#3014, #3104)', () => {
   }
 
   it('is written there, byte for byte, and the window gets its path there', async () => {
-    const { save, logged } = await behindRelay((f) => f)
+    const { save, logged } = await behindRelay()
     const { path } = await save()
     expect(await realOs().files.promises.readFile(path, 'utf8')).toBe(`${MARKER}\r\n`)
     expect(logged.join('\n')).not.toContain(MARKER)
   })
 
-  it('is not sent to an older one: the refusal names the computer and says what to do', async () => {
-    const { save, logged, fromHub } = await behindRelay(({ takesSecrets: _, ...f }) => f)
-    await expect(save()).rejects.toThrow('Remote box runs an older Centralu that cannot take a secret. Update it, then send again. Nothing was sent.')
-    expect(fromHub.join('\n')).not.toMatch(/secrets\.save|marker-value/)
+  it('an API key goes to the tool there, and into no log', async () => {
+    const { signIn, logged, fromHub } = await behindRelay()
+    await expect(signIn(MARKER)).rejects.toThrow(/signed in from a terminal/)
+    expect(fromHub.join('\n')).toContain('agents.signInWithKey')
     expect(logged.join('\n')).not.toContain(MARKER)
   })
 
-  it('an API key goes to the tool there, and never to one that would not take it', async () => {
-    const now = await behindRelay((f) => f)
-    await expect(now.signIn(MARKER)).rejects.toThrow(/signed in from a terminal/)
-    expect(now.fromHub.join('\n')).toContain('agents.signInWithKey')
-    expect(now.logged.join('\n')).not.toContain(MARKER)
-    const older = await behindRelay(({ takesSignInKey: _, ...f }) => f)
-    await expect(older.signIn(MARKER)).rejects.toThrow('Remote box runs an older Centralu that cannot take an API key. Update it, then save it again. Nothing was sent.')
-    expect(older.fromHub.join('\n')).not.toMatch(/signInWithKey|marker-value/)
-    expect(older.logged.join('\n')).not.toContain(MARKER)
-  })
-
   it('whose link breaks while it is on its way fails without its value in the reason or the log', async () => {
-    const { save, logged, fromHub } = await behindRelay((f) => f, '"secrets.save"')
+    const { save, logged, fromHub } = await behindRelay('"secrets.save"')
     const why = await save().then(() => null, (e: unknown) => e)
     expect(why).not.toBeNull()
     expect(fromHub.join('\n')).toContain(MARKER)

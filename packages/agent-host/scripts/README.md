@@ -23,7 +23,6 @@ pnpm smoke:resume        # does resume actually continue
 pnpm smoke:codex         # exercises the Codex adapter end-to-end
 pnpm smoke:opencode:scripted  # OpenCode works without asking and keeps the person's deny: a stand-in model, no account
 pnpm smoke:assistant  # assistant + MCP tools
-pnpm smoke:schemas       # does the protocol schema match the real thing
 pnpm smoke:question      # AskUserQuestion round trip
 pnpm smoke:usage         # does usage have the same shape across both tools
 pnpm smoke:context       # does the context gauge produce a sensible value

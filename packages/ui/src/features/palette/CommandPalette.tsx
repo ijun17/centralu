@@ -92,7 +92,7 @@ export function CommandPalette() {
   const asked = query.trim()
   const searching = open && asked.length >= 2
   const search = useLoad<FoundHits<{ sessionId: string; seq: number; snippet: string }>>(
-    () => (searching ? platform.messages.search({ query: asked, limit: 20 }).then((list) => ({ query: asked, list })) : null),
+    () => (searching ? platform.messages.search({ query: asked, limit: 20, unreached: true }).then((r) => ({ query: asked, ...(Array.isArray(r) ? { list: r } : r) })) : null),
     [searching, asked, platform],
     [],
     { delayMs: 150, keepLast: true },
@@ -100,7 +100,6 @@ export function CommandPalette() {
   const found = searching && !search.error ? (search.data ?? NO_HITS) : NO_HITS
   const hits = found.list
   const hitsFresh = hitsAnswer(found, query)
-  const notSearched = searching ? Object.values(machines).filter((m) => m.status !== 'connected') : []
 
   const devServer = useLoad(() => (open ? platform.host.devServer() : null), [open, platform]).data?.url ?? null
 
@@ -358,7 +357,7 @@ export function CommandPalette() {
                 ))
               )}
             </ul>
-            <Unreached what="messages" unreached={notSearched} className="px-4 py-2" testId="palette-not-searched" />
+            <Unreached what="messages" unreached={found.unreached} className="px-4 py-2" testId="palette-not-searched" />
             <footer className="flex items-center gap-1 border-t border-line px-3 py-1.5 text-2xs text-ink-faint">
               <Kbd>↑</Kbd>
               <Kbd>↓</Kbd> Move

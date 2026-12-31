@@ -61,7 +61,7 @@ Its mini app:
 < 1 project (set_project_trust changes trust):
 - Faraway (p_id1) on the linked machine "m1": "<tmp>/cc-trust-XXXXXX/Faraway"; not trusted (its machine is not reachable: as last known)
 
-## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > says its apps are as that machine listed them, and what an app asks for is not known when the machine did not say
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > says its apps are as that machine listed them
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 < Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
 ? card: Trust the project "Remote" on the linked machine "Laptop" at "<tmp>/cc-trust-XXXXXX/Remote"?
@@ -69,7 +69,7 @@ Trusting lets this project's mini apps run and its settings apply: its agents re
 Its 2 mini apps, as its machine listed them just now:
 - "App remote" (id "remote"): "What remote does"
   This project is this mini app: the Assistant and your other projects can use it.
-  What it can do is not known: its machine did not say (it runs an older Centralu).
+  Can run your default agent in a new session
 - "App quiet" (id "quiet"): "What quiet does"
   Asks for nothing beyond its own tools
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
@@ -86,14 +86,16 @@ It has no mini app, as its machine listed them just now.
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
 <! Nothing changed: The Centralu mini apps of Silent (p_id1) on the linked machine "Laptop" could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.
 
-## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > the lists say which machines are not connected, so they do not read as complete
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > the lists say which machines are missing, a connected one that did not answer too, so they do not read as complete (#3514)
 > centralu {"action":"list_miniapp_grants","args":{}}
 < No mini app.
-Not listed: the mini apps on "Laptop", which is not connected just now.
+Not listed: the mini apps on "Laptop", "Box", which could not be reached just now.
+> centralu {"action":"list_miniapp_grants","args":{"miniapp":"ghost"}}
+<! Nothing changed: No Centralu mini app is called "ghost"; list_miniapp_grants names them. Not listed: the mini apps on "Laptop", "Box", which could not be reached just now.
 > centralu {"action":"list_projects","args":{}}
 < 1 project (set_project_trust changes trust):
 - Seen (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Seen"; not trusted
-Not listed: the projects on "Laptop", which is not connected just now.
+Not listed: the projects on "Laptop", which could not be reached just now.
 
 ## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > a list says when the linked machines could not be read at all, rather than reading as complete
 > centralu {"action":"list_projects","args":{}}

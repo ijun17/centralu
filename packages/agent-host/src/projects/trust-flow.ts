@@ -4,7 +4,7 @@ import type { LookupTexts, HostMiniapps } from '../miniapps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'
-import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
+import { issuesOf, type WindowCalls, type WindowPort, mergedRows, withWindow } from '../sessions/window-rpc.js'
 
 export type AgentLimitChanges = {
   levels: number
@@ -48,10 +48,7 @@ export type ProjectApps = Pick<HostMiniapps, 'findApp'>
 const manifestText = (text: string, max = 2000): string => plainQuoted(text, max).slice(1, -1)
 
 function canLines(a: MiniappInfo, indent: string): string[] {
-  if (!a.uses) {
-    if (a.status === 'invalid') return [`${indent}What it can do is not known: its manifest could not be read (${manifestText(a.error ?? 'invalid', 300)}).`]
-    if (a.machine) return [`${indent}What it can do is not known: its machine did not say (it runs an older Centralu).`]
-  }
+  if (!a.uses && a.status === 'invalid') return [`${indent}What it can do is not known: its manifest could not be read (${manifestText(a.error ?? 'invalid', 300)}).`]
   return appCanLines(a.uses ? usesLines(a.uses) : []).map((l) => `${indent}${manifestText(l)}`)
 }
 
@@ -104,7 +101,7 @@ export class TrustFlow {
 
   private async appsOf(call: Calls, p: ProjectInfo): Promise<MiniappInfo[] | null> {
     try {
-      const apps = await call('miniapps.list', p.machine ? { machine: p.machine } : {})
+      const { list: apps } = await mergedRows(call('miniapps.list', p.machine ? { machine: p.machine } : {}))
       return apps.filter((a) => a.projectId === p.id && (a.machine ?? null) === (p.machine ?? null))
     } catch {
       return null
@@ -152,7 +149,8 @@ export class TrustFlow {
 
   listAppGrants(named?: string, project?: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
-      const [apps, all] = await Promise.all([call('miniapps.list', {}), readProjects(call)])
+      const [{ list: apps, away }, projects] = await Promise.all([mergedRows(call('miniapps.list', { unreached: true })), readProjects(call)])
+      const all = { ...projects, away }
       let pool = apps
       if (named?.trim()) {
         const found = this.apps().findApp(apps, all, named, project, this.texts)

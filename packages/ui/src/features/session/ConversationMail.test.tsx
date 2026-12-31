@@ -9,7 +9,7 @@ const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, 
 const PARSER: MailParty = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 const SHOT = '/data/attachments/s1/1-a.png'
 const shown = (sender: MailParty, more: Partial<MailItem> = {}) => {
-  const mail: MailItem = { id: 'm1', sender, to: PARSER, body: `This one\n\n@${SHOT}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, chainSize: 1, ...more }
+  const mail: MailItem = { id: 'm1', sender, to: PARSER, body: `This one\n\n@${SHOT}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, rootId: 'm1', chainSize: 1, ...more }
   return renderToStaticMarkup(
     <PlatformProvider platform={{} as unknown as Platform}>
       <ConversationMail mail={mail} sessionId="s1" sent={false} arriving={false} />

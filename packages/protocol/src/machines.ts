@@ -10,6 +10,8 @@ export const UNLINK_EFFECT = "its sessions and projects leave this computer's li
 export const UnreachedMachine = z.object({ machineId: z.string(), name: z.string() })
 export type UnreachedMachine = z.infer<typeof UnreachedMachine>
 
+export const mergedList = <T extends z.ZodType>(row: T) => z.union([z.array(row), z.object({ list: z.array(row), unreached: z.array(UnreachedMachine).optional() })])
+
 export const MachineStatus = z.enum([
   'connecting',
   'connected',
@@ -120,7 +122,7 @@ export const MachineInfo = z.object({
   handover: HostHandover.nullable().catch(null).default(null),
   autoReconnect: z.boolean().catch(true).default(true),
   trashesFolders: z.boolean().optional().catch(undefined),
-  reach: MachineReach.optional().catch(undefined),
+  reach: MachineReach.catch({ reachable: false }),
   switchNote: z.string().nullable().catch(null).optional(),
   rollbackRefused: z.boolean().optional().catch(undefined),
   followHub: z

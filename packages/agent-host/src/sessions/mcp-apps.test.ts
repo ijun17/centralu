@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts } from '../adapters/contract.js'
 import { storeRunLedger, Miniapps } from '../miniapps/miniapps.test-helpers.js'
-import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
+import { plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -213,27 +213,16 @@ describe('migrates an approved server from the legacy registry', () => {
   })
 })
 
-describe('removal (miniapps.remove)', () => {
+describe('removal', () => {
   it('an approved server is removed with its project: the Assistant reaches it no more, and its name can be proposed again (#2885)', async () => {
     connect()
     const { orc } = await proposeAndApprove('echoer')
     const { projectId } = rootRef('echoer')
-    await expect(rpc('miniapps.remove', { appId: 'echoer', projectId })).rejects.toThrow(/A mini app goes with its project/)
-
     await rpc('projects.delete', { projectId })
     rt.refresh()
     expect(rootApps()).toEqual([])
     expect((await appCall(orc.id, 'echoer', 'poke', { to: 1 })).isError).toBe(true)
     const again = await propose(orc.id, { name: 'echoer', ...SERVER })
     expect(again.isError).toBeFalsy()
-  })
-
-  it('a project app is not removed — it is a file in the repository, so git is the place to clean it up', async () => {
-    connect()
-    plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes', { server: SERVER })
-    const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
-    await expect(rpc('miniapps.remove', { appId: 'notes', projectId })).rejects.toThrow(/A mini app goes with its project/)
-    expect(existsSync(join(repo, ...PROJECT_MINIAPPS, 'notes'))).toBe(true)
-    expect(rt.list().map((a) => a.appId)).toEqual(['notes'])
   })
 })

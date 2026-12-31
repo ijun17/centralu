@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostActivity, MachineInfo, MachineVersions } from '@cc/protocol'
 import { MIN_SUPPORTED_VERSION } from '@cc/protocol/client'
-import { autostartRow, awayNote, elevatedNote, followHubLead, followHubNote, hostStartNote, installNote, isAway, isMirrored, logonNote, machineAway, machineReach, MACHINE_STATUS_LABEL, machineProblem, operationNote, changeStops, changeWaits, versionPrompt } from './machines.js'
+import { autostartRow, awayNote, elevatedNote, followHubLead, followHubNote, hostStartNote, installNote, isAway, isMirrored, logonNote, machineAway, MACHINE_STATUS_LABEL, machineProblem, operationNote, changeStops, changeWaits, versionPrompt } from './machines.js'
 
 const machine = (patch: Partial<MachineInfo> = {}): MachineInfo => ({
   id: 'box',
@@ -29,8 +29,11 @@ const machine = (patch: Partial<MachineInfo> = {}): MachineInfo => ({
   elevated: null,
   logon: null,
   handover: null,
+  reach: { reachable: (patch.status ?? 'connected') === 'connected' },
   ...patch,
 })
+
+const WAITS = { reachable: false, waitsForPerson: true } as const
 
 const versions = (patch: Partial<MachineVersions>): MachineVersions => ({
   hub: { version: '0.1.0-beta.12', protocolVersion: 1, dev: false },
@@ -333,7 +336,7 @@ describe('a machine whose host runs outside the Windows sign-in (#1224)', () => 
 
 describe('a machine that is away, stopped or disconnected (#1143, #1341)', () => {
   it('does not promise that Centralu keeps trying: the person presses Connect', () => {
-    const away = machine({ status: 'unreachable', error: null, autoReconnect: false })
+    const away = machine({ status: 'unreachable', error: null, autoReconnect: false, reach: WAITS })
     expect(machineProblem(away)).toEqual({ title: 'Box is away', fix: 'Auto reconnect is off: press Connect to try again' })
     expect(machineProblem({ ...away, error: 'ssh: connect to host box port 22: Operation timed out' })?.fix).toBe(
       'It may be asleep, off or on another network. Auto reconnect is off: press Connect to try again',
@@ -414,7 +417,7 @@ describe('a machine that is away', () => {
   })
 
   it('says to press Connect when Auto reconnect is off', () => {
-    expect(machineProblem(machine({ status: 'away', error: 'x', autoReconnect: false }))?.fix).toBe('Auto reconnect is off: press Connect to try again')
+    expect(machineProblem(machine({ status: 'away', error: 'x', autoReconnect: false, reach: WAITS }))?.fix).toBe('Auto reconnect is off: press Connect to try again')
   })
 
   it('still names a real failure by what it is', () => {
@@ -423,7 +426,7 @@ describe('a machine that is away', () => {
 
   it('tells when it was last connected and when the next attempt is due, in minutes', () => {
     const now = 10_000_000
-    const away = { status: 'away' as const }
+    const away = { reach: { reachable: false as const } }
     expect(awayNote({ ...away, lastConnectedAt: now - 39 * 60_000, nextAttemptAt: now + 3 * 60_000 - 1 }, now)).toEqual({ lastConnected: '39m ago', next: 'in 3 min' })
     expect(awayNote({ ...away, lastConnectedAt: now - 5 * 3_600_000, nextAttemptAt: now + 20_000 }, now)).toEqual({ lastConnected: '5h ago', next: 'in under a minute' })
     expect(awayNote({ ...away, lastConnectedAt: now - 3 * 86_400_000, nextAttemptAt: null }, now)).toEqual({ lastConnected: '3d ago', next: null })
@@ -433,26 +436,18 @@ describe('a machine that is away', () => {
 
 describe("a machine's reach (R5)", () => {
   const now = 10_000_000
-  const away = (reach?: MachineInfo['reach'], autoReconnect = true) => machine({ status: 'away', error: 'x', autoReconnect, lastConnectedAt: now - 60_000, nextAttemptAt: now + 60_000, ...(reach ? { reach } : {}) })
+  const away = (reach: MachineInfo['reach'], autoReconnect = true) => machine({ status: 'away', error: 'x', autoReconnect, lastConnectedAt: now - 60_000, nextAttemptAt: now + 60_000, reach })
 
   it('is the fact the hub says, over the status', () => {
     expect(machineAway(machine({ status: 'connected', reach: { reachable: false } }))).toBe(true)
     expect(machineAway(machine({ status: 'connected', reach: { reachable: true } }))).toBe(false)
-    expect(machineReach(machine({ status: 'away', reach: { reachable: false, attempt: 'an attempt to connect it is still under way' } }))).toEqual({ reachable: false, attempt: 'an attempt to connect it is still under way' })
   })
 
   it('offers Connect and says no next attempt only where nothing here connects it', () => {
-    expect(machineProblem(away({ reachable: false, waitsForPerson: true }, false))?.fix).toBe('Auto reconnect is off: press Connect to try again')
-    expect(awayNote(away({ reachable: false, waitsForPerson: true }, false), now).next).toBeNull()
+    expect(machineProblem(away(WAITS, false))?.fix).toBe('Auto reconnect is off: press Connect to try again')
+    expect(awayNote(away(WAITS, false), now).next).toBeNull()
     expect(machineProblem(away({ reachable: false, attempt: 'an attempt to connect it is still under way' }, false))?.fix).toBeNull()
     expect(awayNote(away({ reachable: false }), now).next).toBe('in under a minute')
-  })
-
-  it('is read from the status where an older hub says none', () => {
-    expect(machineReach(machine({ status: 'connected' }))).toEqual({ reachable: true })
-    expect(machineReach(away(undefined, false))).toEqual({ reachable: false, waitsForPerson: true })
-    expect(machineProblem(away(undefined, false))?.fix).toBe('Auto reconnect is off: press Connect to try again')
-    expect(machineReach(away())).toEqual({ reachable: false })
   })
 })
 

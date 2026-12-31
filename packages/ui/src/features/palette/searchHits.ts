@@ -1,4 +1,4 @@
-export type FoundHits<T> = { query: string; list: T[] }
+export type FoundHits<T> = { query: string; list: T[]; unreached?: { name: string }[] }
 
 export const NO_HITS: FoundHits<never> = { query: '', list: [] }
 

@@ -18,7 +18,7 @@ beforeEach(() => {
   state = {}
 })
 
-const box = (status: MachineInfo['status']) => ({ id: 'box', name: 'Box', sshTarget: 'me@box', status, error: null }) as MachineInfo
+const box = (status: MachineInfo['status']) => ({ id: 'box', name: 'Box', sshTarget: 'me@box', status, error: null, reach: { reachable: status === 'connected' } }) as MachineInfo
 const project = (unreachable: boolean) => ({ id: 'box.p1', name: 'api', path: '/srv/api', machine: 'box', unreachable, git: null }) as unknown as ProjectInfo
 
 function seen(machine: MachineInfo | undefined, unreachable: boolean) {

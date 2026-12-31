@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { AppReach } from '../../app-drag.js'
+import { mergedList } from '../../machines.js'
 import {
   AppErrorBundle,
   AppId,
-  AppPermission,
   AppRun,
   AppUsage,
   AppVersions,
@@ -72,14 +72,11 @@ export const appsResults = {
     runId: z.string().optional(),
     result: z.unknown().optional(),
   }),
-  'miniapps.list': z.array(MiniappInfo),
+  'miniapps.list': mergedList(MiniappInfo),
   'miniapps.runs': z.array(AppRun),
   'miniapps.restart': z.object({ ok: z.literal(true) }),
-  'miniapps.remove': z.object({ ok: z.literal(true) }),
   'miniapps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
   'miniapps.reach': AppReach,
-  'miniapps.permissions': z.array(AppPermission),
-  'miniapps.forgetPermission': z.object({ ok: z.literal(true) }),
   'miniapps.usage': AppUsage,
   'miniapps.check': z.object({
     ok: z.boolean(),
