@@ -129,7 +129,7 @@ export class HostTenure {
     this.leaveHost('Centralu is shutting down')
     const sessions = this.stoppingForUpdate && this.host.keeperOpts.updateResume ? this.host.listSessions() : []
     const running = cutTurns({ sessions, terminals: 0, commandRuns: 0 }, woken.filter((w) => w.turn).map((w) => w.sessionId))
-    const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
+    const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCall(id, callId)?.payload.input, woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
     for (const [id, run] of this.own().record.streams) this.own().record.flushStream(id, run)
     const unbegun = new Set<string>()
     const disposed = [...this.host.handles].map(async ([id, h]) => {

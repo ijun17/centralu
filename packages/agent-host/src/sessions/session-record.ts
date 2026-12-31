@@ -57,7 +57,7 @@ export type SessionRecordHost = Pick<SessionCore, 'emit' | 'meta' | 'store' | 'w
 
 export type SessionRecordOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor'>
-  readonly events: Pick<SessionEvents, 'observeCommit'>
+  readonly events: Pick<SessionEvents, 'nameCommits'>
   readonly processes: Pick<SessionProcesses, 'running'>
 }
 
@@ -163,7 +163,7 @@ export class SessionRecord {
     const step = e.step
     if (!keepsSubagentStep(step)) return
     const stepSeq = this.host.store.messages.appendSubagentMessage(m.id, e.parentCallId, { ...subagentStepRow(step), payload: step, ts: Date.now() })
-    if (step.type === 'tool_call' || step.type === 'tool_result') this.own().events.observeCommit(step, m)
+    if (step.type === 'tool_result') this.own().events.nameCommits(step, m, e.parentCallId)
     this.host.emit({ ...e, stepSeq })
   }
 
@@ -274,7 +274,7 @@ export class SessionRecord {
   }
 
   toolInput(call: { sessionId: string; callId: string; parentCallId?: string | undefined }, secrets: { maskedInput(input: unknown): string }): string | null {
-    const input = secrets.maskedInput(this.host.store.messages.toolCallInput(call.sessionId, call.callId, call.parentCallId) ?? {})
+    const input = secrets.maskedInput(this.host.store.messages.toolCall(call.sessionId, call.callId, call.parentCallId)?.payload.input ?? {})
     return input === '{}' ? null : textHead(input, TOOL_INPUT_CHARS)
   }
 

@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS workspace (
 );
 
 -- Commit attribution (#50): which session made this commit — recorded only here, never in the repository.
--- The hash is picked up from the agent's git commit tool output, so it can be short (matched by prefix).
+-- The hash is one git dated within the agent's call; rows of older versions can hold a short one (matched by prefix).
 CREATE TABLE IF NOT EXISTS commit_sessions (
   project_id TEXT NOT NULL,
   sha        TEXT NOT NULL,

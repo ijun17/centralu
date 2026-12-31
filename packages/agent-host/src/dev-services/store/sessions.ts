@@ -205,7 +205,7 @@ export class SessionRecords {
 
   recordCommit(projectId: string, sha: string, sessionId: string): void {
     this.db
-      .prepare(`INSERT OR REPLACE INTO commit_sessions (project_id, sha, session_id, ts) VALUES (?, ?, ?, ?)`)
+      .prepare(`INSERT OR IGNORE INTO commit_sessions (project_id, sha, session_id, ts) VALUES (?, ?, ?, ?)`)
       .run(projectId, sha, sessionId, Date.now())
   }
 

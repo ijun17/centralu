@@ -196,13 +196,13 @@ export class MessageRecords {
     return readRows(raw)
   }
 
-  toolCallInput(sessionId: string, callId: string, parentCallId?: string): unknown {
+  toolCall(sessionId: string, callId: string, parentCallId?: string) {
     const rows = parentCallId === undefined ? 'messages WHERE' : 'subagent_messages WHERE parent_call_id = @parentCallId AND trashed_at IS NULL AND'
     const row = this.db
-      .prepare<unknown[], { payload: string }>(`SELECT payload FROM ${rows} session_id = @sessionId AND kind = 'tool_call' AND json_valid(payload) AND json_extract(payload, '$.callId') = @callId ORDER BY seq DESC LIMIT 1`)
+      .prepare<unknown[], { payload: string; ts: number }>(`SELECT payload, ts FROM ${rows} session_id = @sessionId AND kind = 'tool_call' AND json_valid(payload) AND json_extract(payload, '$.callId') = @callId ORDER BY seq DESC LIMIT 1`)
       .get({ sessionId, callId, parentCallId })
     const payload = row ? parseJson(row.payload) : undefined
-    return isObj(payload) && payload.callId === callId ? payload.input : undefined
+    return row && isObj(payload) ? { ts: row.ts, payload } : undefined
   }
 
   openCalls(sessionId: string): string[] {
