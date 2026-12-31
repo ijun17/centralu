@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -636,6 +636,31 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     expect(item.reason.text).toMatch(/stopped before #2: GitHub says BLOCKED/)
     expect(r.q.batches.map((b: { why?: string }) => b.why)).toEqual([expect.stringMatching(/BLOCKED/), expect.stringMatching(/BLOCKED/)])
     expect(batchLine(r.q.batches[0], ref)).toBe('Batch queue/batch-1: #1, #2 — ended (stopped), landed 1 of 2: stopped before #2: GitHub says BLOCKED (a rule asks for something the batch does not give) for #2.')
+  })
+
+  it("leaves the batch as another driver built it when GitHub's refusal of a branch comes after the lease was lost", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-queue-model-'))
+    const world = new World(rng(5))
+    world.githubError = GitHubError
+    world.calm = true
+    hoisted.world.current = world
+    world.open(1)
+    updateQueue(dir, (q: unknown) => enqueue(q, { repo: R, pr: 1, owner: 'me', at: world.iso() }, ref))
+    const theirs = { branch: 'queue/batch-2', branchMade: true }
+    let refused = false
+    world.createBranch = () => {
+      refused = true
+      writeFileSync(join(dir, 'merge-queue.lease.json'), JSON.stringify({ holder: 'two', pid: process.pid, until: new Date(Date.now() + 3_600_000).toISOString() }))
+      updateQueue(dir, (q: { batches: object[] }) => void Object.assign(q.batches[0]!, theirs))
+      throw new GitHubError('github', 'Repository rule violations found', { status: 422 })
+    }
+    for (let i = 1; i <= 20 && !refused; i++) {
+      world.advance()
+      await tick(dir, { holder: 'one', now: world.clock + i * 20_000, ref })
+    }
+    expect(refused).toBe(true)
+    expect(readQueue(dir).batches).toEqual([expect.objectContaining({ ...theirs, state: 'building' })])
+    rmSync(dir, { recursive: true, force: true })
   })
 
   it('stops building a pull request again after the cap when main never stops moving, and then tells its session once', async () => {

@@ -413,6 +413,7 @@ function landedPr(commit: string, pr = 90) {
 }
 
 const WEBKIT_INSTALL_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-webkit-install-403.txt'), 'utf8')
+const CRATES_DNS_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8')
 
 describe("the main guard tells the runner's own failure apart (#1435)", { timeout: 120_000 * SLOW }, () => {
   const webkitJob = (id: number) => ({
@@ -462,6 +463,23 @@ describe("the main guard tells the runner's own failure apart (#1435)", { timeou
     expect(mainRedNotices()[0]!.text).toContain('(infrastructure failure)')
     expect(mainRedNotices()[0]!.text).not.toContain('No files were found')
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Install WebKit', outcome: 'reported' })
+  })
+
+  it.each([
+    ['crates that could not be fetched, which only the log tells', 'Fetch the crates', CRATES_DNS_LOG],
+    ['an upload of the test times', 'Upload the test times', ''],
+  ])('reports %s, failing the same way again, as infrastructure', async (_what, step, log) => {
+    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
+    const sha = repo.shas[0]!
+    seedQueue([landedBy('tester', 81, sha)])
+    guardRuntime(repo, {
+      ...redInSetup(repo, sha, { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } }),
+      jobs: { 990: [{ id: 34, name: 'macos tests', status: 'completed', conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: step, conclusion: 'failure' }] }] },
+      logs: { '34': log },
+    })
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the report')
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
+    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step, outcome: 'reported' })
   })
 
   it('says it is a test failure when the rerun fails inside the test steps', async () => {
