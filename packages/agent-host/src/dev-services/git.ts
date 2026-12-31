@@ -177,7 +177,8 @@ export async function gitDiff(
   return { diff: binary ? '' : truncated ? stdout.slice(0, max) : stdout, truncated, binary }
 }
 
-export async function gitLogPath(cwd: string, rel = '', limit = 20): Promise<{ repo: boolean; commits: GitCommit[] }> {
+export async function gitLogPath(at: GitAt, rel = '', limit = 20): Promise<{ repo: boolean; commits: GitCommit[] }> {
+  const { cwd } = gitIn(at)
   if (!(await isRepo(cwd))) return { repo: false, commits: [] }
   const SEP = '\x1f'
   let path: string[]
@@ -188,7 +189,7 @@ export async function gitLogPath(cwd: string, rel = '', limit = 20): Promise<{ r
   }
   let stdout: string
   try {
-    stdout = await git(cwd, ['log', '--topo-order', `-n${limit}`, `--pretty=format:%H${SEP}%h${SEP}%s${SEP}%an${SEP}%at${SEP}%P`, ...path])
+    stdout = await git(at, ['log', '--no-show-signature', '--topo-order', `-n${limit}`, `--pretty=format:%H${SEP}%h${SEP}%s${SEP}%an${SEP}%at${SEP}%P`, ...path])
   } catch (e) {
     if ((await gitHeadSha(cwd)) === null) return { repo: true, commits: [] }
     throw e
@@ -205,7 +206,7 @@ export async function gitLogPath(cwd: string, rel = '', limit = 20): Promise<{ r
   }
 }
 
-export const gitLogFolder = (cwd: string, folder: string, limit = 20) => gitLogPath(cwd, relative(cwd, folder), limit)
+export const gitLogFolder = (at: GitIn, folder: string, limit = 20) => gitLogPath(at, relative(at.cwd, folder), limit)
 
 export async function gitLog(cwd: string, limit = 50): Promise<GitCommit[]> {
   return (await gitLogPath(cwd, '', limit)).commits
@@ -238,13 +239,13 @@ export async function gitHeadSha(cwd: string): Promise<string | null> {
 }
 
 export async function gitCommitsSince(cwd: string, since: number, named: readonly string[]): Promise<string[]> {
-  const made = await gitIn(cwd).run(['rev-list', '--no-walk', '--ignore-missing', `--since=@${Math.floor(since / 1000)}`, '--stdin'], { input: named.join('\n'), env: { GIT_NO_LAZY_FETCH: '1' } })
+  const made = await gitIn(cwd).run(['rev-list', '--no-walk', '--ignore-missing', `--since=@${Math.floor(since / 1000)}`, '--stdin'], { input: named.join('\n') })
   return made.split('\n').filter(Boolean)
 }
 
-export async function gitRevParse(cwd: string, ref: string): Promise<string | null> {
+export async function gitRevParse(at: GitAt, ref: string): Promise<string | null> {
   try {
-    return (await git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`])).trim() || null
+    return (await git(at, ['rev-parse', '--verify', `${ref}^{commit}`])).trim() || null
   } catch {
     return null
   }

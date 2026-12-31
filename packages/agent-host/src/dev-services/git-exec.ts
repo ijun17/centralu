@@ -1,5 +1,6 @@
 import { execFailure } from './exec-error.js'
 import { devNull } from 'node:os'
+import { randomUUID } from 'node:crypto'
 import { programPath } from '../tool-launch.js'
 import { raceTimeout } from '../timing.js'
 import { execText } from '../os/exec.js'
@@ -50,64 +51,62 @@ const LOCKED = [
   '-c', `core.hooksPath=${devNull}`,
   '-c', 'core.fsmonitor=',
   '-c', 'log.showSignature=false',
+  '-c', `gpg.program=${devNull}`,
+  '-c', `gpg.x509.program=${devNull}`,
+  '-c', `gpg.ssh.program=${devNull}`,
+  '-c', 'fetch.bundleURI=',
 ]
+
+const NAME_OF_NO_PROTOCOL = randomUUID()
+const NO_REMOTE = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: NAME_OF_NO_PROTOCOL }
 
 const LOCKED_SUBCOMMAND: Record<string, string[]> = {
   status: ['--ignore-submodules=all'],
   diff: ['--no-textconv', '--no-ext-diff', '--ignore-submodules=all'],
-  show: ['--no-textconv', '--no-ext-diff'],
+  show: ['--no-textconv', '--no-ext-diff', '--submodule=short'],
   log: ['--no-textconv', '--no-ext-diff'],
 }
 
-async function filterOverrides(cwd: string): Promise<string[]> {
-  let stdout: string
-  try {
-    ;({ stdout } = await execText(programPath('git'), [...BASE, ...LOCKED, 'config', '-z', '--name-only', '--get-regexp', '^filter\\.'], {
-      cwd,
-      timeoutMs: DEFAULTS.timeout,
-      maxBuffer: DEFAULTS.maxBuffer,
-    }))
-  } catch (e) {
-    if (execFailure(e).code === 1) return []
-    throw e
-  }
-  const names = new Set<string>()
-  for (const key of stdout.split('\0')) {
-    const dot = key.lastIndexOf('.')
-    if (!key.startsWith('filter.') || dot < 'filter.'.length) continue
-    names.add(key.slice('filter.'.length, dot))
-  }
-  const out: string[] = []
-  for (const name of names) {
-    if (name.includes('=')) {
-      throw rpcError(`git filter "${name}" cannot be turned off for a read before trust`)
-    }
-    out.push('-c', `filter.${name}.clean=`, '-c', `filter.${name}.smudge=`, '-c', `filter.${name}.process=`, '-c', `filter.${name}.required=false`)
-  }
-  return out
+const TURNED_OFF: Record<string, string[]> = {
+  filter: ['clean=', 'smudge=', 'process=', 'required=false'],
+  hook: ['enabled=false'],
+}
+
+async function namedOverrides(cwd: string): Promise<string[]> {
+  const { stdout } = await execText(programPath('git'), [...BASE, ...LOCKED, 'config', '-z', '--name-only', '--list'], {
+    cwd,
+    timeoutMs: DEFAULTS.timeout,
+    maxBuffer: DEFAULTS.maxBuffer,
+  })
+  const named = new Set(stdout.split('\0').map((key) => key.slice(0, key.lastIndexOf('.'))).filter((name) => /^(filter|hook)\./.test(name)))
+  return [...named].flatMap((name) => {
+    const [kind = ''] = name.split('.', 1)
+    if (/[=\uFFFD]/.test(name)) throw rpcError(`git ${kind} "${name.slice(kind.length + 1)}" cannot be turned off for a read before trust`)
+    return (TURNED_OFF[kind] ?? []).flatMap((off) => ['-c', `${name}.${off}`])
+  })
 }
 
 export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false): Promise<string[]> {
   if (allowRepoPrograms) return [...BASE, ...args]
   const [sub = '', ...rest] = args
-  const overrides = await filterOverrides(cwd)
+  const overrides = await namedOverrides(cwd)
   return [...BASE, ...LOCKED, ...overrides, sub, ...(LOCKED_SUBCOMMAND[sub] ?? []), ...rest]
 }
 
-function gitEnv(own?: Record<string, string>): NodeJS.ProcessEnv {
-  return { ...process.env, ...own, LC_ALL: 'C.UTF-8', LANGUAGE: 'C' }
+function gitEnv({ env, allowRepoPrograms }: RunGitOptions): NodeJS.ProcessEnv {
+  return { ...process.env, ...env, ...(allowRepoPrograms ? {} : NO_REMOTE), LC_ALL: 'C.UTF-8', LANGUAGE: 'C' }
 }
 
 const live = new Set<OsChild>()
 
 const running = (child: OsChild) => child.exitCode === null && child.signalCode === null
 
-function runOptions(cwd: string, env: Record<string, string> | undefined, timeoutMs: number, signal?: AbortSignal): RunOptions {
+function runOptions(cwd: string, opts: RunGitOptions, timeoutMs: number): RunOptions {
   return {
     cwd,
-    env: gitEnv(env),
+    env: gitEnv(opts),
     timeoutMs,
-    signal,
+    signal: opts.signal,
     onChild: (child) => {
       live.add(child)
       const gone = () => live.delete(child)
@@ -132,7 +131,7 @@ export async function runGit(cwd: string, args: string[], opts: RunGitOptions = 
   if (opts.signal?.aborted) throw gitCancelled()
   const timeout = opts.timeout ?? DEFAULTS.timeout
   const r = await realOs().processes.run(programPath('git'), argv, {
-    ...runOptions(cwd, opts.env, timeout, opts.signal),
+    ...runOptions(cwd, opts, timeout),
     input: opts.input ?? '',
     maxBuffer: opts.maxBuffer ?? DEFAULTS.maxBuffer,
     stdoutFile: opts.outputFile,
@@ -170,7 +169,7 @@ export async function streamGit(
   let rest: Buffer = Buffer.alloc(0)
   let stopped = false
   const r = await realOs().processes.run(programPath('git'), argv, {
-    ...runOptions(cwd, { GIT_OPTIONAL_LOCKS: '0' }, opts.timeout ?? DEFAULTS.timeout),
+    ...runOptions(cwd, { ...opts, env: { GIT_OPTIONAL_LOCKS: '0' } }, opts.timeout ?? DEFAULTS.timeout),
     stderrKeep: { bytes: 64 * 1024, from: 'head' },
     onStdout: (chunk) => {
       let buf = rest.length > 0 ? Buffer.concat([rest, chunk]) : chunk
