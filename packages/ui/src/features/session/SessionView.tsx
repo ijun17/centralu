@@ -19,7 +19,7 @@ import { DOCK_SHADOW, MessageDock, useHeightAs } from './MessageDock.jsx'
 import type { ComposerDrop } from './useComposerDrop.jsx'
 import { SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
-import { EMPTY_CHAT } from './empty.js'
+import { useChatRows } from './chatRows.js'
 import { UntrustedNotice } from '../project/UntrustedNotice.jsx'
 import { COMPOSER_REACH } from './foldedComposer.js'
 
@@ -70,7 +70,7 @@ export function SessionPane({
   headerDrag?: (e: DragEvent<HTMLElement>) => void
 }) {
   const session = useStore((s) => s.sessions[sessionId])
-  const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
+  const chat = useChatRows(sessionId)
   const proposals = useStore((s) => (s.assistantId === sessionId ? pendingProposals(s).length : 0))
   const projectRoot = useSessionFolder(sessionId)
 
