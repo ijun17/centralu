@@ -58,7 +58,7 @@ pub fn run(args: &[String]) -> i32 {
             return EXIT_NO_SOCKET;
         }
     };
-    if let Err(e) = move_the_legacy_folder_then_create_the_data_folder(&data) {
+    if let Err(e) = fs::create_dir_all(&data) {
         log(&format!("cannot create the data folder {}: {e}", data.display()));
         return 1;
     }
@@ -157,13 +157,6 @@ pub(super) fn a_socket_path_this_system_can_bind(data: &Path) -> Result<PathBuf,
         sock.display(),
         os::SOCKET_PATH_MAX_BYTES
     ))
-}
-
-fn move_the_legacy_folder_then_create_the_data_folder(data: &Path) -> std::io::Result<()> {
-    if let Some((from, to)) = super::prepare_default_dir(data, std::env::var("CC_DEV").as_deref() == Ok("1")) {
-        log(&format!("data folder moved: {} -> {}", from.display(), to.display()));
-    }
-    fs::create_dir_all(data)
 }
 
 pub(super) fn bind_for_this_user_only_with_no_moment_open_to_others(sock: &Path) -> std::io::Result<UnixListener> {

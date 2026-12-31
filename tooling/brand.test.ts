@@ -3,8 +3,6 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { APP_ID, APP_NAME, APP_SLUG, APP_VERSION } from '../packages/protocol/src/brand.js'
 
-const LEGACY_MARK = 'legacy-name'
-
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const json = (p: string) => JSON.parse(read(p)) as Record<string, unknown>
 
@@ -104,7 +102,7 @@ describe('the name is decided in one place', () => {
     const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).trim().split('\n')
     const offenders: string[] = []
     for (const f of files) {
-      if (f === 'tooling/brand.test.ts' || f === 'packages/protocol/src/brand.ts' || f === 'apps/desktop/src-tauri/keeper/src/data_folder.rs') continue
+      if (f === 'tooling/brand.test.ts') continue
       let text: string
       try {
         text = read(f)
@@ -115,7 +113,6 @@ describe('the name is decided in one place', () => {
         .split('\n')
         .map((line, i) => ({ line, i: i + 1 }))
         .filter(({ line }) => /control[ _-]?center/i.test(line))
-        .filter(({ line }) => !line.includes(LEGACY_MARK))
         .filter(({ line }) => line.trim() !== 'control-center/')
       if (stale.length > 0) offenders.push(`${f}:${stale.map((s) => s.i).join(',')}`)
     }

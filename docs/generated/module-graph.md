@@ -38,7 +38,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 6 |
-| base/lifecycle | base/os | 37 |
+| base/lifecycle | base/os | 36 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 30 |
@@ -49,7 +49,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/os | base/agents | 2 |
 | base/os | base/kernel | 10 |
 | base/os | base/lifecycle | 7 |
-| base/store | base/kernel | 34 |
+| base/store | base/kernel | 33 |
 | base/store | base/os | 7 |
 | base/transport | base/kernel | 6 |
 | base/transport | base/lifecycle | 6 |
@@ -303,13 +303,13 @@ other's port is no cycle.
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 6 |
-| base/lifecycle | base/os | 37 |
+| base/lifecycle | base/os | 36 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/os | base/agents | 2 |
 | base/os | base/kernel | 10 |
 | base/os | base/lifecycle | 7 |
-| base/store | base/kernel | 34 |
+| base/store | base/kernel | 33 |
 | base/store | base/os | 7 |
 | base/transport | base/kernel | 6 |
 | base/transport | base/lifecycle | 6 |

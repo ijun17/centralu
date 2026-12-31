@@ -8,7 +8,7 @@ import { homedir, hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { errorMessage, type NormalizedEvent } from '@cc/protocol'
-import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
+import { chooseDataDir, dataRoot, keepDataFolderPrivate, privateDataFolderFor } from './data-dir.js'
 import type { HostServer } from './transport/server.js'
 import { assemble, link, type AssembleDeps } from './assembly.js'
 import { PERSON } from './kernel/address.js'
@@ -72,11 +72,9 @@ const control = launch.underKeeper || launch.startedBy === 'app' ? new ControlCh
 const token = values.token || handedToken || randomBytes(16).toString('hex')
 
 start.at('data folder')
-let movedNote: string | null = null
 function openDataDir(db: string | undefined): { dbPath: string; privateRoot: string } {
-  const { dir, legacy, besideDb } = chooseDataDir(process.env, homedir(), db)
+  const { dir, besideDb } = chooseDataDir(process.env, homedir(), db)
   const privateRoot = besideDb ? chooseDataDir(process.env, homedir()).dir : dir
-  movedNote = legacy && migrateLegacyDataDir(legacy, dir) ? `[agent-host] data folder moved: ${legacy} -> ${dir}` : null
   mkdirSync(dir, { recursive: true })
   process.env.CC_DATA_DIR = dir
   return { dbPath: db ?? join(dir, 'store.db'), privateRoot }
@@ -105,7 +103,6 @@ const madePrivate = privateFolder ? keepDataFolderPrivate(privateFolder) : []
 start.at('log')
 const stopLog = dbPath === ':memory:' ? () => {} : teeStderrToFile(hostLogPath(dirname(dbPath)))
 if (dbPath !== ':memory:') console.error(startupBanner({ build: BUILD, db: dbPath, pid: process.pid }))
-if (movedNote) console.error(movedNote)
 if (madePrivate.length > 0) console.error(`[agent-host] data folder made private: ${madePrivate.join(', ')}`)
 
 start.at('path')
