@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { realOs } from '../os/real.js'
 import { Store } from './store.js'
-import { all, close, open, session, storeFile, type Build } from './store-mirrored-names.test-helpers.js'
+import { all, close, open, session, storeFile } from './store-mirrored-names.test-helpers.js'
 import { storedRows } from './stored-rows.test-helpers.js'
 
 const LONG = `${'compiling the 은하 module…\n'.repeat(300)}error: the conclusion is at the end 🪐`
@@ -43,7 +43,7 @@ function at94(): string {
 const TABLES = ['messages', 'subagent_messages'] as const
 const texts = (s: Store, table: (typeof TABLES)[number]) =>
   (s as unknown as { db: Database.Database }).db.prepare<unknown[], { payload: string; output: Buffer | null }>(`SELECT payload, output FROM ${table} ORDER BY seq`).all()
-const pages = (s: Build) => Number(s.raw.pragma('page_count', { simple: true }))
+const bytes = (s: Store) => ['page_count', 'page_size'].reduce((n, name) => n * Number((s as unknown as { db: Database.Database }).db.pragma(name, { simple: true })), 1)
 const onDisk = (free: number | null) => {
   const os = realOs()
   return { ...os, files: { ...os.files, freeBytesSync: () => free } }
@@ -102,21 +102,6 @@ describe('store step 95: an output is stored once, packed beside its card', () =
     expect(storedRows(s, 'one').at(-1)?.payload).toEqual(result('shorter'))
   })
 
-  it('makes the file smaller too when every output is short enough to leave no page of its own free', { timeout: 60_000 * SLOW }, () => {
-    const file = at94()
-    const before = open(94, file)
-    const outputs = Array.from({ length: 14_000 }, (_, i) => `${i} `.repeat(1_500).slice(0, 1_500))
-    before.raw.transaction(() => {
-      const put = before.raw.prepare(`INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES ('one', ?, 'system', 'tool_result', ?, 1)`)
-      outputs.forEach((output, i) => put.run(1_000 + i, JSON.stringify(result(output))))
-    })()
-    const size = pages(before)
-    close(before)
-    const s = open(95, file)
-    expect(storedRows(s, 'one').slice(-outputs.length).map((r) => (r.payload as { output: string }).output)).toEqual(outputs)
-    expect(pages(s)).toBeLessThan(size * 0.7)
-  })
-
   it('measures what the session archive holds again, since the rows are smaller now', async () => {
     const file = at94()
     const before = open(94, file)
@@ -127,26 +112,53 @@ describe('store step 95: an output is stored once, packed beside its card', () =
     expect(held?.bytes).toBeLessThan(9_999_999)
   })
 
-  it('leaves the outputs as they are on a disk without the room to rewrite them, starts, and packs them at a start that has it', () => {
+  it('waits below twice the size of the store, reads the same meanwhile, and at a start with the room packs once and makes the file smaller', { timeout: 60_000 * SLOW }, () => {
     const file = at94()
+    const before = open(94, file)
+    const put = before.raw.prepare(`INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES ('one', ?, 'system', 'tool_result', ?, 1)`)
+    const short = Array.from({ length: 14_000 }, (_, i) => JSON.stringify(result(`${i} `.repeat(1_500).slice(0, 1_500))))
+    before.raw.transaction(() => short.forEach((text, i) => put.run(1_000 + i, text)))()
+    const size = bytes(before)
+    close(before)
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const kept = TEXTS.map((payload) => ({ payload, output: null }))
+    const timesSaid = (words: RegExp) => said.mock.calls.filter(([line]) => words.test(String(line))).length
+    const outputs = (s: Store) => [storedRows(s, 'one'), storedRows(s, 'one', LAUNCH)].map((rows) => rows.map((r) => r.payload))
+    const packed = (s: Store) => TABLES.map((table) => texts(s, table).filter((r) => r.output !== null).length)
 
-    const full = new Store(file, onDisk(1024))
-    expect(full.schemaVersion).toBe(full.latestKnownVersion)
-    expect(texts(full, 'subagent_messages')).toEqual(kept)
-    full.messages.appendSubagentMessage('one', LAUNCH, { role: 'system', kind: 'tool_result', payload: result(LONG), ts: 2 })
-    full.close()
-    expect(said.mock.calls.map(([line]) => String(line)).join('\n')).toMatch(/stay as they are until a start with .* free on the disk; it has 1\.0 KB/)
+    const waiting = new Store(file, onDisk(2 * size - 1))
+    expect(waiting.schemaVersion).toBe(waiting.latestKnownVersion)
+    expect(texts(waiting, 'messages').map((r) => r.payload)).toEqual([...TEXTS, JSON.stringify(result(LONG)), ...short])
+    expect(packed(waiting)).toEqual([0, 0])
+    const [said1 = [], steps1 = []] = outputs(waiting)
+    const row = (seq: number) => ({ sessionId: 'one', seq, role: 'system' as const, kind: 'tool_result' as const, payload: result(LONG), ts: 2 })
+    waiting.messages.appendMessages([row(20_001), row(20_002)])
+    waiting.messages.appendSubagentMessage('one', LAUNCH, row(0))
+    expect(packed(waiting)).toEqual([2, 1])
+    waiting.close()
+    const older = open(94, file)
+    older.raw.prepare(`UPDATE messages SET payload = ? WHERE seq = 20002`).run(JSON.stringify(result('by the older build')))
+    const twice = 2 * bytes(older)
+    close(older)
 
-    const roomy = new Store(file, onDisk(null))
+    const still = new Store(file, onDisk(twice - 1))
+    const meanwhile = outputs(still)
+    expect(meanwhile).toEqual([[...said1, result(LONG), result('by the older build')], [...steps1, result(LONG)]])
+    still.close()
+    expect([timesSaid(/stay as they are until a start with .* free on the disk/), timesSaid(/vacuumed/)]).toEqual([2, 0])
+
+    const roomy = new Store(file, onDisk(twice))
     expect(roomy.migrationsRun).toBe(1)
-    expect(storedRows(roomy, 'one', LAUNCH).map((r) => r.payload)).toEqual(expect.arrayContaining(Object.values(PACKED)))
-    expect(texts(roomy, 'subagent_messages').filter((r) => r.output !== null)).toHaveLength(Object.keys(PACKED).length + 1)
+    expect(outputs(roomy)).toEqual(meanwhile)
+    const each = Object.keys(PACKED).length
+    expect(packed(roomy)).toEqual([each + short.length + 2, each + 1])
+    expect(texts(roomy, 'messages').at(-1)?.payload).not.toContain('"output"')
+    expect(bytes(roomy)).toBeLessThan(size * 0.7)
     roomy.close()
 
-    const after = new Store(file, onDisk(1024))
+    const after = new Store(file, onDisk(0))
     expect(after.migrationsRun).toBe(0)
+    expect(outputs(after)).toEqual(meanwhile)
     after.close()
+    expect([timesSaid(/stay as they are/), timesSaid(/vacuumed/)]).toEqual([2, 1])
   })
 })

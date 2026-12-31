@@ -1,11 +1,9 @@
 import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
 import { isObj } from '../../kernel/json-value.js'
 
-export type PackedPayload = { payload: string; output: Buffer | null }
-
 const FAST = { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }
 
-export function packOutput(kind: string, payload: unknown): PackedPayload {
+export function packOutput(kind: string, payload: unknown): { payload: string; output: Buffer | null } {
   const whole = { payload: JSON.stringify(payload), output: null }
   if (kind !== 'tool_result' || !isObj(payload)) return whole
   const { output, ...card } = payload

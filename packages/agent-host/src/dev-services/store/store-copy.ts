@@ -7,7 +7,7 @@ import { DAY_MS } from '../../kernel/time-constants.js'
 
 const COPY_KEPT_MS = 14 * DAY_MS
 
-const FREE_STORE_SIZES = 2
+export const FREE_STORE_SIZES = 2
 
 const PARTIAL = '.partial'
 const UNFINISHED = new RegExp(`\\${PARTIAL}(-journal)?$`)

@@ -155,8 +155,8 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    transaction; a new store's schema and all its steps commit in one. A `VACUUM` is queued for after the commit
    (`vacuumAfterStep`). A new step that reads, rewrites or re-indexes every message, or vacuums, is marked
    `heavy: true`. Guard: `store-migrations.test.ts`.
-7. **A step left for later runs after the newer steps.** Step 95 leaves itself for later while the disk has no room to
-   rewrite the tool outputs, and a host swap once left others. An open that finds a step in
+7. **A step left for later runs after the newer steps.** Step 95 leaves itself for later while the disk has less
+   than twice the store free, and a host swap once left others. An open that finds a step in
    `app_settings.deferred_migrations` runs it then, so a new step must leave every older heavy or breaking step correct
    when it runs afterwards. Guard: `store-migrations.test.ts`, `store-step-95.test.ts`.
 8. **The step number comes from your brief**, or ask the Assistant, which assigns them: the next integer after the

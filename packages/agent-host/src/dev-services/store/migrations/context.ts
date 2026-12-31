@@ -19,14 +19,10 @@ export interface MigrationHost {
 }
 
 export abstract class MigrationRange {
-  constructor(private readonly host: MigrationHost) {}
+  constructor(protected readonly host: MigrationHost) {}
 
   protected get db(): Database.Database {
     return this.host.getDb()
-  }
-
-  protected freeDisk(): number | null {
-    return this.host.freeDisk()
   }
 
   protected vacuumAfterStep(report?: (done: VacuumDone) => void): void {

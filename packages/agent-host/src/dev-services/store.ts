@@ -124,7 +124,7 @@ export class Store extends MigrationRunner {
   protected migrationSteps(): MigrationStep[] {
     return migrationSteps({
       getDb: () => this.db,
-      freeDisk: () => (this.dbPath === ':memory:' ? null : this.os.files.freeBytesSync(this.os.paths.path.dirname(this.dbPath))),
+      freeDisk: () => this.os.files.freeBytesSync(this.os.paths.path.dirname(this.dbPath)),
       vacuumAfterStep: (report) => this.vacuumAfterStep(report),
     })
   }
