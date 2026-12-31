@@ -6,8 +6,6 @@ import { GrokAdapter } from './grok/index.js'
 import { OpenCodeAdapter } from './opencode/index.js'
 import type { ShippedAdapter } from './contract.js'
 
-export { removeOwnPrograms } from './antigravity/install.js'
-
 export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUserSettings?: boolean } = {}): Map<ToolName, ShippedAdapter> {
   const all: ShippedAdapter[] = [
     new ClaudeAdapter({ userSettings: opts.claudeUserSettings ?? true }),

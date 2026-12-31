@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { memoryOs, type MemoryOs } from '../../os/memory.js'
 import { antigravityProfile } from './index.js'
-import { findAgy, oldConversations, removeOwnPrograms } from './install.js'
+import { findAgy, oldConversations } from './install.js'
 
 const OWN = '/home/person/.local/bin/agy'
 const DATA = '/home/person/.centralu'
@@ -118,27 +118,6 @@ describe("starting the person's agy", () => {
     expect(await launched(profile)).toMatchObject({ env: { GEMINI_HOME: OLD_HOME } })
     os.env.set('GEMINI_HOME', '/own')
     expect((await launched(profile))?.env).toEqual({})
-  })
-})
-
-describe('the programs Centralu once downloaded, which nothing starts any more', () => {
-  it('go, and the conversations beside them stay to the last file', async () => {
-    const { os } = machine()
-    const folder = `${DATA}/tools/antigravity`
-    for (const version of ['1.4.3', '1.5.2']) {
-      os.files.mkdirSync(`${folder}/${version}`, { recursive: true })
-      os.files.writeFileSync(`${folder}/${version}/agy_acp_server.par`, 'program')
-    }
-    os.files.mkdirSync(`${OLD_HOME}/antigravity-acp/conversations/1.5.2`, { recursive: true })
-    os.files.writeFileSync(`${OLD_HOME}/antigravity-acp/conversations/1.5.2/a.json`, 'said')
-
-    await removeOwnPrograms(DATA, os)
-    expect(os.files.readdirSync(folder)).toEqual(['gemini-home'])
-    expect(os.files.readFileSync(`${OLD_HOME}/antigravity-acp/conversations/1.5.2/a.json`, 'utf8')).toBe('said')
-  })
-
-  it('are none on a computer that never had them', async () => {
-    await expect(removeOwnPrograms(DATA, machine().os)).resolves.toBeUndefined()
   })
 })
 
