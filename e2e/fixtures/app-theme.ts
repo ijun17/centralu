@@ -55,11 +55,16 @@ async function entries(v: FrameLocator, k: string): Promise<any[]> {
   return v.locator(`li[data-k="${k}"]`).evaluateAll((lis, key) => lis.map((li) => JSON.parse(li.textContent!.slice(key.length + 1))), k)
 }
 
+const templateThumb = (v: FrameLocator) =>
+  v.locator('body').evaluate((el) => {
+    el.dataset.bar = ''
+    return getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor
+  })
 const thumb = (v: FrameLocator, selector: string) => v.locator(selector).first().evaluate((el) => getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor)
 const colorOf = (v: FrameLocator, selector: string) => v.locator(selector).first().evaluate((el) => getComputedStyle(el).color)
 const schemeOf = (v: FrameLocator) => v.locator('html').evaluate((el) => getComputedStyle(el).colorScheme)
 
-async function pixel(page: Page, x: number, y: number): Promise<[number, number, number]> {
+export async function pixel(page: Page, x: number, y: number): Promise<[number, number, number]> {
   const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
   const idat: Buffer[] = []
   for (let at = 8; at < png.length; ) {
@@ -210,19 +215,19 @@ export function appThemeTests() {
     const v = view(page)
     await expect.poll(() => schemeOf(v)).toBe('dark')
     expect(await colorOf(v, 'body')).toBe(DARK.ink)
-    expect(await thumb(v, 'html')).toBe(DARK.thumb)
+    expect(await templateThumb(v)).toBe(DARK.thumb)
 
     await showTheme(page, 'light')
     await expect.poll(() => schemeOf(v)).toBe('light')
     expect(await colorOf(v, 'body')).toBe(LIGHT.ink)
     expect(await colorOf(v, '.error')).toBe(LIGHT.danger)
-    expect(await thumb(v, 'html')).toBe(LIGHT.thumb)
+    expect(await templateThumb(v)).toBe(LIGHT.thumb)
 
     await page.evaluate(() => {
       document.documentElement.style.setProperty('--color-scrollbar-thumb', 'rgb(1, 2, 3)')
       window.dispatchEvent(new CustomEvent('cc-themechange'))
     })
-    await expect.poll(() => thumb(v, 'html')).toBe('rgb(1, 2, 3)')
+    await expect.poll(() => templateThumb(v)).toBe('rgb(1, 2, 3)')
   })
 
   test('the project board follows light and dark: the signal column, its colour scheme and its scrollbars', async ({ page }) => {

@@ -40,6 +40,25 @@ export function answerRepeats(result: string, title: string): boolean {
   return shape.kind === 'text' && shape.text.includes(title)
 }
 
+export function InputFields({ input }: { input: string }) {
+  const shape = readFields(input)
+  return shape ? <Fields row={shape} whole /> : input
+}
+
+export function inputRepeats(input: string, shown: string): boolean {
+  const values = Object.values(readFields(input) ?? {})
+  return values.every((v) => typeof v === 'string' && shown.includes(v)) && values.join('').length * 2 > shown.length
+}
+
+function readFields(input: string): Row | null {
+  try {
+    const row: unknown = JSON.parse(input)
+    return isRecord(row) ? row : null
+  } catch {
+    return null
+  }
+}
+
 type Shape = { kind: 'text'; text: string } | { kind: 'fields'; row: Row } | { kind: 'transcript' | 'list'; rows: Row[] }
 
 function readShape(result: string): Shape {
@@ -109,15 +128,19 @@ function ItemRow({ row }: { row: Row }) {
   )
 }
 
-function Fields({ row }: { row: Row }) {
+function Fields({ row, whole }: { row: Row; whole?: boolean }) {
   return (
     <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs" data-testid="centralu-call-fields">
       {Object.entries(row).map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-2xs text-ink-faint">{k}</dt>
-          <dd className="min-w-0 truncate text-ink-muted" title={str(v)}>
-            {str(v)}
-          </dd>
+          {whole ? (
+            <dd className="min-w-0 whitespace-pre-wrap break-words">{isRecord(v) ? <Fields row={v} whole /> : typeof v === 'object' && v ? JSON.stringify(v, null, 2) : String(v)}</dd>
+          ) : (
+            <dd className="min-w-0 truncate text-ink-muted" title={str(v)}>
+              {str(v)}
+            </dd>
+          )}
         </div>
       ))}
     </dl>

@@ -69,18 +69,24 @@
       }
 
       /*
-       * Centralu's scrollbar. Keep this block: it draws scrollbars the way Centralu does, from the
-       * theme's scrollbar variables.
+       * Centralu's scrollbar. Keep this block and `showBar` in the script: they draw scrollbars the way
+       * Centralu does, from the theme's scrollbar variables: hidden at rest, shown while scrolling and
+       * with the pointer on the thumb.
        */
       ::-webkit-scrollbar { width: var(--sb-size); height: var(--sb-size); }
       ::-webkit-scrollbar-track { background: var(--sb-track); }
       ::-webkit-scrollbar-thumb {
-        background: var(--sb-thumb);
+        background: var(--sb-shown);
         border: var(--sb-inset) solid transparent;
         background-clip: content-box;
         border-radius: var(--sb-radius);
       }
-      ::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); background-clip: content-box; }
+      /*
+       * A variable, because WebKit does not repaint the page's own bar for a changed rule.
+       */
+      * { --sb-shown: transparent; }
+      [data-bar] { --sb-shown: var(--sb-thumb); }
+      ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--sb-thumb-hover); }
       /* Only where ::-webkit-scrollbar does not exist: elsewhere scrollbar-color would switch it off */
       @supports not selector(::-webkit-scrollbar) {
         * { scrollbar-color: var(--sb-thumb) var(--sb-track); scrollbar-width: thin; }
@@ -128,6 +134,16 @@
         for (const [name, value] of Object.entries(vars)) if (typeof value === 'string' && value) root.style.setProperty(name, value)
       }
       app.onhostcontextchanged = applyTheme
+
+      // Centralu's scrollbar shows for a second after a scroll: CSS alone cannot tell.
+      const barTimers = new WeakMap()
+      const showBar = (el) => {
+        el.dataset.bar = ''
+        clearTimeout(barTimers.get(el))
+        barTimers.set(el, setTimeout(() => delete el.dataset.bar, 1000))
+      }
+      // A browser takes the look of the page's own bar from <body>.
+      addEventListener('scroll', (e) => showBar(e.target === document ? document.body : e.target), { capture: true, passive: true })
 
       app.ontoolresult = (params) => show(params)
       // Centralu's own notification (not part of the MCP Apps standard): the mini app's state changed.

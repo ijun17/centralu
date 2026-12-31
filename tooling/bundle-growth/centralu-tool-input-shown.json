@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "An opened tool card reads the call's input from the host and shows it (#1129): one component, the fields drawn whole, one call in the web and mock platform and its protocol shape. No dependency."
+}

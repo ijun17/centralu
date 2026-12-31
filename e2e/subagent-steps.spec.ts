@@ -69,6 +69,18 @@ test('a subagent\'s steps stay out of the conversation and open under its launch
   await expect(card.getByLabel('running')).toHaveCount(0)
 })
 
+test("a step's card asks for the input of its own run (#1129)", async ({ page }) => {
+  await setup(page)
+  await emit(page, { type: 'tool_call', callId: AGENT, summary: { tool: 'Agent', title: 'Research the boundaries', paths: [] } })
+  await emit(page, step({ type: 'tool_call', callId: 'toolu_find', summary: { tool: 'mcp__docs__find', title: 'mcp__docs__find', paths: [] }, input: { query: 'boundaries', limit: 5 } }))
+  await openFolds(page)
+  const card = page.getByTestId('tool-card').first()
+  await card.getByTestId('tool-card-toggle').first().click()
+  await card.getByTestId('subagent-steps-toggle').click()
+  await card.getByTestId('subagent-steps-list').getByTestId('tool-card-toggle').click()
+  await expect(card.getByTestId('tool-card-input')).toHaveText(/query\s*boundaries\s*limit\s*5/)
+})
+
 test("a step's card opens alone: a card of the conversation with the same number stays closed (#3186)", async ({ page }) => {
   await setup(page)
   await page.evaluate((agent) => {

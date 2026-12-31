@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, emitEvent } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 import { openFolds } from './fixtures/folds.js'
@@ -99,6 +99,84 @@ test('An opened card shows a long input whole above its output, each named, a sh
   await expect(input).toContainText(`$ ${command}`)
   await expect(page.getByTestId('tool-card')).toContainText('Output')
   await expect(page.getByTestId('tool-card-output')).toHaveText('Tests 6 passed')
+})
+
+const asked = (page: Page) => page.evaluate(() => (window as any).__asked)
+
+async function foreignCall(page: Page, answer: string, summary: Record<string, unknown> = {}) {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'x')
+  await page.evaluate((body) => {
+    const w = window as any
+    w.__asked = []
+    w.__mock.messages.toolInput = async (q: unknown) => {
+      w.__asked.push(q)
+      if (body === 'unknown') throw new Error('Unknown method: messages.toolInput')
+      return { input: body }
+    }
+  }, answer)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'c3', summary: { tool: 'mcp__tracker__create_issue', title: 'mcp__tracker__create_issue', paths: [], ...summary } })
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'c3', ok: true, summary: 'Created issue 12' })
+  await openFolds(page)
+}
+
+test('A call whose title is only its name is asked for its input once opened, and shows every value whole (#1129)', async ({ page }) => {
+  const body = 'The search takes two seconds with many sessions. '.repeat(8).trim()
+  await foreignCall(page, JSON.stringify({ title: 'Search is slow', body, labels: ['bug', 'search'] }))
+  expect(await asked(page)).toEqual([])
+  await page.getByTestId('tool-card-toggle').click()
+  const input = page.getByTestId('tool-card-input')
+  await expect(input).toContainText('Search is slow')
+  await expect(input.getByText(body)).toBeVisible()
+  await expect(input).toContainText('"search"')
+  await expect(page.getByTestId('tool-card')).toContainText('Output')
+  expect(await asked(page)).toHaveLength(1)
+})
+
+for (const [when, answer] of [['cannot be read', 'unknown'], ['only repeats the answer', '{"text":"Created issue 12"}']] as const)
+  test(`An input that ${when} leaves the card as it was (#1129)`, async ({ page }) => {
+    await foreignCall(page, answer)
+    await page.getByTestId('tool-card-toggle').click()
+    await expect.poll(() => asked(page)).toHaveLength(1)
+    await expect(page.getByTestId('tool-card-output')).toHaveText('Created issue 12')
+    await expect(page.getByTestId('tool-card-input')).toHaveCount(0)
+    await expect(page.getByTestId('tool-card')).not.toContainText('Output')
+  })
+
+for (const answer of ['{"issue":12,"state":"Created"}', '{"note":"","assignee":null}', '{"id":"12"}'])
+  test(`Short values the answer happens to hold are still shown as the input: ${answer} (#1129)`, async ({ page }) => {
+    await foreignCall(page, answer)
+    await page.getByTestId('tool-card-toggle').click()
+    await expect(page.getByTestId('tool-card-input')).toContainText(Object.keys(JSON.parse(answer))[0]!)
+  })
+
+test('An input opened while its call runs stays when the answer repeats it, and arguments inside a wrapper are fields too (#1129)', async ({ page }) => {
+  const plan = 'First the parser.\nThen the screen.'
+  await foreignCall(page, JSON.stringify({ server: 'tracker', arguments: { body: plan } }))
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'c4', summary: { tool: 'mcp__tracker__plan', title: 'mcp__tracker__plan', paths: [] } })
+  const cards = page.getByTestId('tool-card')
+  await cards.first().getByTestId('tool-card-toggle').click()
+  await expect(cards.first().getByTestId('tool-card-input').getByText(plan)).toHaveText(plan)
+  await page.evaluate((text) => ((window as any).__mock.messages.toolInput = async () => ({ input: JSON.stringify({ text }) })), plan)
+  await cards.last().getByTestId('tool-card-toggle').click()
+  const input = cards.last().getByTestId('tool-card-input')
+  await expect(input).toContainText('Then the screen.')
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'c4', ok: true, summary: plan })
+  await expect(cards.last().getByTestId('tool-card-output')).toContainText('Then the screen.')
+  await expect(cards.last().getByLabel('running')).toHaveCount(0)
+  await expect(input).toContainText('Then the screen.')
+})
+
+test('A title that shows a cut of its arguments gives way to the whole input, and stays when there is none (#1129)', async ({ page }) => {
+  const title = `tracker: create_issue {title: Search is slow, body: ${'word '.repeat(9)}…}`
+  await foreignCall(page, 'unknown', { tool: 'create_issue', title })
+  await page.getByTestId('tool-card-toggle').click()
+  await expect(page.getByTestId('tool-card-input')).toContainText('tracker: create_issue')
+  await page.getByTestId('tool-card-toggle').click()
+  await page.evaluate(() => ((window as any).__mock.messages.toolInput = async () => ({ input: '{"title":"Search is slow"}' })))
+  await page.getByTestId('tool-card-toggle').click()
+  await expect(page.getByTestId('tool-card-input')).toContainText('Search is slow')
+  await expect(page.getByTestId('tool-card-input')).not.toContainText('tracker: create_issue')
 })
 
 test('Agent replies render as markdown (M2.5)', async ({ page }) => {

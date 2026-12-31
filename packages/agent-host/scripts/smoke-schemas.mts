@@ -87,6 +87,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.sleepPolicy': {},
   'agents.versions': {},
   'agents.archiveLosses': { sessionId: S },
+  'messages.toolInput': { sessionId: S, callId: 'no-such-call' },
   'agents.worktreeStatus': { sessionId: S },
   'usage.history': { from: '2020-01-01T00:00:00Z', to: '2100-01-01T00:00:00Z', groupBy: 'day', by: 'tool' },
   'subagents.usage': {},

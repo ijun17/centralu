@@ -199,7 +199,8 @@ when they switch. The template's `ui/index.html` already uses it; keep these whe
   (`flex-wrap`), and below about 520px side-by-side parts stacked into one column (a media query in
   this page measures the panel). Keep what waits on the person first. Check it at 360px.
 - **The "Centralu's scrollbar" block** in the stylesheet. It draws scrollbars the way Centralu
-  does, from the theme. Do not add `scrollbar-color` or `scrollbar-width` outside its `@supports`
+  does, from the theme; `showBar` in the page script shows it while scrolling, and the
+  stylesheet with the pointer on its thumb. Do not add `scrollbar-color` or `scrollbar-width` outside its `@supports`
   guard: in Chromium they switch the styled scrollbar off.
 
 ## Checking your work
