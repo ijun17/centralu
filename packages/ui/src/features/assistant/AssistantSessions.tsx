@@ -16,8 +16,8 @@ import { ConfirmDelete } from '../sidebar/dialogs/ConfirmDelete.jsx'
 import { standing } from '../sidebar/fold.js'
 import { ROW_PAD, panelRow, pressBeside, rowButton, rowMenuSpot } from '../sidebar/layout.js'
 import { SessionMark } from '../sidebar/marks/SessionMark.jsx'
-import { RowMenu, type RowMenuAnchor } from '../sidebar/menus/RowMenu.jsx'
-import { SESSION_MIME } from '../sidebar/reorder.js'
+import { RowMenu, type RowMenuAnchor } from '../../components/RowMenu.jsx'
+import { SESSION_MIME } from '../../app/reorder.js'
 
 const pickedOrEmpty = (now: AppState, before: AppState) => screenChanged(now, before) || !assistantPanelShown(now)
 

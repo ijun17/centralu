@@ -2,7 +2,7 @@ import { APP_VERSION, applyVerdict, errorMessage, type RelaunchCheck } from '@cc
 import type { RelaunchPort } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { answerOnce, inFlightKey } from './sessions/answers.js'
-import { typedWithin, TYPING_QUIET_MS } from '../features/settings/typing.js'
+import { typedWithin, TYPING_QUIET_MS } from '../app/typing.js'
 
 const applyTickets = new Map<string, Promise<string | null>>()
 const APPLY_TICKET_MS = 5 * 60_000

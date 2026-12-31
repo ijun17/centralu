@@ -3,7 +3,7 @@ import type { SessionSummary } from '@cc/core'
 import type { ProjectAppSessions } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
-import { ownOrder } from '../reorder.js'
+import { ownOrder } from '../../../app/reorder.js'
 import type { RowsUi } from '../rows/rowsUi.js'
 import { SessionListRows } from '../rows/SessionListRow.jsx'
 

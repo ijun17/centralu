@@ -2,7 +2,7 @@ import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
-import { ConfirmHandoff } from '../sidebar/dialogs/ConfirmHandoff.jsx'
+import { ConfirmHandoff } from './ConfirmHandoff.jsx'
 
 export type AssistantAsk = 'handoff' | 'reset'
 

@@ -48,9 +48,9 @@ packages/ui/src/features/pinned-miniapp/PinnedMiniapps.tsx @typescript-eslint/un
 packages/ui/src/features/pinned-miniapp/RunsPanel.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-miniapp/dragShield.tsx @typescript-eslint/no-unsafe-type-assertion 2
 packages/ui/src/features/pinned-miniapp/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/ui/src/features/project-view/ProjectView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/unbound-method 3
-packages/ui/src/features/project/ProjectView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/project/TrustCard.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/AgentVersionNotice.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/session/Autocomplete.tsx @typescript-eslint/no-non-null-assertion 1

@@ -1,7 +1,7 @@
 import { appKeyOf, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
-import { APP_MIME, projectItemMime } from '../reorder.js'
+import { APP_MIME, projectItemMime } from '../../../app/reorder.js'
 import { groupRow, pressBeside, rowButton, ROW_END } from '../layout.js'
 import { AppHint } from './AppHint.jsx'
 import { StopApp } from './StopApp.jsx'

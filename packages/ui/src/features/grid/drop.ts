@@ -1,6 +1,6 @@
 import type { GridPanel } from '@cc/protocol/client'
 import { appGridPanel, gridPanelKey, sessionGridPanel } from '@cc/core'
-import { APP_MIME, SESSION_MIME, moveTo } from '../sidebar/reorder.js'
+import { APP_MIME, SESSION_MIME, moveTo } from '../../app/reorder.js'
 
 export function gridTakes(types: readonly string[]): boolean {
   return types.includes(SESSION_MIME) || types.includes(APP_MIME)

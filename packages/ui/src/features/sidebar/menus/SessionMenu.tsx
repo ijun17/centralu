@@ -1,6 +1,6 @@
 import type { SessionSummary } from '@cc/core'
 import { MenuDivider, MenuItem, thenClose } from '../../../components/Menu.jsx'
-import { RowMenu, type RowMenuAnchor } from './RowMenu.jsx'
+import { RowMenu, type RowMenuAnchor } from '../../../components/RowMenu.jsx'
 
 export function SessionMenu({
   open,

@@ -3,7 +3,7 @@ import { errorMessage, changedFileCount, type GitFileStatus } from '@cc/protocol
 import { pathText } from '../../app/format.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
-import { TabActions } from './tabActions.jsx'
+import { TabActions } from '../files/tabActions.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { useLoad } from '../../app/useLoad.js'

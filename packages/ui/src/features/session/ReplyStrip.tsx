@@ -3,7 +3,7 @@ import { Fold } from '../../components/Fold.js'
 import { CloseIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { useHeld } from '../../components/presence.js'
-import { usePartyName } from '../inbox/PartyName.js'
+import { usePartyName } from './PartyName.js'
 import { firstSentence } from './firstSentence.js'
 
 export function ReplyStrip({ mail, answered, onClose }: { mail: MailItem | null; answered: boolean; onClose: () => void }) {

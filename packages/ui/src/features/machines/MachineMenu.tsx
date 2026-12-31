@@ -1,7 +1,7 @@
 import { useStore } from '../../store/store.js'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
-import { RowMenu } from '../sidebar/menus/RowMenu.jsx'
+import { RowMenu } from '../../components/RowMenu.jsx'
 import { MachineStatusMark } from './MachineStatusMark.jsx'
 import { connectAction, isTrying } from '../settings/MachinesSection.jsx'
 

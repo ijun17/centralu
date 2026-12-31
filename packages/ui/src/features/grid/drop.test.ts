@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appGridPanel, sessionGridPanel } from '@cc/core'
-import { APP_MIME, PANEL_MIME, SESSION_MIME, projectItemMime } from '../sidebar/reorder.js'
+import { APP_MIME, PANEL_MIME, SESSION_MIME, projectItemMime } from '../../app/reorder.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from './drop.js'
 
 const carrying = (data: Record<string, string>) => (type: string) => data[type] ?? ''

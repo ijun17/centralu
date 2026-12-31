@@ -15,7 +15,7 @@ import { Segmented } from '../../components/Segmented.jsx'
 import { Markdown } from '../session/Markdown.jsx'
 import { TRUNCATED_NOTICE, wholeFileText } from './copy.js'
 import { useVirtualCopy } from './useVirtualCopy.js'
-import { clearViewerJump, currentViewerJump, requestViewerJump, useViewerJump } from './jump.js'
+import { clearViewerJump, currentViewerJump, requestViewerJump, useViewerJump } from '../../app/jump.js'
 import { suffixMatches } from './resolve.js'
 import { Button } from '../../components/Button.jsx'
 

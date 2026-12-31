@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Menu } from '../../../components/Menu.jsx'
-import type { MenuPoint } from '../../../components/contextMenu.js'
-import { SIDEBAR_VARS } from '../layout.js'
+import { Menu } from './Menu.jsx'
+import type { MenuPoint } from './contextMenu.js'
+import { SIDEBAR_VARS } from '../features/sidebar/layout.js'
 
 type OpenAnchor = HTMLElement | MenuPoint
 export type RowMenuAnchor = OpenAnchor | null

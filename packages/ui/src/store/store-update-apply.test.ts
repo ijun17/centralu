@@ -5,8 +5,8 @@ import { useStore } from './store.js'
 import { resetStore } from './store.test-helpers.js'
 
 const typing = vi.hoisted(() => ({ now: false }))
-vi.mock('../features/settings/typing.js', async (importActual) => ({
-  ...(await importActual<typeof import('../features/settings/typing.js')>()),
+vi.mock('../app/typing.js', async (importActual) => ({
+  ...(await importActual<typeof import('../app/typing.js')>()),
   typedWithin: () => typing.now,
 }))
 

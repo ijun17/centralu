@@ -1,5 +1,5 @@
 import { appPanelId, arrangePanels, sessionPanelId, withPanel, withOrder, type ProjectArrangement } from '@cc/core'
-import { APP_MIME, PANEL_MIME, SESSION_MIME, moveTo, projectItemMime } from '../sidebar/reorder.js'
+import { APP_MIME, PANEL_MIME, SESSION_MIME, moveTo, projectItemMime } from '../../app/reorder.js'
 
 export type DragVerdict = 'panel' | 'add' | 'refuse' | 'ignore'
 

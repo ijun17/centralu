@@ -1,6 +1,6 @@
 import { useStore } from '../../../store/store.js'
 import { MachineStatusMark } from '../../machines/MachineStatusMark.jsx'
-import { RowMenu } from './RowMenu.jsx'
+import { RowMenu } from '../../../components/RowMenu.jsx'
 import { MenuItem } from '../../../components/Menu.jsx'
 
 export function AddProjectMachines({

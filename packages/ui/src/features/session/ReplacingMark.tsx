@@ -1,6 +1,6 @@
-import { Pill } from '../../../components/Pill.jsx'
-import { useHeld, usePresence } from '../../../components/presence.js'
-import { useStore } from '../../../store/store.js'
+import { Pill } from '../../components/Pill.jsx'
+import { useHeld, usePresence } from '../../components/presence.js'
+import { useStore } from '../../store/store.js'
 
 export function ReplacingMark({ sessionId }: { sessionId: string }) {
   const doing = useHeld(useStore((s) => s.replacing[sessionId]))

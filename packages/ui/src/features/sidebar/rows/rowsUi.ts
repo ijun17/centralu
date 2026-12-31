@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import type { OpenRowMenu } from '../menus/RowMenu.jsx'
+import type { OpenRowMenu } from '../../../components/RowMenu.jsx'
 
 export type RowsUi = {
   renaming: string | null

@@ -86,7 +86,7 @@ export default tseslint.config(
   },
   {
     name: "hooks that forward their caller's dependency list, which the caller's own check reads (additionalHooks)",
-    files: ['packages/ui/src/app/useLoad.ts', 'packages/ui/src/app/useWhileVisible.ts', 'packages/ui/src/features/session/chat-stream/useEdgeFade.ts'],
+    files: ['packages/ui/src/app/useLoad.ts', 'packages/ui/src/app/useWhileVisible.ts', 'packages/ui/src/components/useEdgeFade.ts'],
     rules: { 'react-hooks/exhaustive-deps': 'off' },
   },
   {

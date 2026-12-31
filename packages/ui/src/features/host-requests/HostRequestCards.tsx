@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { inFlightKey, useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
-import { BoundedText } from '../session/BoundedText.jsx'
+import { BoundedText } from '../../components/BoundedText.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 const HOST_REQUEST_ARM_MS = 500

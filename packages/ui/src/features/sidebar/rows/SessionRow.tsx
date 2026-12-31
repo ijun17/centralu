@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { SESSION_MIME, projectItemMime, siblingsMime } from '../reorder.js'
+import { SESSION_MIME, projectItemMime, siblingsMime } from '../../../app/reorder.js'
 import { groupRow, pressBeside, type RowLevel } from '../layout.js'
 import { contextMenu, type MenuPoint } from '../../../components/contextMenu.js'
 import { useDropLine, dropLine } from '../dragDrop.js'

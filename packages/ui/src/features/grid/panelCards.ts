@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { dropsLeft, moveTo } from '../sidebar/reorder.js'
+import { dropsLeft, moveTo } from '../../app/reorder.js'
 
 function leaveUnseenOutOfPicture(card: HTMLElement) {
   const seen = card.getBoundingClientRect()
