@@ -167,8 +167,8 @@ describe('the hub router', () => {
   it('a per-machine question goes where `machine` says, and the parameter does not travel', async () => {
     const { router, local, m2 } = rig()
     m2.answers['agents.detect'] = [{ name: 'claude', installed: true }]
-    await router.handle('agents.detect', { machine: 'm2' })
-    expect(m2.calls).toEqual([{ method: 'agents.detect', params: {} }])
+    await router.handle('agents.detect', { machine: 'm2', tool: 'claude' })
+    expect(m2.calls).toEqual([{ method: 'agents.detect', params: { tool: 'claude' } }])
     await router.handle('agents.detect', {})
     expect(local).toEqual([{ method: 'agents.detect', params: {} }])
     m2.answers['projects.add'] = { id: 'p5', path: '/srv/x', name: 'x', worktreeManager: { sessionId: 's9', baseBranch: 'main' } }

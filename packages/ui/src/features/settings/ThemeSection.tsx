@@ -8,15 +8,16 @@ import { useFollowed } from '../../app/useFollowed.js'
 import {
   INK_ORDER,
   READING_SURFACES,
-  THEME_PRESETS,
   activeSide,
   isValidTokenValue,
   pickableThemes,
+  presetFor,
   readPresetTokens,
   resolveColors,
   resolveSide,
   unusableValues,
   urgencyBreaks,
+  type Rgba,
   type ThemeBase,
 } from '../../app/theme.js'
 import { Button } from '../../components/Button.jsx'
@@ -165,7 +166,8 @@ function ThemeFileRow({
   const prefs = useStore((s) => s.prefs)
   const setPrefs = useStore((s) => s.setPrefs)
   const problems = [...file.problems, ...(file.broken ? [] : unusableValues(file))]
-  const breaks = useMemo(() => urgencyOf(shown), [shown])
+  const preset = useMemo(() => readPresetTokens(presetFor(shown.base).id), [shown.base])
+  const breaks = useMemo(() => urgencyOf(shown, preset), [shown, preset])
 
   const remove = async () => {
     const res = await platform.desktopFiles.removeTheme(file.id).catch((e: unknown) => ({ supported: true, reason: errorMessage(e), failed: true }))
@@ -230,23 +232,27 @@ function ThemeFileRow({
           ))}
         </ul>
       )}
-      {open && <TokenEditor file={file} />}
+      {open && <TokenEditor file={file} preset={preset} />}
     </li>
   )
 }
 
-function urgencyOf(file: ThemeFileEntry): string[] {
-  if (typeof document === 'undefined') return []
-  const tokens: Record<string, string> = {}
-  for (const [key, value] of Object.entries(file.tokens)) {
-    if (isValidTokenValue(key, value)) tokens[THEME_TOKEN_BY_KEY.get(key)!.cssVar] = value
-  }
-  const preset = THEME_PRESETS.find((p) => p.base === file.base)?.id ?? THEME_PRESETS[0]!.id
-  const names = [...READING_SURFACES.map(([n]) => n), ...INK_ORDER.map(([n]) => n)]
-  return urgencyBreaks(resolveColors(tokens, preset, names))
+function colorsOf(file: ThemeFileEntry, preset: Record<string, string>, names: readonly string[]): Record<string, Rgba> {
+  const base = Object.fromEntries(THEME_TOKENS.map((t) => [t.cssVar, preset[t.key] ?? '']))
+  return resolveColors({ ...base, ...resolveSide(file.base, file.id, [file]).tokens }, names)
 }
 
-function TokenEditor({ file }: { file: ThemeFileEntry }) {
+function urgencyOf(file: ThemeFileEntry, preset: Record<string, string>): string[] {
+  return urgencyBreaks(colorsOf(file, preset, [...READING_SURFACES.map(([n]) => n), ...INK_ORDER.map(([n]) => n)]))
+}
+
+function swatchOf(file: ThemeFileEntry, preset: Record<string, string>, key: string, value: string): string {
+  const { cssVar } = THEME_TOKEN_BY_KEY.get(key)!
+  const [r, g, b] = colorsOf({ ...file, tokens: { ...file.tokens, [key]: value } }, preset, [cssVar])[cssVar]!
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
+
+function TokenEditor({ file, preset }: { file: ThemeFileEntry; preset: Record<string, string> }) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
   const [name, setName] = useFollowed(file.name)
@@ -294,7 +300,8 @@ function TokenEditor({ file }: { file: ThemeFileEntry }) {
               tokenKey={token.key}
               label={token.follows ? `${token.label} (empty: follows ${THEME_TOKEN_BY_KEY.get(token.follows)?.label ?? token.follows})` : token.label}
               kind={token.kind}
-              value={file.tokens[token.key] ?? ''}
+              file={file}
+              preset={preset}
               onCommit={(value) => {
                 const tokens = { ...file.tokens }
                 if (value) tokens[token.key] = value
@@ -313,15 +320,18 @@ function TokenRow({
   tokenKey,
   label,
   kind,
-  value,
+  file,
+  preset,
   onCommit,
 }: {
   tokenKey: string
   label: string
   kind: string
-  value: string
+  file: ThemeFileEntry
+  preset: Record<string, string>
   onCommit: (value: string) => void
 }) {
+  const value = file.tokens[tokenKey] ?? ''
   const [draft, setDraft] = useFollowed(value)
   const valid = draft.trim() === '' || isValidTokenValue(tokenKey, draft.trim())
   const commit = () => {
@@ -329,22 +339,22 @@ function TokenRow({
     if (next === value || !valid) return
     onCommit(next)
   }
-  const hex = /^#[0-9a-f]{6}$/i.test(draft.trim()) ? draft.trim() : null
+  const swatch = useMemo(() => (kind === 'color' ? swatchOf(file, preset, tokenKey, draft.trim()) : undefined), [kind, file, preset, tokenKey, draft])
   return (
     <>
       <span className="text-xs text-ink-muted" title={tokenKey}>
         {label}
       </span>
-      {kind === 'color' ? (
+      {swatch ? (
         <input
           type="color"
           aria-label={`${label} colour`}
-          value={hex ?? '#000000'}
+          value={swatch}
           onChange={(e) => {
             setDraft(e.target.value)
             onCommit(e.target.value)
           }}
-          className={`h-5 w-7 cursor-pointer rounded-sm border border-line bg-transparent ${hex ? '' : 'opacity-40'}`}
+          className={`h-5 w-7 cursor-pointer rounded-sm border border-line bg-transparent ${draft.trim() && valid ? '' : 'opacity-40'}`}
           data-testid={`theme-swatch-${tokenKey}`}
         />
       ) : (

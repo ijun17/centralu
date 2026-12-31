@@ -74,8 +74,8 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
       set((s) => ({ startingSessions: t === null ? omitKey(s.startingSessions, projectId) : { ...s.startingSessions, [projectId]: { tool: t, had } } }))
     starting(project.defaultTool ?? '')
     try {
-      const found = await platform.agents.detect({ machine: project.machine ?? null }).catch(() => [])
-      const tool = found.length > 0 ? usableChoice(found, project.defaultTool) : project.defaultTool
+      const found = await platform.agents.detect({ tool: project.defaultTool ?? undefined, machine: project.machine ?? null }).catch(() => null)
+      const tool = found ? usableChoice(found, project.defaultTool) : project.defaultTool
       if (!tool || tool !== (project.defaultTool ?? tool)) return get().openNewSession(projectId)
       starting(tool)
       const created = await get().createSession(projectId, { tool })

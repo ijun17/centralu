@@ -264,6 +264,38 @@ export function themeTests() {
     expect(JSON.parse((await fileText(page, 'dark-copy'))!).tokens['surface-floor']).toBe('#202830')
   })
 
+  test('a swatch shows the color of its field however it is written, and the preset where the field is empty', async ({ page }) => {
+    await openDemo(page)
+    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-side': '#fff', 'surface-raised': 'rebeccapurple', 'surface-selected': 'var(--color-surface-raised)', ink: 'rgb(16 32 48 / 50%)' } })
+    await openAppearance(page)
+    await page.getByTestId('theme-edit-mine').click()
+    const swatch = (key: string) => page.getByTestId(`theme-swatch-${key}`)
+    await expect(swatch('surface-side')).toHaveValue('#ffffff')
+    await expect(swatch('surface-raised')).toHaveValue('#663399')
+    await expect(swatch('surface-selected')).toHaveValue('#663399')
+    await expect(swatch('ink')).toHaveValue('#102030')
+    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeDark: 'mine' }))
+    const floor = page.getByTestId('theme-token-surface-floor')
+    await floor.fill('red')
+    await floor.press('Enter')
+    await expect.poll(() => token(page, '--color-surface-floor')).toBe('red')
+    await expect(swatch('surface-floor')).toHaveValue('#ff0000')
+    await floor.fill('')
+    await expect(swatch('surface-floor')).toHaveValue(DARK_FLOOR)
+  })
+
+  test("a theme file is judged and shown by its own side's preset, whichever theme the page has", async ({ page }) => {
+    await openDemo(page)
+    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-side': '#202020' } })
+    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'light' }))
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+    await openAppearance(page)
+    await expect(page.getByTestId('theme-file-mine')).toBeVisible()
+    await expect(page.getByTestId('theme-urgency-mine')).toHaveCount(0)
+    await page.getByTestId('theme-edit-mine').click()
+    await expect(page.getByTestId('theme-swatch-surface-floor')).toHaveValue(DARK_FLOOR)
+  })
+
   test('a theme renamed by hand while its editor is open keeps the new name when the name field is left', async ({ page }) => {
     await openDemo(page)
     await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: {} })

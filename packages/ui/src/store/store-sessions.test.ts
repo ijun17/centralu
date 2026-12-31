@@ -849,6 +849,22 @@ describe('the one-click start (#2786)', () => {
     expect(useStore.getState().startingSessions[p.id]).toBeUndefined()
   })
 
+  it.each<[string, string, string[]]>([
+    ['an older host answers for every agent', 'claude', ['claude', 'codex']],
+    ['the host does not have that agent', 'gone', []],
+  ])("asks about the project's own agent only, and opens the dialog where it cannot start: %s", async (_what, own, answered) => {
+    const mock = new MockPlatform()
+    mock.lastPicked = own
+    await useStore.getState().attach(mock)
+    const p = await trustedProject(useStore, '/tmp/own-only')
+    const detect = vi.fn(async () => mock.detected.filter((t) => answered.includes(t.name)).map((t) => ({ ...t, loggedIn: t.name !== own })))
+    mock.agents.detect = detect
+    await useStore.getState().startSessionNow(p.id)
+    expect(detect.mock.calls).toEqual([[{ tool: own, machine: null }]])
+    expect(mock.lastCreateParams).toBeNull()
+    expect(useStore.getState().newSessionFor).toBe(p.id)
+  })
+
   it('takes the pending row away when the host refuses, and says why', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)

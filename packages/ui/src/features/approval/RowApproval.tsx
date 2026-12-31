@@ -26,8 +26,8 @@ export function RowApproval({ sessionId, onOpen }: { sessionId: string; onOpen: 
         className="min-w-0 flex-1"
         testId={id('approval-tip')}
         content={
-          <span className="block max-h-72 overflow-hidden whitespace-pre-wrap break-words font-mono">
-            {tooltipText(pending.detail)}
+          <span className="line-clamp-16 whitespace-pre-wrap break-words font-mono">
+            {detailText(pending.detail)}
           </span>
         }
       >
@@ -144,14 +144,6 @@ function normalizePath(path: string): { prefix: string; segs: string[] } {
     segs.push(seg)
   }
   return { prefix, segs }
-}
-
-const TOOLTIP_LINES = 24
-
-export function tooltipText(d: ApprovalDetail): string {
-  const lines = detailText(d).split('\n')
-  if (lines.length <= TOOLTIP_LINES) return lines.join('\n')
-  return `${lines.slice(0, TOOLTIP_LINES).join('\n')}\n… ${lines.length - TOOLTIP_LINES} more lines on the card`
 }
 
 export function rowsKey(sessions: Record<string, Pick<SessionSummary, 'id' | 'pendingApproval'>>): string {
