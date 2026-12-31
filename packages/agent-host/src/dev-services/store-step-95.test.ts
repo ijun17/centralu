@@ -127,8 +127,8 @@ describe('store step 95: an output is stored once, packed beside its card', () =
 
     const waiting = new Store(file, onDisk(2 * size - 1))
     expect(waiting.schemaVersion).toBe(waiting.latestKnownVersion)
-    expect(texts(waiting, 'messages').map((r) => r.payload)).toEqual([...TEXTS, JSON.stringify(result(LONG)), ...short])
     expect(packed(waiting)).toEqual([0, 0])
+    expect(texts(waiting, 'messages').map((r) => r.payload)).toEqual([...TEXTS, JSON.stringify(result(LONG)), ...short])
     const [said1 = [], steps1 = []] = outputs(waiting)
     const row = (seq: number) => ({ sessionId: 'one', seq, role: 'system' as const, kind: 'tool_result' as const, payload: result(LONG), ts: 2 })
     waiting.messages.appendMessages([row(20_001), row(20_002)])
