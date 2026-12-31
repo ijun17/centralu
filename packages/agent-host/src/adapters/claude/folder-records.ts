@@ -1,5 +1,5 @@
 import type { Os } from '../../os/port.js'
-import { filesUnder, moveFile, removeEmptyFolders, type FolderPair, type MoveNotice, type ToolRecords } from '../folder-records.js'
+import { filesUnder, moveFile, removeEmptyFolders, type FolderPair, type MoveNotice, type ToolRecords } from '../../lifecycle/folder-records.js'
 import { claudeConfigDir } from './lsp-plugins.js'
 
 export const claudeKey = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, '-')

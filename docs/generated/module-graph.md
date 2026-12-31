@@ -29,16 +29,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 68 |
-| base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 66 |
+| base/agents | base/kernel | 66 |
+| base/agents | base/lifecycle | 27 |
+| base/agents | base/os | 79 |
 | base/agents | base/transport | 3 |
-| base/kernel | base/agents | 2 |
-| base/kernel | base/lifecycle | 1 |
-| base/kernel | base/os | 2 |
-| base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 6 |
-| base/lifecycle | base/os | 36 |
+| base/lifecycle | base/os | 37 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 30 |
@@ -46,9 +42,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/link | base/os | 6 |
 | base/link | base/store | 4 |
 | base/link | base/transport | 4 |
-| base/os | base/agents | 2 |
 | base/os | base/kernel | 10 |
-| base/os | base/lifecycle | 7 |
+| base/os | base/lifecycle | 8 |
 | base/store | base/kernel | 33 |
 | base/store | base/os | 7 |
 | base/transport | base/kernel | 6 |
@@ -74,7 +69,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions | 2 |
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
-| mcp | base/agents | 22 |
+| mcp | base/agents | 23 |
 | mcp | base/kernel | 106 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 4 |
@@ -96,11 +91,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/main | 1 |
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
-| miniapps/main | base/agents | 9 |
+| miniapps/main | base/agents | 8 |
 | miniapps/main | base/kernel | 39 |
 | miniapps/main | base/lifecycle | 10 |
 | miniapps/main | base/link | 16 |
-| miniapps/main | base/os | 22 |
+| miniapps/main | base/os | 23 |
 | miniapps/main | base/store | 6 |
 | miniapps/main | base/transport | 8 |
 | miniapps/main | mail | 3 |
@@ -133,10 +128,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | sessions/cards | 1 |
 | projects | terminal | 1 |
 | projects | window | 2 |
-| projects/workspace | base/agents | 1 |
 | projects/workspace | base/kernel | 2 |
 | projects/workspace | base/link | 2 |
-| projects/workspace | base/os | 10 |
+| projects/workspace | base/os | 11 |
 | projects/workspace | base/store | 1 |
 | projects/workspace | projects | 1 |
 | reports | base/agents | 1 |
@@ -215,11 +209,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | terminal | base/os | 14 |
 | terminal | projects | 1 |
 | terminal | updates | 2 |
-| updates | base/agents | 7 |
-| updates | base/kernel | 11 |
+| updates | base/agents | 8 |
+| updates | base/kernel | 9 |
 | updates | base/lifecycle | 8 |
 | updates | base/link | 2 |
-| updates | base/os | 13 |
+| updates | base/os | 14 |
 | updates | base/store | 2 |
 | updates | base/transport | 1 |
 | updates | machines | 1 |
@@ -294,24 +288,11 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| base/agents | base/kernel | 68 |
-| base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 66 |
-| base/agents | base/transport | 3 |
-| base/kernel | base/agents | 2 |
-| base/kernel | base/lifecycle | 1 |
-| base/kernel | base/os | 2 |
-| base/lifecycle | base/agents | 2 |
-| base/lifecycle | base/kernel | 6 |
-| base/lifecycle | base/os | 36 |
+| base/lifecycle | base/os | 37 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
-| base/os | base/agents | 2 |
-| base/os | base/kernel | 10 |
-| base/os | base/lifecycle | 7 |
-| base/store | base/kernel | 33 |
+| base/os | base/lifecycle | 8 |
 | base/store | base/os | 7 |
-| base/transport | base/kernel | 6 |
 | base/transport | base/lifecycle | 6 |
 | machines | machines port | 2 |
 | machines | mail port | 2 |

@@ -1,6 +1,6 @@
 import { errorMessage } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
-import type { ToolMoveInput, ToolRecords } from '../folder-records.js'
+import type { ToolMoveInput, ToolRecords } from '../../lifecycle/folder-records.js'
 
 export function openCodeDb(os: Os): string {
   const join = (...parts: string[]) => os.paths.path.join(...parts)

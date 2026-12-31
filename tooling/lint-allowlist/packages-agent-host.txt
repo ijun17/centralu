@@ -95,6 +95,7 @@ packages/agent-host/src/adapters/claude/task-plan.ts @typescript-eslint/no-non-n
 packages/agent-host/src/adapters/claude/task-plan.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/claude/turn-ending.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/adapters/claude/windows-start.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/adapters/cli-version.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/codex/apps.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/background-tasks.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/bridge-apps.test.ts @typescript-eslint/no-base-to-string 1
@@ -137,7 +138,6 @@ packages/agent-host/src/adapters/tool-titles.ts @typescript-eslint/no-unnecessar
 packages/agent-host/src/app-secrets.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/dev-services/store-subagent-trash.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/drain.ts @typescript-eslint/prefer-promise-reject-errors 1
-packages/agent-host/src/kernel/cli-version.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/lifecycle/handed-token.ts @typescript-eslint/no-non-null-assertion 1

@@ -15,7 +15,7 @@ export type CliVersionDeps = {
   run: (command: string, args: string[]) => Promise<string>
 }
 
-const realDeps = (): CliVersionDeps => ({
+const versionReads = (): CliVersionDeps => ({
   platform: HOST_PLATFORM,
   which: (name) => whichTool(name),
   launch: (path) => launchFor(path),
@@ -45,7 +45,7 @@ export function npmPackageVersion(file: string, packageName: string, deps: Pick<
   return null
 }
 
-export async function installedCliVersion(name: string, packageName: string, deps: CliVersionDeps = realDeps()): Promise<string | null> {
+export async function installedCliVersion(name: string, packageName: string, deps: CliVersionDeps = versionReads()): Promise<string | null> {
   const found = deps.which(name)
   if (!found) return null
   const launch = deps.launch(found)

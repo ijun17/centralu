@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { appToolsText } from './app-tool.js'
 import { runTool } from './runner.js'
 import { PARENT, contextFor, world } from './tools.test-helpers.js'
 import type { AppsPort } from '../sessions/port.js'
@@ -77,5 +78,18 @@ describe('an app the caller cannot attach', () => {
 
   it('names the status and the first line of the error of an app that cannot run', async () => {
     expect((await callWith({ ref: 'Beta/board', why: 'cannotRun', status: 'error', error: 'boom' })).text).toBe('Not called: Beta/board cannot run now (error: boom).')
+  })
+})
+
+describe("an app's tools as app find lists them", () => {
+  it('writes each tool with its arguments, the optional ones marked, and the first line of its description', () => {
+    const tools = [
+      { name: 'help', description: 'which tool for which task', inputSchema: { type: 'object' as const } },
+      { name: 'ci_status', description: 'checks of a pull request or main\nMore lines.', inputSchema: { type: 'object' as const, properties: { pr: { type: 'number' } } } },
+      { name: 'queue_merge', description: 'queue a pull request to merge', inputSchema: { type: 'object' as const, properties: { pr: { type: 'number' } }, required: ['pr'] } },
+    ]
+    expect(appToolsText('project-board', tools)).toBe(
+      ['- help: which tool for which task', '- ci_status {pr?}: checks of a pull request or main', '- queue_merge {pr}: queue a pull request to merge'].join('\n'),
+    )
   })
 })

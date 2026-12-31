@@ -14,7 +14,7 @@ import type { RoleName, ServedTool, ToolOutput } from './contract/tool-contract.
 import type { AgentProcess, AgentSpawnSpec } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
-import type { ToolRecords } from './folder-records.js'
+import type { ToolRecords } from '../lifecycle/folder-records.js'
 import type { UpdateRun } from './self-update.js'
 
 export { withAttachmentPaths } from '@cc/protocol'

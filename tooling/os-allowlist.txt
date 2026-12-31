@@ -14,6 +14,7 @@ packages/agent-host/src/adapters/claude/surface.ts
 packages/agent-host/src/adapters/claude/tool-prefix.test.ts
 packages/agent-host/src/adapters/claude/usage-probe.test.ts
 packages/agent-host/src/adapters/claude/windows-start.test.ts
+packages/agent-host/src/adapters/cli-version.ts
 packages/agent-host/src/adapters/codex/bridge-apps.test.ts
 packages/agent-host/src/adapters/codex/bridge-reconnect.test.ts
 packages/agent-host/src/adapters/codex/bridge-utf8.test.ts
@@ -108,7 +109,6 @@ packages/agent-host/src/external-apps.test.ts
 packages/agent-host/src/fake-exe.test-helpers.ts
 packages/agent-host/src/fake-exe.test.ts
 packages/agent-host/src/fs-containment.test.ts
-packages/agent-host/src/kernel/cli-version.ts
 packages/agent-host/src/lifecycle/endings.test.ts
 packages/agent-host/src/lifecycle/endings.ts
 packages/agent-host/src/lifecycle/host-process-resume.test.ts

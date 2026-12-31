@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { APP_SLUG, errorMessage, isNewerVersion } from '@cc/protocol'
-import { latestOnNpm, type LatestResult } from '../kernel/cli-version.js'
+import { latestOnNpm, type LatestResult } from '../adapters/cli-version.js'
 import { HOST_PLATFORM, installedCopyPath, installedCopyVersionSource, npmMachine, type Platform } from '../os.js'
 import { resolveCommand, type ToolLaunch } from '../tool-launch.js'
 import { execText, execTextSync } from '../os/exec.js'

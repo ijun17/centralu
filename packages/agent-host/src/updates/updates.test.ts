@@ -10,7 +10,7 @@ import { installedCopyVersionSource, npmMachine, type Platform } from '../os.js'
 import { resolveCommand } from '../tool-launch.js'
 import { UpdateService, hubUpdatesMachines } from './updates.js'
 import { commandFor, existingCopy, failureDetail, failureLine, platformPackage, readInstalledCopyVersion, runCommand, type GlobalPackage } from './updates-machine.js'
-import type { LatestResult } from '../kernel/cli-version.js'
+import type { LatestResult } from '../adapters/cli-version.js'
 import { installedCopyPath } from '../os.js'
 
 const LAUNCHER = '/prefix/node_modules/centralu/bin/centralu.mjs'
