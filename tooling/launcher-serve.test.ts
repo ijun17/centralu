@@ -654,7 +654,7 @@ describe('how the host is started', () => {
 
   it('reads the port from the ready line only', () => {
     expect(readyPort(JSON.stringify({ ready: true, port: 4242, token: 'x', db: '/d' }))).toBe(4242)
-    expect(readyPort('[agent-host] Another Centralu is already using this data (pid 1).')).toBeNull()
+    expect(readyPort('Another Centralu is already using this data (pid 1).')).toBeNull()
     expect(readyPort(JSON.stringify({ swap: { keepsAgents: false } }))).toBeNull()
   })
 

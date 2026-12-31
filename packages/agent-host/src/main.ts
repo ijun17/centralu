@@ -33,18 +33,18 @@ import { ControlChannel } from './transport/keeper-control.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
 
 const start = new StartSequence()
+const failStart = (e: unknown) => {
+  console.error('[agent-host] failed to start:', e)
+  refuse(errorMessage(e))
+}
+process.on('uncaughtException', failStart)
 
 start.at('launch variables')
 const launch = takeLaunchEnv()
 const terminalModule = wireTerminal()
 if (workJobWanted()) terminalModule.startBroker((line) => console.error(`[agent-host] ${line}`))
 const workJob = joinWorkJob()
-const handedToken = launch.tokenOnStdin
-  ? await readHandedToken(process.stdin).catch((e: Error) => {
-      console.error(`[agent-host] the launcher did not hand over the token: ${e.message}`)
-      process.exit(1)
-    })
-  : launch.token
+const handedToken = launch.tokenOnStdin ? await readHandedToken(process.stdin) : launch.token
 
 declare const __CC_BUILD__: string | undefined
 const BUILD = typeof __CC_BUILD__ === 'string' ? __CC_BUILD__ : 'dev'
@@ -61,11 +61,10 @@ const { values } = parseArgs({
 })
 
 if (values['without-user-settings'] && launch.startedBy !== null) {
-  console.error('[agent-host] --without-user-settings is for a host a script starts, not the desktop app, the keeper or serve')
-  process.exit(1)
+  refuse('--without-user-settings is for a host a script starts, not the desktop app, the keeper or serve')
 }
 
-if (values.db === '') refuse('[agent-host] --db names no file: give the store a path, or start with --memory')
+if (values.db === '') refuse('--db names no file: give the store a path, or start with --memory')
 
 const control = launch.underKeeper || launch.startedBy === 'app' ? new ControlChannel(process.stdin) : null
 
@@ -110,16 +109,10 @@ let leaving = () => false
 const shellPath = askForThePath(launch.shellPath, () => leaving())
 
 start.at('lock')
-let lock: ReturnType<typeof acquireInstanceLock>
-try {
-  lock = acquireInstanceLock(dbPath, undefined, {
-    ...(launch.startedBy ? { by: launch.startedBy } : {}),
-    ...(launch.serveFrom ? { from: launch.serveFrom } : {}),
-  })
-} catch (err) {
-  refuse(`[agent-host] ${(err as Error).message}`)
-  throw err
-}
+const lock = acquireInstanceLock(dbPath, undefined, {
+  ...(launch.startedBy ? { by: launch.startedBy } : {}),
+  ...(launch.serveFrom ? { from: launch.serveFrom } : {}),
+})
 if (!lock.ok) {
   refuse(lockConflictMessage(lock.holder ?? lock.heldByPid, lock.lockPath, launch.refusedServe))
   process.exit(1)
@@ -159,7 +152,7 @@ let store: Store
 try {
   store = new Store(dbPath, undefined, ownership.sayWork)
 } catch (err) {
-  if (!(err instanceof StoreRefusedError)) throw err
+  if (!(err instanceof StoreRefusedError)) throw new Error(`Could not open ${dbPath}: ${errorMessage(err)}`, { cause: err })
   refuse(err.message)
   process.exit(1)
 }
@@ -307,7 +300,7 @@ await elevation
 try {
   port = await server.listen()
 } catch (err) {
-  console.error(`\n[agent-host] failed to start\n${(err as Error).message}\n`)
+  refuse(errorMessage(err))
   process.exit(1)
 }
 
@@ -321,10 +314,7 @@ void programsMayStart
   .then(() => {
     if (!shutdown.leaving) startPrograms()
   })
-  .catch((e: unknown) => {
-    console.error(e)
-    refuse(`[agent-host] failed to start: ${errorMessage(e)}`)
-  })
+  .catch(failStart)
 if (launch.startedBy === 'keeper' || launch.startedBy === 'app') {
   void shellPath.node(realOs())
     .then((node) => node !== undefined && hostStdout.line(JSON.stringify({ node })))
@@ -378,6 +368,7 @@ const endings = wireEndings({
   watchParent: values['watch-parent'] === true,
   log: (line) => console.error(line),
 })
+process.off('uncaughtException', failStart)
 stopNow = endings.stopAsked
 if (stopAsked) stopNow()
 

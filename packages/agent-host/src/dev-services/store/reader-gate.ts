@@ -10,7 +10,7 @@ export class StoreRefusedError extends Error {}
 
 export function storeTooNewMessage(minReaderVersion: number, knownVersion: number, dbPath: string): string {
   return (
-    `[agent-host] This data was written by a newer Centralu.\n` +
+    `This data was written by a newer Centralu.\n` +
     `  It can be read from store version ${minReaderVersion} on; this Centralu knows store versions up to ${knownVersion}.\n` +
     `  Update Centralu to open it. Nothing in the data was changed.\n` +
     `  Store: ${dbPath}`
@@ -19,7 +19,7 @@ export function storeTooNewMessage(minReaderVersion: number, knownVersion: numbe
 
 function storeTooOldMessage(version: number, dbPath: string): string {
   return (
-    `[agent-host] This data was written by a Centralu too old for this one to open.\n` +
+    `This data was written by a Centralu too old for this one to open.\n` +
     `  In a terminal, run: npx centralu@0.1.0-beta.45 serve\n` +
     `  When it says "listening", stop it with Ctrl+C and start this Centralu again.\n` +
     `  Nothing in the data was changed.\n` +
@@ -30,7 +30,7 @@ function storeTooOldMessage(version: number, dbPath: string): string {
 
 function unreadableFloorMessage(stored: string, userVersion: number, knownVersion: number, dbPath: string): string {
   return (
-    `[agent-host] This data was written by a newer Centralu, and which versions can read it cannot be told.
+    `This data was written by a newer Centralu, and which versions can read it cannot be told.
 ` +
     `  app_settings.${MIN_READER_KEY} holds ${JSON.stringify(stored.slice(0, 40))}, not a store version; the store is at version ${userVersion}, and this Centralu knows store versions up to ${knownVersion}.
 ` +

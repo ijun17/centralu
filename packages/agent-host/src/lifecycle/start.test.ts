@@ -79,7 +79,7 @@ describe('a final refusal', () => {
       stdout: (l) => void said.push(`out ${l}`),
       exit: (c) => void said.push(`exit ${c}`),
     })
-    expect(said).toEqual(['err Another Centralu is already using this data', 'out Another Centralu is already using this data', 'exit 1'])
+    expect(said).toEqual(['err [agent-host] Another Centralu is already using this data', 'out Another Centralu is already using this data', 'exit 1'])
   })
 
   it('still exits 1 when stdout is closed', () => {
@@ -91,7 +91,7 @@ describe('a final refusal', () => {
       },
       exit: (c) => void said.push(`exit ${c}`),
     })
-    expect(said).toEqual(['written by a newer Centralu', 'exit 1'])
+    expect(said).toEqual(['[agent-host] written by a newer Centralu', 'exit 1'])
   })
 })
 

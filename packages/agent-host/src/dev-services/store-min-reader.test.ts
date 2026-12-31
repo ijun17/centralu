@@ -54,7 +54,7 @@ const hasTable = (db: Database.Database, name: string) =>
 
 const tooOldMessage = (version: number, file: string) =>
   [
-    '[agent-host] This data was written by a Centralu too old for this one to open.',
+    'This data was written by a Centralu too old for this one to open.',
     '  In a terminal, run: npx centralu@0.1.0-beta.45 serve',
     '  When it says "listening", stop it with Ctrl+C and start this Centralu again.',
     '  Nothing in the data was changed.',
