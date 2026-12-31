@@ -1,7 +1,7 @@
 import { startNumberedLists } from '@cc/core'
 import { errorMessage } from '@cc/protocol/client'
 import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react'
-import ReactMarkdown, { defaultUrlTransform, type Options, type UrlTransform } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useCapability } from '../../app/PlatformProvider.jsx'
 import { contextMenu } from '../../components/contextMenu.js'
@@ -64,6 +64,23 @@ const TONE_CLASS: Record<MarkdownTone, string> = {
 
 const REMARK_PLUGINS: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
 
+const SHORT_CELL_CHARS = 10
+
+type MarkdownNode = NonNullable<ExtraProps['node']>
+
+const charsIn = (node: MarkdownNode | MarkdownNode['children'][number]): number => {
+  if (node.type === 'text') return node.value.length
+  if (!('children' in node)) return 0
+  return node.tagName === 'img' ? Infinity : node.children.reduce((sum, child) => sum + charsIn(child), 0)
+}
+
+const cellWrap = (node: ExtraProps['node']) => (node && charsIn(node) <= SHORT_CELL_CHARS ? 'whitespace-nowrap' : undefined)
+
+const TABLE_CELLS: Options['components'] = {
+  th: ({ node, ...props }) => <th {...props} className={cellWrap(node)} />,
+  td: ({ node, ...props }) => <td {...props} className={cellWrap(node)} />,
+}
+
 export const MarkdownBlock = memo(function MarkdownBlock({
   text,
   projectRoot,
@@ -82,6 +99,7 @@ export const MarkdownBlock = memo(function MarkdownBlock({
       remarkPlugins={REMARK_PLUGINS}
       urlTransform={keepLocalDestinations}
       components={{
+        ...TABLE_CELLS,
         img: ({ node: _node, src, alt, ...props }) => {
           const label = typeof alt === 'string' ? alt : ''
           if (typeof src !== 'string' || !src) return label ? <span>{label}</span> : null

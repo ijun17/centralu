@@ -193,6 +193,33 @@ test('Agent replies render as markdown (M2.5)', async ({ page }) => {
   await expect(md.locator('pre code')).toContainText('const x = 1')
 })
 
+test('In a table, a short cell stays on one line beside a long column, and a long cell breaks between words only (#3533)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'task')
+  const long = '보드 앱과 개발용 스크립트를 일부 포함하며 생성된 파일은 세지 않았습니다. '.repeat(8)
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: `| State | 추가 | 설명 |\n|---|---|---|\n| configuration | 5,462줄 | ${long} |\n| \`pnpm\` ci | 약 120줄 | ${long} |` })
+  const table = page.getByTestId('markdown').locator('table')
+  await expect(table.locator('td')).toHaveCount(6)
+  const broken = await table.locator('td').evaluateAll((cells) => {
+    const oneLine = (range: Range, cell: Element) => range.getBoundingClientRect().height < 1.5 * Number.parseFloat(getComputedStyle(cell).lineHeight)
+    const whole = (cell: Element) => {
+      const range = document.createRange()
+      range.selectNodeContents(cell)
+      return oneLine(range, cell)
+    }
+    const splitWords = (cell: Element) =>
+      [...cell.textContent.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+        const range = document.createRange()
+        range.setStart(cell.firstChild!, index)
+        range.setEnd(cell.firstChild!, index + word.length)
+        return oneLine(range, cell) ? [] : [word]
+      })
+    return cells.flatMap((cell, i) => (i % 3 === 2 ? splitWords(cell) : whole(cell) ? [] : [cell.textContent]))
+  })
+  expect(broken).toEqual([])
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})
+
 test('Tool cards open and close without an inner scrollbar', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
