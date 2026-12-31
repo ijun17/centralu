@@ -71,7 +71,7 @@ export const ToolStatus = KnownTool.extend({
   installed: z.boolean(),
   loggedIn: z.boolean(),
   detail: z.string(),
-  setup: ToolSetup.optional(),
+  setup: ToolSetup,
 })
 export type ToolStatus = z.infer<typeof ToolStatus>
 

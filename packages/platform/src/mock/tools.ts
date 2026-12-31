@@ -9,7 +9,7 @@ export class ToolsMock {
   setupCalls: { action: string; tool: ToolName; machine?: MachineRef; way?: string }[] = []
   signInCode = { url: 'https://auth.example.com/device', code: 'ABCD-EFGHI' }
 
-  detected: ToolStatus[] = [
+  detected: (Omit<ToolStatus, 'setup'> & { setup?: ToolSetup })[] = [
     {
       name: 'claude',
       label: 'Claude Code',
@@ -118,6 +118,6 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
     }),
     known: async () => this.detected,
-    detect: async ({ tool, machine } = {}) => ((machine && this.machineDetected[machine]) || this.detected).filter((t) => !tool || t.name === tool),
+    detect: async ({ tool, machine } = {}) => ((machine && this.machineDetected[machine]) || this.detected).filter((t) => !tool || t.name === tool).map((t) => ({ ...t, setup: this.setupOf(t.name, machine) })),
   }
 }

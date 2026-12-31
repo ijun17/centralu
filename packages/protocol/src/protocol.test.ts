@@ -37,6 +37,7 @@ import {
   ToolDescriptor,
   ToolName,
   ToolStatus,
+  setupOfDetection,
   UsageSnapshot,
   withoutToolRecord,
 } from './index.js'
@@ -1048,7 +1049,7 @@ describe('tool presentation metadata', () => {
   })
 
   it('refuses a status that is only a detect result', () => {
-    const detected = { name: 'claude', deletesConversation: true, installed: true, loggedIn: true, detail: 'v2.0.0' }
+    const detected = { name: 'claude', deletesConversation: true, installed: true, loggedIn: true, detail: 'v2.0.0', setup: setupOfDetection(true, true) }
     expect(ToolStatus.safeParse({ ...descriptor, ...detected }).success).toBe(true)
     expect(ToolStatus.safeParse(detected).success).toBe(false)
   })
