@@ -366,7 +366,7 @@ describe('sidebar folding (#205)', () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/trash-there')
     await useStore.getState().attach(mock)
-    useStore.setState((s) => ({ projects: { ...s.projects, [a.id]: { ...s.projects[a.id]!, machine: 'm1' } }, machines: { ...s.machines, m1: { ...s.machines.m1!, id: 'm1', name: 'Remote box' } } }))
+    useStore.setState((s) => ({ projects: { ...s.projects, [a.id]: { ...s.projects[a.id]!, machine: 'm1' } }, machines: { ...s.machines, m1: { ...s.machines.m1!, id: 'm1', name: 'Remote box', reach: { reachable: true } } } }))
     mock.folderTrash = { folder: 'stayed', reason: 'something there still holds it' }
     const removed = vi.spyOn(mock.projects, 'delete')
 

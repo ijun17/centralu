@@ -120,7 +120,7 @@ export const MachineInfo = z.object({
   handover: HostHandover.nullable().catch(null).default(null),
   autoReconnect: z.boolean().catch(true).default(true),
   trashesFolders: z.boolean().optional().catch(undefined),
-  reach: MachineReach.optional().catch(undefined),
+  reach: MachineReach.catch({ reachable: false }),
   switchNote: z.string().nullable().catch(null).optional(),
   rollbackRefused: z.boolean().optional().catch(undefined),
   followHub: z

@@ -91,7 +91,7 @@ async function world(random: ReturnType<typeof randomFrom>) {
   const tellComputer = () => {
     if (at.computerSaid === at.computer) return
     at.computerSaid = at.computer
-    mock.machinesList = [{ ...machine, status: at.computer ? 'connected' : 'unreachable' }]
+    mock.machinesList = [{ ...machine, status: at.computer ? 'connected' : 'unreachable', reach: { reachable: at.computer } }]
     if (!at.computer) return mock.emit({ type: 'machine_status', machine: mock.machinesList[0]! })
     const lost = at.missed > 60
     if (lost) at.missed = 1
@@ -342,7 +342,7 @@ describe('a place with missing messages that is near the view (#3170)', () => {
     ['the connection', (mock: MockPlatform) => { mock.setConnectionState('disconnected'); mock.setConnectionState('connected') }],
     ['the computer', (mock: MockPlatform) => {
       const machine = mock.machinesList[0]!
-      mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } })
+      mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable', reach: { reachable: false } } })
       mock.emit({ type: 'machine_status', machine })
     }],
   ])('is asked for at once when %s is back, and from 1 s on again', async (_what, back) => {

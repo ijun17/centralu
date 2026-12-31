@@ -17,7 +17,7 @@ const item = (id: string): MailItem =>
 
 const BOX: MachineInfo = {
   id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'unreachable',
-  error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false,
+  error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, reach: { reachable: false },
 }
 
 function attached() {
@@ -398,7 +398,7 @@ describe('a mail in the Inbox', () => {
 })
 
 describe("the window's copy of the mails a conversation names (#2985)", () => {
-  const machine = (status: MachineInfo['status']) => ({ type: 'machine_status', machine: { ...BOX, status } }) as const
+  const machine = (status: MachineInfo['status']) => ({ type: 'machine_status', machine: { ...BOX, status, reach: { reachable: status === 'connected' } } }) as const
   const peekWith = (platform: MockPlatform, fail: (id: string) => Error | null) => {
     const peek = platform.mail.peek.bind(platform.mail)
     const asked: string[] = []

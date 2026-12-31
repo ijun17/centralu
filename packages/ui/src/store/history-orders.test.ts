@@ -164,7 +164,7 @@ async function world(stored: number) {
     back,
     computer: (x) => {
       if (!connected) return
-      emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } }, true)
+      emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable', reach: { reachable: false } } }, true)
       for (const call of calls.splice(0)) call.lose()
       many(1 + Math.floor(x * 220), x, false)
       missed = false

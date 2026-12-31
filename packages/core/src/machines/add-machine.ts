@@ -59,7 +59,7 @@ export function firstChoice(choices: readonly MachineChoice[]): MachineChoice | 
 
 export function probeProblem(probe: MachineProbe): MachineProblem | null {
   if (!probe.reachable) {
-    const p = machineProblem({ status: 'unreachable', error: probe.error, name: probe.sshTarget, sshTarget: probe.sshTarget }) ?? { title: `${probe.sshTarget} is away`, fix: null }
+    const p = machineProblem({ status: 'unreachable', reach: { reachable: false }, error: probe.error, name: probe.sshTarget, sshTarget: probe.sshTarget }) ?? { title: `${probe.sshTarget} is away`, fix: null }
     const fix = p.fix?.replace(/reconnect$/, 'pick it again').replace(/\.? ?Centralu keeps trying$/, '') || null
     return { title: p.title, fix }
   }

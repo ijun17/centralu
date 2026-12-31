@@ -13,7 +13,7 @@ async function start(page: Page, reports: { id: string; title: string; ago: numb
   await page.getByTestId('intro-card-claude').click()
   await page.evaluate((list) => {
     const m = (window as any).__mock
-    ;(window as any).__store.setState({ machines: { box: { id: 'box', name: 'Box', status: 'connected' } } })
+    ;(window as any).__store.setState({ machines: { box: { id: 'box', name: 'Box', status: 'connected', reach: { reachable: true } } } })
     for (const r of list) {
       if (r.png) m.mockReports.previews.set(r.machine ? `${r.machine}/${r.id}` : r.id, r.png)
       m.mockReports.write({

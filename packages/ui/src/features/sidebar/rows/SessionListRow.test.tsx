@@ -68,7 +68,7 @@ describe('SessionListRow', () => {
   it('draws no machine tag on the row itself, and no pointer to what a session handed to another machine', () => {
     const child = session({ id: 'm1.c1', machine: 'm1', askedBy: 's1' })
     state = {
-      machines: { m1: { id: 'm1', name: 'Windows PC' } },
+      machines: { m1: { id: 'm1', name: 'Windows PC', reach: { reachable: true } } },
       projects: { p1: { id: 'p1', machine: 'm1' } },
       sessions: { s1: session(), 'm1.c1': child },
     } as unknown as Partial<AppState>
@@ -78,7 +78,7 @@ describe('SessionListRow', () => {
 
   it("names the machine of a session drawn in another machine's block, and none for a session of the block's own machine", () => {
     state = {
-      machines: { m1: { id: 'm1', name: 'Windows PC' } },
+      machines: { m1: { id: 'm1', name: 'Windows PC', reach: { reachable: true } } },
       projects: { p1: { id: 'p1' } },
     } as unknown as Partial<AppState>
     const html = render(session({ id: 'm1.c1', machine: 'm1', projectId: 'm1.pl' }), false)

@@ -4,7 +4,7 @@ import { useLabelNow } from '../../app/useLabelNow.js'
 
 const next = () => 30_000
 
-export function AwayNote({ m, testId }: { m: Pick<MachineInfo, 'status' | 'error' | 'lastConnectedAt' | 'nextAttemptAt'> & Partial<Pick<MachineInfo, 'reach' | 'autoReconnect'>>; testId: string }) {
+export function AwayNote({ m, testId }: { m: Pick<MachineInfo, 'status' | 'error' | 'lastConnectedAt' | 'nextAttemptAt' | 'reach'>; testId: string }) {
   const now = useLabelNow(m.status === 'away' ? next : null)
   if (m.status !== 'away') return null
   const { lastConnected, next: again } = awayNote(m, now)

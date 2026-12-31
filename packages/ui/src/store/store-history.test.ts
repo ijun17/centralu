@@ -345,7 +345,7 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     useStore.setState((st) => ({ sessions: { ...st.sessions, [ID]: { ...st.sessions[ID]!, machine: machine.id } }, machines: { [machine.id]: machine } }))
     const says = (seq: number) => mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
     return {
-      leaves: () => mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } }),
+      leaves: () => mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable', reach: { reachable: false } } }),
       missed(last: number) {
         mock.heldMessages.set(ID, seqs(1, last).map(textRow))
         mock.emit({ type: 'machine_resync', machineId: machine.id })

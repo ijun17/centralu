@@ -129,7 +129,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
 | `saysNoRelease` | `(v: string): boolean` | semver.ts |
 | `secretCall` | `(method: string): (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS] \| null` | commands/files.ts |
-| `secretFlags` | `(hello: Partial<Record<SecretFlag, true>>): SecretFlag[]` | commands/files.ts |
 | `secretValueProblem` | `(value: string): string \| null` | entities/apps.ts |
 | `sentenceStart` | `(words: string): string` | plain-line.ts |
 | `serverNameProblem` | `(name: string): ServerNameProblem \| null` | app-id.ts |
@@ -252,8 +251,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | machines/machines.ts |
 | `lossCame` | `(before: Pick<SessionSummary, 'interruption' \| 'lostInTurn'>, now: Interruption \| null \| undefined): boolean` | session/reducer.ts |
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
-| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | machines/machines.ts |
-| `machineReach` | `(m: Reached): MachineReach` | machines/machines.ts |
+| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget' \| 'reach'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect'>>): MachineProblem \| null` | machines/machines.ts |
 | `mailNotification` | `(arrived: ArrivedMail & { preview: string }, { appFocused, policy = DEFAULT_NOTIFY_POLICY }: NotifyContext): NotifyRequest \| null` | notify/notify.ts |
 | `mailTitle` | `(m: ArrivedMail): string` | notify/notify.ts |
 | `nextWaitingSession` | `(inbox: readonly InboxItem[], currentId: string \| null): string \| null` | inbox/inbox.ts |

@@ -13,7 +13,7 @@ beforeEach(resetStore)
 
 const report = (id: string, modifiedAt: number) => ({ id, title: id, modifiedAt, path: `/home/you/Centralu/reports/${id}`, sessionId: null, projectId: null, machine: null, html: '<p>hi</p>' })
 
-const box = (status: string) => ({ id: 'box', name: 'Box', status }) as unknown as MachineInfo
+const box = (status: string) => ({ id: 'box', name: 'Box', status, reach: { reachable: status === 'connected' } }) as unknown as MachineInfo
 
 function withReports(): MockPlatform {
   const platform = new MockPlatform()
@@ -67,7 +67,7 @@ describe('the Report view', () => {
 
   it.each([
     ['reports change', () => rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)],
-    ['a machine comes', () => machineEvent({ type: 'machine_status', machine: { id: 'box', name: 'Box', status: 'unreachable' } as unknown as MachineInfo }, useStore.setState, useStore.getState)],
+    ['a machine comes', () => machineEvent({ type: 'machine_status', machine: box('unreachable') }, useStore.setState, useStore.getState)],
   ])('lists again when %s while the first list is on its way (#3164)', async (_what, happens) => {
     const platform = withReports()
     const { reports } = platform.mockReports
