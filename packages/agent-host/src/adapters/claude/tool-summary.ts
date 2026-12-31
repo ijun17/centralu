@@ -1,11 +1,10 @@
 import { launchesSubagent, mcpNameParts, type ToolSummary } from '@cc/protocol'
+import { runsShell } from '../session-kit.js'
 import { centraluRow } from '../tool-titles.js'
 import { asObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 
 const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit'])
-
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 
 export function toolSummary(name: string, input: Json): ToolSummary {
   const mcp = mcpNameParts(name)
@@ -16,7 +15,7 @@ export function toolSummary(name: string, input: Json): ToolSummary {
   }
   const paths: string[] = []
   let title = name
-  if (SHELL_TOOLS.has(name)) title = str(input.command, name)
+  if (runsShell(name)) title = str(input.command, name)
   else if (FILE_EDIT_TOOLS.has(name) || name === 'Read') {
     const p = str(input.file_path ?? input.notebook_path)
     if (p) paths.push(p)

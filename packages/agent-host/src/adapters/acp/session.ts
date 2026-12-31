@@ -8,7 +8,7 @@ import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
 import { conversationGone, type ToolStart } from '../core/tool-process.js'
 import { imageEventFromDisk } from '../images.js'
-import { askRefused, CardIds, isCommand, PendingCards } from '../session-kit.js'
+import { askRefused, CardIds, isCommand, PendingCards, runsShell } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
@@ -567,7 +567,7 @@ class AcpWire implements ToolWire {
   private watchCommands(e: NormalizedEvent): void {
     const proc = this.io.process
     if (!proc.noteTree) return
-    if (e.type === 'tool_call' && e.summary.tool === 'Bash') {
+    if (e.type === 'tool_call' && runsShell(e.summary.tool)) {
       this.commandsRunning.add(e.callId)
       void proc.noteTree()
       if (!this.treeClock) {

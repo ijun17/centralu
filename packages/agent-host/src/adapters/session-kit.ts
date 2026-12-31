@@ -23,6 +23,10 @@ export const noTurnFrom = (label: string): string => `got no turn from ${label}`
 
 export const isCommand = (input: string): boolean => /^\/[\w:.-]+(\s|$)/.test(input)
 
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
+
+export const runsShell = (tool: string): boolean => SHELL_TOOLS.has(tool)
+
 export function askRefused(sessionId: string, agent: string, asked: string, params: unknown): NormalizedEvent {
   const { reason, message, command, questions } = asObj(params)
   const said = [reason, message, command, ...(Array.isArray(questions) ? questions.map((q) => asObj(q).question) : [])].map((word) => str(word)).filter(Boolean).join(' ')
