@@ -187,6 +187,6 @@ export function shiftPartLines(note: string, by: number): string {
   if (end < 0) return note
   const table = note
     .slice(at, end)
-    .replace(/^(\| .+ \| )(\d+)–(\d+)( \|)$/gm, (_row, lead: string, from: string, to: string, tail: string) => `${lead}${Number(from) + by}–${Number(to) + by}${tail}`)
+    .replace(/^(\| .+ \| )(\d+)\u2013(\d+)( \|)$/gm, (_row, lead: string, from: string, to: string, tail: string) => `${lead}${Number(from) + by}–${Number(to) + by}${tail}`)
   return note.slice(0, at) + table + note.slice(end)
 }
