@@ -3,9 +3,9 @@ use serde_json::json;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use centralu_keeper_core::keeper::test_support::temp_path as temp;
+use centralu_keeper_core::os::test_support::{temp_dir as temp, TempDir};
 
-fn resources(version: u64, exe: &str, pinned: bool) -> PathBuf {
+fn resources(version: u64, exe: &str, pinned: bool) -> TempDir {
     let r = temp("res");
     let app = r.join("shell").join(install::SHELL_APP);
     fs::create_dir_all(app.join("Contents/MacOS")).unwrap();

@@ -6,8 +6,6 @@ pub mod keys;
 pub mod window_peer;
 pub mod server;
 pub mod source;
-#[cfg(any(test, feature = "test-support"))]
-pub mod test_support;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -45,10 +43,19 @@ pub fn log_path(data: &Path) -> PathBuf {
     data.join("keeper.log")
 }
 
+const MAX_LOG_BYTES: u64 = 8 * 1024 * 1024;
+
+fn open_log(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    if std::fs::metadata(path).is_ok_and(|m| m.len() >= MAX_LOG_BYTES) {
+        let _ = std::fs::rename(path, path.with_extension("log.1"));
+    }
+    std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(path)
+}
+
 pub fn log_line(data: &Path, tag: &str, msg: &str) {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(log_path(data)) {
+    if let Ok(mut f) = open_log(&log_path(data)) {
         let _ = writeln!(f, "{}", stamped(tag, msg));
     }
 }

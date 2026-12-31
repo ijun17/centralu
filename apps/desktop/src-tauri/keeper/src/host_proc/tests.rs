@@ -1,6 +1,7 @@
 use super::node::*;
 #[cfg(unix)]
 use crate::os::{ask_shell, pid_alive, probe_login_shell, signal_target};
+use crate::os::test_support::temp_dir;
 use crate::os::ShellAnswer;
 use crate::start_plan::Os;
 use super::*;
@@ -243,8 +244,8 @@ fn a_host_launched_while_quitting_is_stopped_at_once() {
     impl StatusSink for Quiet {
         fn status(&self, _: &HostStatus) {}
     }
-    let file = std::env::temp_dir().join(format!("cc-host-launch-race-{}", std::process::id()));
-    let _ = std::fs::remove_file(&file);
+    let dir = temp_dir("launch-race");
+    let file = dir.join("said");
     let (release, wait) = mpsc::channel::<()>();
     let wait = Mutex::new(wait);
     let entered = Arc::new(AtomicBool::new(false));
@@ -281,7 +282,6 @@ fn a_host_launched_while_quitting_is_stopped_at_once() {
     if let Some(pid) = pid.filter(|_| running) {
         unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
     }
-    let _ = std::fs::remove_file(&file);
     assert!(!watching && !running, "a host started while quitting runs on (pid {pid:?}, watched: {watching})");
 }
 
@@ -294,8 +294,8 @@ fn a_host_is_asked_to_stop_for_an_update_and_not_started_again() {
         fn status(&self, _: &HostStatus) {}
     }
     let run = |name: &str, script: &str, wait: Duration| {
-        let file = std::env::temp_dir().join(format!("cc-host-stop-update-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_file(&file);
+        let dir = temp_dir(&format!("stop-update-{name}"));
+        let file = dir.join("said");
         let launches = Arc::new(AtomicU32::new(0));
         let launcher: Launcher = {
             let (launches, file, script) = (launches.clone(), file.to_string_lossy().to_string(), script.to_string());
@@ -318,7 +318,6 @@ fn a_host_is_asked_to_stop_for_an_update_and_not_started_again() {
             thread::sleep(Duration::from_millis(10));
         }
         let (told, running, launched) = (std::fs::read_to_string(&file).unwrap_or_default(), sup.is_running(), launches.load(Ordering::SeqCst));
-        let _ = std::fs::remove_file(&file);
         (told, took, running, launched)
     };
 
@@ -403,7 +402,8 @@ fn picks_the_marked_lines_only() {
 
 #[test]
 fn the_path_goes_only_to_the_start_that_asked_the_shell_so_a_later_host_asks_it_again() {
-    let node = fake_node("v99.0.0", "cc-test-node-hands-path");
+    let dir = temp_dir("node");
+    let node = fake_node(&dir, "v99.0.0");
     let cache = std::sync::OnceLock::new();
     let first = resolve_with(&cache, None, || ShellAnswer { node: Some(node.clone()), path: Some("/shell/bin".into()) }).unwrap();
     let search = first.search.clone();
@@ -417,7 +417,8 @@ fn the_path_goes_only_to_the_start_that_asked_the_shell_so_a_later_host_asks_it_
 
 #[test]
 fn the_node_of_the_last_start_is_not_asked_for_its_version_again_and_spares_the_shell_where_one_is_asked() {
-    let node = fake_node("v18.0.0", "cc-test-node-of-the-last-start");
+    let dir = temp_dir("node");
+    let node = fake_node(&dir, "v18.0.0");
     let known = Path::new(&node).canonicalize().unwrap();
     let cache = std::sync::OnceLock::new();
     if Os::current() == Os::Windows {
@@ -438,10 +439,8 @@ fn a_remembered_node_whose_host_never_got_ready_is_forgotten_and_one_that_did_is
     impl StatusSink for Quiet {
         fn status(&self, _: &HostStatus) {}
     }
-    let data = std::env::temp_dir().join(format!("cc-node-forgotten-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&data);
-    std::fs::create_dir_all(&data).unwrap();
-    let node = fake_node("v99.0.0", "cc-test-node-forgotten");
+    let data = temp_dir("node-forgotten");
+    let node = fake_node(&data, "v99.0.0");
     let said = serde_json::json!({ "node": { "path": node, "version": "v99.0.0" } }).to_string();
     let remembered = RememberedNode::in_folder(&data);
     let ready = r#"echo '{"ready":true,"port":1,"token":"t"}'"#;
@@ -469,7 +468,6 @@ fn a_remembered_node_whose_host_never_got_ready_is_forgotten_and_one_that_did_is
     };
     assert_eq!(known_at_each_launch("exit 1"), [true, false]);
     assert_eq!(known_at_each_launch(&format!("{ready}; exit 1")), [true, true]);
-    let _ = std::fs::remove_dir_all(&data);
 }
 
 fn path_the_host_gets(node: FoundNode) -> Option<std::ffi::OsString> {
@@ -493,17 +491,16 @@ fn compares_versions_as_numbers_not_text() {
     assert_eq!(version_parts(""), Vec::<u32>::new());
 }
 
-fn fake_node(version: &str, name: &str) -> String {
-    let name = format!("{name}-{}", std::process::id());
+fn fake_node(dir: &Path, version: &str) -> String {
     #[cfg(windows)]
     {
-        let path = std::env::temp_dir().join(format!("{name}.cmd"));
+        let path = dir.join(format!("{version}.cmd"));
         std::fs::write(&path, format!("@echo {version}\r\n")).unwrap();
         path.to_string_lossy().to_string()
     }
     #[cfg(not(windows))]
     {
-        let path = std::env::temp_dir().join(name).to_string_lossy().to_string();
+        let path = dir.join(version).to_string_lossy().to_string();
         write_script_through_a_child_so_no_forking_test_thread_holds_it_open(&format!("#!/bin/sh\necho {version}\n"), &path);
         path
     }
@@ -519,7 +516,8 @@ pub(crate) fn write_script_through_a_child_so_no_forking_test_thread_holds_it_op
 
 #[test]
 fn rejects_a_node_that_is_too_old() {
-    let path = fake_node("v20.11.1", "cc-test-node-old");
+    let dir = temp_dir("node");
+    let path = fake_node(&dir, "v20.11.1");
     let err = check_node_version(&path).unwrap_err();
     assert!(err.contains("or newer is required"), "{err}");
     assert!(err.contains("v20.11.1"), "{err}");
@@ -527,14 +525,16 @@ fn rejects_a_node_that_is_too_old() {
 
 #[test]
 fn accepts_a_node_that_is_new_enough() {
-    let path = fake_node("v22.14.0", "cc-test-node-ok");
+    let dir = temp_dir("node");
+    let path = fake_node(&dir, "v22.14.0");
     assert_eq!(check_node_version(&path), Ok(path));
 }
 
 #[test]
 fn rejects_a_22_below_the_floor_and_names_it() {
+    let dir = temp_dir("node");
     for old in ["v22.12.0", "v22.13.1", "v22.0.0"] {
-        let path = fake_node(old, "cc-test-node-22-old");
+        let path = fake_node(&dir, old);
         let err = check_node_version(&path).unwrap_err();
         assert!(err.contains(&format!("Node {} or newer is required", floor_text(min_node().unwrap()))), "{err}");
         assert!(err.contains(old), "{err}");
@@ -588,20 +588,22 @@ fn a_package_json_with_no_usable_floor_is_a_sentence_naming_it_not_a_panic() {
 
 #[test]
 fn a_prerelease_of_the_floor_is_below_it_and_unreadable_output_is_let_through() {
-    let at_floor = fake_node("v22.14.0-rc.1", "cc-test-node-rc-at");
+    let dir = temp_dir("node");
+    let at_floor = fake_node(&dir, "v22.14.0-rc.1");
     assert!(check_node_version(&at_floor).unwrap_err().contains("v22.14.0-rc.1"));
-    let below = fake_node("v22.13.1-rc.1", "cc-test-node-rc-below");
+    let below = fake_node(&dir, "v22.13.1-rc.1");
     assert!(check_node_version(&below).unwrap_err().contains("v22.13.1-rc.1"));
-    let above = fake_node("v22.15.0-rc.1", "cc-test-node-rc-above");
+    let above = fake_node(&dir, "v22.15.0-rc.1");
     assert_eq!(check_node_version(&above), Ok(above.clone()));
     assert_eq!(version_parts("v22.14.0-rc.1+build5"), vec![22, 14, 0]);
-    let garbage = fake_node("Segmentation fault", "cc-test-node-garbage");
+    let garbage = fake_node(&dir, "Segmentation fault");
     assert_eq!(check_node_version(&garbage), Ok(garbage.clone()));
 }
 
 #[test]
 fn passes_when_the_version_cannot_be_read() {
-    let path = fake_node("banana", "cc-test-node-weird");
+    let dir = temp_dir("node");
+    let path = fake_node(&dir, "banana");
     assert_eq!(check_node_version(&path), Ok(path));
 }
 
@@ -628,14 +630,16 @@ fn finds_the_node_this_shell_knows() {
 
 #[test]
 fn moves_on_when_the_shell_node_is_too_old() {
-    let old = fake_node("v18.20.4", "cc-test-node-shell-old");
-    let new = fake_node("v22.15.0", "cc-test-node-brew-new");
+    let dir = temp_dir("node");
+    let old = fake_node(&dir, "v18.20.4");
+    let new = fake_node(&dir, "v22.15.0");
     assert_eq!(pick_node(Some(old), vec![new.clone()], check_node_version), Ok(new));
 }
 
 #[test]
 fn explains_the_old_version_when_there_is_nothing_newer() {
-    let old = fake_node("v18.20.4", "cc-test-node-only-old");
+    let dir = temp_dir("node");
+    let old = fake_node(&dir, "v18.20.4");
     let err = pick_node(Some(old), vec!["/nope/node".into()], check_node_version).unwrap_err();
     assert!(err.contains("v18.20.4"), "{err}");
     assert!(!err.contains("Could not find"), "{err}");
@@ -701,7 +705,8 @@ fn a_relative_path_entry_is_never_searched() {
 
 #[test]
 fn falls_back_to_a_real_path_when_the_shell_says_nothing() {
-    let ok = fake_node("v22.14.0", "cc-test-node-fallback");
+    let dir = temp_dir("node");
+    let ok = fake_node(&dir, "v22.14.0");
     assert_eq!(pick_node(None, vec!["/nope/node".into(), ok.clone()], check_node_version), Ok(ok));
 }
 
@@ -729,8 +734,8 @@ fn says_where_it_looked_when_there_is_no_node() {
 #[cfg(unix)]
 #[test]
 fn a_host_is_stopped_pid_first_then_its_group_with_stdin_held() {
-    let file = std::env::temp_dir().join(format!("cc-host-stop-order-{}", std::process::id()));
-    let _ = std::fs::remove_file(&file);
+    let dir = temp_dir("stop-order");
+    let file = dir.join("said");
     let script = r#"
         exec 3<&0
         ( trap '' TERM; read x <&3; echo eof >> "$F" ) &
@@ -770,7 +775,6 @@ fn a_host_is_stopped_pid_first_then_its_group_with_stdin_held() {
     until("member-term");
     until("eof");
     let lines: Vec<String> = read().lines().map(str::to_string).filter(|l| l != "ready").collect();
-    let _ = std::fs::remove_file(&file);
     assert_eq!(lines.first().map(String::as_str), Some("leader-term"), "the host's pid first: {lines:?}");
     assert!(lines.iter().any(|l| l == "member-term"), "the group gets TERM in the end: {lines:?}");
     assert!(during.contains("leader-term"), "{during:?}");
@@ -853,8 +857,8 @@ fn a_windows_tree_is_not_ended_by_a_pid_once_its_host_has_ended_since_the_pid_ma
 #[cfg(unix)]
 #[test]
 fn the_token_is_the_first_line_on_the_hosts_stdin_and_never_printed() {
-    let file = std::env::temp_dir().join(format!("cc-test-token-line-{}", std::process::id()));
-    let _ = std::fs::remove_file(&file);
+    let dir = temp_dir("token-line");
+    let file = dir.join("said");
     let launch = HostLaunch {
         program: "/bin/sh".into(),
         args: vec!["-c".into(), "read line; echo \"$line\" > \"$F\"; env > \"$F.env\"".into()],
@@ -873,8 +877,6 @@ fn the_token_is_the_first_line_on_the_hosts_stdin_and_never_printed() {
     assert!(!std::fs::read_to_string(file.with_extension("env")).unwrap().contains("tok-0123"), "not in the environment");
     let _ = child.kill();
     let _ = child.wait();
-    let _ = std::fs::remove_file(&file);
-    let _ = std::fs::remove_file(file.with_extension("env"));
 }
 
 #[cfg(unix)]
@@ -942,8 +944,7 @@ fn the_waits_for_a_host_cover_its_own_shutdown_bound() {
 #[test]
 fn a_bundle_starts_with_the_heap_flags_its_bundle_info_names_and_no_others() {
     let cases: serde_json::Value = serde_json::from_str(include_str!("../../../../../../tooling/fixtures/node-flags.json")).unwrap();
-    let dir = std::env::temp_dir().join(format!("cc-node-flags-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = temp_dir("node-flags");
     let main = dir.join("main.mjs");
     let script_and_own = [main.to_string_lossy().to_string(), "--port".into(), "0".into(), "--watch-parent".into(), "--extra".into()];
     for case in cases["cases"].as_array().unwrap() {
@@ -955,5 +956,4 @@ fn a_bundle_starts_with_the_heap_flags_its_bundle_info_names_and_no_others() {
     }
     std::fs::remove_file(dir.join("bundle-info.json")).unwrap();
     assert_eq!(bundled_args(&main, &["--extra".into()]), script_and_own);
-    std::fs::remove_dir_all(&dir).unwrap();
 }

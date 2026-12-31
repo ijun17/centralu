@@ -482,15 +482,29 @@ fn rename_that_replaces_a_destination_appearing_after_the_existence_check(from: 
 mod tests {
     use super::*;
 
-    fn temp(tag: &str) -> PathBuf {
-        let p =
-            std::env::temp_dir().join(format!("content-verify-unit-{tag}-{}", std::process::id()));
-        let _ = remove_content(&p);
-        fs::create_dir_all(&p).unwrap();
-        p
+    struct Temp(PathBuf);
+
+    impl std::ops::Deref for Temp {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
     }
 
-    fn one_file_source(tag: &str) -> (PathBuf, Manifest, OwnedFd) {
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = remove_content(self);
+        }
+    }
+
+    fn temp(tag: &str) -> Temp {
+        let t = Temp(std::env::temp_dir().join(format!("content-verify-unit-{tag}-{}", std::process::id())));
+        let _ = remove_content(&t);
+        fs::create_dir_all(&*t).unwrap();
+        t
+    }
+
+    fn one_file_source(tag: &str) -> (Temp, Manifest, OwnedFd) {
         let t = temp(tag);
         fs::create_dir(t.join("src")).unwrap();
         fs::write(t.join("src/a"), b"a").unwrap();
@@ -505,7 +519,7 @@ mod tests {
         (t, manifest, root)
     }
 
-    fn filled(tag: &str) -> (PathBuf, Manifest, PathBuf) {
+    fn filled(tag: &str) -> (Temp, Manifest, PathBuf) {
         let (t, manifest, root) = one_file_source(tag);
         let partial = t.join(".dest.partial");
         DirBuilder::new().mode(0o700).create(&partial).unwrap();
@@ -528,7 +542,6 @@ mod tests {
         .unwrap();
         assert_eq!(mode(&moved), 0o555, "the folder that was filled stayed writable");
         assert_eq!(mode(&dest), 0o700, "the folder swapped in at the destination was changed");
-        remove_content(&t).unwrap();
     }
 
     #[test]
@@ -542,17 +555,15 @@ mod tests {
         });
         assert!(matches!(result, Err(Error::CopyMismatch(ref n)) if n == "planted"), "{result:?}");
         assert!(dest.join("planted").exists(), "a folder that is not the copy was removed");
-        remove_content(&t).unwrap();
     }
 
     #[test]
     fn the_staging_folder_is_hidden_beside_the_destination_and_private_to_its_owner() {
         let t = temp("staging");
         let staging = make_partial_dir(&t.join("dest")).unwrap();
-        assert_eq!(staging.parent(), Some(t.as_path()));
+        assert_eq!(staging.parent(), Some(&*t));
         assert!(staging.file_name().unwrap().to_string_lossy().starts_with(".dest.partial-"), "{}", staging.display());
         assert_eq!(mode(&staging), 0o700);
-        remove_content(&t).unwrap();
     }
 
     #[test]
@@ -562,7 +573,6 @@ mod tests {
         DirBuilder::new().mode(0o700).create(&partial).unwrap();
         let result = fill(&root, &manifest, &partial, b"{}", b"{}", &|p: &Path| fs::remove_file(p.join("a")).unwrap());
         assert!(matches!(result, Err(ref e) if e.reads_the_source()), "{result:?}");
-        remove_content(&t).unwrap();
     }
 
     #[test]
@@ -599,7 +609,6 @@ mod tests {
         let ok = t.join("partial");
         DirBuilder::new().mode(0o700).create(&ok).unwrap();
         fill(&root, &manifest, &ok, b"{}", b"{}", &|_| ()).unwrap();
-        remove_content(&t).unwrap();
     }
 
     #[test]
@@ -655,7 +664,6 @@ mod tests {
                     assert_eq!(&fs::read(dest.join(path)).unwrap(), bytes);
                 }
                 assert!(!partial.exists());
-                remove_content(&t).unwrap();
             }
         }
     }
@@ -692,7 +700,6 @@ mod tests {
             !t.join("dest").exists(),
             "the refused copy was left in place"
         );
-        remove_content(&t).unwrap();
     }
 
     #[test]
@@ -709,6 +716,5 @@ mod tests {
         fs::remove_dir(t.join("to")).unwrap();
         rename_no_replace(&t.join("from"), &t.join("to")).unwrap();
         assert_eq!(fs::read(t.join("to/x")).unwrap(), b"x");
-        remove_content(&t).unwrap();
     }
 }

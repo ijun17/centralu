@@ -300,6 +300,8 @@ pub fn utc_now() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::os::test_support::temp_dir;
+    use std::path::Path;
     use std::os::unix::io::IntoRawFd;
 
     fn a_process_that_locks_the_file_itself_so_no_other_child_of_this_one_holds_a_copy(path: &Path) -> std::process::Child {
@@ -323,7 +325,8 @@ mod tests {
 
     #[test]
     fn a_second_lock_on_the_same_file_is_refused_until_the_process_with_the_first_is_gone() {
-        let path = std::env::temp_dir().join(format!("cc-keeper-lock-test-{}", std::process::id()));
+        let dir = temp_dir("lock");
+        let path = dir.join("keeper.lock");
         let second = File::create(&path).unwrap();
         let mut holder = a_process_that_locks_the_file_itself_so_no_other_child_of_this_one_holds_a_copy(&path);
         let while_held = try_lock(&second).unwrap();
@@ -331,7 +334,6 @@ mod tests {
         holder.wait().unwrap();
         assert!(!while_held, "a second open file description is refused");
         assert!(try_lock(&second).unwrap(), "released when the holder goes away");
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
@@ -358,8 +360,7 @@ mod tests {
         assert!(!pid_alive(pid), "a reaped child is gone");
     }
 
-    fn fake_shell(name: &str, body: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("cc-keeper-probe-{}", std::process::id()));
+    fn fake_shell(dir: &Path, name: &str, body: &str) -> String {
         let path = dir.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let path = path.to_string_lossy().to_string();
@@ -373,9 +374,10 @@ mod tests {
 
     #[test]
     fn a_real_shell_answers_both_questions_in_one_run_with_the_path_its_configuration_made() {
-        let node = fake_shell("bin-node/node", "exit 0");
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "bin-node/node", "exit 0");
         let bin = std::path::Path::new(&node).parent().unwrap().display().to_string();
-        let shell = fake_shell("adds-a-folder", &format!("PATH=\"$PATH:{bin}\"\nshift\neval \"$1\""));
+        let shell = fake_shell(&dir, "adds-a-folder", &format!("PATH=\"$PATH:{bin}\"\nshift\neval \"$1\""));
         let got = probe_shell(&shell, PROBE_TIMEOUT);
         assert!(got.node.is_some(), "{got:?}");
         assert_eq!(got.path, Some(format!("{}:{bin}", std::env::var("PATH").unwrap())));
@@ -383,17 +385,19 @@ mod tests {
 
     #[test]
     fn text_a_configuration_leaves_without_a_line_end_hides_no_answer() {
-        let node = fake_shell("bin-after-text/node", "exit 0");
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "bin-after-text/node", "exit 0");
         let bin = std::path::Path::new(&node).parent().unwrap().display().to_string();
-        let shell = fake_shell("leaves-a-line-open", &format!("printf 'hi'\nPATH=\"{bin}:$PATH\"\nshift\neval \"$1\""));
+        let shell = fake_shell(&dir, "leaves-a-line-open", &format!("printf 'hi'\nPATH=\"{bin}:$PATH\"\nshift\neval \"$1\""));
         let path = format!("{bin}:{}", std::env::var("PATH").unwrap());
         assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), Some(&path)));
     }
 
     #[test]
     fn a_path_that_is_not_text_is_left_to_the_host_and_costs_no_node() {
-        let node = fake_shell("node-beside-bytes", "exit 0");
-        let shell = fake_shell("bytes", &format!("echo \"__CC_NODE__:{node}\"\nprintf '__CC_PATH__:/a\\377\\n'"));
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "node-beside-bytes", "exit 0");
+        let shell = fake_shell(&dir, "bytes", &format!("echo \"__CC_NODE__:{node}\"\nprintf '__CC_PATH__:/a\\377\\n'"));
         assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), None));
     }
 
@@ -407,15 +411,17 @@ mod tests {
 
     #[test]
     fn the_node_the_login_shell_names_is_found_whatever_else_it_prints() {
-        let node = fake_shell("node", "exit 0");
-        let shell = fake_shell("knows-node", &format!("echo 'noise from a .zshrc'\necho \"__CC_NODE__:{node}\"\necho '__CC_PATH__:/a:/b c'\necho 'more noise'"));
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "node", "exit 0");
+        let shell = fake_shell(&dir, "knows-node", &format!("echo 'noise from a .zshrc'\necho \"__CC_NODE__:{node}\"\necho '__CC_PATH__:/a:/b c'\necho 'more noise'"));
         assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), Some("/a:/b c")));
     }
 
     #[test]
     fn the_answer_does_not_wait_for_a_background_process_holding_the_output() {
-        let node = fake_shell("node-bg", "exit 0");
-        let shell = fake_shell("leaves-a-job", &format!("echo \"__CC_NODE__:{node}\"\necho '__CC_PATH__:/a'\nsleep 4 &"));
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "node-bg", "exit 0");
+        let shell = fake_shell(&dir, "leaves-a-job", &format!("echo \"__CC_NODE__:{node}\"\necho '__CC_PATH__:/a'\nsleep 4 &"));
         let began = std::time::Instant::now();
         assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(2)), answer(Some(node), Some("/a")));
         assert!(began.elapsed() < std::time::Duration::from_secs(1), "{:?}", began.elapsed());
@@ -423,7 +429,8 @@ mod tests {
 
     #[test]
     fn a_shell_that_never_answers_is_cut_off_at_the_bound() {
-        let shell = fake_shell("hangs", "exec sleep 30");
+        let dir = temp_dir("probe");
+        let shell = fake_shell(&dir, "hangs", "exec sleep 30");
         let began = std::time::Instant::now();
         assert_eq!(probe_shell(&shell, std::time::Duration::from_millis(300)), ShellAnswer::default());
         assert!(began.elapsed() < std::time::Duration::from_secs(3), "{:?}", began.elapsed());
@@ -431,8 +438,9 @@ mod tests {
 
     #[test]
     fn a_shell_configuration_is_told_it_has_a_dumb_terminal_under_ci_so_it_prompts_for_nothing() {
-        let node = fake_shell("node-quiet", "exit 0");
-        let shell = fake_shell("prompts", &format!("[ \"$TERM\" = dumb ] && [ \"$CI\" = 1 ] || exec sleep 30\necho \"__CC_NODE__:{node}\""));
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "node-quiet", "exit 0");
+        let shell = fake_shell(&dir, "prompts", &format!("[ \"$TERM\" = dumb ] && [ \"$CI\" = 1 ] || exec sleep 30\necho \"__CC_NODE__:{node}\""));
         assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), answer(Some(node), None));
     }
 
@@ -446,14 +454,11 @@ mod tests {
     #[test]
     fn a_socket_bound_under_the_mask_is_born_private_with_no_window_before_a_chmod() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("cc-keeper-umask-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = temp_dir("umask");
         let sock = dir.join("keeper.sock");
-        let _ = std::fs::remove_file(&sock);
         let listener = with_umask(0o077, || std::os::unix::net::UnixListener::bind(&sock)).unwrap();
         let mode = std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
         drop(listener);
-        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(mode & 0o077, 0, "the socket was born {mode:o}");
     }
 
@@ -466,8 +471,9 @@ mod tests {
 
     #[test]
     fn a_shell_that_job_control_would_stop_still_answers() {
-        let node = fake_shell("node-ttou", "exit 0");
-        let shell = fake_shell("ttou", &format!("kill -TTOU $$\necho \"__CC_NODE__:{node}\""));
+        let dir = temp_dir("probe");
+        let node = fake_shell(&dir, "node-ttou", "exit 0");
+        let shell = fake_shell(&dir, "ttou", &format!("kill -TTOU $$\necho \"__CC_NODE__:{node}\""));
         assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), answer(Some(node), None));
     }
 

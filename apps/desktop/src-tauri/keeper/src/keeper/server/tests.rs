@@ -1,5 +1,6 @@
 use super::*;
 use crate::host_proc::HostInfo;
+use crate::os::test_support::temp_dir;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
@@ -53,7 +54,8 @@ fn a_built_host_needs_the_app_version_and_the_keeper_reports_it() {
 
 #[test]
 fn a_keeper_told_a_built_host_without_the_app_version_does_not_start() {
-    let base = std::env::temp_dir().join(format!("ckr-usage-{}", std::process::id()));
+    let dir = temp_dir("usage");
+    let base = dir.join("base");
     fs::write(&base, b"a file, not a folder").unwrap();
     let data = base.join("data");
     let args = |extra: &[&str]| -> Vec<String> {
@@ -66,14 +68,11 @@ fn a_keeper_told_a_built_host_without_the_app_version_does_not_start() {
     assert_eq!(run(&args(&[])), EXIT_USAGE);
     assert_eq!(run(&args(&["--app-version", "  "])), EXIT_USAGE);
     assert_eq!(run(&args(&["--app-version", "0.2.0-beta.4"])), 1);
-    let _ = fs::remove_file(&base);
 }
 
 #[test]
 fn a_data_folder_too_deep_for_the_keepers_socket_is_refused_by_name_before_anything_is_created() {
-    let base = PathBuf::from(format!("/tmp/ckr-deep-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).unwrap();
+    let base = temp_dir("deep");
     let folder_whose_socket_is = |bytes: usize| {
         let folder = base.join("d".repeat(bytes + 1 - socket_path(&base.join("d")).as_os_str().len()));
         assert_eq!(socket_path(&folder).as_os_str().len(), bytes);
@@ -94,7 +93,6 @@ fn a_data_folder_too_deep_for_the_keepers_socket_is_refused_by_name_before_anyth
     let args: Vec<String> = ["centralu-keeper", "--data-dir", too_deep.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
     assert_eq!(run(&args), EXIT_NO_SOCKET);
     assert!(!too_deep.exists(), "the keeper made the data folder before finding its socket could not be bound there");
-    let _ = fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -139,9 +137,7 @@ fn push_until_closed(k: &Arc<Keeper>) {
 
 #[test]
 fn a_window_whose_status_push_fails_is_closed_and_detached() {
-    let data = PathBuf::from(format!("/tmp/cck-push-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("push");
     let k = test_keeper(&data);
     let (window, keeper_end) = UnixStream::pair().unwrap();
     add_test_window(&k, keeper_end);
@@ -154,7 +150,6 @@ fn a_window_whose_status_push_fails_is_closed_and_detached() {
     assert_eq!(k.state.lock().unwrap().attached, 0, "the window still counts as attached");
     assert!(k.state.lock().unwrap().subscribers.is_empty());
     drop(window);
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
@@ -162,9 +157,7 @@ fn a_closed_window_is_waited_for_with_background_mode_off() {
     if super::super::accept::own_process::rerun("keeper::server::tests::a_closed_window_is_waited_for_with_background_mode_off").is_some() {
         return;
     }
-    let data = PathBuf::from(format!("/tmp/cck-regrace-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("regrace");
     let k = test_keeper(&data);
     k.state.lock().unwrap().settings.background = false;
     let (window, keeper_end) = UnixStream::pair().unwrap();
@@ -185,15 +178,12 @@ fn a_closed_window_is_waited_for_with_background_mode_off() {
     assert!(k.state.lock().unwrap().reattach_until.is_none(), "a window back spends the grace");
     std::mem::forget(again);
     drop(window);
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
 fn a_window_that_stops_reading_holds_up_no_push() {
     use std::io::{BufRead, BufReader};
-    let data = PathBuf::from(format!("/tmp/cck-nonblock-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("nonblock");
     let k = test_keeper(&data);
     let (stuck, keeper_end) = UnixStream::pair().unwrap();
     add_test_window(&k, keeper_end);
@@ -223,7 +213,6 @@ fn a_window_that_stops_reading_holds_up_no_push() {
     }
     let reached = got.load(Ordering::SeqCst);
     drop(stuck);
-    let _ = fs::remove_dir_all(&data);
     assert!(slowest < WINDOW_WRITE_TIMEOUT / 2, "a push held the state lock for {slowest:?}");
     assert!(reached > 0, "the window that reads got no status");
 }
@@ -239,8 +228,8 @@ fn a_host_gets_the_token_on_stdin() {
 
 #[test]
 fn every_host_start_is_handed_a_token_of_its_own() {
-    let data = crate::keeper::test_support::temp_dir("own-token");
-    let k = test_keeper(&data.0);
+    let data = temp_dir("own-token");
+    let k = test_keeper(&data);
     let start = launcher(&k);
     let token = || start().unwrap().token.unwrap().0;
     let (first, second) = (token(), token());
@@ -303,9 +292,7 @@ fn ask(sock: &Path, req: &Value, want: usize) -> Vec<String> {
 
 #[test]
 fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
-    let data = PathBuf::from(format!("/tmp/cck-token-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("token");
     let k = keeper_with_a_host(&data);
     let sock = k.sock.clone();
     {
@@ -332,7 +319,6 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
     let st = k.state.lock().unwrap();
     assert!(st.attached == 0 && st.subscribers.is_empty(), "a refused process counts as a window");
     drop(st);
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
@@ -345,8 +331,7 @@ fn only_the_accepted_window_executable_gets_the_token() {
         println!("REPLY {}", json!(answers));
         return;
     }
-    let data = PathBuf::from(format!("/tmp/cck-named-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
+    let data = temp_dir("named");
     fs::create_dir_all(data.join("elsewhere")).unwrap();
     let k = keeper_with_a_host(&data);
     let sock = k.sock.clone();
@@ -382,7 +367,6 @@ fn only_the_accepted_window_executable_gets_the_token() {
     assert_eq!(to_renamed.len(), 2, "{to_renamed:?}");
     assert_eq!(to_renamed[0]["view"]["status"], json!({ "state": "ready" }));
     assert_eq!(to_renamed[1]["error"], json!(NOT_THIS_CENTRALU));
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
@@ -405,9 +389,7 @@ fn a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update() 
         let _ = std::io::Read::read(&mut j, &mut [0u8; 1]);
         return;
     }
-    let data = PathBuf::from(format!("/tmp/cck-replaced-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("replaced");
     let k = keeper_with_a_host(&data);
     {
         let k = k.clone();
@@ -465,7 +447,6 @@ fn a_window_whose_executable_an_update_replaced_can_still_stop_for_the_update() 
         let _ = c.kill();
         let _ = c.wait();
     }
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
@@ -494,9 +475,7 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
         let _ = std::io::Read::read(&mut j, &mut [0u8; 1]);
         return;
     }
-    let data = PathBuf::from(format!("/tmp/cck-reattach-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("reattach");
     let k = keeper_with_a_host(&data);
     {
         let k = k.clone();
@@ -550,7 +529,6 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
     assert_eq!(k.judge_window_for_update(&s), Ok(()), "the window that attached again after its executable was replaced");
     let _ = child.kill();
     let _ = child.wait();
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
@@ -619,9 +597,7 @@ fn stop_for_update_of(k: &Arc<Keeper>, host: u32, window: bool, wait: Duration) 
 
 #[test]
 fn a_stop_for_update_answers_once_the_host_is_gone_and_then_ends_the_keeper() {
-    let data = PathBuf::from(format!("/tmp/cck-sfu-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("sfu");
     let (k, told, host) = keeper_with_a_fake_host(
         &data,
         r#"while read l; do case "$l" in *'"op":"stop"'*'"forUpdate":true'*) echo update >> "$F"; sleep 0.5; exit 0;; esac; done"#,
@@ -633,14 +609,11 @@ fn a_stop_for_update_answers_once_the_host_is_gone_and_then_ends_the_keeper() {
     assert_eq!(fs::read_to_string(&told).unwrap_or_default().trim(), "update", "the host was not told it stops for an update");
     assert!(!k.sock.exists(), "the socket is still there: a window could reach a keeper on its way out");
     assert!(k.state.lock().unwrap().stopping && !k.sup.is_running());
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
 fn a_host_that_ignores_the_stop_for_an_update_is_terminated_once_the_wait_is_up() {
-    let data = PathBuf::from(format!("/tmp/cck-sfu-deaf-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("sfu-deaf");
     let (k, told, host) = keeper_with_a_fake_host(&data, r#"trap 'echo term >> "$F"; exit 0' TERM; while :; do sleep 0.05; done"#);
     let wait = Duration::from_millis(400);
     let (stopped, answer, host_alive, took) = stop_for_update_of(&k, host, true, wait);
@@ -649,14 +622,11 @@ fn a_host_that_ignores_the_stop_for_an_update_is_terminated_once_the_wait_is_up(
     assert!(took >= wait, "it did not wait for the host to take the line: {took:?}");
     assert_eq!(fs::read_to_string(&told).unwrap_or_default().trim(), "term", "the host was not stopped with TERM");
     assert!(!k.sup.is_running(), "the host was started again");
-    let _ = fs::remove_dir_all(&data);
 }
 
 #[test]
 fn a_stop_for_an_update_from_a_process_that_is_not_a_window_is_refused() {
-    let data = PathBuf::from(format!("/tmp/cck-sfu-nowin-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
+    let data = temp_dir("sfu-nowin");
     let (k, told, host) = keeper_with_a_fake_host(&data, "while :; do sleep 0.05; done");
     let _stops = StopsTheHost(k.clone());
     let sock = k.sock.clone();
@@ -668,7 +638,6 @@ fn a_stop_for_an_update_from_a_process_that_is_not_a_window_is_refused() {
     assert!(lines.first().is_some_and(|l| l.contains("window_only")), "{lines:?}");
     assert!(crate::os::pid_alive(host) && sock.exists() && !k.state.lock().unwrap().stopping, "something stopped");
     assert_eq!(fs::read_to_string(&told).unwrap_or_default(), "");
-    let _ = fs::remove_dir_all(&data);
 }
 
 fn serving(k: &Arc<Keeper>) -> PathBuf {
@@ -679,34 +648,34 @@ fn serving(k: &Arc<Keeper>) -> PathBuf {
 
 #[test]
 fn the_control_socket_is_bound_for_this_user_only() {
-    let data = crate::keeper::test_support::temp_dir("sock-mode");
-    let sock = data.0.join("keeper.sock");
+    let data = temp_dir("sock-mode");
+    let sock = data.join("keeper.sock");
     let _listener = bind_for_this_user_only_with_no_moment_open_to_others(&sock).unwrap();
     assert_eq!(fs::metadata(&sock).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
 #[test]
 fn the_control_socket_is_born_closed_to_others_before_any_chmod() {
-    let data = crate::keeper::test_support::temp_dir("sock-born");
-    let sock = data.0.join("keeper.sock");
+    let data = temp_dir("sock-born");
+    let sock = data.join("keeper.sock");
     let _listener = super::start::bind_born_closed_to_others(&sock).unwrap();
     assert_eq!(fs::metadata(&sock).unwrap().permissions().mode() & 0o077, 0, "others could reach the socket before its chmod");
 }
 
 #[test]
 fn the_state_file_a_person_reads_never_holds_the_token() {
-    let data = crate::keeper::test_support::temp_dir("state-file");
-    let k = keeper_with_a_host(&data.0);
+    let data = temp_dir("state-file");
+    let k = keeper_with_a_host(&data);
     k.write_state_file();
-    let written = fs::read_to_string(data.0.join("keeper.json")).unwrap();
+    let written = fs::read_to_string(data.join("keeper.json")).unwrap();
     assert!(!written.contains(TOKEN), "the token was written down: {written}");
 }
 
 #[test]
 fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
     use std::io::BufRead;
-    let data = crate::keeper::test_support::temp_dir("quiet-window");
-    let k = test_keeper(&data.0);
+    let data = temp_dir("quiet-window");
+    let k = test_keeper(&data);
     let this_process = std::process::id();
     k.state.lock().unwrap().known_windows.push(window_peer::Attached { pid: this_process, started: os::process_started(this_process).unwrap() });
     let mut window = UnixStream::connect(serving(&k)).unwrap();
@@ -722,8 +691,8 @@ fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
 
 #[test]
 fn a_host_that_does_not_say_it_stops_for_an_update_is_stopped_as_a_quit() {
-    let data = crate::keeper::test_support::temp_dir("swap-line");
-    let k = test_keeper(&data.0);
+    let data = temp_dir("swap-line");
+    let k = test_keeper(&data);
     let sink = sink(&k);
     assert!(sink.json_line(&json!({ "swap": { "stopsForUpdate": true } })));
     assert!(k.state.lock().unwrap().host_stops_for_update);
@@ -733,8 +702,8 @@ fn a_host_that_does_not_say_it_stops_for_an_update_is_stopped_as_a_quit() {
 
 #[test]
 fn a_connected_program_keeps_the_host_and_holds_no_update_back() {
-    let data = crate::keeper::test_support::temp_dir("program");
-    let k = test_keeper(&data.0);
+    let data = temp_dir("program");
+    let k = test_keeper(&data);
     let sink = sink(&k);
     k.state.lock().unwrap().ever_attached = true;
     let after = |hours: u64| idle_reason(&k, Instant::now() + Duration::from_secs(hours * 3600));
