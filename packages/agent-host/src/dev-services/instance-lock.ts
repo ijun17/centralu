@@ -129,7 +129,7 @@ export function lockConflictMessage(holder: Holder | number | null, lockPath: st
   const h: Holder | null = typeof holder === 'number' ? { pid: holder, started: null } : holder
   const since = typeof h?.at === 'number' ? `, since ${new Date(h.at).toISOString().replace(/\.\d{3}Z$/, 'Z')}` : ''
   return [
-    `[agent-host] Another Centralu is already using this data: ${holderName(h)} (pid ${h?.pid ?? 'unknown'}${since}).`,
+    `Another Centralu is already using this data: ${holderName(h)} (pid ${h?.pid ?? 'unknown'}${since}).`,
     '  Two hosts on the same folder will desync session lists.',
     `  ${holderAdvice(h, refusedServe)}`,
     `  Lock file: ${lockPath}`,

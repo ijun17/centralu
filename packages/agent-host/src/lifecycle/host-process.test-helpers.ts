@@ -59,8 +59,8 @@ export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Re
   return { p: host.child, ready: host.ready, exited: host.exited }
 }
 
-export function refusedHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}) {
-  return spawnSync(process.execPath, ['--import', 'tsx', MAIN, ...args], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s, extra) })
+export function refusedHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}, o: { preload?: string[]; input?: string } = {}) {
+  return spawnSync(process.execPath, [...(o.preload ?? []), '--import', 'tsx', MAIN, ...args], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s, extra), input: o.input })
 }
 
 export const settle = (ms: number) => new Promise((r) => setTimeout(r, ms))

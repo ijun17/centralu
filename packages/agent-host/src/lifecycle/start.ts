@@ -68,7 +68,7 @@ const realIo: RefusalIo = {
 }
 
 export function refuse(message: string, io: RefusalIo = realIo): void {
-  io.stderr(message)
+  io.stderr(`[agent-host] ${message}`)
   try {
     io.stdout(message)
   } catch {}
