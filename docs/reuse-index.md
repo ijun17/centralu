@@ -36,7 +36,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `centraluCallTitle` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>, c: NonNullable<ToolSummary['centralu']>): string` | centralu-calls.ts |
 | `centraluServer` | `(server: string): { app?: string } \| null` | centralu-calls.ts |
 | `centraluToolOfName` | `(name: string): string \| null` | centralu-calls.ts |
-| `chainRoot` | `(m: Pick<MailItem, 'id' \| 'rootId'>): string` | entities/mail.ts |
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
 | `closesCard` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
@@ -85,6 +84,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
+| `mergedList` | `<T extends z.ZodType>(row: T)` | machines.ts |
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |
 | `needsAnswer` | `(s: CardFacts): boolean` | session-state.ts |
 | `newAppIdProblem` | `(id: string, reservedIds: readonly string[] = RESERVED_APP_IDS): NewAppIdProblem \| null` | app-id.ts |
