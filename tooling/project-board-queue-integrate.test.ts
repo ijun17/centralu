@@ -55,7 +55,7 @@ const handOver = (branch: string, extra: Record<string, unknown> = {}) => ({ bra
 const integrateQuick = () => [ghCheck('full tier', 'skipped', 10), ghCheck('verify', 'success', 11), ghCheck('windows tests', 'success', 12)]
 const integrateBatch = (suite: number) => [suiteCheck('full tier', 'skipped', suite * 10, suite), suiteCheck('verify', 'success', suite * 10 + 1, suite), suiteCheck('windows tests', 'success', suite * 10 + 2, suite)]
 
-function integrateRuntime(repo: ReturnType<typeof integrateRepo>, branch: string, patch: Gh = {}, tmpDir = appTmp()) {
+function integrateRuntime(repo: ReturnType<typeof integrateRepo>, branch: string, patch: Gh = {}, tmpDir = appTmp(), checkout = repo.work) {
   const head = repo.heads[branch]!
   const one = `batch-${head}`
   mkdirSync(appTmp(), { recursive: true })
@@ -70,7 +70,7 @@ function integrateRuntime(repo: ReturnType<typeof integrateRepo>, branch: string
       on: { 'dispatch:queue/batch-1': { runs: { [one]: [ghRun('success', 1, one, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch', check_suite_id: 6000 })] }, checks: { [one]: integrateBatch(6000) } } },
       ...patch,
     }),
-    { ...FAST_LAND, PROJECT_BOARD_QUEUE_CHECKOUT: repo.work, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-gitconfig'), ...tmp },
+    { ...FAST_LAND, PROJECT_BOARD_QUEUE_CHECKOUT: checkout, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-gitconfig'), ...tmp },
     gitWrapper(fake.bin),
   )
 }
@@ -106,6 +106,19 @@ describe('the integrator lands an auto-tier branch without a pull request from i
     expect(g(repo.work, 'branch', '--show-current')).toBe('mine')
     expect(g(repo.work, 'status', '--porcelain')).toBe('M README.md')
     expect(g(repo.work, 'for-each-ref', 'refs/centralu-integrate')).toBe('')
+  })
+
+  it("refuses a branch that adds a private word anywhere in the repository, judged from a folder inside it like the app's own, with nothing opened or queued (#2787)", async () => {
+    const repo = integrateRepo({ 'docs/guide': { 'docs/guide.md': 'base\nread it on the moonbase\n' } })
+    integrateRuntime(repo, 'docs/guide', {}, appTmp(), join(repo.work, 'scripts'))
+    await call('edit_private_words', { add: ['Moonbase'] })
+    const r = await call('integrate', handOver('docs/guide'))
+    expect(r.isError).toBe(true)
+    expect(r.data).toMatchObject({ integrated: false, kind: 'words' })
+    expect(r.text).toMatch(/^Not integrated: docs\/guide adds words from the private list/)
+    expect(r.text.split('\n').slice(1)).toEqual(['docs/guide.md:2: "Moonbase"'])
+    expect(writes()).toEqual([])
+    expect(itemsOnDisk()).toEqual([])
   })
 
   it("refuses a branch that is not auto with the files and rules that put it there, judged by main's judge and rules, not the branch's", async () => {
