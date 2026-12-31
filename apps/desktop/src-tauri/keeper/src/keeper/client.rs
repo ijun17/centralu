@@ -1,6 +1,4 @@
-use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -166,7 +164,7 @@ pub fn launch_detached(exe: &Path, args: &[String], env: &[(String, String)], lo
 }
 
 pub fn spawn_detached(exe: &Path, args: &[String], env: &[(String, String)], log: &Path) -> io::Result<std::process::Child> {
-    let out = OpenOptions::new().create(true).append(true).mode(0o600).open(log)?;
+    let out = super::open_log(log)?;
     let err = out.try_clone()?;
     let mut cmd = Command::new(exe);
     cmd.args(args).stdin(Stdio::null()).stdout(out).stderr(err);
@@ -299,5 +297,29 @@ mod tests {
         let mut child = spawn_detached(Path::new("/bin/sh"), &["-c".into(), "exit 0".into()], &[], &log).unwrap();
         child.wait().unwrap();
         assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn a_log_at_its_limit_is_set_aside_by_the_next_that_opens_it_and_a_smaller_one_is_added_to() {
+        use crate::keeper::{log_line, log_path, MAX_LOG_BYTES};
+        let dir = temp_dir("log-limit");
+        let (log, aside) = (log_path(&dir), dir.join("keeper.log.1"));
+        let size = |path: &Path| std::fs::metadata(path).map(|m| m.len()).ok();
+        let grown_to = |bytes: u64| std::fs::File::create(&log).unwrap().set_len(bytes).unwrap();
+
+        grown_to(MAX_LOG_BYTES - 1);
+        log_line(&dir, "window", "added");
+        assert!(size(&log) > Some(MAX_LOG_BYTES) && size(&aside).is_none(), "{:?}", size(&log));
+        let full = size(&log);
+        log_line(&dir, "window", "first in the new file");
+        assert_eq!(size(&aside), full);
+        assert!(std::fs::read_to_string(&log).unwrap().ends_with(" [window] first in the new file\n"));
+
+        grown_to(MAX_LOG_BYTES);
+        let mut child = spawn_detached(Path::new("/bin/sh"), &["-c".into(), "echo started".into()], &[], &log).unwrap();
+        child.wait().unwrap();
+        assert_eq!(size(&aside), Some(MAX_LOG_BYTES), "one older file is kept, not two");
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "started\n");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
     }
 }

@@ -101,7 +101,7 @@ const privateFolder = opened ? privateDataFolderFor(opened.dbPath, opened.privat
 const madePrivate = privateFolder ? keepDataFolderPrivate(privateFolder) : []
 
 start.at('log')
-const stopLog = dbPath === ':memory:' ? () => {} : teeStderrToFile(hostLogPath(dirname(dbPath)))
+const stopLog = dbPath === ':memory:' ? () => {} : teeStderrToFile(hostLogPath(dirname(dbPath)), undefined, !launch.underKeeper)
 if (dbPath !== ':memory:') console.error(startupBanner({ build: BUILD, db: dbPath, pid: process.pid }))
 if (madePrivate.length > 0) console.error(`[agent-host] data folder made private: ${madePrivate.join(', ')}`)
 
