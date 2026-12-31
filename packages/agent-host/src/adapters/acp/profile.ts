@@ -96,7 +96,6 @@ export type AcpToolShape = {
   readonly background?: AcpBackground
   goalOf?(method: string, params: unknown): { conversation: string; goal: SessionGoal | null } | null
   readonly stopMeta?: Readonly<Record<string, unknown>>
-  readonly supportsModelOption?: boolean
   readonly reportsFolder?: string
   onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined

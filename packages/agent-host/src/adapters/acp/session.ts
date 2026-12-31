@@ -95,7 +95,6 @@ const TREE_NOTE_MS = 2_000
 const CANCELLED: PermissionOutcome = { outcome: { outcome: 'cancelled' } }
 
 export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
-  readonly updateSettings?: (settings: { model?: string | null; effort?: string | null }) => void
   readonly tellsReads: () => boolean
 
   constructor(
@@ -109,9 +108,10 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
       new AcpWire(opts, deps),
     )
     this.tellsReads = () => (deps.shape?.steer ?? deps.shape?.joinBy) !== undefined
-    if (deps.shape?.supportsModelOption) {
-      this.updateSettings = (s) => this.wire.updateSettings(s)
-    }
+  }
+
+  updateSettings(settings: { model?: string | null; effort?: string | null }): void {
+    this.wire.updateSettings(settings)
   }
 
   takeOpenedSettings(): { model: string | null; effort: string | null } | null {
@@ -225,13 +225,11 @@ class AcpWire implements ToolWire {
   private handleConfigOptions(options: OpenedSession['configOptions']): void {
     if (!options) return
     this.effortConfigId = effortOptionOf(options)?.id || this.effortConfigId
-    if (this.deps.shape?.supportsModelOption) {
-      this.current.model = currentModelOf(options) ?? this.current.model
-      this.current.effort = currentEffortOf(options) ?? this.current.effort
-      if (this.current.model !== null || this.current.effort !== null) this.openedSettings = { ...this.current }
-      const kept = this.deps.shape.onConfigOptions?.(options)
-      if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
-    }
+    this.current.model = currentModelOf(options) ?? this.current.model
+    this.current.effort = currentEffortOf(options) ?? this.current.effort
+    if (this.current.model !== null || this.current.effort !== null) this.openedSettings = { ...this.current }
+    const kept = this.deps.shape?.onConfigOptions?.(options)
+    if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
   }
 
   private async setConfigOption(key: keyof ToolSettings, value: string): Promise<boolean> {
@@ -263,7 +261,6 @@ class AcpWire implements ToolWire {
   }
 
   updateSettings(settings: { model?: string | null; effort?: string | null }): void {
-    if (!this.deps.shape?.supportsModelOption) return
     this.settingsPending++
     this.settingsQueue = this.settingsQueue
       .then(async () => {
@@ -370,7 +367,7 @@ class AcpWire implements ToolWire {
         this.costTotal = 0
         this.opts.runningCost?.keep(0)
       }
-      if (this.deps.shape?.supportsModelOption) await this.applySettings(resume ? this.openedWith : null)
+      await this.applySettings(resume ? this.openedWith : null)
       return { externalId: this.conversation }
     } catch (err) {
       throw this.openError(err)

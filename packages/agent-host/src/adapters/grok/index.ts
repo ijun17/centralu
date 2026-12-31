@@ -78,7 +78,6 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       background: GROK_BACKGROUND,
       goalOf: grokGoal,
       stopMeta: GROK_STOP,
-      supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {
         const rules = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
