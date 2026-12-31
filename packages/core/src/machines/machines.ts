@@ -1,21 +1,13 @@
-import { releaseOf, versionHold, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus, type StoppingChange } from '@cc/protocol/client'
+import { releaseOf, versionHold, turnsRunning, type HostActivity, type MachineInfo, type MachineStatus, type StoppingChange } from '@cc/protocol/client'
 
 type Placed = { machine?: string | null; unreachable?: boolean }
 
-type Reached = Pick<MachineInfo, 'status'> & Partial<Pick<MachineInfo, 'reach' | 'autoReconnect'>>
+type Reached = Pick<MachineInfo, 'reach'>
 
-export function machineReach(m: Reached): MachineReach {
-  if (m.reach) return m.reach
-  return m.status === 'connected' ? { reachable: true } : { reachable: false, ...(m.autoReconnect === false ? { waitsForPerson: true as const } : {}) }
-}
-
-const waitsForPerson = (m: Reached): boolean => {
-  const r = machineReach(m)
-  return !r.reachable && r.waitsForPerson === true
-}
+const waitsForPerson = ({ reach }: Reached): boolean => !reach.reachable && reach.waitsForPerson === true
 
 export function machineAway(machine: Reached | undefined): boolean {
-  return machine !== undefined && !machineReach(machine).reachable
+  return machine !== undefined && !machine.reach.reachable
 }
 
 export function isAway(row: Placed | undefined, machines: Readonly<Record<string, MachineInfo>>): boolean {
@@ -45,7 +37,7 @@ export type MachineProblem = {
   fix: string | null
 }
 
-export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' | 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' | 'autoReconnect' | 'reach'>>): MachineProblem | null {
+export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' | 'sshTarget' | 'reach'> & Partial<Pick<MachineInfo, 'shell' | 'autoReconnect'>>): MachineProblem | null {
   if (m.status === 'connected' || m.status === 'disconnected') return null
   const e = m.error ?? ''
   if ((m.status === 'connecting' || m.status === 'starting') && !e) return null

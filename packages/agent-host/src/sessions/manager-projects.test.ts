@@ -184,7 +184,7 @@ describe('the grid RPC speaks panels only (#288, #1143)', () => {
     await expect(rpc('grid.set', { sessionIds: [a.id] })).rejects.toThrow()
   })
 
-  it('saves panels and gets panels back, with or without `tagged`, which a beta.45 host needs', async () => {
+  it('saves panels and gets panels back', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
     const panels = [
@@ -193,7 +193,6 @@ describe('the grid RPC speaks panels only (#288, #1143)', () => {
       { kind: 'app', projectId: null, appId: 'notes' },
     ]
     expect(await rpc('grid.set', { panels })).toEqual(panels)
-    expect(await rpc('grid.get', { tagged: true })).toEqual(panels)
     expect(await rpc('grid.get', {})).toEqual(panels)
   })
 
@@ -210,7 +209,7 @@ describe('the grid RPC speaks panels only (#288, #1143)', () => {
       { kind: 'app', projectId: null, appId: 'notes' },
     ]
     expect(await rpc('grid.set', { panels })).toEqual(panels)
-    expect(await rpc('grid.get', { tagged: true })).toEqual(panels)
+    expect(await rpc('grid.get', {})).toEqual(panels)
     await expect(
       rpc('grid.set', { panels: [{ kind: 'app', projectId: null, appId: 'notes', span: { cols: 9, rows: 1 } }] }),
     ).rejects.toThrow()

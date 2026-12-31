@@ -177,19 +177,23 @@ describe('the host process, started for real', () => {
     expect(existsSync(home)).toBe(false)
   }, 60_000 * SLOW)
 
-  it('the log is on before the lock: a refused start says why in host.log, after the banner', () => {
-    const s = setup()
-    const owner = acquireInstanceLock(s.db)
-    expect(owner.ok).toBe(true)
-    try {
-      const r = refusedHost(s, ['--db', s.db, '--port', '0'])
-      expect(r.status).toBe(1)
-      const log = s.log()
-      const banner = log.indexOf('[agent-host] started')
-      expect(banner).toBeGreaterThanOrEqual(0)
-      expect(log.indexOf('Another Centralu is already using this data')).toBeGreaterThan(banner)
-    } finally {
-      if (owner.ok) owner.release()
+  it('the log is on before the lock: a refused start says why in host.log, after the banner, and under the keeper not on stderr too (#3513)', () => {
+    for (const [keeper, onStderr] of [['', true], ['1', false]] as const) {
+      const s = setup()
+      const owner = acquireInstanceLock(s.db)
+      expect(owner.ok).toBe(true)
+      try {
+        const r = refusedHost(s, ['--db', s.db, '--port', '0'], { CC_KEEPER: keeper })
+        expect(r.status).toBe(1)
+        for (const said of ['[agent-host] started', 'Another Centralu is already using this data']) expect(r.stderr.includes(said), `${keeper} ${said}`).toBe(onStderr)
+        expect(r.stdout).toContain('Another Centralu is already using this data')
+        const log = s.log()
+        const banner = log.indexOf('[agent-host] started')
+        expect(banner).toBeGreaterThanOrEqual(0)
+        expect(log.indexOf('Another Centralu is already using this data')).toBeGreaterThan(banner)
+      } finally {
+        if (owner.ok) owner.release()
+      }
     }
   }, 60_000 * SLOW)
 

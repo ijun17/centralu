@@ -87,13 +87,12 @@ mod tests {
     #[test]
     fn the_file_is_replaced_whole_and_private() {
         use std::os::unix::fs::PermissionsExt;
-        let d = centralu_keeper_core::keeper::test_support::temp_path("shell-status");
+        let d = centralu_keeper_core::os::test_support::temp_dir("shell-status");
         write(&d, Some("a"), &Err(Refusal::new(Reason::Content, "x")));
         write(&d, Some("b"), &Err(Refusal::new(Reason::Copy, "y")));
         let v: Value = serde_json::from_slice(&fs::read(path(&d)).unwrap()).unwrap();
         assert_eq!(v["nonce"], "b");
         assert_eq!(fs::metadata(path(&d)).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(fs::read_dir(&d).unwrap().count(), 1, "no temporary file left");
-        let _ = fs::remove_dir_all(&d);
     }
 }

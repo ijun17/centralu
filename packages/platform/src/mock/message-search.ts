@@ -8,7 +8,7 @@ export class MessageSearchMock {
     search: async ({ query }) => {
       await this.searchHold
       if (this.searchMessagesError !== null) throw new Error(this.searchMessagesError)
-      return this.searchResults.filter((r) => r.snippet.includes(query))
+      return { list: this.searchResults.filter((r) => r.snippet.includes(query)) }
     },
   }
 }

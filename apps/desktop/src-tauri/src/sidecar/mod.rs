@@ -428,11 +428,8 @@ mod tests {
         assert!(!sup.direct.start(Arc::new(Quiet), Arc::new(|| Err(LaunchError::Fatal("not asked for".into())))));
     }
 
-    fn stopping_launcher() -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("cc-supervisor-stop-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+    fn stopping_launcher(dir: &std::path::Path) -> (PathBuf, PathBuf) {
         let marker = dir.join("args.txt");
-        let _ = std::fs::remove_file(&marker);
         let answer = r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#;
         let launcher = if cfg!(windows) {
             let p = dir.join("centralu.cmd");
@@ -451,7 +448,8 @@ mod tests {
 
     #[test]
     fn a_window_on_the_serve_host_reports_it_and_quit_completely_stops_it() {
-        let (launcher, marker) = stopping_launcher();
+        let dir = centralu_keeper_core::os::test_support::temp_dir("supervisor-stop");
+        let (launcher, marker) = stopping_launcher(&dir);
         let fallback = Arc::new(ServeFallback::default());
         fallback.next();
         fallback.ready();

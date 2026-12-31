@@ -266,7 +266,7 @@ export function sidebarGroupTests(): void {
         await seed(page)
         await page.evaluate((parent) => {
           const w = window as any
-          w.__store.setState((s: any) => ({ machines: { ...s.machines, m1: { id: 'm1', name: 'Studio computer', status: 'connected', sshTarget: 'studio' } } }))
+          w.__store.setState((s: any) => ({ machines: { ...s.machines, m1: { id: 'm1', name: 'Studio computer', status: 'connected', reach: { reachable: true }, sshTarget: 'studio' } } }))
           const base = w.__store.getState().sessions[parent]
           let above = parent
           for (let level = 2; level <= 6; level++) {

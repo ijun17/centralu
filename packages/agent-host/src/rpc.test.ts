@@ -166,6 +166,14 @@ describe('agents.detect and the setup actions', () => {
     expect(found.every((t) => RpcMethods['agents.detect'].result.safeParse([t]).success)).toBe(true)
   })
 
+  it('asks only the tool it is asked about, and none for one it does not have', async () => {
+    const other = vi.fn()
+    const rpc = createRpcHandler(NO_HOST, new Map([['t1', adapter('t1', { installed: true, loggedIn: true })], ['t2', { tool: 't2', detect: other } as never]]), {})
+    expect(await rpc('agents.detect', { tool: 't1' })).toMatchObject([{ name: 't1', loggedIn: true }])
+    expect(await rpc('agents.detect', { tool: 't3' })).toEqual([])
+    expect(other).not.toHaveBeenCalled()
+  })
+
   it('names the tools without asking any of them, for a window that is starting (#3188)', async () => {
     const detect = vi.fn()
     const unasked = { ...(adapter('t1', { installed: true, loggedIn: true }) as object), detect, deleteExternalConversation: async () => {} } as never

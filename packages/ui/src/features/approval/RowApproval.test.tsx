@@ -13,7 +13,8 @@ vi.mock('../../store/store.js', async (importOriginal) => {
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
 
-const { justCame, RowApproval, pathParts, rowsKey, rowView, tooltipText } = await import('./RowApproval.jsx')
+const { justCame, RowApproval, pathParts, rowsKey, rowView } = await import('./RowApproval.jsx')
+const { detailText } = await import('./ApprovalCard.jsx')
 
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥' } } } as unknown as Platform
 
@@ -72,14 +73,14 @@ describe('what a row says', () => {
   it('cuts a command to its first line on the row, and keeps it whole in the tooltip', () => {
     const d = command('git commit -m "one\n\ntwo"')
     expect(rowView(d, null)).toMatchObject({ verb: 'Run', line: 'git commit -m "one …' })
-    expect(tooltipText(d)).toBe('git commit -m "one\n\ntwo"\n/work/site')
+    expect(detailText(d)).toBe('git commit -m "one\n\ntwo"\n/work/site')
   })
 
   it('the tooltip carries what the request says beyond its line', () => {
-    expect(tooltipText({ kind: 'command', command: '', cwd: '/w', network: { host: 'h.example', protocol: 'https' }, reason: 'fetch' })).toBe(
+    expect(detailText({ kind: 'command', command: '', cwd: '/w', network: { host: 'h.example', protocol: 'https' }, reason: 'fetch' })).toBe(
       '/w\nNetwork access to h.example (https)\nReason: fetch',
     )
-    expect(tooltipText({ kind: 'file_edit', path: '/w/a.ts', diffPreview: '-a', multi: false, change: 'delete' })).toBe('/w/a.ts\nDeletes the file\n\n-a')
+    expect(detailText({ kind: 'file_edit', path: '/w/a.ts', diffPreview: '-a', multi: false, change: 'delete' })).toBe('/w/a.ts\nDeletes the file\n\n-a')
   })
 
   it("splits a path into its name and its folder inside the session's folder, on any platform", () => {
@@ -108,14 +109,6 @@ describe('what a row says', () => {
     expect(pathParts('C:\\proj\\src\\..\\..\\Windows\\win.ini', 'c:\\Proj')).toEqual({ name: 'win.ini', dir: 'C:/Windows/' })
     expect(pathParts('c:/PROJ/src/./a.ts', 'C:\\proj')).toEqual({ name: 'a.ts', dir: 'src/' })
     expect(pathParts('D:\\proj\\a.ts', 'C:\\proj').dir).toBe('D:/proj/')
-  })
-
-  it("cuts a long diff in the tooltip and says the rest is on the card", () => {
-    const diff = Array.from({ length: 40 }, (_, i) => `+line ${i}`).join('\n')
-    const t = tooltipText({ kind: 'file_edit', path: 'a.ts', diffPreview: diff, multi: false })
-    expect(t.split('\n')).toHaveLength(25)
-    expect(t).toContain('a.ts')
-    expect(t).toMatch(/… 18 more lines on the card$/)
   })
 })
 

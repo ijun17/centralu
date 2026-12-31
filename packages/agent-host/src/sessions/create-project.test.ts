@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -358,6 +358,24 @@ describe('places.make', () => {
     expect(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: info.path, encoding: 'utf8' }).trim()).toBe(spec.branch)
     expect(readdirSync(info.path)).toContain('README.md')
     expect(await call('projects.list', {})).toEqual([expect.objectContaining({ id: info.id, placeOf: { hubId: 'hub-1', projectId: 'p-hub', hubName: 'Mac' } })])
+  })
+
+  it('keeps the default branch as its trunk only when that is a branch name, and is made either way', async () => {
+    const make = async (more: { trunk?: string } = {}) => {
+      const { id, path } = await host.projects.creation.makePlace(HUB, { ...spec, ...more })
+      return { id, path, trunk: host.projects.registry.trunkOf(id) }
+    }
+    expect((await make()).trunk).toBe('main')
+    expect((await make({ trunk: '-n0' })).trunk).toBeNull()
+    const own = join(root, 'source')
+    cpSync(source(), own, { recursive: true })
+    git(own, ['update-ref', 'refs/heads/-n0', 'main'])
+    git(own, ['symbolic-ref', 'HEAD', 'refs/heads/-n0'])
+    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', own, into])
+    const odd = await make()
+    expect(odd.trunk).toBeNull()
+    const started = (await call('agents.createSession', { projectId: odd.id, cwd: odd.path, tool: 'claude', worktree: true })) as { worktree: { path: string } }
+    expect(existsSync(join(started.worktree.path, 'README.md'))).toBe(true)
   })
 
   it('makes a new place each time, never one made before', async () => {

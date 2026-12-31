@@ -86,26 +86,3 @@ test('A host that was off when a secret came due deletes its file as it starts, 
     }
   })
 })
-
-test('A host that does not know secrets is sent neither the value nor the reply, and the draft stays (#3014)', async ({ page }) => {
-  test.setTimeout(60_000)
-  const sent: string[] = []
-  await page.routeWebSocket(new RegExp(`:${RECOVERY_RELAY_PORT}/?$`), (route) => {
-    const server = route.connectToServer()
-    route.onMessage((m) => {
-      sent.push(String(m))
-      server.send(m)
-    })
-    server.onMessage((m) => route.send(String(m).replace('"takesSecrets":true', '"older":true')))
-  })
-  await onHost(async (ws) => {
-    await sendWithSecret(page, KEY)
-    await expect(page.getByTestId('toast')).toContainText('This Centralu host is older than the window and cannot take a secret. Update it, then send again. Nothing was sent.')
-    const pane = page.getByTestId('inbox-right')
-    await expect(pane.getByTestId('secret-mark')).toContainText('DEPLOY_KEY')
-    await expect(pane.getByTestId('mail-reply')).toHaveValue('Use this')
-    expect(sent.join('\n')).toContain('mail.inbox')
-    expect(sent.join('\n')).not.toMatch(/marker-value|secrets\.save|mail\.answer/)
-    expect(holding(join(ws.dir, 'data'), MARKER)).toEqual([])
-  })
-})

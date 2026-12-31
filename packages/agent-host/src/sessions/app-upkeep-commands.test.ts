@@ -245,6 +245,8 @@ describe('restart_miniapp, check_miniapp and the reads', () => {
     const missing = await run(orc.id, 'restart_miniapp', { miniapp: 'ghost' })
     expect(missing.isError).toBe(true)
     expect(missing.text).toContain('No Centralu mini app is called "ghost"; miniapp(action="find") or centralu(action="list_miniapp_grants") names them.')
+    mgr.late.window.set(async (method, params) => (method === 'miniapps.list' ? { list: await rpc(method, params), unreached: [{ machineId: 'm1', name: 'Laptop' }] } : rpc(method, params)))
+    expect((await run(orc.id, 'restart_miniapp', { miniapp: 'ghost' })).text).toContain('names them. Not listed: the mini apps on "Laptop", which could not be reached just now.')
     const twice = await run(orc.id, 'restart_miniapp', { miniapp: 'notes' })
     expect(twice.isError).toBe(true)
     expect(twice.text).toContain('2 Centralu mini apps are called "notes"')

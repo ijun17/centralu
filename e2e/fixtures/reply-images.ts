@@ -244,7 +244,7 @@ export function replyImageTests(): void {
             const store = (window as any).__store
             store.setState((s: any) => ({
               sessions: { ...s.sessions, [id]: { ...s.sessions[id], machine: 'studio' } },
-              machines: { ...s.machines, studio: { id: 'studio', name: 'Studio', status } },
+              machines: { ...s.machines, studio: { id: 'studio', name: 'Studio', status, reach: { reachable: status === 'connected' } } },
             }))
           },
           [sid, status] as const,

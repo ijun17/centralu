@@ -17,13 +17,15 @@ import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from
 
 export type PlaceHost = Pick<SessionCore, 'emit' | 'store'> & { readonly worktreeRoot: string }
 
+type PlaceRegistry = { projectInfo(id: string, path: string): Promise<ProjectInfo>; setWorktreeTrunk(id: string, branch: string): Promise<void> }
+
 export type PlaceSpec = { project: { id: string; name: string }; git: string; branch: string; callerBranch?: string; trunk?: string; settings?: Pick<ProjectInfo, 'defaultTool' | 'defaultModels' | 'worktreeSetup'> }
 
 export type PlaceMade = ProjectInfo & { base: string; forkedAt: string; fromCaller: boolean }
 
 export async function makePlace(
   host: PlaceHost,
-  registry: { projectInfo: (id: string, path: string) => Promise<ProjectInfo> },
+  registry: PlaceRegistry,
   clone: (git: string, into: string, cwd: string) => Promise<void>,
   hub: { id: string; name: string },
   spec: PlaceSpec,
@@ -49,7 +51,8 @@ export async function makePlace(
     forkedAt = (await runGit(target.path, ['rev-parse', 'HEAD'])).trim()
     base = `${from ?? cloned} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
     host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
-    keepSettings(host, id, { ...spec, trunk: spec.trunk ?? cloned })
+    keepSettings(host, id, spec)
+    await registry.setWorktreeTrunk(id, spec.trunk ?? cloned).catch((e: unknown) => console.error(`[projects] ${id} keeps no trunk: ${errorMessage(e)}`))
   } catch (e) {
     await removeData(parent)
     host.store.projects.forgetPlace(id)
@@ -60,8 +63,7 @@ export async function makePlace(
   return { ...(await registry.projectInfo(id, target.path)), base, forkedAt, fromCaller: from !== null && from === spec.callerBranch }
 }
 
-function keepSettings({ store }: PlaceHost, id: string, { trunk, settings }: PlaceSpec): void {
-  if (trunk) store.projects.setWorktreeTrunk(id, trunk)
+function keepSettings({ store }: PlaceHost, id: string, { settings }: PlaceSpec): void {
   if (!settings) return
   if (settings.defaultTool) store.projects.setProjectDefaultTool(id, settings.defaultTool)
   for (const [tool, picked] of Object.entries(settings.defaultModels)) store.projects.setProjectToolDefaults(id, tool, picked)

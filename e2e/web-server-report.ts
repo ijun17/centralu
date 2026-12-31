@@ -23,16 +23,13 @@ export function readDeaths(file: string): ServerDeath[] {
 }
 
 export default async function reportServerDeaths(): Promise<void> {
-  const builds = process.env.E2E_WEB_BUILDS
-  if (builds) {
-    try {
-      rmSync(builds, { recursive: true, force: true, maxRetries: 3 })
-    } catch (e) {
-      console.log(`[e2e] left this run's builds in ${builds}: ${errorMessage(e)}`)
-    }
-  }
   const file = process.env.E2E_WEB_SERVER_EVENTS
-  if (!file) return
-  for (const line of deathLines(readDeaths(file), process.env.GITHUB_ACTIONS === 'true')) console.log(line)
-  rmSync(file, { force: true })
+  if (file) for (const line of deathLines(readDeaths(file), process.env.GITHUB_ACTIONS === 'true')) console.log(line)
+  const builds = process.env.E2E_WEB_BUILDS
+  if (!builds) return
+  try {
+    rmSync(builds, { recursive: true, force: true, maxRetries: 3 })
+  } catch (e) {
+    console.log(`[e2e] left this run's builds in ${builds}: ${errorMessage(e)}`)
+  }
 }

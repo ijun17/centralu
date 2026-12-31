@@ -87,7 +87,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       const platform = get().platform
       if (!platform) return
       const stillShown = () => get().platform === platform && get().mailOpen?.mail.id === mail.id
-      if (!stillShown()) set({ mailOpen: { mail, answers: null, replies: [], chain: [] } })
+      if (!stillShown()) set({ mailOpen: { mail, chain: [mail] } })
       try {
         const opened = await reads.opened(platform, mail.id)
         if (stillShown()) set({ mailOpen: opened })

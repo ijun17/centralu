@@ -74,6 +74,8 @@ Last 30 days: 0 agent runs, 0 seconds
 ## restart_miniapp, check_miniapp and the reads > names an app it cannot find, or finds under two names, before doing anything
 > centralu {"action":"restart_miniapp","args":{"miniapp":"ghost"}}
 <! Nothing changed: No Centralu mini app is called "ghost"; miniapp(action="find") or centralu(action="list_miniapp_grants") names them.
+> centralu {"action":"restart_miniapp","args":{"miniapp":"ghost"}}
+<! Nothing changed: No Centralu mini app is called "ghost"; miniapp(action="find") or centralu(action="list_miniapp_grants") names them. Not listed: the mini apps on "Laptop", which could not be reached just now.
 > centralu {"action":"restart_miniapp","args":{"miniapp":"notes"}}
 <! Nothing changed: 2 Centralu mini apps are called "notes": "App notes" (id "notes") of the project "notes", "App notes" (id "notes") of the project "proj". Give project too.
 > centralu {"action":"restart_miniapp","args":{"miniapp":"notes","project":"id1"}}

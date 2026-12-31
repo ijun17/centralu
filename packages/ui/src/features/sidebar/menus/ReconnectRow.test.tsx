@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 
 function machine(over: Partial<MachineInfo> = {}): MachineInfo {
-  return { id: 'box', name: 'Box', sshTarget: 'me@box', status: 'unreachable', error: null, operation: null, ...over } as unknown as MachineInfo
+  return { id: 'box', name: 'Box', sshTarget: 'me@box', status: 'unreachable', reach: { reachable: false }, error: null, operation: null, ...over } as unknown as MachineInfo
 }
 
 function render(m: MachineInfo | undefined) {

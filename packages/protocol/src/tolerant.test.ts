@@ -68,6 +68,21 @@ describe('parseTolerant', () => {
     expect(parseTolerant(U, { kind: 'a', n: 'NaN' })).toEqual({ kind: 'a', list: [], n: 'NaN' })
   })
 
+  it('a list that may also come as an object is salvaged row by row in either form (#3514)', () => {
+    const Rows = z.array(z.object({ n: z.number(), d: z.boolean().default(false) }))
+    const U = z.union([Rows, z.object({ list: Rows })])
+    const rows = [{ n: 1 }, { n: 'NaN' }]
+    const kept = [{ n: 1, d: false }, { n: 'NaN', d: false }]
+    expect(parseTolerant(U, rows)).toEqual(kept)
+    expect(parseTolerant(U, { list: rows })).toEqual({ list: kept })
+    expect(parseTolerant(U, 'neither')).toBe('neither')
+  })
+
+  it('an object that two forms could mean is handed on as it came', () => {
+    const U = z.union([z.object({ a: z.number() }), z.object({ b: z.number() })])
+    expect(parseTolerant(U, { a: 'NaN', more: 1 })).toEqual({ a: 'NaN', more: 1 })
+  })
+
   it('a value that is not even the right kind is handed on as it came', () => {
     expect(parseTolerant(Item, 'not an object')).toBe('not an object')
     expect(parseTolerant(z.array(Item), null)).toBe(null)

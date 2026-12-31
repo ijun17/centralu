@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HostRequest as HostRequestSchema, type HostRequest, type NormalizedEvent, type TrashedSession } from '@cc/protocol'
 import { HostRequests, quotedName, type HostRequestsDeps } from './host-requests.js'
-import { effectOf } from './host-request-targets.js'
 import { wire as wireArchive, type ArchiveDeps } from './sessions/archive/index.js'
 import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { HOUSEKEEPING_TEXTS } from './tools/centralu/texts.js'
@@ -27,7 +26,7 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
   const lists: Record<string, () => unknown> = {
     'sessions.list': () => [{ id: 's1', name: 'Fix the parser' }, { id: 'm1.s2', name: 'Remote work', machine: 'Laptop' }],
     'projects.list': () => projects,
-    'miniapps.list': () => [{ appId: 'notes', projectId: null, name: 'Notes' }],
+    'miniapps.list': () => [{ appId: 'notes', projectId: 'p1', name: 'Notes' }],
     'machines.list': () => [{ id: 'm1', name: 'Laptop' }],
   }
   const rights = new Map<string, 'full' | 'limited' | undefined>()
@@ -210,7 +209,7 @@ describe('a host request (#1405)', () => {
       ['projects.delete', { projectId: 'p9' }],
       ['agents.deleteSession', { sessionId: 'gone' }],
       ['machines.remove', { machineId: 'm9' }],
-      ['miniapps.remove', { appId: 'other', projectId: null }],
+      ['miniapps.setOff', { appId: 'other', projectId: 'p1', off: false }],
       ['no.suchMethod', {}],
     ]
     for (const [method, params] of calls) {
@@ -219,11 +218,9 @@ describe('a host request (#1405)', () => {
     }
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
-    const asked = h.requests.ask('miniapps.remove', { appId: 'notes', projectId: null }, { client: null }, signal)
+    const asked = h.requests.ask('miniapps.setOff', { appId: 'notes', projectId: 'p1', off: false }, { client: null }, signal)
     const { question } = await h.nextCard()
-    expect(question).toContain('Allow miniapps.remove for the mini app "Notes" [notes]?')
-    expect(question).toContain('Nothing changes')
-    expect(effectOf('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm1' })).toMatch(/^If that machine runs an older Centralu, .* Otherwise nothing changes/)
+    expect(question).toContain('Allow miniapps.setOff for the mini app "Notes" [notes]?')
     h.requests.closeAll()
     await caught(asked)
   })

@@ -9,7 +9,6 @@ const APP_HINT: Partial<Record<MiniappStatus, string>> = {
   failed: 'failed',
   untrusted: 'not trusted',
   invalid: 'invalid',
-  unconfirmed: 'not enabled',
 }
 const BROKEN: ReadonlySet<MiniappStatus> = new Set(['crashed', 'failed', 'invalid'])
 

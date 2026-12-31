@@ -62,6 +62,32 @@ describe('the host log file', () => {
     expect(readFileSync(path, 'utf8')).toContain('is this visible')
   })
 
+  it.each([
+    { what: 'the file is open', gone: false, seen: ['', ''] },
+    ...(process.platform === 'win32' ? [] : [{ what: 'the file could not be opened again', gone: true, seen: ['', 'two\n'] }]),
+  ])('under a keeper, stderr gets a line only when the file does not: $what (#3513)', async ({ gone, seen }) => {
+    const dir = tmp()
+    const path = hostLogPath(dir)
+    const passed: string[] = []
+    const real = process.stderr.write.bind(process.stderr)
+    process.stderr.write = ((c: unknown, cb: () => void) => {
+      passed.push(String(c))
+      cb()
+      return true
+    }) as typeof process.stderr.write
+    const stop = teeStderrToFile(path, gone ? 40 : undefined, false)
+    try {
+      if (gone) rmSync(dir, { recursive: true })
+      await new Promise<void>((written) => process.stderr.write('one\n', () => written()))
+      await new Promise<void>((written) => process.stderr.write('two\n', () => written()))
+    } finally {
+      stop()
+      process.stderr.write = real
+    }
+    expect(passed).toEqual(seen)
+    if (!gone) expect(readFileSync(path, 'utf8')).toMatch(/ one\n.* two\n$/)
+  })
+
   it('rolls over and keeps only one prior generation once it overflows (does not silently eat up the folder)', () => {
     const path = hostLogPath(tmp())
     writeFileSync(path, 'x'.repeat(100))

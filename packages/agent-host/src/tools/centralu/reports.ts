@@ -5,6 +5,7 @@ import { plainQuoted } from '../../kernel/tool-answers.js'
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import { minuteText } from '../../timing.js'
 import { command, flowAnswer } from './command.js'
+import { awayLine } from './words.js'
 
 export const REPORTS = [
   command('reports', {
@@ -20,9 +21,10 @@ export const REPORTS = [
 ]
 
 export const REPORT_HOUSEKEEPING_TEXTS = {
-  reports: (rows, more) => {
-    if (!rows.length) return 'No report yet, here or on a linked machine.'
+  reports: (rows, more, away) => {
+    const missed = awayLine(away, 'the reports')
+    if (!rows.length) return [missed.length ? 'No report yet on the machines that answered.' : 'No report yet, here or on a linked machine.', ...missed].join('\n')
     const lines = rows.map((r) => `- ${plainQuoted(r.title, 120)}: ${shownPath(r.path)}, updated ${minuteText(r.modifiedAt)} UTC${r.machine ? `, on ${shown(r.machine)}` : ''}`)
-    return ['The reports, newest first:', ...lines, ...(more > 0 ? [`- and ${more} more`] : [])].join('\n')
+    return ['The reports, newest first:', ...lines, ...(more > 0 ? [`- and ${more} more`] : []), ...missed].join('\n')
   },
 } satisfies Partial<HousekeepingTexts>

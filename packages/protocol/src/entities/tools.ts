@@ -64,7 +64,7 @@ export function notSignedIn(d: Pick<ToolDescriptor, 'label' | 'login'>, from: 't
   return `${d.label} is not signed in. ${signInStep(d, from)}`
 }
 
-export const KnownTool = ToolDescriptor.extend({ deletesConversation: z.boolean().optional() })
+export const KnownTool = ToolDescriptor.extend({ deletesConversation: z.boolean() })
 export type KnownTool = z.infer<typeof KnownTool>
 
 export const ToolStatus = KnownTool.extend({

@@ -27,13 +27,12 @@ afterEach(async () => {
 })
 
 describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)', () => {
-  it('a session: the app runs its agent with no card, and nothing is remembered', async () => {
+  it('a session: the app runs its agent with no card', async () => {
     w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
     expect(capabilityCards()).toEqual([])
-    expect(await w.rpc('miniapps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
   })
 
   it('a screen the person opened, with no session calling in: no question', async () => {
@@ -41,18 +40,15 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
     w.rt.refresh()
     answerAgent()
     expect((await viewAsksForAgent()).status).toBe('ok')
-    expect(await w.rpc('miniapps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
   })
 
-  it('a deny an earlier build remembered refuses nothing, is not listed, and its row stays (#2868)', async () => {
+  it('a deny an earlier build remembered refuses nothing, and its row stays (#2868)', async () => {
     w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     const { db } = w.store as unknown as { db: Database.Database }
     db.prepare(`INSERT INTO app_permissions (app_key, project_id, capability, text, decision, uses_stamp, decided_at) VALUES (?, ?, 'agent:claude', 'run an agent', 'deny', 's', 1)`).run(`${w.projectId}/notes`, w.projectId)
     expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
-    expect(await w.rpc('miniapps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
-    expect(await w.rpc('miniapps.forgetPermission', { appId: 'notes', projectId: w.projectId, capability: 'agent:claude' })).toEqual({ ok: true })
     expect(db.prepare('SELECT decision FROM app_permissions').all()).toEqual([{ decision: 'deny' }])
   })
 })

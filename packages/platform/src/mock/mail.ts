@@ -92,13 +92,7 @@ export class MailMock {
       const unread = chain.filter((c) => c.item.unread)
       for (const c of unread) c.item.unread = false
       if (unread.length > 0) this.emit({ type: 'mail_changed', toPerson: true })
-      const answers = k.item.replyTo === null ? undefined : this.mails.find((m) => m.item.id === k.item.replyTo)
-      return {
-        mail: this.shown(k),
-        answers: answers ? this.shown(answers) : null,
-        replies: this.mails.filter((m) => m.item.replyTo === id).map((m) => this.shown(m)),
-        chain: chain.map((c) => this.shown(c)),
-      }
+      return { mail: this.shown(k), chain: chain.map((c) => this.shown(c)) }
     },
     answer: async ({ id, text, choice }) => {
       const k = this.must(id)

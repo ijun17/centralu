@@ -1,6 +1,7 @@
 use super::*;
 use crate::host_proc::tests::write_script_through_a_child_so_no_forking_test_thread_holds_it_open;
 use crate::host_proc::{resolve_node, HostLaunch, Launcher, Supervisor};
+use crate::os::test_support::temp_dir;
 use crate::start_plan::{plan, Build, Env, Facts, Host, Os, Shell};
 use std::sync::Mutex;
 
@@ -78,15 +79,14 @@ fn a_serve_older_than_the_windows_oldest_peer_leaves_the_window_its_bundled_host
 
 #[test]
 fn reads_the_windows_protocol_from_its_bundled_hosts_bundle_info() {
-    let dir = std::env::temp_dir().join(format!("cc-bundle-info-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = temp_dir("bundle-info");
     std::fs::write(dir.join("bundle-info.json"), r#"{"commit":"c","protocolVersion":3}"#).unwrap();
     assert_eq!(bundle_info(&dir), Some(WindowBundle { protocol: 3, min_peer: None }));
     std::fs::write(dir.join("bundle-info.json"), r#"{"protocolVersion":3,"minPeerVersion":"0.1.0-beta.57"}"#).unwrap();
     assert_eq!(bundle_info(&dir).and_then(|b| b.min_peer), Some("0.1.0-beta.57".into()));
     std::fs::write(dir.join("bundle-info.json"), "not json").unwrap();
     assert_eq!(bundle_info(&dir), None);
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_file(dir.join("bundle-info.json")).unwrap();
     assert_eq!(bundle_info(&dir), None);
 }
 
@@ -102,9 +102,9 @@ fn falls_back_for_good_after_a_serve_attempt_that_never_got_ready_and_not_after_
     assert_eq!(f.next(), Pick::Bundle, "for the rest of the window's life");
 }
 
-fn fake_launcher(name: &str, out: &str, wait_s: u32) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("cc-serve-ask-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn fake_launcher(dir: &Path, name: &str, out: &str, wait_s: u32) -> std::path::PathBuf {
+    let dir = dir.join(name);
+    std::fs::create_dir(&dir).unwrap();
     let node = resolve_node(None).expect("node for the test").program;
     let js = dir.join("say.js");
     std::fs::write(&js, format!("setTimeout(() => console.log({}), {})", serde_json::to_string(out).unwrap(), wait_s * 1000)).unwrap();
@@ -122,11 +122,12 @@ fn fake_launcher(name: &str, out: &str, wait_s: u32) -> std::path::PathBuf {
 #[test]
 fn asks_the_launcher_for_its_connection_line_and_gives_up_on_one_that_hangs() {
     let said = line(r#","takes":["from","window"]"#, 1);
-    let quick = fake_launcher("quick", said.trim(), 0);
+    let dir = temp_dir("serve");
+    let quick = fake_launcher(&dir, "quick", said.trim(), 0);
     let out = ask_connection(&quick, Duration::from_secs(20)).expect("an answer");
     assert_eq!(parse_connection_line(&out).map(|l| l.takes_window), Some(true));
 
-    let slow = fake_launcher("slow", "{}", 30);
+    let slow = fake_launcher(&dir, "slow", "{}", 30);
     let t0 = Instant::now();
     assert_eq!(ask_connection(&slow, Duration::from_millis(800)), None);
     assert!(t0.elapsed() < Duration::from_secs(10), "it waited {:?}", t0.elapsed());
@@ -186,21 +187,21 @@ fn reads_serve_stops_answer_as_stopped_unless_it_says_the_host_is_still_there() 
 
 #[test]
 fn stops_the_serve_host_through_the_launcher_and_reports_what_it_could_not_stop() {
-    let stopped = fake_launcher("stop-ok", stop_line(true, true, "").trim(), 0);
+    let dir = temp_dir("serve");
+    let stopped = fake_launcher(&dir, "stop-ok", stop_line(true, true, "").trim(), 0);
     assert_eq!(stop_serve(&stopped, Duration::from_secs(20)), Ok(StopAnswer::Stopped));
-    let refused = fake_launcher("stop-refused", stop_line(false, true, "the lock names pid 7, which centralu serve did not start").trim(), 0);
+    let refused = fake_launcher(&dir, "stop-refused", stop_line(false, true, "the lock names pid 7, which centralu serve did not start").trim(), 0);
     assert_eq!(stop_serve(&refused, Duration::from_secs(20)), Err("the lock names pid 7, which centralu serve did not start".to_string()));
-    let hung = fake_launcher("stop-hung", "{}", 30);
+    let hung = fake_launcher(&dir, "stop-hung", "{}", 30);
     assert_eq!(stop_serve(&hung, Duration::from_millis(800)), Err("centralu serve --stop gave no answer in time".to_string()));
-    let gone = std::env::temp_dir().join(format!("cc-serve-stop-gone-{}", std::process::id())).join("centralu");
+    let gone = dir.join("gone").join("centralu");
     assert!(stop_serve(&gone, Duration::from_secs(5)).unwrap_err().starts_with("centralu serve --stop could not be started"));
 }
 
-fn recording_launcher(name: &str, answer: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("cc-serve-stop-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn recording_launcher(dir: &Path, name: &str, answer: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let dir = dir.join(name);
+    std::fs::create_dir(&dir).unwrap();
     let marker = dir.join("args.txt");
-    let _ = std::fs::remove_file(&marker);
     let launcher = if cfg!(windows) {
         let p = dir.join("centralu.cmd");
         std::fs::write(&p, format!("@echo off\r\necho %* %CENTRALU_STOP_BY%> \"{}\"\r\necho {answer}\r\n", marker.display())).unwrap();
@@ -224,23 +225,25 @@ fn host_in(launcher: std::path::PathBuf, ready: bool) -> (ServeHost, Arc<ServeFa
 
 #[test]
 fn quit_completely_on_the_serve_host_runs_serve_stop_as_a_quit_and_says_why_it_could_not() {
-    let (launcher, marker) = recording_launcher("ok", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
+    let dir = temp_dir("serve");
+    let (launcher, marker) = recording_launcher(&dir, "ok", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
     let (host, _) = host_in(launcher, true);
     assert_eq!(host.stop(), Ok(()));
     assert_eq!(std::fs::read_to_string(&marker).unwrap().trim(), "serve --stop quit");
 
-    let (launcher, _) = recording_launcher("refused", r#"{"v":1,"stop":{"ok":false,"wasRunning":true,"message":"the host is busy"}}"#);
+    let (launcher, _) = recording_launcher(&dir, "refused", r#"{"v":1,"stop":{"ok":false,"wasRunning":true,"message":"the host is busy"}}"#);
     let (host, _) = host_in(launcher, true);
     assert_eq!(host.stop(), Err("the host is busy".to_string()), "the dialog stays open and says why");
 
-    let (launcher, _) = recording_launcher("held", HELD_BY_OTHER);
+    let (launcher, _) = recording_launcher(&dir, "held", HELD_BY_OTHER);
     let (host, _) = host_in(launcher, true);
     assert!(host.stop().unwrap_err().contains("belongs to another Centralu host"));
 }
 
 #[test]
 fn a_window_that_fell_back_to_its_own_host_stops_nothing_through_serve() {
-    let (launcher, marker) = recording_launcher("fallback", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
+    let dir = temp_dir("serve");
+    let (launcher, marker) = recording_launcher(&dir, "fallback", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
     let (host, fallback) = host_in(launcher, false);
     fallback.next();
     assert!(!host.active());
@@ -311,7 +314,8 @@ fn the_slot_reports_serve_while_the_window_runs_on_it_and_stops_it() {
     let slot = ServeSlot::default();
     assert!(!slot.serving());
     assert_eq!(slot.stop(), Ok(()), "a window with a host of its own has nothing to stop through serve");
-    let (launcher, marker) = recording_launcher("slot", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
+    let dir = temp_dir("serve");
+    let (launcher, marker) = recording_launcher(&dir, "slot", r#"{"v":1,"stop":{"ok":true,"wasRunning":true}}"#);
     let (host, fallback) = host_in(launcher, true);
     slot.remember(Some(host));
     assert!(slot.serving());

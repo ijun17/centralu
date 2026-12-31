@@ -10,7 +10,7 @@ const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, 
 const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
 const PARSER: MailParty = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 const mail = (id: string, more: Partial<MailItem> = {}): MailItem => ({
-  id, sender: PARSER, to: PERSON, body: `Body ${id}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: true, answered: false, chainSize: 1, ...more,
+  id, sender: PARSER, to: PERSON, body: `Body ${id}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: true, answered: false, rootId: id, chainSize: 1, ...more,
 })
 
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join: '' } } } as unknown as Platform

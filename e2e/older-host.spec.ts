@@ -44,7 +44,7 @@ test('a window on an older host draws its sessions and a conversation without cr
       const f = JSON.parse(String(m)) as { kind?: string; id?: string; ok?: boolean; result?: unknown; event?: unknown }
       const before = JSON.stringify(f)
       let older: unknown = f
-      if (f.kind === 'hello_ok') older = { ...(withoutDefaultedFields(HelloServer, f) as object), takesSecrets: undefined, takesSignInKey: undefined }
+      if (f.kind === 'hello_ok') older = withoutDefaultedFields(HelloServer, f)
       if (f.kind === 'event') older = { ...f, event: withoutDefaultedFields(NormalizedEvent, f.event) }
       const method = f.kind === 'res' && f.ok && f.id ? methods.get(f.id) : undefined
       if (method) older = { ...f, result: withoutDefaultedFields(RpcMethods[method].result, f.result) }
@@ -85,7 +85,7 @@ test('a window on an older host draws its sessions and a conversation without cr
   }
 })
 
-test('a window on a host without fs.exists links the paths a reply names, as before', async ({ page }) => {
+test('a window whose host cannot tell which files exist links the paths a reply names', async ({ page }) => {
   test.setTimeout(60_000)
   const ws = workspace()
   withStore(ws.db, (store) => {

@@ -8,7 +8,7 @@ import { cardWithdrawn, counted, cardDenied, withoutStop } from '../../kernel/to
 import { flowAnswer, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
-import { NO_WINDOW, notListed } from './words.js'
+import { awayLine, NO_WINDOW, notListed } from './words.js'
 
 const ARCHIVED_ID = z.string().describe('The id list_archive gives.')
 const WHAT = z.enum(['session', 'steps']).optional()
@@ -90,7 +90,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): str
   noWindow: NO_WINDOW,
   listed: (trash, held) => {
     const out = [`The session archive: ${counted(trash.sessions.length, 'session')}, ${counted(trash.runs.length, 'mini app run')}, subagent steps of ${counted(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
-    if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
+    out.push(...awayLine(trash.unreached.map((m) => m.name), 'the session archive'))
     if (trash.sessions.length) out.push('Sessions (delete_archived deletes one for good):', ...rows(trash.sessions, archivedLine, ROWS))
     if (trash.runs.length) out.push('Kept mini app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine, ROWS))
     if (trash.steps.length) out.push('Subagent steps in the session archive (restore_subagent_steps; delete_archived what "steps"):', ...rows(trash.steps, stepsLine, ROWS))

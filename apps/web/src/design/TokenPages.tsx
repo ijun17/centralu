@@ -68,7 +68,7 @@ function ColorsPage({ theme }: PageProps) {
 }
 
 const readInk = (theme: ResolvedTheme) => {
-  const colors = resolveColors(theme.tokens, theme.preset, [...READING_SURFACES.map(([name]) => name), ...INK_ORDER.map(([name]) => name)])
+  const colors = resolveColors(theme.tokens, [...READING_SURFACES.map(([name]) => name), ...INK_ORDER.map(([name]) => name)])
   return { contrasts: inkContrasts(colors), breaks: urgencyBreaks(colors) }
 }
 

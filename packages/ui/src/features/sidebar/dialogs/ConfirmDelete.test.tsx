@@ -8,7 +8,6 @@ import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
 const tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
   { name: 'antigravity', label: 'Antigravity', mark: 'A', install: '', deletesConversation: false },
-  { name: 'codex', label: 'Codex', mark: 'X', install: '' },
 ]
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -32,10 +31,6 @@ describe('the archive dialog and the tool’s conversation file', () => {
     const html = render('claude')
     expect(html).toContain('data-testid="delete-external-toggle"')
     expect(html.replace(/<[^>]+>/g, '')).toContain('the conversation file in Claude Code is deleted too and cannot be pulled back, unless another session still needs it.')
-  })
-
-  it('offers it for a tool an older host lists, which says nothing of it and deletes as before', () => {
-    expect(render('codex')).toContain('data-testid="delete-external-toggle"')
   })
 
   it.each(['antigravity', 'gone'])('neither offers nor promises it for %s, which has no delete for it, or is not run here', (tool) => {

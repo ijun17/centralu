@@ -141,14 +141,12 @@ mod tests {
 
     #[test]
     fn a_record_whose_process_is_gone_or_is_another_says_none() {
-        let dir = std::env::temp_dir().join(format!("cc-store-work-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::os::test_support::temp_dir("store-work");
         let now = now_ms();
         let record = |pid: u32, at: u64| said().replace("4242", &pid.to_string()).replace("1800000000000", &at.to_string());
         std::fs::write(dir.join("host.lock"), record(u32::MAX, now)).unwrap();
         assert_eq!(read(&dir), None);
         std::fs::write(dir.join("host.lock"), record(std::process::id(), now)).unwrap();
         assert_eq!(read(&dir).map(|w| w.step), Some(76));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

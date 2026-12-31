@@ -25,10 +25,7 @@ export function useRunsTool(tool: ToolName): boolean {
 }
 
 export function useDeletesConversationFile(tool: ToolName): boolean {
-  return useStore((s) => {
-    const listed = s.tools.find((t) => t.name === tool)
-    return !!listed && listed.deletesConversation !== false
-  })
+  return useStore((s) => s.tools.find((t) => t.name === tool)?.deletesConversation === true)
 }
 
 export function useToolMeta(tool: ToolName): ToolDescriptor {

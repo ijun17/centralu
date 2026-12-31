@@ -19,14 +19,13 @@ describe('the mock mailbox', () => {
     expect((await p.mail.inbox()).waiting).toMatchObject([{ id, unread: false, needsReply: true }])
   })
 
-  it('opens a mail with the one it answers and its replies', async () => {
+  it('opens a mail with its chain', async () => {
     const p = createMockPlatform()
     const first = p.seedMail({ from: worker, body: 'a', needsReply: false })
     const second = p.seedMail({ from: worker, body: 'b', replyTo: first })
     const { id: answer } = await p.mail.answer({ id: second, text: 'c' })
     const opened = await p.mail.read({ id: second })
-    expect(opened.answers?.id).toBe(first)
-    expect(opened.replies.map((r) => r.id)).toEqual([answer])
+    expect(opened.chain.map((m) => m.id)).toEqual([first, second, answer])
   })
 
   it('pages every mail of the person newest first', async () => {

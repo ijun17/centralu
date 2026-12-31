@@ -9,7 +9,7 @@ const requested = (sessionId: string, requestId: string, command = 'rm -rf build
 const resolved = (sessionId: string, requestId: string) => ({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
 const answers = (page: Page) => page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: any) => `${a.requestId}:${a.decision}`) as string[])
 const answerElsewhere = (page: Page, id: string) => page.evaluate((i) => (window as any).__mock.mail.answer({ id: i, text: 'Use 9090.' }).then(() => undefined), id)
-const repliesTo = (page: Page, id: string) => page.evaluate((i) => (window as any).__mock.mail.read({ id: i }).then((r: any) => r.replies.map((x: any) => x.body)) as string[], id)
+const repliesTo = (page: Page, id: string) => page.evaluate((i) => (window as any).__mock.mail.read({ id: i }).then((r: any) => r.chain.filter((m: any) => m.replyTo === i).map((x: any) => x.body)) as string[], id)
 const row = (page: Page, id: string) => page.getByTestId(`mail-waiting-${id}`)
 const lit = (page: Page) => page.locator('[data-testid="inbox"] [data-cursor]')
 

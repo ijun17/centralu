@@ -125,7 +125,7 @@ async function hostWhosePathIsUnknown() {
 const FIRST_SCREEN: [string, unknown?][] = [
   ['projects.list', { withoutGit: true }],
   ['sessions.list'],
-  ['grid.get', { tagged: true }],
+  ['grid.get'],
   ['agents.known'],
   ['prefs.get'],
   ['miniapps.list'],

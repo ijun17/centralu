@@ -1,7 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -12,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::keeper::source::{BuildSource, Copies};
+use crate::os::test_support::{temp_dir, TempDir};
 
 const PLATFORM: &str = "test-platform";
 
@@ -21,25 +21,6 @@ fn key() -> SigningKey {
 
 fn trusted(k: &SigningKey) -> TrustedKey {
     TrustedKey::from_raw("test", k.verifying_key().as_bytes()).unwrap()
-}
-
-struct Temp(PathBuf);
-impl Temp {
-    fn new(tag: &str) -> Temp {
-        static N: AtomicU64 = AtomicU64::new(0);
-        let p = std::env::temp_dir().join(format!("cc-keeper-content-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-        let _ = remove_content(&p);
-        fs::create_dir_all(&p).unwrap();
-        Temp(p)
-    }
-    fn join(&self, p: &str) -> PathBuf {
-        self.0.join(p)
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = remove_content(&self.0);
-    }
 }
 
 fn write_content(dir: &Path, version: &str, files: &[(&str, Vec<u8>, bool)], k: &SigningKey) {
@@ -77,7 +58,7 @@ fn files(version: &str) -> Vec<(&'static str, Vec<u8>, bool)> {
 }
 
 struct Case {
-    t: Temp,
+    t: TempDir,
     k: SigningKey,
     keys: Vec<TrustedKey>,
     lines: std::sync::Mutex<Vec<String>>,
@@ -85,7 +66,7 @@ struct Case {
 
 impl Case {
     fn new(tag: &str) -> Case {
-        let t = Temp::new(tag);
+        let t = temp_dir(tag);
         fs::create_dir_all(t.join("data")).unwrap();
         let k = key();
         let keys = vec![trusted(&k)];
@@ -418,10 +399,10 @@ fn a_symlink_named_like_a_version_in_the_content_folder_is_not_a_copy_to_clean()
 
 #[test]
 fn hashing_a_listed_file_swapped_for_a_fifo_returns_rather_than_waits_for_a_writer() {
-    let t = Temp::new("fifo");
+    let t = temp_dir("fifo");
     let fifo = std::ffi::CString::new(t.join("pipe").to_string_lossy().as_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
-    let root = t.0.clone();
+    let root = t.to_path_buf();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(hash_listed(&root, "pipe", 10).is_err());

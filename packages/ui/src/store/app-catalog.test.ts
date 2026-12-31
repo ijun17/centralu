@@ -20,15 +20,6 @@ describe('the registry', () => {
   })
 })
 
-describe('an app waiting on review (#1172)', () => {
-  it('reads as never enabled only for an import not enabled yet; changed after enabling, or held with no import mark, it needs review', () => {
-    const reason = 'This mini app changed what it runs or what it uses since you enabled it. Review it and enable it again'
-    expect(appStatus(info('a', { status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: null } }))).toMatchObject({ label: 'Not enabled', runnable: false })
-    expect(appStatus(info('a', { status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: 2 }, error: reason }))).toMatchObject({ label: 'Needs review', reason })
-    expect(appStatus(info('a', { status: 'unconfirmed', error: reason }))).toMatchObject({ label: 'Needs review', reason, runnable: false })
-  })
-})
-
 describe('apps of a linked machine (#82)', () => {
   it('open like this computer’s: their status is read the same way', () => {
     expect(appStatus(info('board', { projectId: 'm1.p1', machine: 'm1', status: 'running' }))).toMatchObject({ label: 'Running', runnable: true })
@@ -96,11 +87,10 @@ describe('the rule for reading status', () => {
 })
 
 describe('an open view of an app that can no longer run comes down', () => {
-  it('for an untrusted project, a broken manifest, an import waiting on review, and an app turned off (#1938); not for one that failed or crashed', () => {
+  it('for an untrusted project, a broken manifest and an app turned off (#1938); not for one that failed or crashed', () => {
     expect(viewMustClose(info('a', { status: 'stopped', off: true }))).toBe(true)
     expect(viewMustClose(info('a', { status: 'untrusted', trusted: false }))).toBe(true)
     expect(viewMustClose(info('a', { status: 'invalid' }))).toBe(true)
-    expect(viewMustClose(info('a', { status: 'unconfirmed' }))).toBe(true)
     expect(viewMustClose(info('a', { status: 'failed' }))).toBe(false)
     expect(viewMustClose(info('a', { status: 'crashed' }))).toBe(false)
     expect(viewMustClose(info('a', { status: 'running' }))).toBe(false)

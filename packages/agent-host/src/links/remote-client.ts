@@ -1,5 +1,5 @@
 import WebSocket from 'ws'
-import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, callBudgetMs, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, secretFlags, type SecretFlag, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
+import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, callBudgetMs, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
 import { CREDENTIAL_FILE_UNREADABLE, proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -15,7 +15,6 @@ export type RemoteHello = {
   logon?: HostLogon
   handover?: HostHandover
   updateContinued?: { sessionId: string; at: number }[]
-  takes?: readonly SecretFlag[]
 }
 
 export type LinkLoss = 'lost' | 'unproven'
@@ -245,7 +244,7 @@ export class RemoteClient {
         }, this.opts.stableMs)
         this.stableTimer.unref?.()
       }
-      this.on.hello?.({ resync, newLifetime, protocolVersion: frame.protocolVersion, ...(frame.build ? { build: frame.build } : {}), ...(typeof frame.elevated === 'boolean' ? { elevated: frame.elevated } : {}), ...(frame.logon ? { logon: frame.logon } : {}), ...(frame.handover ? { handover: frame.handover } : {}), ...(frame.updateContinued ? { updateContinued: frame.updateContinued } : {}), takes: secretFlags(frame) })
+      this.on.hello?.({ resync, newLifetime, protocolVersion: frame.protocolVersion, ...(frame.build ? { build: frame.build } : {}), ...(typeof frame.elevated === 'boolean' ? { elevated: frame.elevated } : {}), ...(frame.logon ? { logon: frame.logon } : {}), ...(frame.handover ? { handover: frame.handover } : {}), ...(frame.updateContinued ? { updateContinued: frame.updateContinued } : {}) })
       return
     }
     if (frame.kind === 'res') {

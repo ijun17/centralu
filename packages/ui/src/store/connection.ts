@@ -304,15 +304,10 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
       platform.projects.list({ withoutGit: true }),
       platform.sessions.list(),
       platform.grid
-        .get({ tagged: true })
+        .get()
         .then(sanitizeGridPanels)
         .catch(orEmpty('the grid layout', [] as GridPanel[])),
-      platform.agents
-        .known()
-        .catch((e: Coded) => {
-          unlessLost(e)
-          return platform.agents.detect().catch(orEmpty('the agent CLIs', [] as KnownTool[]))
-        }),
+      platform.agents.known().catch(orEmpty('the agent CLIs', [] as KnownTool[])),
       platform.prefs
         .get()
         .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),

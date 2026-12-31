@@ -70,9 +70,7 @@ mod tests {
 
     #[test]
     fn a_node_counts_only_while_it_is_the_very_file_the_host_named() {
-        let dir = std::env::temp_dir().join(format!("cc-remembered-node-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::os::test_support::temp_dir("remembered-node");
         let (node, twin) = (dir.join("node"), dir.join("twin"));
         fs::write(&node, "one").unwrap();
         let real = node.canonicalize().unwrap();
@@ -102,7 +100,7 @@ mod tests {
         fs::rename(&twin, &node).unwrap();
         assert_eq!(remembered.still_the_same_file(), None, "another file of the same size and time in its place");
 
-        for unusable in [json!(null), json!({ "path": node, "version": "v18.0.0" }), json!({ "path": node, "version": "?" }), json!({ "path": "node", "version": "v99.0.0" }), json!({ "path": dir, "version": "v99.0.0" })] {
+        for unusable in [json!(null), json!({ "path": node, "version": "v18.0.0" }), json!({ "path": node, "version": "?" }), json!({ "path": "node", "version": "v99.0.0" }), json!({ "path": *dir, "version": "v99.0.0" })] {
             remembered.told(&named);
             assert!(remembered.still_the_same_file().is_some());
             remembered.told(&unusable);
@@ -113,6 +111,5 @@ mod tests {
         assert_eq!(remembered.still_the_same_file(), None, "a file that is gone");
         fs::write(dir.join("node.json"), "{").unwrap();
         assert_eq!(remembered.still_the_same_file(), None, "a record cut short");
-        let _ = fs::remove_dir_all(&dir);
     }
 }

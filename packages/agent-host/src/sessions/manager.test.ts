@@ -189,7 +189,7 @@ describe('deleting a session', () => {
     expect(before.length).toBeGreaterThan(0)
     const reach = async () => ({
       sessions: ((await rpc('sessions.list', {})) as SessionInfo[]).some((x) => x.id === s.id),
-      grid: ((await rpc('grid.get', { tagged: true })) as GridPanel[]).some((x) => x.kind === 'session' && x.sessionId === s.id),
+      grid: ((await rpc('grid.get', {})) as GridPanel[]).some((x) => x.kind === 'session' && x.sessionId === s.id),
       search: ((await rpc('messages.search', { query: 'BLUEBIRD' })) as unknown[]).length > 0,
       listTool: (await mgr.assistantSlot.runCentraluTool(orch.id, 'sessions', { action: 'find' })).text.includes(`(${s.id.slice(0, 8)})`),
       recall: /In past conversations, \d+ matches in \d+:\n- .*\(/.test((await mgr.assistantSlot.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),

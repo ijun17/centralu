@@ -5,7 +5,7 @@ import { usableChoice } from './usableChoice.js'
 const AGENTS = ['claude', 'codex', 'opencode', 'antigravity', 'grok']
 
 const five = (usable: readonly string[], installed: readonly string[] = usable): ToolStatus[] =>
-  AGENTS.map((name) => ({ name, label: name, mark: '', install: '', login: '', detail: '', installed: installed.includes(name), loggedIn: usable.includes(name) }))
+  AGENTS.map((name) => ({ name, label: name, mark: '', install: '', login: '', deletesConversation: true, detail: '', installed: installed.includes(name), loggedIn: usable.includes(name) }))
 
 describe('the agent a new session starts with (#3388)', () => {
   it.each(AGENTS)('is %s where it was picked and can start, however many others can', (tool) => {

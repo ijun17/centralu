@@ -66,7 +66,7 @@ describe("a linked machine's mail parties in the hub's terms", () => {
     const hubW1 = party(`session:${HUB}/m1.w1`, { sessionId: 'm1.w1', name: 'Docs on Box' })
     const me = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
     const item = (sender: unknown, to: unknown) => ({ id: ROOT, sender, to, body: 'x' })
-    expect(machine().mailOpened({ mail: item(w1, me), answers: null, replies: [item(me, w1)] })).toEqual({ mail: item(hubW1, me), answers: null, replies: [item(me, hubW1)] })
+    expect(machine().mailOpened({ mail: item(w1, me), chain: [item(w1, me), item(me, w1)] })).toEqual({ mail: item(hubW1, me), chain: [item(hubW1, me), item(me, hubW1)] })
     expect(machine().mailPeeked({ mail: { ...item(w1, me), kind: 'ask' } })).toEqual({ mail: { ...item(hubW1, me), kind: 'ask' } })
   })
 })

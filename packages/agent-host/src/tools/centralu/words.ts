@@ -1,7 +1,6 @@
 import type { ProposalRefused } from '../../sessions/assistant/port.js'
 import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import type { LookupTexts } from '../../miniapps/port.js'
-import type { Projects } from '../../projects/port.js'
 import { shown } from '../../kernel/place-labels.js'
 import { call } from '../../kernel/call-shape.js'
 import { shortId } from '../../kernel/session-ref.js'
@@ -18,9 +17,9 @@ export const NO_MACHINE_LINKED = 'No machine is linked to this computer'
 
 export const noMachineCalled = (named: string) => `No linked machine is called ${JSON.stringify(named)}; list_machines names them`
 
-export function awayLine(all: Projects, what: string): string[] {
-  if (all.away === null) return [`The linked machines could not be read just now, so ${what} on them may be missing.`]
-  return all.away.length ? [`Not listed: ${what} on ${all.away.map(shown).join(', ')}, which ${all.away.length === 1 ? 'is' : 'are'} not connected just now.`] : []
+export function awayLine(away: readonly string[] | null, what: string): string[] {
+  if (away === null) return [`The linked machines could not be read just now, so ${what} on them may be missing.`]
+  return away.length ? [`Not listed: ${what} on ${away.map(shown).join(', ')}, which could not be reached just now.`] : []
 }
 
 export const LOOKUP_TEXTS: LookupTexts = {
@@ -29,7 +28,7 @@ export const LOOKUP_TEXTS: LookupTexts = {
   noProjectCalled: (want) => `No project is called ${shown(want)}; list_projects names them.`,
   appsListedBy: 'list_miniapp_grants',
   noAppArg: (listedBy) => `Give miniapp: its id or name, from ${listedBy}.`,
-  noAppCalled: (named, project, listedBy) => `No Centralu mini app is called ${shown(named)}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.`,
+  noAppCalled: (named, project, listedBy, away) => [`No Centralu mini app is called ${shown(named)}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.`, ...awayLine(away, 'the mini apps')].join(' '),
   appsCalled: (named, labels) => `${labels.length} Centralu mini apps are called ${shown(named)}: ${labels.join(', ')}. Give project too.`,
 }
 

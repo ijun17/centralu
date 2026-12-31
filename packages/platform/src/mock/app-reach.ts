@@ -18,7 +18,7 @@ export class AppReachMock {
       const own = isAssistantKind(s.kind) ? app.root === true : s.projectId !== null && s.projectId === projectId
       if (!own && app.root !== true) return { reachable: false, reason: 'other-project' }
       if (app.status === 'untrusted') return { reachable: false, reason: 'untrusted' }
-      if (app.status === 'invalid' || app.status === 'unconfirmed' || app.status === 'failed') {
+      if (app.status === 'invalid' || app.status === 'failed') {
         return { reachable: false, reason: 'app-unusable', status: app.status }
       }
       if (app.off === true) return { reachable: false, reason: 'app-unusable', status: 'off' }

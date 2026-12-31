@@ -1,7 +1,7 @@
 import { HIDDEN_CHARS, SessionId, type ReportEntry, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { LookupTexts } from '../../miniapps/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
-import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
+import { issuesOf, type WindowCalls, type WindowPort, mergedRows, withWindow } from '../window-rpc.js'
 import { refusedReason } from '../../kernel/rpc-error.js'
 import type { FlowAnswer } from '../../kernel/tool-answers.js'
 import type { SessionsModules } from '../other-modules.js'
@@ -53,7 +53,7 @@ export type HousekeepingTexts = LookupTexts & {
   queryMissing: string
   queryHidden: string
   files(f: { label: string; query: string; paths: readonly string[] }): string
-  reports(rows: readonly ReportRow[], more: number): string
+  reports(rows: readonly ReportRow[], more: number, away: readonly string[]): string
 }
 
 const NAME_MAX = 120
@@ -173,11 +173,11 @@ export class HousekeepingFlow {
 
   listReports(): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
-      const all = await call('reports.list', {})
+      const { list: all, away } = await mergedRows(call('reports.list', { unreached: true }))
       const machines = all.some((r) => r.machine) ? await call('machines.list', {}) : []
       const machineName = (id: string) => machines.find((m) => m.id === id)?.name ?? id
       const rows = all.slice(0, REPORTS_SHOWN).map((r) => ({ title: r.title, path: r.path, modifiedAt: r.modifiedAt, machine: r.machine ? machineName(r.machine) : null }))
-      return { ok: true, text: this.texts.reports(rows, all.length - rows.length) }
+      return { ok: true, text: this.texts.reports(rows, all.length - rows.length, away) }
     })
   }
 }

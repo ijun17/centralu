@@ -36,7 +36,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `centraluCallTitle` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>, c: NonNullable<ToolSummary['centralu']>): string` | centralu-calls.ts |
 | `centraluServer` | `(server: string): { app?: string } \| null` | centralu-calls.ts |
 | `centraluToolOfName` | `(name: string): string \| null` | centralu-calls.ts |
-| `chainRoot` | `(m: Pick<MailItem, 'id' \| 'rootId'>): string` | entities/mail.ts |
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
 | `closesCard` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
@@ -85,6 +84,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
+| `mergedList` | `<T extends z.ZodType>(row: T)` | machines.ts |
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |
 | `needsAnswer` | `(s: CardFacts): boolean` | session-state.ts |
 | `newAppIdProblem` | `(id: string, reservedIds: readonly string[] = RESERVED_APP_IDS): NewAppIdProblem \| null` | app-id.ts |
@@ -129,7 +129,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
 | `saysNoRelease` | `(v: string): boolean` | semver.ts |
 | `secretCall` | `(method: string): (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS] \| null` | commands/files.ts |
-| `secretFlags` | `(hello: Partial<Record<SecretFlag, true>>): SecretFlag[]` | commands/files.ts |
 | `secretValueProblem` | `(value: string): string \| null` | entities/apps.ts |
 | `sentenceStart` | `(words: string): string` | plain-line.ts |
 | `serverNameProblem` | `(name: string): ServerNameProblem \| null` | app-id.ts |
@@ -252,8 +251,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | machines/machines.ts |
 | `lossCame` | `(before: Pick<SessionSummary, 'interruption' \| 'lostInTurn'>, now: Interruption \| null \| undefined): boolean` | session/reducer.ts |
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
-| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | machines/machines.ts |
-| `machineReach` | `(m: Reached): MachineReach` | machines/machines.ts |
+| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget' \| 'reach'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect'>>): MachineProblem \| null` | machines/machines.ts |
 | `mailNotification` | `(arrived: ArrivedMail & { preview: string }, { appFocused, policy = DEFAULT_NOTIFY_POLICY }: NotifyContext): NotifyRequest \| null` | notify/notify.ts |
 | `mailTitle` | `(m: ArrivedMail): string` | notify/notify.ts |
 | `nextWaitingSession` | `(inbox: readonly InboxItem[], currentId: string \| null): string \| null` | inbox/inbox.ts |

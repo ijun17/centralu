@@ -346,7 +346,7 @@ pub fn save_background(data: &Path, on: bool) -> io::Result<Settings> {
 mod tests {
     use super::*;
     use crate::data_folder::NEXT_TMP;
-    use crate::keeper::test_support::temp_path as temp;
+    use crate::os::test_support::{temp_dir as temp, TempDir};
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -360,7 +360,6 @@ mod tests {
         write_private(&path, b"fresh").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"fresh
 ");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -394,7 +393,6 @@ mod tests {
             t.join().unwrap();
         }
         let left: Vec<_> = fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
-        let _ = fs::remove_dir_all(&dir);
         let (failures, torn) = (failures.load(std::sync::atomic::Ordering::SeqCst), torn.load(std::sync::atomic::Ordering::SeqCst));
         assert_eq!((failures, torn), (0, 0), "writes that failed, reads of a torn file");
         assert_eq!(left.len(), 1, "temporary files left behind: {left:?}");
@@ -444,7 +442,6 @@ mod tests {
         assert_eq!(src.protocol_version, Some(1));
         assert_eq!(src.bundle_path.as_deref(), Some("/Applications/Centralu.app"));
         assert_eq!(src.key(), "abc1234");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -470,8 +467,6 @@ mod tests {
 
         fs::write(bundle.join("main.mjs"), "// rewritten").unwrap();
         assert_eq!(fs::read_to_string(copy.join("main.mjs")).unwrap(), "// abc1234");
-        let _ = fs::remove_dir_all(&data);
-        let _ = fs::remove_dir_all(&bundle);
     }
 
     #[test]
@@ -487,8 +482,6 @@ mod tests {
         fs::remove_file(copy.join("main.mjs")).unwrap();
         let again = copy_into(&data, &src).unwrap();
         assert!(again.join("main.mjs").is_file() && !again.join("marker").exists(), "a half copy is replaced");
-        let _ = fs::remove_dir_all(&data);
-        let _ = fs::remove_dir_all(&bundle);
     }
 
     #[test]
@@ -503,7 +496,6 @@ mod tests {
 
         fs::remove_file(copy.join("main.mjs")).unwrap();
         assert!(copy_into(&data, &src).unwrap_err().contains("main.mjs"), "a half copy with no source is refused");
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -512,8 +504,6 @@ mod tests {
         let bundle = temp("empty-bundle");
         let src = BuildSource::from_host_dir(&bundle, None, None);
         assert!(copy_into(&data, &src).unwrap_err().contains("main.mjs"));
-        let _ = fs::remove_dir_all(&data);
-        let _ = fs::remove_dir_all(&bundle);
     }
 
     #[test]
@@ -531,7 +521,6 @@ mod tests {
         removed.sort();
         assert_eq!(removed, vec![".tmp-ghi-12".to_string(), "abc".to_string()]);
         assert!(hosts_dir(&data).join("def").is_dir());
-        let _ = fs::remove_dir_all(&data);
     }
 
     fn age(path: &Path, secs: i64) {
@@ -548,10 +537,9 @@ mod tests {
         fs::create_dir_all(hosts_dir(&data).join("old")).unwrap();
         assert_eq!(Copies::new(&data, None).clean(|| None), vec!["old".to_string()]);
         assert!(hosts_dir(&data).join(".tmp-next-7").is_dir());
-        let _ = fs::remove_dir_all(&data);
     }
 
-    fn two_builds(name: &str) -> (PathBuf, BuildSource, BuildSource, PathBuf, PathBuf) {
+    fn two_builds(name: &str) -> (TempDir, BuildSource, BuildSource, TempDir, TempDir) {
         let data = temp(&format!("{name}-data"));
         let a = temp(&format!("{name}-a"));
         let c = temp(&format!("{name}-c"));
@@ -563,7 +551,7 @@ mod tests {
 
     #[test]
     fn a_claimed_copy_survives_the_cleanup_a_ready_host_sets_off() {
-        let (data, a_src, c_src, a, c) = two_builds("held");
+        let (data, a_src, c_src, _a, _c) = two_builds("held");
         let copies = Copies::new(&data, None);
         let running = copies.claim(&a_src).unwrap().path().to_path_buf();
 
@@ -575,14 +563,11 @@ mod tests {
 
         drop(held);
         assert_eq!(copies.clean(|| Some(running.clone())), vec!["handoff-C".to_string()]);
-        for d in [&data, &a, &c] {
-            let _ = fs::remove_dir_all(d);
-        }
     }
 
     #[test]
     fn the_cleanup_keeps_the_copy_the_host_runs_from_when_it_runs() {
-        let (data, a_src, c_src, a, c) = two_builds("late");
+        let (data, a_src, c_src, _a, _c) = two_builds("late");
         let copies = Copies::new(&data, None);
         let a_copy = copies.claim(&a_src).unwrap().path().to_path_buf();
         let running = Mutex::new(a_copy);
@@ -591,14 +576,11 @@ mod tests {
         drop(launch);
         assert_eq!(copies.clean(|| Some(running.lock().unwrap().clone())), vec!["handoff-A".to_string()]);
         assert!(hosts_dir(&data).join("handoff-C/main.mjs").is_file());
-        for d in [&data, &a, &c] {
-            let _ = fs::remove_dir_all(d);
-        }
     }
 
     #[test]
     fn a_claimed_copy_is_never_taken_by_a_concurrent_cleanup() {
-        let (data, a_src, c_src, a, c) = two_builds("race");
+        let (data, a_src, c_src, _a, _c) = two_builds("race");
         let copies = Copies::new(&data, None);
         let running = copies.claim(&a_src).unwrap().path().to_path_buf();
         let stop = std::sync::atomic::AtomicBool::new(false);
@@ -620,9 +602,6 @@ mod tests {
             }
             stop.store(true, std::sync::atomic::Ordering::SeqCst);
         });
-        for d in [&data, &a, &c] {
-            let _ = fs::remove_dir_all(d);
-        }
     }
 
     #[test]
@@ -635,7 +614,6 @@ mod tests {
         assert!(load_settings(&data).background);
         let mode = fs::metadata(settings_path(&data)).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -665,6 +643,5 @@ mod tests {
         }
         save_background(&data, true).unwrap();
         assert!(load_settings(&data).background);
-        let _ = fs::remove_dir_all(&data);
     }
 }

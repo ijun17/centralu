@@ -67,6 +67,8 @@
 
 ## places.make > makes a clone on a new branch in the worktrees folder, named as the hub's project, trusted, recorded as made from it
 
+## places.make > keeps the default branch as its trunk only when that is a branch name, and is made either way
+
 ## places.make > makes a new place each time, never one made before
 
 ## places.make > is refused on a connection no hub offered itself on, and makes nothing

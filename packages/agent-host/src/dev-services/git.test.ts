@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { changedFileCount } from '@cc/protocol'
 import { join } from 'node:path'
 import { GIT_DIFF_MAX_CHARS, gitBranches, gitCommitDetail, gitDiff, gitIgnoredEntries, gitLog, gitLogPath, gitStatusFiles, gitSummary, isRepo } from './git.js'
-import { gitCheckout, gitCommit, gitStage } from './git-write.js'
+import { gitCheckout, gitCommit, gitPush, gitStage } from './git-write.js'
 import { gitWorktreeDirty } from './git-worktree.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { linkDir } from '../link.test-helpers.js'
@@ -462,6 +462,14 @@ describe('branches with a remote (#175)', () => {
     await expect(gitCheckout(d, 'origin/release')).resolves.toEqual({ ok: true, conflicts: [] })
     expect(git('symbolic-ref', '--short', 'HEAD').trim()).toBe('release')
     expect(git('rev-parse', '--abbrev-ref', 'release@{upstream}').trim()).toBe('origin/release')
+  })
+
+  it('a branch with an odd name is pushed under that name', async () => {
+    const { d, git } = withOrigin()
+    git('update-ref', 'refs/heads/-n0', 'HEAD')
+    git('symbolic-ref', 'HEAD', 'refs/heads/-n0')
+    expect(await gitPush(d)).toEqual({ ok: true })
+    expect((await gitBranches(d)).find((b) => b.current)).toMatchObject({ name: '-n0', upstream: 'origin/-n0' })
   })
 
   it('a branch named like an option is switched to, not run as one', async () => {

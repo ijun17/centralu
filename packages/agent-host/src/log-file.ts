@@ -86,7 +86,7 @@ export function lineStamps(now: () => Date = () => new Date()): (text: string) =
   }
 }
 
-export function teeStderrToFile(path: string, maxBytes: number = MAX_LOG_BYTES): () => void {
+export function teeStderrToFile(path: string, maxBytes: number = MAX_LOG_BYTES, passOn = true): () => void {
   const file = new RollingFile(path, maxBytes)
   if (!file.isOpen) return () => {}
 
@@ -97,7 +97,7 @@ export function teeStderrToFile(path: string, maxBytes: number = MAX_LOG_BYTES):
     try {
       file.write(stamp(typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8')))
     } catch {}
-    return original(chunk as never, enc as never, cb as never)
+    return original((passOn || !file.isOpen ? chunk : '') as never, enc as never, cb as never)
   }) as typeof process.stderr.write
 
   return () => {

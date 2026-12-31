@@ -320,13 +320,6 @@ describe('the first screen (#3188)', () => {
       expect(useStore.getState()).toMatchObject({ platform: next, workspaceReady: true, firstReadFailed: null })
     })
   })
-
-  it('asks the tools themselves on a host that does not know the shorter question', async () => {
-    const { mock } = await withProject()
-    vi.spyOn(mock.agents, 'known').mockRejectedValue(new Error('Unknown method: agents.known'))
-    await useStore.getState().attach(mock)
-    expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
-  })
 })
 
 describe('handling resync_required (U3)', () => {
@@ -902,7 +895,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 describe('linked machines (#82)', () => {
   const box = (over: Partial<MachineInfo> = {}): MachineInfo => ({
     id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'connected',
-    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, ...over,
+    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, reach: { reachable: (over.status ?? 'connected') === 'connected' }, ...over,
   })
 
   it('machine_status replaces that machine\'s row whole', async () => {
@@ -1157,7 +1150,7 @@ describe('linked machines (#82)', () => {
 describe('a machine the hub says is connected is never shown away (#1611)', () => {
   const box = (over: Partial<MachineInfo> = {}): MachineInfo => ({
     id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'connected',
-    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, ...over,
+    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, reach: { reachable: (over.status ?? 'connected') === 'connected' }, ...over,
   })
   const away = () => {
     const st = useStore.getState()

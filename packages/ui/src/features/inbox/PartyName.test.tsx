@@ -40,7 +40,7 @@ describe('the name of a party', () => {
   it('is the same one above a mail in the pane (#3164)', () => {
     const centralu: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
     const person: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-    const notice: MailItem = { id: 'n', sender: centralu, to: person, body: 'Moved', replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, chainSize: 2 }
+    const notice: MailItem = { id: 'n', sender: centralu, to: person, body: 'Moved', replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, rootId: 'n', chainSize: 2 }
     const thread = [notice, { ...notice, id: 'm', sender: party('idle') }]
     const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join: '' } } } as unknown as Platform
     const head = () =>

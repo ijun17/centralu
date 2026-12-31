@@ -35,6 +35,10 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   person's own mail, also when a handoff gives it to another session, or a clean-up that removed mail) it reads
   everything shown again. Guard:
   `mail/person.test.ts`, `store-mail.test.ts`.
+- **`unreached: true` on `messages.search`, `reports.list` and `miniapps.list`** asks for `{ list, unreached }`, which names
+  each linked computer whose rows are missing. Without it a host answers with the rows alone, as every window up to
+  0.1.0-beta.136 needs; so does an older host asked with it, and its reader then names nobody. Guard:
+  `links/router.test.ts`, `CommandPalette-renders.test.tsx`.
 - **`mailKinds: true` in a hub's offer and in the machine's answer** is sent for builds up to 0.1.0-beta.116, which read
   it and take a side without it for one that cannot tell an answer from an ask or a note. This build does not read it. It
   goes once `MIN_SUPPORTED_VERSION` is a later build. Guard: `links/linked-mail-across.test.ts`.
@@ -62,10 +66,13 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   nothing else, and the start is refused with the way to update it. `places.make`, and `fromHub` on
   `agents.createSession`, serve hubs from before it and go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
   `links/links-start-agent.test.ts`.
-- **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
-  `takesSignInKey`**, from the window and from a hub on its link to
-  a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
-  `links/links-lifecycle.test.ts`, `e2e/secret-host.spec.ts`.
+- **`takesSecrets: true` and `takesSignInKey: true` in `hello_ok`** are sent for windows and hubs up to
+  0.1.0-beta.136, which send no secret and no API key without them. This build reads neither. Both go once
+  `MIN_SUPPORTED_VERSION` is a later build. Guard: `transport/server.test.ts`.
+- **`trashesFolders: true` on each linked computer, and `trash: true` in the answer to `host.hubOffer`**, are sent for
+  windows and hubs up to 0.1.0-beta.136, which offer to move a project's folder on that computer to its trash only with
+  them. This build reads neither. Both go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `links/linked-project-trash.test.ts`.
 - **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
   0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
   a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those

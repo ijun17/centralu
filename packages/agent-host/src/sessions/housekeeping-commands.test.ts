@@ -196,13 +196,22 @@ describe('list_reports (#2948)', () => {
     projectId: null,
     machine,
   })
-  const answering = (reports: unknown[], machines: unknown[] = []) =>
+  const answering = (reports: unknown, machines: unknown[] = []) =>
     mgr.late.window.set((method, params) => (method === 'reports.list' ? Promise.resolve(reports) : method === 'machines.list' ? Promise.resolve(machines) : rpc(method, params)))
 
   it('says there is none, here or on a linked machine', async () => {
     const orc = await mgr.assistantSlot.assistant()
     answering([])
     expect((await run(orc.id, 'list_reports')).text).toBe('No report yet, here or on a linked machine.')
+  })
+
+  it('names each linked machine whose reports are missing, with and without a report to list (#3514)', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    const unreached = [{ machineId: 'm-mac', name: 'Studio Mac' }]
+    answering({ list: [], unreached })
+    expect((await run(orc.id, 'list_reports')).text).toBe('No report yet on the machines that answered.\nNot listed: the reports on "Studio Mac", which could not be reached just now.')
+    answering({ list: [report(3)], unreached })
+    expect((await run(orc.id, 'list_reports')).text.split('\n').slice(2)).toEqual(['Not listed: the reports on "Studio Mac", which could not be reached just now.'])
   })
 
   it('lists the newest twenty as the host gives them, a linked machine by its name, and counts the rest', async () => {

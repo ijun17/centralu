@@ -29,7 +29,7 @@ export type ResolvedTheme = {
   tokens: Record<string, string>
 }
 
-function presetFor(base: ThemeBase): ThemePreset {
+export function presetFor(base: ThemeBase): ThemePreset {
   return THEME_PRESETS.find((p) => p.base === base) ?? THEME_PRESETS[0]!
 }
 
@@ -204,10 +204,9 @@ export function urgencyBreaks(colors: Record<string, Rgba>): string[] {
   return breaks
 }
 
-export function resolveColors(tokens: Record<string, string>, preset: string, names: readonly string[]): Record<string, Rgba> {
+export function resolveColors(tokens: Record<string, string>, names: readonly string[]): Record<string, Rgba> {
   const root = document.documentElement
   const probe = document.createElement('div')
-  probe.dataset.theme = preset
   probe.style.display = 'none'
   for (const [name, value] of Object.entries(tokens)) probe.style.setProperty(name, value)
   root.appendChild(probe)

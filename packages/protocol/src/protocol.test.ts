@@ -1048,7 +1048,7 @@ describe('tool presentation metadata', () => {
   })
 
   it('refuses a status that is only a detect result', () => {
-    const detected = { name: 'claude', installed: true, loggedIn: true, detail: 'v2.0.0' }
+    const detected = { name: 'claude', deletesConversation: true, installed: true, loggedIn: true, detail: 'v2.0.0' }
     expect(ToolStatus.safeParse({ ...descriptor, ...detected }).success).toBe(true)
     expect(ToolStatus.safeParse(detected).success).toBe(false)
   })
@@ -1072,10 +1072,8 @@ describe('SessionId', () => {
     expect(create.safeParse({ ...ok, projectId: '../escaped' }).success).toBe(false)
     expect(create.safeParse({ ...ok, projectId: '..' }).success).toBe(false)
     expect(RpcMethods['git.status'].params.safeParse({ projectId: 'a/b' }).success).toBe(false)
-    expect(RpcMethods['miniapps.remove'].params.safeParse({ appId: 'notes', projectId: '../x' }).success).toBe(
-      false,
-    )
-    expect(RpcMethods['miniapps.remove'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
+    expect(RpcMethods['miniapps.restart'].params.safeParse({ appId: 'notes', projectId: '../x' }).success).toBe(false)
+    expect(RpcMethods['miniapps.restart'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: randomUUID() }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: 'p1' }).success).toBe(true)
     expect(isProjectId('../escaped')).toBe(false)
@@ -1321,9 +1319,5 @@ describe('an app row from an older host', () => {
     expect(read.uses).toBeUndefined()
     expect(read.secrets).toBeUndefined()
     expect(read.secretsUnreadable).toBeUndefined()
-  })
-
-  it('still parses the unconfirmed status that only an older host sends, because the protocol only grows', () => {
-    expect(MiniappInfo.parse({ ...row, status: 'unconfirmed' }).status).toBe('unconfirmed')
   })
 })

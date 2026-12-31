@@ -13,11 +13,11 @@ beforeEach(resetStore)
 const worker = mockSessionParty('s1', 'Parser')
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null } as const
 const item = (id: string): MailItem =>
-  ({ id, sender: worker, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
+  ({ id, sender: worker, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, rootId: id, chainSize: 1 })
 
 const BOX: MachineInfo = {
   id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'unreachable',
-  error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false,
+  error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, reach: { reachable: false },
 }
 
 function attached() {
@@ -195,7 +195,7 @@ describe('a mail between agents (#3164)', () => {
     release()
     await list
     await settled()
-    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: ids[60] }, chain: [] })
+    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: ids[60] }, chain: [{ id: ids[60] }] })
     between()
     await vi.waitFor(() => expect(useStore.getState().mailOpen?.chain).toHaveLength(1))
   })
@@ -255,14 +255,14 @@ describe('a mail between agents (#3164)', () => {
 })
 
 describe('a mail in the Inbox', () => {
-  it('opens with the one it answers and its replies, takes the person’s reply, and is read again with it', async () => {
+  it('opens with its chain, takes the person’s reply, and is read again with it', async () => {
     const platform = attached()
     const first = platform.seedMail({ from: worker, body: 'Fixed it.', needsReply: false })
     const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
     await useStore.getState().openMail(item(asked))
-    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, unread: false }, answers: { id: first }, replies: [] })
+    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, unread: false }, chain: [{ id: first }, { id: asked }] })
     expect(await useStore.getState().answerMail(asked, 'yes')).toBe(true)
-    await vi.waitFor(() => expect(useStore.getState().mailOpen).toMatchObject({ mail: { needsReply: false, answered: true }, replies: [{ body: 'yes', sender: { kind: 'person' } }] }))
+    await vi.waitFor(() => expect(useStore.getState().mailOpen).toMatchObject({ mail: { needsReply: false, answered: true }, chain: [{ id: first }, { id: asked }, { body: 'yes', sender: { kind: 'person' } }] }))
     await vi.waitFor(() => expect(inboxCounts(useStore.getState()).total).toBe(0))
     useStore.getState().closeMail()
     expect(useStore.getState().mailOpen).toBeNull()
@@ -348,7 +348,7 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().mailOpen?.mail.needsReply).toBe(true)
   })
 
-  it('shows the mail asked for at once, before its read answers, and the read fills in its replies (#2886)', async () => {
+  it('shows the mail asked for at once, before its read answers, and the read fills in its chain (#2886)', async () => {
     const platform = attached()
     const first = platform.seedMail({ from: worker, body: 'Fixed it.', needsReply: false })
     const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
@@ -356,10 +356,10 @@ describe('a mail in the Inbox', () => {
     const read = platform.mail.read.bind(platform.mail)
     vi.spyOn(platform.mail, 'read').mockImplementation(({ id }) => new Promise((resolve) => (answer = () => resolve(read({ id })))))
     const opening = useStore.getState().openMail(item(asked))
-    expect(useStore.getState().mailOpen).toEqual({ mail: item(asked), answers: null, replies: [], chain: [] })
+    expect(useStore.getState().mailOpen).toEqual({ mail: item(asked), chain: [item(asked)] })
     answer()
     await opening
-    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, body: 'Merge it?' }, answers: { id: first } })
+    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, body: 'Merge it?' }, chain: [{ id: first }, { id: asked }] })
   })
 
   it('a read that fails keeps the mail it put up, and opening the mail shown keeps what its read brought (#2886)', async () => {
@@ -368,7 +368,7 @@ describe('a mail in the Inbox', () => {
     const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
     await useStore.getState().openMail(item(asked))
     const loaded = useStore.getState().mailOpen
-    expect(loaded).toMatchObject({ answers: { id: first } })
+    expect(loaded).toMatchObject({ chain: [{ id: first }, { id: asked }] })
     vi.spyOn(platform.mail, 'read').mockRejectedValue(new Error('link down'))
     await useStore.getState().openMail(item(asked))
     expect(useStore.getState().mailOpen).toBe(loaded)
@@ -378,7 +378,7 @@ describe('a mail in the Inbox', () => {
   it('says what failed when a mail cannot be opened', async () => {
     attached()
     await useStore.getState().openMail(item('mock.m_gone'))
-    expect(useStore.getState().mailOpen).toEqual({ mail: item('mock.m_gone'), answers: null, replies: [], chain: [] })
+    expect(useStore.getState().mailOpen).toEqual({ mail: item('mock.m_gone'), chain: [item('mock.m_gone')] })
     expect(useStore.getState().toast).toBe('Could not open this mail: There is no mail mock.m_gone.')
   })
 
@@ -398,7 +398,7 @@ describe('a mail in the Inbox', () => {
 })
 
 describe("the window's copy of the mails a conversation names (#2985)", () => {
-  const machine = (status: MachineInfo['status']) => ({ type: 'machine_status', machine: { ...BOX, status } }) as const
+  const machine = (status: MachineInfo['status']) => ({ type: 'machine_status', machine: { ...BOX, status, reach: { reachable: status === 'connected' } } }) as const
   const peekWith = (platform: MockPlatform, fail: (id: string) => Error | null) => {
     const peek = platform.mail.peek.bind(platform.mail)
     const asked: string[] = []

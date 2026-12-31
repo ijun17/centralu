@@ -29,7 +29,7 @@ export const MailItem = z.object({
   unread: z.boolean().default(false),
   needsReply: z.boolean().default(false),
   answered: z.boolean().default(false),
-  rootId: z.string().optional(),
+  rootId: z.string(),
   chainSize: z.number().default(1),
   chainFirst: z.string().optional(),
   kind: z.enum(['ask', 'answer', 'note']).optional().catch(undefined),
@@ -38,13 +38,9 @@ export type MailItem = z.infer<typeof MailItem>
 
 export const MailOpened = z.object({
   mail: MailItem,
-  answers: MailItem.nullable().default(null),
-  replies: z.array(MailItem).default([]),
-  chain: z.array(MailItem).default([]),
+  chain: z.array(MailItem),
 })
 export type MailOpened = z.infer<typeof MailOpened>
-
-export const chainRoot = (m: Pick<MailItem, 'id' | 'rootId'>): string => m.rootId ?? m.id
 
 export type MailSecret = { name: string; path: string }
 export type MailFiles = { attachments: Pick<Attachment, 'path'>[]; secrets: MailSecret[] }

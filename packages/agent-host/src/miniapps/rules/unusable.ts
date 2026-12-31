@@ -1,7 +1,7 @@
 import type { MiniappInfo } from '@cc/protocol'
 import { call, FILL } from '../../kernel/call-shape.js'
 
-const UNUSABLE_STATUS = new Set<MiniappInfo['status']>(['invalid', 'untrusted', 'unconfirmed', 'failed'])
+const UNUSABLE_STATUS = new Set<MiniappInfo['status']>(['invalid', 'untrusted', 'failed'])
 
 export function unusableAs(a: Pick<MiniappInfo, 'status' | 'off'>): string | null {
   if (a.off === true) return 'off'

@@ -15,7 +15,6 @@ type AppInfo = {
   warnings: string[]
   secrets?: { name: string; set: boolean }[]
   secretsUnreadable?: { movedTo: string | null; at: number; reason?: string }
-  imported?: { source: string; at: number; confirmedAt: number | null }
 }
 
 function app(appId: string, projectId: string, over: Partial<AppInfo> = {}): AppInfo {
@@ -139,26 +138,6 @@ test.describe('secret fields (E)', () => {
     await expect(slot.getByTestId('secret-save')).toBeDisabled()
     await expect(slot.getByTestId('secret-save')).toHaveAttribute('title', `The saved secrets file cannot be read: ${reason}. Nothing is saved until it is fixed or removed`)
     expect(await secretWrites(page)).toEqual([])
-  })
-})
-
-test.describe('an app an earlier build imported', () => {
-  test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
-    const pid = await openAlpha(page)
-    const reason = 'This mini app was imported and is not enabled yet. Review what it runs, then enable it'
-    await setApps(page, [
-      app('notes', pid, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
-    ])
-    await page.getByTestId(`app-row-${pid}/notes`).click()
-    const blocked = page.getByTestId(`pinned-app-${pid}/notes`).getByTestId('pinned-blocked')
-    await expect(blocked).toContainText('Not enabled')
-    await expect(blocked.getByTestId('pinned-reason')).toHaveText(reason)
-    await expect(blocked.getByRole('button')).toHaveCount(0)
-    await page.getByTestId('open-settings').click()
-    await page.getByTestId('settings-tab-apps').click()
-    const row = page.getByTestId(`external-app-${pid}/notes`)
-    await expect(row.getByTestId('external-app-status')).toHaveText('Not enabled')
-    await expect(row.getByRole('button', { name: /review/i })).toHaveCount(0)
   })
 })
 

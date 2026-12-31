@@ -431,6 +431,18 @@ describe('the base a new worktree forks from (#1484)', () => {
   })
 })
 
+describe('a default branch with an odd name', () => {
+  it('is a branch like any other when commits are compared with it', async () => {
+    fixtureGit(repo, ['update-ref', 'refs/heads/-n0', 'main'])
+    fixtureGit(repo, ['commit', '-q', '--allow-empty', '-m', 'work'])
+    const [base = '', work = ''] = ['main~1', 'main'].map((name) => fixtureGit(repo, ['rev-parse', name]).trim())
+    expect(await gitUnpublishedCommits(repo, work, 'main', '-n0')).toBe(1)
+    expect(await gitUnpublishedCommits(repo, work, 'main', 'gone')).toBeNull()
+    fixtureGit(repo, ['branch', 'merged', base])
+    expect(await gitBranchMerged(repo, 'merged', work, '-n0')).toBe(true)
+  })
+})
+
 describe('commits a force-push replaced', () => {
   it('count as pushed through the remote branch\'s reflog, so a rebased pull request does not read as unpublished work', async () => {
     const bare = join(root, 'origin.git')

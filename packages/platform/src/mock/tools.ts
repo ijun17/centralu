@@ -16,6 +16,7 @@ export class ToolsMock {
       mark: 'C',
       install: 'npm i -g @anthropic-ai/claude-code',
       login: 'claude auth login',
+      deletesConversation: true,
       limitResetsPage: { name: 'claude.ai', url: 'https://claude.ai/settings/usage' },
       installed: true,
       loggedIn: true,
@@ -27,6 +28,7 @@ export class ToolsMock {
       mark: 'X',
       install: 'npm i -g @openai/codex',
       login: 'codex login',
+      deletesConversation: true,
       installed: true,
       loggedIn: true,
       detail: 'mock codex',
@@ -122,6 +124,6 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
     }),
     known: async () => this.detected,
-    detect: async ({ machine } = {}) => (machine && this.machineDetected[machine]) || this.detected,
+    detect: async ({ tool, machine } = {}) => ((machine && this.machineDetected[machine]) || this.detected).filter((t) => !tool || t.name === tool),
   }
 }

@@ -19,7 +19,7 @@ export const APP_TRUST_TEXTS = {
       count ? `${count} ${count === 1 ? 'Centralu mini app' : 'Centralu mini apps'}:` : 'No mini app.',
       ...out,
     ]
-    lines.push(...awayLine(all, 'the mini apps'))
+    lines.push(...awayLine(all.away, 'the mini apps'))
     return lines.join('\n')
   },
 } satisfies Partial<TrustTexts>
@@ -67,7 +67,7 @@ export const APP_UPKEEP_TEXTS: Omit<MiniappUpkeepTexts, 'noWindow' | keyof Looku
       const err = r.error ? `; error ${fromApp(r.error, 200)}` : ''
       return `- ${minuteText(r.createdAt)} ${r.kind === 'broker' ? 'asked for' : 'tool'} ${shown(r.tool)}: ${r.status}${took}, from ${who}; called with ${fromApp(r.argsSummary, 120)}${err}`
     })
-    return [`The last ${counted(runs.length, 'run')} of ${label}, newest first:`, ...rows, ...awayLine(all, 'the mini apps')].join('\n')
+    return [`The last ${counted(runs.length, 'run')} of ${label}, newest first:`, ...rows, ...awayLine(all.away, 'the mini apps')].join('\n')
   },
   errors: (label, e) => {
     if (!e.recent.length) return `${label} has no error since this host started.`

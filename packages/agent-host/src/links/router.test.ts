@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_CALL_BUDGET_MS } from '@cc/protocol'
+import { DEFAULT_CALL_BUDGET_MS, RpcMethods } from '@cc/protocol'
 import { Qualifier } from './qualifier.js'
 import { ROUTES } from '../rpc.js'
 import { Router, keepUnseen } from './router.js'
@@ -167,8 +167,8 @@ describe('the hub router', () => {
   it('a per-machine question goes where `machine` says, and the parameter does not travel', async () => {
     const { router, local, m2 } = rig()
     m2.answers['agents.detect'] = [{ name: 'claude', installed: true }]
-    await router.handle('agents.detect', { machine: 'm2' })
-    expect(m2.calls).toEqual([{ method: 'agents.detect', params: {} }])
+    await router.handle('agents.detect', { machine: 'm2', tool: 'claude' })
+    expect(m2.calls).toEqual([{ method: 'agents.detect', params: { tool: 'claude' } }])
     await router.handle('agents.detect', {})
     expect(local).toEqual([{ method: 'agents.detect', params: {} }])
     m2.answers['projects.add'] = { id: 'p5', path: '/srv/x', name: 'x', worktreeManager: { sessionId: 's9', baseBranch: 'main' } }
@@ -327,8 +327,6 @@ describe('the hub router', () => {
         ['miniapps.runs', { ...named, limit: 100 }],
         ['miniapps.restart', named],
         ['miniapps.errors', named],
-        ['miniapps.permissions', named],
-        ['miniapps.forgetPermission', { ...named, capability: 'agent:claude' }],
         ['miniapps.usage', named],
         ['miniapps.setSecret', { ...named, name: 'TOKEN', value: 'x' }],
         ['miniapps.versions', named],
@@ -342,16 +340,16 @@ describe('the hub router', () => {
       expect(m2.calls).toHaveLength(calls.length)
     })
 
-    it('removes a machine’s user-folder app on that machine only, never this computer’s app of the same id', async () => {
+    it('restarts a machine’s user-folder app on that machine only, never this computer’s app of the same id', async () => {
       const { router, local, m1, m2 } = rig()
-      await router.handle('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm2' })
-      expect(m2.calls).toEqual([{ method: 'miniapps.remove', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.restart', { appId: 'notes', projectId: null, machine: 'm2' })
+      expect(m2.calls).toEqual([{ method: 'miniapps.restart', params: { appId: 'notes', projectId: null } }])
       expect(local).toEqual([])
       expect(m1.calls).toEqual([])
-      await router.handle('miniapps.remove', { appId: 'notes', projectId: null })
-      expect(local).toEqual([{ method: 'miniapps.remove', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.restart', { appId: 'notes', projectId: null })
+      expect(local).toEqual([{ method: 'miniapps.restart', params: { appId: 'notes', projectId: null } }])
       expect(m2.calls).toHaveLength(1)
-      await expect(router.handle('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
+      await expect(router.handle('miniapps.restart', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
       expect(local).toHaveLength(1)
     })
 
@@ -688,6 +686,7 @@ describe('the hub router', () => {
       m2.answers['miniapps.list'] = [{ appId: 'other', projectId: 'p9' }]
       expect(await router.handle('miniapps.list', { machine: 'm1' })).toEqual([expect.objectContaining({ appId: 'notes', projectId: 'm1.p1', machine: 'm1' })])
       expect(m1.calls).toEqual([{ method: 'miniapps.list', params: {} }])
+      expect(await router.handle('miniapps.list', { machine: 'm1', unreached: true })).toEqual([expect.objectContaining({ projectId: 'm1.p1' })])
       expect(m2.calls).toEqual([])
       expect(local).toEqual([])
       m1.answers['miniapps.list'] = new Error('dropped')
@@ -909,7 +908,22 @@ describe('the hub router', () => {
       m1.reachable = true
       m1.answers['trash.list'] = { sessions: [], bytes: 5 }
       m2.answers['trash.list'] = { sessions: [], bytes: 7 }
-      expect(await router.handle('trash.list', {})).toEqual({ sessions: [], bytes: 12 })
+      expect(await router.handle('trash.list', {})).toEqual({ sessions: [], runs: [], bytes: 12, subagentSteps: [] })
+    })
+
+    it.each(['messages.search', 'reports.list', 'miniapps.list'])('answers %s with its rows and each machine it could not read when asked to, else with the rows alone (#3514)', async (method) => {
+      const { router, local, localAnswers, m1, m2 } = rig()
+      localAnswers[method] = []
+      m1.reachable = false
+      m2.answers[method] = new Error('dropped')
+      const missed = { list: [], unreached: [{ machineId: 'm1', name: 'Machine m1' }, { machineId: 'm2', name: 'Machine m2' }] }
+      expect(RpcMethods[method as 'reports.list'].result.parse(await router.handle(method, { unreached: true }))).toEqual(missed)
+      expect(await router.handle(method, {})).toEqual([])
+      expect([...local, ...m2.calls].map((c) => c.params)).toEqual([{}, {}, {}, {}])
+      m1.reachable = true
+      m1.answers[method] = []
+      m2.answers[method] = []
+      expect(await router.handle(method, { unreached: true })).toEqual({ list: [] })
     })
 
     it('splits the project order per machine', async () => {
@@ -1065,7 +1079,9 @@ describe('the hub router', () => {
       m2.answers['trash.list'] = new Error('gone')
       expect(await router.handle('trash.list', {})).toEqual({
         sessions: [{ id: 'h1', project: null }, { id: 'm1.a', project: { id: 'm1.p1', name: 'p', path: '/p', exists: true }, machine: 'm1' }],
+        runs: [],
         bytes: 15,
+        subagentSteps: [],
         unreached: [{ machineId: 'm2', name: 'Machine m2' }],
       })
     })
@@ -1081,6 +1097,7 @@ describe('the hub router', () => {
           { runId: 'run_m', app: { id: 'notes', projectId: 'm1.p9' }, bytes: 30, machine: 'm1' },
         ],
         bytes: 42,
+        subagentSteps: [],
       })
 
       m1.answers['trash.readRun'] = { request: 'q', answer: 'a', messages: [{ sessionId: 's9', seq: 1, role: 'user', kind: 'text', payload: { text: 'q' }, ts: 1 }] }
@@ -1103,6 +1120,7 @@ describe('the hub router', () => {
       m2.answers['trash.list'] = { sessions: [], bytes: 0 }
       expect(await router.handle('trash.list', {})).toEqual({
         sessions: [],
+        runs: [],
         bytes: 60,
         subagentSteps: [
           { ...held('h1', null), deletedAt: 2 },

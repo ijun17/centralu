@@ -19,8 +19,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
   const [error, setError] = useState<string | null>(null)
   const away = useStore((s) => isAway(project, s.machines))
   const machineName = useMachineName(project.machine)
-  const offersTrash = useStore((s) => !project.machine || s.machines[project.machine]?.trashesFolders === true)
-  const withFiles = filesTicked && offersTrash && !away
+  const withFiles = filesTicked && !away
   const onMachine = project.machine && machineName ? ` on ${machineName}` : ''
   const armed = typed.trim() === project.name
 
@@ -77,18 +76,16 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
         </p>
       )}
 
-      {offersTrash && (
-        <CheckRow
-          danger
-          checked={withFiles}
-          disabled={away}
-          onChange={setWithFiles}
-          hint={away && machineName && <span data-testid="delete-project-files-away">{machineName} is not connected, so its folder can only stay.</span>}
-          testId="delete-project-files-toggle"
-        >
-          Move the folder to the Trash{onMachine} too
-        </CheckRow>
-      )}
+      <CheckRow
+        danger
+        checked={withFiles}
+        disabled={away}
+        onChange={setWithFiles}
+        hint={away && machineName && <span data-testid="delete-project-files-away">{machineName} is not connected, so its folder can only stay.</span>}
+        testId="delete-project-files-toggle"
+      >
+        Move the folder to the Trash{onMachine} too
+      </CheckRow>
 
       <div>
         <label htmlFor="delete-project-name">
