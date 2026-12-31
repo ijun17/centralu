@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { centraluCallOf, centraluCallTitle, titleHoldsInput } from '@cc/protocol/client'
+import { centraluCallOf, centraluCallTitle, runsShell, titleHoldsInput } from '@cc/protocol/client'
 import { pathText } from '../../../app/format.js'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useLoad } from '../../../app/useLoad.js'
@@ -73,7 +73,7 @@ export function ToolCard({
 
   const titleInput = longTitle ? (
     <>
-      {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
+      {runsShell(item.tool) && <span className="select-none text-ink-faint">$ </span>}
       {pathText(title)}
     </>
   ) : null

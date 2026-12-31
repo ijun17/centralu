@@ -70,6 +70,11 @@ function relativeToRoot(body: string, projectRoot: string): string | null {
   return path
 }
 
+function fileInProject(path: string, projectRoot: string): string | null {
+  if (!EXTENSION.test(path) || wireSegments(path.replace(/\\/g, '/')).includes('..')) return null
+  return relativeToRoot(path, projectRoot)
+}
+
 export function parseFileRef(raw: string, projectRoot: string | null): FileRef | null {
   if (!projectRoot) return null
 
@@ -82,10 +87,7 @@ export function parseFileRef(raw: string, projectRoot: string | null): FileRef |
   }
 
   if (!PATH_CHARS.test(body)) return null
-  if (!EXTENSION.test(body)) return null
-  if (wireSegments(body).includes('..')) return null
-
-  const path = relativeToRoot(body, projectRoot)
+  const path = fileInProject(body, projectRoot)
   return path ? { path, line } : null
 }
 
@@ -121,10 +123,7 @@ export function parseMarkdownFileRef(rawHref: string, projectRoot: string | null
     }
   }
 
-  if (!EXTENSION.test(body)) return null
-  if (wireSegments(body.replace(/\\/g, '/')).includes('..')) return null
-
-  const path = relativeToRoot(body, projectRoot)
+  const path = fileInProject(body, projectRoot)
   return path ? { path, line } : null
 }
 
@@ -178,13 +177,13 @@ export type TitlePiece = { text: string; ref?: FileRef }
 
 export function titlePieces(title: string, paths: readonly string[] | undefined, projectRoot: string | null): TitlePiece[] {
   const found: { at: number; end: number; ref: FileRef }[] = []
+  let from = 0
   for (const p of paths ?? []) {
-    const ref = parseFileRef(p, projectRoot)
-    if (!ref) continue
-    const from = found.length > 0 ? found[found.length - 1]!.end : 0
     const at = title.indexOf(p, from)
     if (at < 0) continue
-    found.push({ at, end: at + p.length, ref })
+    from = at + p.length
+    const path = projectRoot && fileInProject(p, projectRoot)
+    if (path) found.push({ at, end: from, ref: { path, line: null } })
   }
   const pieces: TitlePiece[] = []
   let cursor = 0

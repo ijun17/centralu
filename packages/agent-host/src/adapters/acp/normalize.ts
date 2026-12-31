@@ -256,7 +256,7 @@ function summaryOf(u: ToolCallFields): ToolSummary {
   const paths = pathsOf(u)
   const files = u.kind && FILE_KINDS.has(u.kind) ? paths.join(', ') : ''
   const named = filled(asObj(u.rawInput)[NAMED_BY[u.kind ?? ''] ?? ''])
-  return { tool, title: files || firstLine(named || u.title || tool), paths }
+  return { tool, title: files || named || firstLine(u.title || tool), paths }
 }
 
 function outputOf(u: ToolCallFields): string | null {

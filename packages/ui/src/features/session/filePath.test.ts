@@ -114,6 +114,30 @@ describe('titlePieces: the files a tool card names', () => {
     expect(titlePieces('Edit files', ['src/a.ts'], ROOT)).toEqual([{ text: 'Edit files' }])
   })
 
+  it.each([
+    ['C:\\work\\proj', 'C:\\work\\proj\\src\\a.ts', 'src/a.ts'],
+    ['C:\\work\\proj', 'C:\\work\\proj\\docs\\my notes (1).txt', 'docs/my notes (1).txt'],
+    [ROOT, `${ROOT}/docs/my notes.txt`, 'docs/my notes.txt'],
+    [ROOT, 'docs/a, b & c.txt', 'docs/a, b & c.txt'],
+  ])('links the path the call names, whatever characters it holds: in %s, %s (#3501)', (root, named, path) => {
+    expect(titlePieces(`Read: ${named}`, [named], root)).toEqual([{ text: 'Read: ' }, { text: named, ref: { path, line: null } }])
+  })
+
+  it('links a Windows path in the project, not the ones beside it that are outside or climb out', () => {
+    const [outside, climbs, inside] = ['C:\\other\\a.ts', 'C:\\work\\proj\\..\\a.ts', 'C:\\work\\proj\\a.ts']
+    expect(titlePieces(`${outside}, ${climbs}, ${inside}`, [outside, climbs, inside], 'C:\\work\\proj')).toEqual([
+      { text: `${outside}, ${climbs}, ` },
+      { text: inside, ref: { path: 'a.ts', line: null } },
+    ])
+  })
+
+  it('does not link a file inside the path of another that stays text', () => {
+    expect(titlePieces('/x/src/a.ts, src/a.ts', ['/x/src/a.ts', 'src/a.ts'], ROOT)).toEqual([
+      { text: '/x/src/a.ts, ' },
+      { text: 'src/a.ts', ref: { path: 'src/a.ts', line: null } },
+    ])
+  })
+
   it('links nothing without paths or without a project', () => {
     expect(titlePieces('Read: src/a.ts', undefined, ROOT)).toEqual([{ text: 'Read: src/a.ts' }])
     expect(titlePieces('Read: src/a.ts', ['src/a.ts'], null)).toEqual([{ text: 'Read: src/a.ts' }])

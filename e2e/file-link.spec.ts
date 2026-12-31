@@ -332,6 +332,22 @@ test('the path in a tool card opens the file; a path outside the project stays t
   await expect(page.getByTestId('tool-card-toggle').first()).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('a tool card links a Windows path with a space in it; one outside the project stays text (#3501)', async ({ page }) => {
+  await setup(page, { projects: ['C:/work/alpha'] })
+  await seedFiles(page, { 'docs/my notes.txt': 'first line\nsecond line' })
+  await newSession(page, 'alpha', 'work')
+  await agentCalls(page, 'Read', 'Read: C:\\work\\alpha\\docs\\my notes.txt', ['C:\\work\\alpha\\docs\\my notes.txt'], 'c1')
+  await agentCalls(page, 'Read', 'Read: C:\\other\\my notes.txt', ['C:\\other\\my notes.txt'], 'c2')
+
+  await openFolds(page)
+  await expect(page.getByTestId('tool-card')).toHaveCount(2)
+  const link = page.getByTestId('tool-card').getByTestId('file-link')
+  await expect(link).toHaveText(['C:\\work\\alpha\\docs\\my notes.txt'])
+  await link.click()
+  await expect(page.getByTestId('viewer-path')).toHaveText('docs/my notes.txt')
+  await expect(page.getByTestId('code-viewer')).toContainText('second line')
+})
+
 test("a worktree session's link opens the worktree's file, not the main checkout's", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'], trusted: true })
   await seedFiles(page, { 'src/a.ts': 'main checkout copy' })

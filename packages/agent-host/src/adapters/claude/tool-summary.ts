@@ -1,5 +1,4 @@
-import { launchesSubagent, mcpNameParts, type ToolSummary } from '@cc/protocol'
-import { runsShell } from '../session-kit.js'
+import { launchesSubagent, mcpNameParts, runsShell, type ToolSummary } from '@cc/protocol'
 import { centraluRow } from '../tool-titles.js'
 import { asObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
