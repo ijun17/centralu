@@ -101,8 +101,8 @@ describe('agents.usage: limits and prompt cache figures', () => {
     daily: [],
   })
   const minutes = 60_000
-  const quietHost = () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 27, 12, 0) })
+  const quietHost = (toFake: ('Date' | 'setTimeout' | 'clearTimeout')[] = ['Date']) => {
+    vi.useFakeTimers({ toFake, now: new Date(2026, 9, 27, 12, 0) })
     onTestFinished(() => void vi.useRealTimers())
     return {
       poll: () => rpc('agents.usage', { tool: 'claude', poll: true }),
@@ -206,11 +206,10 @@ describe('agents.usage: limits and prompt cache figures', () => {
   })
 
   it('keeps a reading that came after its asker stopped waiting, for the polls after it (#2907)', async () => {
-    const { poll, later } = quietHost()
+    const { poll, later } = quietHost(['Date', 'setTimeout', 'clearTimeout'])
     let answer: (s: unknown) => void = () => {}
     let reads = 0
     Object.assign(adapter, { listUsage: () => (reads++, new Promise((resolve) => (answer = resolve))) })
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
     const asked = poll()
     await vi.waitFor(() => expect(reads).toBe(1))
     await vi.advanceTimersByTimeAsync(15_000)
