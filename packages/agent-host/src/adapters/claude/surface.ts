@@ -54,6 +54,16 @@ export const CLAUDE_LIMITATIONS: readonly SurfaceLimitation[] = [
       'Declared, but the CLI writes it to stdout only in a remote session, so the goal badge is read off the stream ' +
       '(`ClaudeGoalTracker`). When a CLI sends it, the tracker stands down.',
   },
+  {
+    kind: 'message',
+    name: 'system/session_writes_lost',
+    treatment: 'dropped',
+    measured: '2026-12-31, read in SDK 0.3.358',
+    offeredWhenMeasured: true,
+    note:
+      'The disk was full and lines of the conversation were not saved. The CLI says it as it exits, and after the `close()` that ' +
+      'ends a session the SDK delivers nothing more, so mostly it cannot be seen; if it comes, host.log names it (`UnmappedTypes`).',
+  },
   ...['auth_status', 'tool_use_summary', 'system/memory_recall'].map(
     (name): SurfaceLimitation => ({
       kind: 'message',

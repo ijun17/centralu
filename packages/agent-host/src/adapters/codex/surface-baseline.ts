@@ -1,8 +1,8 @@
 import type { SurfaceBaseline } from '../contract.js'
 
 export const SURFACE_BASELINE: SurfaceBaseline = {
-  recorded: '2026-11-28',
-  version: 'codex-cli 0.172.0',
+  recorded: '2026-12-31',
+  version: 'codex-cli 0.180.0',
   offered: {
     command: [
       'account/gatewayOAuth/cancel',
@@ -11,6 +11,7 @@ export const SURFACE_BASELINE: SurfaceBaseline = {
       'account/login/cancel',
       'account/login/start',
       'account/logout',
+      'account/organizationMessages/dismiss',
       'account/rateLimitResetCredit/consume',
       'account/rateLimits/read',
       'account/read',
@@ -204,6 +205,7 @@ export const SURFACE_BASELINE: SurfaceBaseline = {
       'thread/realtime/transcript/delta',
       'thread/realtime/transcript/done',
       'thread/reverted',
+      'thread/sample/textDelta',
       'thread/search/partial',
       'thread/section/changed',
       'thread/settings/updated',
@@ -225,11 +227,13 @@ export const SURFACE_BASELINE: SurfaceBaseline = {
       'flag:--approve-for-me',
       'flag:--ask-for-approval',
       'flag:--cd',
+      'flag:--cloud',
       'flag:--config',
       'flag:--dangerously-bypass-approvals-and-sandbox',
       'flag:--dangerously-bypass-hook-trust',
       'flag:--disable',
       'flag:--enable',
+      'flag:--env',
       'flag:--image',
       'flag:--local-provider',
       'flag:--model',
@@ -244,11 +248,8 @@ export const SURFACE_BASELINE: SurfaceBaseline = {
       'flag:--strict-config',
       'flag:--worktree',
       'subcommand:agents',
-      'subcommand:app',
       'subcommand:app-server',
-      'subcommand:apply',
       'subcommand:archive',
-      'subcommand:cloud',
       'subcommand:completion',
       'subcommand:debug',
       'subcommand:delete',
