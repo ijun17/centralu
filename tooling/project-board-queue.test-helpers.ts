@@ -288,6 +288,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const board = st.board ?? []
   const data = (d) => out({ data: d })
   if (query.includes('updateProjectV2ItemFieldValue')) {
+    if ((st.writes ?? []).filter((w) => w[0] === 'board').length >= (st.boardWritesMost ?? Infinity)) fail('API rate limit exceeded for user ID 1. (HTTP 403)')
     const it = board.find((i) => 'item-' + i.number === v.item)
     it.status = STATUS[Number(v.option.slice(1))]
     st.board = board

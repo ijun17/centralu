@@ -34,7 +34,7 @@ length). Those are plain, non-secret values; change them there, not in code.
   so one wrong name changes nothing. `set_item_fields` adds a visible issue or pull request if it
   is not on the project yet. Items run in order inside one `oneAtATime` call, one line each
   (`#297 Status Needs decision → Ready`); an item that fails is listed under `failed` and the
-  batch carries on, unless the failure would repeat for every item (network, login, scope, write
+  batch carries on, unless the failure would repeat for every item (network, a rate limit, login, scope, write
   access), where it stops and names the items not tried. The batch is read back from GitHub once
   at the end, and a line says so when GitHub shows something else. `isError` only when nothing
   worked.
@@ -70,6 +70,8 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
   pull request on it that is not Done goes to Done (a pull request closed unmerged stays as it is). The server runs it
   once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
   kept in `board-sweep.json` in the data folder; the first start only writes that down).
+- A move reads the whole board once, and once more to read back what it wrote (`setItemFields` takes the board already read, #2921).
+  Stopped by a failure that would repeat (a rate limit), the summary line says so, a sweep's too, and the daily one goes on the next day.
 - A move that fails is one line in the answer ("The board's Status was not set: …"), never a refusal, and never stops
   the queue. An archived item stays as it is (`set_item_fields` answers "is archived on the board: left as it is"). `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
   contribution tests run with moves off; `tooling/project-board-statuses.test.ts` turns them on against the queue's

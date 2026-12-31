@@ -8,13 +8,13 @@ const SWEEP_FILE = 'board-sweep.json'
 const SWEEP_MS = Number(process.env.PROJECT_BOARD_SWEEP_MS) || 24 * 3_600_000
 
 async function sweepBoard({ dryRun } = {}) {
-  const { add, done } = await sweepPlan()
+  const { add, done, b } = await sweepPlan()
   if (dryRun || (!add.length && !done.length)) {
     const lines = [...add.map((e) => `${e.item} not on the board: add as ${e.status}`), ...done.map((e) => `${e.item} closed: move to ${e.status}`)]
     const summary = !add.length && !done.length ? 'The board is in step: no open issue is missing from it, and every closed issue and merged pull request on it is Done.' : `${add.length} open issue(s) to add and ${done.length} closed item(s) to move to Done (dry run, nothing written).`
     return linesAnswer(summary, [['items', '', lines]], { ok: true, add: add.length, done: done.length })
   }
-  return setItemFields({ items: [...add, ...done] })
+  return setItemFields({ items: [...add, ...done] }, b)
 }
 
 let nextAt = null
