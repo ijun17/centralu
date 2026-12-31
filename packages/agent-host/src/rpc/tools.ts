@@ -55,9 +55,8 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.detect', {
     rights: 'everyday',
     route: { kind: 'machine', result: each(ownPageOnly) },
-    raw: true,
-    handler: async (_p: unknown, { adapters, signIns, toolRegistry }) => Promise.all(
-        [...adapters.values()].map(async (a) => {
+    handler: async ({ tool }, { adapters, signIns, toolRegistry }) => Promise.all(
+        [...adapters.values()].filter((a) => !tool || a.tool === tool).map(async (a) => {
           const d = await toolRegistry.detect(a)
           const { installed, detail } = d
           const shape = signIns?.detected(a.tool, setupOf(d), d.signInStamp) ?? setupOf(d)

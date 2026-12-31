@@ -122,6 +122,6 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
     }),
     known: async () => this.detected,
-    detect: async ({ machine } = {}) => (machine && this.machineDetected[machine]) || this.detected,
+    detect: async ({ tool, machine } = {}) => ((machine && this.machineDetected[machine]) || this.detected).filter((t) => !tool || t.name === tool),
   }
 }
