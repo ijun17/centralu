@@ -132,9 +132,9 @@ test.describe('when an app relaunches with new code, its open views refresh too'
     const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
     await emit(page, toolCall(sid, 'toolu_r', 'mcp__app-reloader__show'))
     const first = fx.open({ projectId: pid, appId: 'reloader' }, 'ui://reloader/main')
-    await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_r', appId: 'reloader', projectId: pid, tool: 'show', phase: 'open', instanceId: first, toolInput: { q: 'weather' } })
+    await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_r', appId: 'reloader', projectId: pid, tool: 'show', phase: 'open', instanceId: first, toolInput: { q: 'weather' } })
     await emit(page, {
-      type: 'app_view', sessionId: sid, callId: 'toolu_r', appId: 'reloader', projectId: pid, tool: 'show', phase: 'result',
+      type: 'miniapp_view', sessionId: sid, callId: 'toolu_r', appId: 'reloader', projectId: pid, tool: 'show', phase: 'result',
       toolResult: { content: [{ type: 'text', text: 'sunny' }], structuredContent: { forecast: 'sunny' } }, kept: true,
     })
     await expect(viewIn(rowOf(page, 'toolu_r').getByTestId('inline-view')).locator('#marker')).toHaveText('v1')
@@ -182,7 +182,7 @@ test.describe('when an app relaunches with new code, its open views refresh too'
 
     await version(page, pid, 'v1', 'crashed')
     await version(page, pid, 'v1', 'running')
-    for (let i = 0; i < 3; i++) await emit(page, { type: 'external_app_state_changed', appId: 'reloader', projectId: pid })
+    for (let i = 0; i < 3; i++) await emit(page, { type: 'miniapp_state_changed', appId: 'reloader', projectId: pid })
     await twoFrames(page)
     expect(await openedViews(page)).toBe(1)
     expect(await reopenedViews(page)).toEqual([])

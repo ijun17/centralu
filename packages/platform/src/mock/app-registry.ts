@@ -9,7 +9,7 @@ export class AppRegistry {
   recordAppError(appId: string, projectId: string | null, bundle: AppErrorBundle): void {
     const key = appKeyOf(projectId, appId)
     this.appErrors.set(key, [bundle, ...(this.appErrors.get(key) ?? [])])
-    this.emit({ type: 'external_apps_changed' })
+    this.emit({ type: 'miniapps_changed' })
   }
   readonly pinnedInstances = new Map<string, { appId: string; projectId: string | null; uri: string }>()
   readonly appRuns = new Map<string, AppRun[]>()
@@ -29,11 +29,11 @@ export class AppRegistry {
   externalAppList: MiniappInfo[] = []
   setExternalApps(list: MiniappInfo[]): void {
     this.externalAppList = structuredClone(list)
-    this.emit({ type: 'external_apps_changed' })
+    this.emit({ type: 'miniapps_changed' })
   }
 
   recordInlineView(event: NormalizedEvent): void {
-    if (event.type === 'app_view') {
+    if (event.type === 'miniapp_view') {
       const key = `${event.sessionId} ${event.callId}`
       const rec = this.inlineRecords.get(key)
       if (event.phase === 'open' && event.instanceId) {

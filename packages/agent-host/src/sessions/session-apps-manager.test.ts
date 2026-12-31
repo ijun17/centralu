@@ -114,8 +114,8 @@ describe('apps handed to a session by the sessions module (decision 4)', () => {
   })
 })
 
-describe('apps.reach — whether a session can use an app\'s tools (#308)', () => {
-  const reach = (sessionId: string, appId: string, pid: string | null) => rpc('apps.reach', { sessionId, appId, projectId: pid })
+describe('miniapps.reach — whether a session can use an app\'s tools (#308)', () => {
+  const reach = (sessionId: string, appId: string, pid: string | null) => rpc('miniapps.reach', { sessionId, appId, projectId: pid })
 
   it('answers from decision 4, and refuses a session that does not exist', async () => {
     const s = await create()

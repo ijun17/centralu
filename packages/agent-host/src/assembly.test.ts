@@ -128,7 +128,7 @@ const FIRST_SCREEN: [string, unknown?][] = [
   ['grid.get', { tagged: true }],
   ['agents.known'],
   ['prefs.get'],
-  ['apps.list'],
+  ['miniapps.list'],
   ['themes.list'],
   ['machines.list'],
   ['workspace.load'],

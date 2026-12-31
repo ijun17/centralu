@@ -31,7 +31,7 @@ describe('the record for a chain', () => {
     w.mgr.inputs.interrupt(caller.id)
     expect(handle!.interrupted).toBe(false)
 
-    const runs = RpcMethods['apps.runs'].result.parse(await w.rpc('apps.runs', { appId: 'notes', projectId: w.projectId }))
+    const runs = RpcMethods['miniapps.runs'].result.parse(await w.rpc('miniapps.runs', { appId: 'notes', projectId: w.projectId }))
     const notesRun = runs.find((r) => r.appId === 'notes')!
     const helperRun = runs.find((r) => r.appId === 'helper' && r.kind === 'tool')!
     const agentRun = runs.find((r) => r.kind === 'broker')!

@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { ownServer } from '../tooling/dev-server-checkout.js'
+import { ownServer } from '../tooling/dev-server.js'
 import { assertBrowserSandbox } from './browser-sandbox.js'
 
 const port = Number(process.env.STYLE_SNAPSHOT_PORT ?? '5198')

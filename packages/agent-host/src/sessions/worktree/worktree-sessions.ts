@@ -122,7 +122,7 @@ export class WorktreeSessions {
     }
     const branch = requested || ownBranch(id)
     const asked = params.worktreeBase?.trim()
-    const askedSha = asked ? await gitRevParse(params.cwd, asked) : null
+    const askedSha = asked ? await gitRevParse(repo, asked) : null
     if (asked && !askedSha) {
       throw rpcError(`Not a branch in this repository: ${asked}`)
     }

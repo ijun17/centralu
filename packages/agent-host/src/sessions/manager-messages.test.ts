@@ -55,12 +55,12 @@ describe('approvals, read state, and messages', () => {
     raw({ type: 'compaction', failed: false })
     raw({ type: 'conversation_reset', trigger: 'clear' })
     raw({ type: 'notice', level: 'warning', text: 'heads up' })
-    raw({ type: 'app_view', callId: 'c-2', appId: 'notes', projectId: null, tool: 'home', phase: 'open' })
+    raw({ type: 'miniapp_view', callId: 'c-2', appId: 'notes', projectId: null, tool: 'home', phase: 'open' })
     h.emitError('400 bad request')
 
     const stamped = events.filter((e) => typeof (e as { seq?: unknown }).seq === 'number')
     const kinds = new Set(stamped.map((e) => e.type))
-    for (const k of ['user_message', 'message_delta', 'reasoning_delta', 'tool_call', 'tool_result', 'approval_request', 'approval_resolved', 'compaction', 'conversation_reset', 'notice', 'app_view', 'error']) {
+    for (const k of ['user_message', 'message_delta', 'reasoning_delta', 'tool_call', 'tool_result', 'approval_request', 'approval_resolved', 'compaction', 'conversation_reset', 'notice', 'miniapp_view', 'error']) {
       expect(kinds, k).toContain(k)
     }
     for (const e of stamped) {

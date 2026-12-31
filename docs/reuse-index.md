@@ -19,7 +19,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `applySessionState` | `(m: LiveStateFields, e: NormalizedEvent, now: number): SessionStateStep` | session-state.ts |
 | `applyVerdict` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null): AgentApplyVerdict` | entities/updates.ts |
 | `appServerName` | `(appId: string): string` | app-id.ts |
-| `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown>` | transcript-rows.ts |
+| `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'miniapp_view' }>): Record<string, unknown>` | transcript-rows.ts |
 | `atRest` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `autoCompactOf` | `(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact` | entities/preferences.ts |
 | `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean; sign_in: boolean }` | entities/preferences.ts |
@@ -56,7 +56,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `gitSourceError` | `(url: string): string \| null` | paths.ts |
 | `goalStatusWords` | `(status: string): string` | entities/sessions.ts |
 | `gridWithSuccessor` | `(panels: readonly GridPanel[], from: string, to: string): GridPanel[] \| null` | entities/grid.ts |
-| `handledMethodName` | `(method: string): string` | miniapp-names.ts |
 | `handoffBar` | `(s: Pick<SessionInfo, 'kind' \| 'projectId' \| 'appId'>): 'notOrdinary' \| null` | handoff.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | handoff.ts |
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string }` | handoff.ts |
@@ -86,8 +85,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
-| `miniappEventName` | `(type: string): string` | miniapp-names.ts |
-| `miniappMethodName` | `(method: string): string` | miniapp-names.ts |
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |
 | `needsAnswer` | `(s: CardFacts): boolean` | session-state.ts |
 | `newAppIdProblem` | `(id: string, reservedIds: readonly string[] = RESERVED_APP_IDS): NewAppIdProblem \| null` | app-id.ts |

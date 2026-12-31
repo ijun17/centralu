@@ -1,5 +1,4 @@
 import type { RpcMethodName, RpcResult } from './commands.js'
-import { miniappsResults } from './commands/methods/miniapps.results.js'
 import { appsResults } from './commands/methods/apps.results.js'
 import { hostResults } from './commands/methods/host.results.js'
 import { mailResults } from './commands/methods/mail.results.js'
@@ -16,7 +15,6 @@ const RpcResults = {
   ...assistantResults,
   ...projectsResults,
   ...terminalResults,
-  ...miniappsResults,
   ...appsResults,
   ...hostResults,
   ...mailResults,

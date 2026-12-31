@@ -8,7 +8,7 @@ import type { Emit } from './event-bus.js'
 export class AppVersionsMock {
   readonly appVersions = new Map<string, AppVersions>()
   readonly restoredVersions: { appId: string; id: string }[] = []
-  readonly apps: Pick<HostCalls['apps'], 'versions' | 'restoreVersion'> = {
+  readonly miniapps: Pick<HostCalls['miniapps'], 'versions' | 'restoreVersion'> = {
     versions: async ({ appId, projectId }) => {
       const v = this.appVersions.get(appKeyOf(projectId, appId))
       return v ? structuredClone(v) : { kind: 'git', repo: true, commits: [] }
@@ -23,7 +23,7 @@ export class AppVersionsMock {
       }
       for (const s of v.snapshots) s.current = s.id === id
       this.restoredVersions.push({ appId, id })
-      this.emit({ type: 'external_apps_changed' })
+      this.emit({ type: 'miniapps_changed' })
       return structuredClone(a)
     },
   }

@@ -27,7 +27,7 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
   const lists: Record<string, () => unknown> = {
     'sessions.list': () => [{ id: 's1', name: 'Fix the parser' }, { id: 'm1.s2', name: 'Remote work', machine: 'Laptop' }],
     'projects.list': () => projects,
-    'apps.list': () => [{ appId: 'notes', projectId: null, name: 'Notes' }],
+    'miniapps.list': () => [{ appId: 'notes', projectId: null, name: 'Notes' }],
     'machines.list': () => [{ id: 'm1', name: 'Laptop' }],
   }
   const rights = new Map<string, 'full' | 'limited' | undefined>()
@@ -210,7 +210,7 @@ describe('a host request (#1405)', () => {
       ['projects.delete', { projectId: 'p9' }],
       ['agents.deleteSession', { sessionId: 'gone' }],
       ['machines.remove', { machineId: 'm9' }],
-      ['apps.remove', { appId: 'other', projectId: null }],
+      ['miniapps.remove', { appId: 'other', projectId: null }],
       ['no.suchMethod', {}],
     ]
     for (const [method, params] of calls) {
@@ -219,11 +219,11 @@ describe('a host request (#1405)', () => {
     }
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
-    const asked = h.requests.ask('apps.remove', { appId: 'notes', projectId: null }, { client: null }, signal)
+    const asked = h.requests.ask('miniapps.remove', { appId: 'notes', projectId: null }, { client: null }, signal)
     const { question } = await h.nextCard()
-    expect(question).toContain('Allow apps.remove for the mini app "Notes" [notes]?')
+    expect(question).toContain('Allow miniapps.remove for the mini app "Notes" [notes]?')
     expect(question).toContain('Nothing changes')
-    expect(effectOf('apps.remove', { appId: 'notes', projectId: null, machine: 'm1' })).toMatch(/^If that machine runs an older Centralu, .* Otherwise nothing changes/)
+    expect(effectOf('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm1' })).toMatch(/^If that machine runs an older Centralu, .* Otherwise nothing changes/)
     h.requests.closeAll()
     await caught(asked)
   })

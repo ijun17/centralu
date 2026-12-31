@@ -3,7 +3,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { MINIAPP_CHANGE_WINDOW_MS, broadcastMiniappChanges } from './miniapp-change-events.js'
 import type { MiniappCaller, MiniappRef } from '../runtime/runtime.js'
 
-type Sent = Extract<NormalizedEvent, { type: 'external_app_state_changed' }>
+type Sent = Extract<NormalizedEvent, { type: 'miniapp_state_changed' }>
 const notes: MiniappRef = { projectId: 'p1', appId: 'notes' }
 const frameA: MiniappCaller = { kind: 'view', instanceId: 'frame-a' }
 
@@ -34,7 +34,7 @@ describe('the external app "changed" broadcast — collected per app', () => {
     for (let i = 0; i < 100; i++) b.emit(notes, frameA)
     expect(sent).toEqual([])
     vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
-    expect(sent).toEqual([{ type: 'external_app_state_changed', appId: 'notes', projectId: 'p1', cause: frameA }])
+    expect(sent).toEqual([{ type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1', cause: frameA }])
   })
 
   it('a loop that reads again the moment it receives, and notifies again, runs at 4 per second for one app', () => {
@@ -63,8 +63,8 @@ describe('the external app "changed" broadcast — collected per app', () => {
     b.emit(notes, { kind: 'view', instanceId: 'frame-b' })
     vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
     expect(sent).toEqual([
-      { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
-      { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
+      { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' },
+      { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' },
     ])
   })
 
@@ -75,9 +75,9 @@ describe('the external app "changed" broadcast — collected per app', () => {
     b.emit({ projectId: null, appId: 'notes' }, null)
     vi.advanceTimersByTime(MINIAPP_CHANGE_WINDOW_MS)
     expect(sent).toEqual([
-      { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1', cause: frameA },
-      { type: 'external_app_state_changed', appId: 'notes', projectId: 'p2', cause: { kind: 'session', sessionId: 's1' } },
-      { type: 'external_app_state_changed', appId: 'notes', projectId: null },
+      { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1', cause: frameA },
+      { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p2', cause: { kind: 'session', sessionId: 's1' } },
+      { type: 'miniapp_state_changed', appId: 'notes', projectId: null },
     ])
   })
 })

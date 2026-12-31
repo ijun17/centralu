@@ -14,7 +14,7 @@ import { coalescedRead } from './single-flight.js'
 
 let inlineLiveSeq = 0
 
-export function applyAppView(views: Record<string, InlineView> | undefined, e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, InlineView> {
+export function applyAppView(views: Record<string, InlineView> | undefined, e: Extract<NormalizedEvent, { type: 'miniapp_view' }>): Record<string, InlineView> {
   const cur = views?.[e.callId]
   const base = { callId: e.callId, appId: e.appId, projectId: e.projectId, tool: e.tool }
   const put = (v: InlineView) => ({ ...views, [e.callId]: v })
@@ -151,9 +151,9 @@ export function mergeInlineHistory(
 export async function syncInlineViews(get: () => AppState, set: (fn: (s: AppState) => Partial<AppState>) => void, sessionId: string): Promise<void> {
   const platform = get().platform
   if (!platform) return
-  let kept: Awaited<ReturnType<typeof platform.apps.inlineViews>>
+  let kept: Awaited<ReturnType<typeof platform.miniapps.inlineViews>>
   try {
-    kept = await viewReconnect(platform, () => platform.apps.inlineViews({ sessionId }))
+    kept = await viewReconnect(platform, () => platform.miniapps.inlineViews({ sessionId }))
   } catch {
     return
   }
@@ -177,7 +177,7 @@ export async function syncInlineViews(get: () => AppState, set: (fn: (s: AppStat
     if (cur && cur.state !== 'parked' && cur.instanceId === k.instanceId) continue
     const id = k.instanceId
     releasedOrphans.add(id)
-    void platform.apps
+    void platform.miniapps
       .closeView({ instanceId: id })
       .catch(() => {})
       .finally(() => releasedOrphans.delete(id))
@@ -190,7 +190,7 @@ export async function holdPinnedViews(get: () => AppState, set: (fn: (s: AppStat
   if (!platform || held.length === 0) return
   let missing: string[]
   try {
-    missing = await viewReconnect(platform, () => platform.apps.holdViews({ instanceIds: held }).then((r) => r.missing))
+    missing = await viewReconnect(platform, () => platform.miniapps.holdViews({ instanceIds: held }).then((r) => r.missing))
   } catch {
     return
   }
@@ -235,7 +235,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     return coalescedRead(
       'externalApps',
       get,
-      (platform) => platform.apps.list().then(splitListedMiniapps),
+      (platform) => platform.miniapps.list().then(splitListedMiniapps),
       (read) => {
         const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId)))
         set(read)
@@ -250,7 +250,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const platform = get().platform
     if (!platform) return
     try {
-      await platform.apps.setOff({ appId, projectId, off })
+      await platform.miniapps.setOff({ appId, projectId, off })
     } catch (e) {
       const info = get().externalApps.find((a) => isApp(a, projectId, appId))
       set({ toast: `Could not turn ${info ? appTitleOf(info) : appId} ${off ? 'off' : 'on'}: ${errorMessage(e)}` })
@@ -278,7 +278,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     await inlineFrames.get(inlineFrameKey(sessionId, callId))?.teardown().catch(() => {})
     if (get().inlineViews[sessionId]?.[callId]?.state !== 'closing') return
     patch({ state: 'parked', instanceId: null, toolInput: undefined, toolResult: undefined })
-    if (v.instanceId) void get().platform?.apps.closeView({ instanceId: v.instanceId }).catch(() => {})
+    if (v.instanceId) void get().platform?.miniapps.closeView({ instanceId: v.instanceId }).catch(() => {})
   },
 
   async reopenInlineView(sessionId, callId) {
@@ -312,7 +312,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const platform = get().platform
     if (!platform) return false
     try {
-      await platform.apps.viewMessage({ sessionId, instanceId, text })
+      await platform.miniapps.viewMessage({ sessionId, instanceId, text })
       return true
     } catch (e) {
       set({ toast: `Could not send the mini app's message: ${errorMessage(e)}` })
@@ -373,7 +373,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       })
       const now = get().pinnedViews.find((p) => p.key === key)
       if (!now || now.phase !== 'opening') {
-        void platform.apps.closeView({ instanceId: v.instanceId }).catch(() => {})
+        void platform.miniapps.closeView({ instanceId: v.instanceId }).catch(() => {})
         return
       }
       const codeStamp = codeStampOf(get().externalApps, pv.projectId, pv.appId)
@@ -388,7 +388,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   releasePinnedView(key) {
     const pv = get().pinnedViews.find((p) => p.key === key)
     if (!pv) return
-    if (pv.instanceId) void get().platform?.apps.closeView({ instanceId: pv.instanceId }).catch(() => {})
+    if (pv.instanceId) void get().platform?.miniapps.closeView({ instanceId: pv.instanceId }).catch(() => {})
     set((s) => ({
       pinnedViews: s.pinnedViews.map((p) =>
         p.key === key ? { ...p, phase: 'idle', instanceId: null, toolInput: undefined, toolResult: undefined, error: null, codeStamp: null, stale: false, updatedAt: null } : p,
@@ -399,7 +399,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   closeApp(key) {
     const pv = get().pinnedViews.find((p) => p.key === key)
     if (!pv) return
-    if (pv.instanceId) void get().platform?.apps.closeView({ instanceId: pv.instanceId }).catch(() => {})
+    if (pv.instanceId) void get().platform?.miniapps.closeView({ instanceId: pv.instanceId }).catch(() => {})
     const s = get()
     const focused = !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === key
     const leaving = focused && s.view === 'app'
@@ -420,10 +420,10 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     if (!platform || !pv) return
     const patch = (fn: (p: PinnedView) => PinnedView) =>
       set((s) => ({ pinnedViews: s.pinnedViews.map((p) => (p.key === key ? fn(p) : p)) }))
-    if (pv.instanceId) void platform.apps.closeView({ instanceId: pv.instanceId }).catch(() => {})
+    if (pv.instanceId) void platform.miniapps.closeView({ instanceId: pv.instanceId }).catch(() => {})
     patch((p) => ({ ...p, phase: 'restarting', instanceId: null, toolInput: undefined, toolResult: undefined, error: null, codeStamp: null, stale: false, updatedAt: null }))
     try {
-      await platform.apps.restart({ appId: pv.appId, projectId: pv.projectId })
+      await platform.miniapps.restart({ appId: pv.appId, projectId: pv.projectId })
       patch((p) => (p.phase === 'restarting' ? { ...p, phase: 'idle' } : p))
     } catch (e) {
       patch((p) => (p.phase === 'restarting' ? { ...p, phase: 'failed', error: `Could not restart: ${errorMessage(e)}` } : p))
@@ -438,7 +438,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       get().closeApp(key)
     }
     try {
-      await platform.apps.restart({ appId, projectId })
+      await platform.miniapps.restart({ appId, projectId })
     } catch (e) {
       set({ toast: `Could not stop ${appId}: ${errorMessage(e)}` })
     }
@@ -451,7 +451,7 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const instanceId = pv.instanceId
     await pinnedFrames.get(key)?.teardown().catch(() => {})
     if (get().pinnedViews.find((p) => p.key === key)?.instanceId !== instanceId) return
-    void platform.apps.closeView({ instanceId }).catch(() => {})
+    void platform.miniapps.closeView({ instanceId }).catch(() => {})
     set((s) => ({
       pinnedViews: s.pinnedViews.map((p) =>
         p.key === key

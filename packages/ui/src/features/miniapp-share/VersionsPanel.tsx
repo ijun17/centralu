@@ -16,7 +16,7 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const read = useLoad(() => platform.apps.versions({ appId: app.appId, projectId: app.projectId }), [platform, app.appId, app.projectId], [app.info.codeStamp])
+  const read = useLoad(() => platform.miniapps.versions({ appId: app.appId, projectId: app.projectId }), [platform, app.appId, app.projectId], [app.info.codeStamp])
   const versions: AppVersions | null = read.data ?? null
   const error = restoreError ?? read.error
   useEffect(() => setRestoreError(null), [read.data])
@@ -25,11 +25,11 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
     setBusy(true)
     setRestoreError(null)
     try {
-      const before = await platform.apps.versions({ appId: app.appId, projectId: app.projectId })
+      const before = await platform.miniapps.versions({ appId: app.appId, projectId: app.projectId })
       const kept = before.kind === 'snapshots' ? before.snapshots : []
       const wasCurrent = kept.find((s) => s.current)
-      await platform.apps.restoreVersion({ appId: app.appId, projectId: app.projectId, id: snap.id })
-      const now = await platform.apps.versions({ appId: app.appId, projectId: app.projectId }).catch(() => null)
+      await platform.miniapps.restoreVersion({ appId: app.appId, projectId: app.projectId, id: snap.id })
+      const now = await platform.miniapps.versions({ appId: app.appId, projectId: app.projectId }).catch(() => null)
       const copy = now?.kind === 'snapshots' ? now.snapshots.find((s) => s.reason === 'before restore' && !kept.some((k) => k.id === s.id)) : undefined
       const back = wasCurrent && wasCurrent.id !== snap.id ? wasCurrent : copy && copy.id !== snap.id ? copy : null
       const text = `Restored ${app.title} to the version from ${when(snap.at)}`

@@ -25,9 +25,6 @@ import {
   workTasks,
   Interruption,
   NormalizedEvent,
-  miniappEventName,
-  miniappMethodName,
-  handledMethodName,
   PROTOCOL_VERSION,
   parseClientFrame,
   parseEventLenient,
@@ -299,7 +296,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   },
   { type: 'user_message', sessionId: 's1', seq: 17, text: 'I will do this myself', intent: 'takeover' },
   {
-    type: 'app_view',
+    type: 'miniapp_view',
     sessionId: 's1',
     seq: 16,
     callId: 'toolu_1',
@@ -311,7 +308,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     toolInput: { q: 'x' },
   },
   {
-    type: 'app_view',
+    type: 'miniapp_view',
     sessionId: 's1',
     callId: 'toolu_1',
     appId: 'slider',
@@ -322,7 +319,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     kept: true,
   },
   {
-    type: 'app_view',
+    type: 'miniapp_view',
     sessionId: 's1',
     callId: 'toolu_2',
     appId: 'slider',
@@ -332,7 +329,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     reason: 'the caller cancelled this call',
   },
   {
-    type: 'app_view',
+    type: 'miniapp_view',
     sessionId: 's1',
     seq: 17,
     callId: 'toolu_3',
@@ -343,7 +340,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     reason: 'This mini app does not serve ui://other/main',
   },
   {
-    type: 'app_view',
+    type: 'miniapp_view',
     sessionId: 's1',
     callId: 'toolu_1',
     appId: 'slider',
@@ -475,23 +472,23 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'session_owner', sessionId: 's1', askedBy: 's-heir', parentSessionId: null },
   { type: 'session_handed_off', sessionId: 's1', to: 's-heir' },
   { type: 'worktree_merged', sessionId: 's1' },
-  { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
-  { type: 'external_app_state_changed', appId: 'timer', projectId: null },
+  { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' },
+  { type: 'miniapp_state_changed', appId: 'timer', projectId: null },
   {
-    type: 'external_app_state_changed',
+    type: 'miniapp_state_changed',
     appId: 'notes',
     projectId: 'p1',
     cause: { kind: 'view', instanceId: 'i-1' },
   },
   {
-    type: 'external_app_state_changed',
+    type: 'miniapp_state_changed',
     appId: 'notes',
     projectId: 'p1',
     cause: { kind: 'broker', via: 'x' },
   },
-  { type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' },
-  { type: 'external_app_runs_changed', appId: 'timer', projectId: null },
-  { type: 'external_apps_changed' },
+  { type: 'miniapp_runs_changed', appId: 'notes', projectId: 'p1' },
+  { type: 'miniapp_runs_changed', appId: 'timer', projectId: null },
+  { type: 'miniapps_changed' },
   { type: 'themes_changed' },
   { type: 'reports_changed' },
   { type: 'programs_changed' },
@@ -624,40 +621,6 @@ describe('golden: every v1 event type', () => {
     const covered = new Set(GOLDEN_EVENTS_V1.map((e) => (e as { type: string }).type))
     const declared = NormalizedEvent.options.map((o) => o.shape.type.value as string)
     expect([...new Set(declared)].sort()).toEqual([...covered].sort())
-  })
-})
-
-describe('golden: every v1 app event under its mini app name (#2868)', () => {
-  const MINIAPP_EVENTS = {
-    external_app_state_changed: 'miniapp_state_changed',
-    external_app_runs_changed: 'miniapp_runs_changed',
-    external_apps_changed: 'miniapps_changed',
-    app_view: 'miniapp_view',
-  } as const
-  const appEvents = GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type in MINIAPP_EVENTS) as { type: keyof typeof MINIAPP_EVENTS }[]
-
-  it('has a fixture for each of them', () => {
-    expect([...new Set(appEvents.map((e) => e.type))].sort()).toEqual(Object.keys(MINIAPP_EVENTS).sort())
-  })
-
-  it.each(appEvents)('reads %j the same under both names', (event) => {
-    const frame = (type: string) => parseServerFrame({ kind: 'event', seq: 3, event: { ...event, type } })
-    expect(miniappEventName(event.type)).toBe(MINIAPP_EVENTS[event.type])
-    expect(frame(MINIAPP_EVENTS[event.type]).success).toBe(true)
-    expect(frame(MINIAPP_EVENTS[event.type])).toEqual(frame(event.type))
-  })
-})
-
-describe('golden: every app method under its mini app name (#2868)', () => {
-  it('both names reach the method the host declares, and a declared name is never renamed', () => {
-    const methods = Object.keys(RpcMethods).filter((m) => m.startsWith('apps.'))
-    expect(methods.length).toBeGreaterThan(20)
-    for (const method of methods) {
-      expect(miniappMethodName(method)).toBe(method.replace('apps.', 'miniapps.'))
-      expect(handledMethodName(miniappMethodName(method))).toBe(method)
-    }
-    for (const declared of Object.keys(RpcMethods)) expect(handledMethodName(declared)).toBe(declared)
-    expect(handledMethodName('miniapps.noSuchCall')).toBe('miniapps.noSuchCall')
   })
 })
 
@@ -941,6 +904,10 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
   it.each([
     { type: 'app_state_changed', appId: 'control' },
     { type: 'orchestrator_proposals_changed' },
+    { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
+    { type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' },
+    { type: 'external_apps_changed' },
+    { type: 'app_view', sessionId: 's1', callId: 'c1', appId: 'notes', projectId: 'p1', tool: 'show', phase: 'open' },
   ])('drops a retired event an older host may still send: $type', (raw) => {
     expect(parseEventLenient(raw)).toBeNull()
     expect(parseServerFrame({ kind: 'event', seq: 7, event: raw }).success).toBe(false)
@@ -1105,10 +1072,10 @@ describe('SessionId', () => {
     expect(create.safeParse({ ...ok, projectId: '../escaped' }).success).toBe(false)
     expect(create.safeParse({ ...ok, projectId: '..' }).success).toBe(false)
     expect(RpcMethods['git.status'].params.safeParse({ projectId: 'a/b' }).success).toBe(false)
-    expect(RpcMethods['apps.remove'].params.safeParse({ appId: 'notes', projectId: '../x' }).success).toBe(
+    expect(RpcMethods['miniapps.remove'].params.safeParse({ appId: 'notes', projectId: '../x' }).success).toBe(
       false,
     )
-    expect(RpcMethods['apps.remove'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
+    expect(RpcMethods['miniapps.remove'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: randomUUID() }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: 'p1' }).success).toBe(true)
     expect(isProjectId('../escaped')).toBe(false)

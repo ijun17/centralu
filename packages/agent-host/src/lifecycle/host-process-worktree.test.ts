@@ -19,7 +19,7 @@ it('a real host of the app looks for leftover worktrees once the first screen ha
   const token = randomUUID()
   const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
   const port = await host.ready
-  await Promise.all(['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load'].map((method) => rpc(port, token, method, {})))
+  await Promise.all(['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'miniapps.list', 'themes.list', 'machines.list', 'workspace.load'].map((method) => rpc(port, token, method, {})))
   expect(s.log()).not.toContain('[worktree] kept')
   await rpc(port, token, 'projects.list', { withoutGit: true })
   await vi.waitFor(() => expect(s.log()).toContain('[worktree] kept 1 folder(s)'), WAIT)

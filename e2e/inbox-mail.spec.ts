@@ -787,3 +787,10 @@ test('Mail: an opened mail’s words can be dragged over and copied, though the 
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('branch should the release')
   await expect(page.getByTestId('inbox')).toBeVisible()
 })
+
+test('a double-click on the bar that moves the window selects none of its words (#2872)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'ask me')
+  await page.getByTestId('pane-header').getByTestId('session-name').dblclick({ position: { x: 6, y: 8 } })
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('')
+})

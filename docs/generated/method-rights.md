@@ -35,18 +35,6 @@ With the limited credential: runs.
 - `agents.usage`
 - `agents.versions`
 - `agents.worktreeStatus`
-- `apps.check`
-- `apps.errors`
-- `apps.forgetPermission`
-- `apps.inlineViews`
-- `apps.list`
-- `apps.permissions`
-- `apps.reach`
-- `apps.restart`
-- `apps.restoreVersion`
-- `apps.runs`
-- `apps.usage`
-- `apps.versions`
 - `assistant.get`
 - `assistant.peek`
 - `attachments.save`
@@ -94,6 +82,18 @@ With the limited credential: runs.
 - `messages.search`
 - `messages.subagent`
 - `messages.subagentTrashed`
+- `miniapps.check`
+- `miniapps.errors`
+- `miniapps.forgetPermission`
+- `miniapps.inlineViews`
+- `miniapps.list`
+- `miniapps.permissions`
+- `miniapps.reach`
+- `miniapps.restart`
+- `miniapps.restoreVersion`
+- `miniapps.runs`
+- `miniapps.usage`
+- `miniapps.versions`
 - `prefs.get`
 - `processes.stop`
 - `processes.strays`
@@ -148,7 +148,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.handoff`
 - `agents.installTool`
 - `agents.signIn`
-- `apps.remove`
 - `assistant.reset`
 - `machines.add`
 - `machines.autostart`
@@ -156,6 +155,7 @@ With the limited credential: waits for the person's card in the window and runs 
 - `machines.remove`
 - `machines.rollback`
 - `machines.uninstall`
+- `miniapps.remove`
 - `projects.add`
 - `projects.create`
 - `projects.delete`
@@ -172,8 +172,8 @@ Asks only for some parameters (everyday otherwise):
 - `agents.createSession`, when it says a hub starts it (`fromHub`)
 - `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
 - `agents.updateSettings`, when it names a hand (`by`, `bySession`), which only a hub sends
-- `apps.setOff`, when it turns the mini app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
+- `miniapps.setOff`, when it turns the mini app back on
 - `miniapps.setUsedIn`, when the list names a project
 - `prefs.set`, when it sets the agent depth, turns updating the agent CLIs on, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)
@@ -190,17 +190,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `agents.resolveSkillProposal`
 - `agents.respondApproval`
 - `agents.signInWithKey`
-- `apps.closeView`
-- `apps.holdViews`
-- `apps.inlineReopen`
-- `apps.invoke`
-- `apps.openView`
-- `apps.readResource`
-- `apps.recoverView`
-- `apps.setSecret`
-- `apps.viewDocument`
-- `apps.viewFrame`
-- `apps.viewMessage`
 - `assistant.configure`
 - `grid.set`
 - `host.devServer`
@@ -211,6 +200,17 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.peek`
 - `mail.read`
 - `messages.toolInput`
+- `miniapps.closeView`
+- `miniapps.holdViews`
+- `miniapps.inlineReopen`
+- `miniapps.invoke`
+- `miniapps.openView`
+- `miniapps.readResource`
+- `miniapps.recoverView`
+- `miniapps.setSecret`
+- `miniapps.viewDocument`
+- `miniapps.viewFrame`
+- `miniapps.viewMessage`
 - `programs.allow`
 - `programs.list`
 - `programs.revoke`

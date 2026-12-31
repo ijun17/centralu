@@ -7,7 +7,7 @@ export class AppReachMock {
   readonly appAttachments = new Map<string, 'restart' | 'failed'>()
   readonly reachAsks: { sessionId: string; appId: string; projectId: string | null }[] = []
 
-  readonly apps: Pick<HostCalls['apps'], 'reach'> = {
+  readonly miniapps: Pick<HostCalls['miniapps'], 'reach'> = {
     reach: async ({ sessionId, appId, projectId }) => {
       this.reachAsks.push({ sessionId, appId, projectId })
       const s = this.store.sessions.get(sessionId)

@@ -287,18 +287,18 @@ export class Qualifier {
       case 'approval_resolved':
         if (typeof e.sessionId === 'string' && typeof e.requestId === 'string') this.unread.delete(`${e.sessionId}\u0000${e.requestId}`)
         return base
-      case 'app_view':
+      case 'miniapp_view':
         return { ...base, projectId: this.maybeId(e.projectId), instanceId: this.maybeId(e.instanceId) }
-      case 'external_app_state_changed':
+      case 'miniapp_state_changed':
         return {
           ...base,
           projectId: this.maybeId(e.projectId),
           ...(isObj(e.cause) ? { cause: { ...e.cause, instanceId: this.maybeId(e.cause.instanceId) } } : {}),
         }
-      case 'external_app_runs_changed':
+      case 'miniapp_runs_changed':
       case 'fs_changed':
         return { ...base, projectId: this.maybeId(e.projectId) }
-      case 'external_apps_changed':
+      case 'miniapps_changed':
       case 'reports_changed':
         return base
       case 'projects_changed':

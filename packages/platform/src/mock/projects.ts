@@ -114,7 +114,7 @@ export class ProjectsMock {
         if (!trusted && a.status !== 'invalid') Object.assign(a, { status: 'untrusted', error: null })
         else if (trusted && a.status === 'untrusted') a.status = 'stopped'
       }
-      this.emit({ type: 'external_apps_changed' })
+      this.emit({ type: 'miniapps_changed' })
     },
     list: async (p) => this.projectStore.list.map((x) => ({ ...this.projectStore.withGit(x), ...(p?.withoutGit ? { git: null, gitUnread: true } : {}) })),
     gitStatus: async ({ projectId }) => {

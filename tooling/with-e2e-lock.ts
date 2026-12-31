@@ -3,7 +3,6 @@ import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
 import { AFFECTED, changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { acquireLock, passesSignalOn, runsInTurn, signalExit, withoutSeparator, type Held } from './e2e-lock.js'
-import { tellMainServer } from './dev-server-checkout.js'
 
 const [program, ...rest] = process.argv.slice(2)
 const args = withoutSeparator(rest)
@@ -52,14 +51,6 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 process.off('SIGINT', onInt)
 process.off('SIGTERM', onTerm)
 console.error('e2e lock: taken')
-
-try {
-  if (program === 'playwright') await tellMainServer(commandArgs, configOf, process.env)
-} catch (err) {
-  held.release()
-  console.error(`e2e: ${err instanceof Error ? err.message : String(err)}`)
-  process.exit(1)
-}
 
 const inTurn = runsInTurn(held)
 

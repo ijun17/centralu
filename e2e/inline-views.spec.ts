@@ -91,7 +91,7 @@ const toolCall = (sid: string, callId: string, tool: string) => ({
 })
 async function openInline(page: Page, pid: string, sid: string, callId: string, toolInput: Record<string, unknown>): Promise<string> {
   const instanceId = fx.open({ projectId: pid, appId: 'viewer' }, 'ui://viewer/main')
-  await emit(page, { type: 'app_view', sessionId: sid, callId, appId: 'viewer', projectId: pid, tool: 'show', phase: 'open', instanceId, toolInput })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId, appId: 'viewer', projectId: pid, tool: 'show', phase: 'open', instanceId, toolInput })
   return instanceId
 }
 
@@ -124,7 +124,7 @@ test('the view shows below its own call card, receiving input and then the resul
   const v = viewIn(inline)
   expect(await logged(v, 'tool-input')).toEqual({ q: 'weather' })
   await emit(page, {
-    type: 'app_view', sessionId: sid, callId: 'toolu_1', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
+    type: 'miniapp_view', sessionId: sid, callId: 'toolu_1', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
     toolResult: { content: [{ type: 'text', text: 'sunny' }], structuredContent: { forecast: 'sunny' } },
   })
   expect(await logged(v, 'tool-result')).toEqual({ forecast: 'sunny' })
@@ -137,7 +137,7 @@ test('a call that ends with no result ends with tool-cancelled', async ({ page }
   await openInline(page, pid, sid, 'toolu_c', { q: 'slow' })
   const v = viewIn(rowOf(page, 'toolu_c').getByTestId('inline-view'))
   expect(await logged(v, 'tool-input')).toEqual({ q: 'slow' })
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_c', appId: 'viewer', projectId: pid, tool: 'show', phase: 'cancelled', reason: 'the caller cancelled this call' })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_c', appId: 'viewer', projectId: pid, tool: 'show', phase: 'cancelled', reason: 'the caller cancelled this call' })
   expect(await logged(v, 'tool-cancelled')).toBe('the caller cancelled this call')
   expect((await keys(v)).filter((k) => k.startsWith('tool-'))).toEqual(['tool-input', 'tool-cancelled'])
 })
@@ -192,14 +192,14 @@ test('when the host closes a view, it sends teardown then collapses into a place
   const teardowns = () =>
     page.evaluate(() => ((window as any).__mock.appToolCalls as { tool: string }[]).filter((c) => c.tool === 'save-on-teardown').length)
 
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_g', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This mini app was removed' })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_g', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This mini app was removed' })
   await expect(inline.getByTestId('inline-view-placeholder')).toBeVisible()
   expect(await teardowns()).toBe(1)
   await expect(inline.getByTestId('inline-view-reason')).toHaveText('· This mini app was removed')
   await expect(inline.getByTestId('app-frame')).toHaveCount(0)
 
   await emit(page, toolCall(sid, 'toolu_s', 'mcp__app-viewer__spoof'))
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_s', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This mini app does not serve ui://other/main' })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_s', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This mini app does not serve ui://other/main' })
   const refused = rowOf(page, 'toolu_s').getByTestId('inline-view')
   await expect(refused.getByTestId('inline-view-rejected')).toHaveText('This view was not shown: This mini app does not serve ui://other/main')
   await expect(refused.getByTestId('inline-view-pin')).toHaveCount(0)
@@ -235,7 +235,7 @@ test('a view scrolled far out of view sends teardown then collapses into a place
   await emit(page, toolCall(sid, 'toolu_1', 'mcp__app-viewer__show'))
   const first = await openInline(page, pid, sid, 'toolu_1', { q: 'weather' })
   const result = { content: [{ type: 'text', text: 'sunny' }], structuredContent: { forecast: 'sunny' } }
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_1', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result', toolResult: result, kept: true })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_1', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result', toolResult: result, kept: true })
   const inline = rowOf(page, 'toolu_1').getByTestId('inline-view')
   expect(await logged(viewIn(inline), 'tool-result')).toEqual({ forecast: 'sunny' })
 
@@ -289,7 +289,7 @@ test('a view that lost its instance (the host restarted) collapses into a placeh
   const { pid, sid } = await sessionWithApp(page)
   await emit(page, toolCall(sid, 'toolu_lost', 'mcp__app-viewer__show'))
   await emit(page, {
-    type: 'app_view', sessionId: sid, callId: 'toolu_lost', appId: 'viewer', projectId: pid, tool: 'show', phase: 'open',
+    type: 'miniapp_view', sessionId: sid, callId: 'toolu_lost', appId: 'viewer', projectId: pid, tool: 'show', phase: 'open',
     instanceId: 'gone-instance-0000000000', toolInput: { q: 'again' },
   })
   const inline = rowOf(page, 'toolu_lost').getByTestId('inline-view')
@@ -305,10 +305,10 @@ test('a view that cannot be reopened states the reason and withdraws Reopen — 
   await emit(page, toolCall(sid, 'toolu_big', 'mcp__app-viewer__show'))
   await openInline(page, pid, sid, 'toolu_big', {})
   await emit(page, {
-    type: 'app_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
+    type: 'miniapp_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
     toolResult: { content: [{ type: 'text', text: 'huge' }] }, kept: false,
   })
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This mini app was removed' })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'closed', reason: 'This mini app was removed' })
   const inline = rowOf(page, 'toolu_big').getByTestId('inline-view')
   await expect(inline.getByTestId('inline-view-placeholder')).toBeVisible()
   await expect(inline.getByTestId('inline-view-reopen')).toHaveCount(0)
@@ -328,7 +328,7 @@ test('UI reopened: a past card gets a placeholder (no frame), and Reopen brings 
   await emit(page, toolCall(sid, 'toolu_past', 'mcp__app-viewer__show'))
   const first = await openInline(page, pid, sid, 'toolu_past', { q: 'yesterday' })
   await emit(page, {
-    type: 'app_view', sessionId: sid, callId: 'toolu_past', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
+    type: 'miniapp_view', sessionId: sid, callId: 'toolu_past', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
     toolResult: { content: [{ type: 'text', text: 'rain' }], structuredContent: { forecast: 'rain' } }, kept: true,
   })
   await expect(rowOf(page, 'toolu_past').getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
@@ -353,7 +353,7 @@ test('UI reopened: when the host is not holding the call (it restarted), only Op
   await emit(page, toolCall(sid, 'toolu_gone', 'mcp__app-viewer__show'))
   await openInline(page, pid, sid, 'toolu_gone', { q: 'x' })
   await emit(page, toolCall(sid, 'toolu_spoof', 'mcp__app-viewer__spoof'))
-  await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_spoof', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This mini app does not serve ui://other/main' })
+  await emit(page, { type: 'miniapp_view', sessionId: sid, callId: 'toolu_spoof', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This mini app does not serve ui://other/main' })
   await page.evaluate(() => (window as any).__mock.inlineRecords.clear())
 
   await reopenUi(page, sid)

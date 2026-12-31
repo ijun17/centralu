@@ -11,7 +11,7 @@ const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
   programs_changed: (_get, set) => set((s) => ({ programsHeard: s.programsHeard + 1 })),
   prefs_changed: (get) => get().refreshPrefs(),
   grid_changed: (get) => get().refreshGrid(),
-  external_apps_changed: (get) => get().refreshExternalApps(),
+  miniapps_changed: (get) => get().refreshExternalApps(),
   assistant_proposals_changed: proposals,
   projects_changed: async (get, set, e) => {
     await get().refreshProjects()

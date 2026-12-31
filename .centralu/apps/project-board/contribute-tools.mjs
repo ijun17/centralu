@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto'
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
+import { addedWords } from './added-words.mjs'
 import { commentIdOf } from './answers.mjs'
 import { checkoutDir, itemInput, itemOf, itemRef, pathInput, REF_HELP, refOf, repoInput, repoOf } from './board.mjs'
 import { config } from './config.mjs'
-import { GitError } from './git.mjs'
+import { fetchRefs, GitError, remoteFor, topLevel } from './git.mjs'
 import { addLabels, createIssue, createPr, editComment, FATAL, GitHubError, markDraft, openPrsOnBase, postComment, prsWithHead, QUEUE_PR_FIELDS, readComment, readPr, readRepo, readRepoFile, setPrBase, viewerLogin } from './github.mjs'
 import { progress } from './ci-tools.mjs'
 import { imagesInput, imagesMarkdown, readImages, storeImages, withImages } from './images.mjs'
@@ -269,6 +271,15 @@ async function lowerBranches(repo, base, defaultBranch) {
   return chain
 }
 
+async function pushedCommits({ repo, head, path }) {
+  const root = await topLevel(await checkoutDir(path))
+  const remote = await remoteFor(root, repo)
+  if (!remote) throw new GitHubError('input', `the checkout at ${root} has no remote for github.com/${repo}, so what ${head} adds cannot be read. Give path (a checkout of ${repo}).`)
+  const { defaultBranch } = await readRepo(repo)
+  const [main, tip] = await fetchRefs(root, remote, [`refs/heads/${defaultBranch}`, `refs/heads/${head}`], `refs/centralu-added-words/${process.pid}-${randomBytes(3).toString('hex')}`)
+  return { dir: root, main, head: tip }
+}
+
 async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt, refusal }, ctx) {
   const signal = ctx?.mcpReq?.signal
   const cancelled = () => {
@@ -276,12 +287,14 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
   }
   const exempt = Object.fromEntries(Object.entries(prePrExempt ?? {}).map(([check, why]) => [check, String(why ?? '').trim()]))
   for (const [check, why] of Object.entries(exempt)) if (!why) throw new GitHubError('input', `prePrExempt.${check} needs the reason that check is left out; it goes into the description.`)
+  const scan = fork ? null : await addedWords(head, () => pushedCommits({ repo, head, path }))
+  if (scan?.places.length) return { refused: asError(linesAnswer(`${refusal} ${scan.text}`, [['words', '', scan.places]], { ok: false })) }
   if (skipPrePr !== undefined) {
     const why = String(skipPrePr).trim()
     if (!why) throw new GitHubError('input', 'skipPrePr needs the reason the checks are skipped; it goes into the description.')
     const problems = publicTextProblems(why, await privateWords(), 'skipPrePr')
     if (problems.length) throw new GitHubError('input', problems.join(' '))
-    return { note: `\`pnpm pre-pr\` was not run: ${why}\n${SKIPPED_TIER_LINE}`, tier: 'deep', warnings: [], skipped: true, description: prePrDescription('deep', `skipped: ${why}`) }
+    return { note: `\`pnpm pre-pr\` was not run: ${why}\n${SKIPPED_TIER_LINE}`, tier: 'deep', warnings: [], skipped: true, sha: scan?.head, description: prePrDescription('deep', `skipped: ${why}`) }
   }
   if (fork) throw new GitHubError('input', `pnpm pre-pr cannot fetch a fork's branch (${head}) here. Run it in that checkout, and give skipPrePr with what it said.`)
   const dir = await checkoutDir(path)
@@ -317,6 +330,7 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
       ),
     }
   }
+  if (scan && res.head !== scan.head) throw new GitHubError('input', `${head} moved from ${short(scan.head)} to ${short(res.head)} while it was checked, and what the new head adds was not read. Call this again.`)
   const note = [
     `\`pnpm pre-pr\` passed at ${String(res.head ?? '').slice(0, 10)}${res.passed.length ? `: ${res.passed.join(', ')}` : ''}.`,
     ...res.exempted.map((x) => `Not run, the ${x.check} check: ${x.reason}`),
@@ -354,7 +368,7 @@ async function postPrePrOn({ want, p, c }) {
   const sha = c.sha ?? p.headRefOid
   const warnings = [...c.warnings]
   await postPrePr(want.repo, sha, c.description)
-  if (sha !== p.headRefOid) warnings.push(`${want.ref} was at ${short(p.headRefOid)} when read, and pre-pr ran on ${short(sha)}: the branch moved meanwhile. The status is on ${short(sha)}; run pre_pr again if that is not its head now.`)
+  if (sha !== p.headRefOid) warnings.push(`${want.ref} was at ${short(p.headRefOid)} when read, and this checked ${short(sha)}: the branch moved meanwhile. The status is on ${short(sha)}; run pre_pr again if that is not its head now.`)
   const had = labelTier(p.labels)
   const tier = labelTier([...(p.labels ?? []), `tier:${c.tier}`])
   const shown = tierLabels(p.labels).join(', ')
@@ -463,7 +477,7 @@ export const tools = {
     config: {
       title: 'Open a pull request from the template',
       description:
-        "Instead of gh pr create: run the repository's pnpm pre-pr on the pushed head (lint on the changed files and their importers, tsc at every head of its stack, orphans and the other dependency-cruiser errors, the fast repository-wide guards, a store step number main or another open pull request already uses, repository-wide guards run against the open pull requests (a warning), new tests that pass without the change, the branch's commit subjects against docs/commit-conventions.md (as commit_check), main merged in; it stops at the first check that finds something) and refuse with what it finds (a branch behind main is only a warning), unless prePrExempt leaves one check out or skipPrePr all of them, with the reason; a cancelled call opens nothing; pre-pr's risk tier (scripts/tier.mjs) goes into Verified as a Tier line and onto the pull request as the label tier:<name> (deep when pre-pr is skipped or answers none); then open a pull request with its description filled into the repository's pull request template (read from the base branch): why, whatChanged, verified, situationsChecked, usability, notExercised, closes, or sections keyed by any other heading. A heading left out is dropped, as the template asks, except Not exercised, which must name what was not run (\"Nothing\" when true), Planned, not built (plannedNotBuilt: each planned item this change does not build, with the issue carrying it, #N, or \"dropped: <why>\"; \"None\" when true), and a heading the template says to keep (Situations checked and Usability: the answer, or n/a). Refused, with nothing opened, when the title does not follow docs/commit-conventions.md or its squash subject, \"Title (#NNNN)\", would be over 72 characters (as queue_merge refuses it), a heading is not in the template, or the text is not in English, holds a private word or carries an attribution line. dryRun answers the filled description without opening. images are checked before anything is sent and stored only when the pull request opens. Stacked (base is another open pull request's branch), it turns that one into a draft: a stack's lower pull requests are drafts, which run no CI (#1066); one the merge queue holds (as itself, as a stack's top, or as a lower under a queued top) stays ready, as the queue never merges a draft it did not make, and the answer says to restack the new one with rebase_stack once it lands (#1673).",
+        "Instead of gh pr create: run the repository's pnpm pre-pr on the pushed head (lint on the changed files and their importers, tsc at every head of its stack, orphans and the other dependency-cruiser errors, the fast repository-wide guards, a store step number main or another open pull request already uses, repository-wide guards run against the open pull requests (a warning), new tests that pass without the change, the branch's commit subjects against docs/commit-conventions.md (as commit_check), main merged in; it stops at the first check that finds something) and refuse with what it finds (a branch behind main is only a warning), unless prePrExempt leaves one check out or skipPrePr all of them, with the reason; refused in any case when a line or path the change adds holds a word from the private list (named in the answer only); a cancelled call opens nothing; pre-pr's risk tier (scripts/tier.mjs) goes into Verified as a Tier line and onto the pull request as the label tier:<name> (deep when pre-pr is skipped or answers none); then open a pull request with its description filled into the repository's pull request template (read from the base branch): why, whatChanged, verified, situationsChecked, usability, notExercised, closes, or sections keyed by any other heading. A heading left out is dropped, as the template asks, except Not exercised, which must name what was not run (\"Nothing\" when true), Planned, not built (plannedNotBuilt: each planned item this change does not build, with the issue carrying it, #N, or \"dropped: <why>\"; \"None\" when true), and a heading the template says to keep (Situations checked and Usability: the answer, or n/a). Refused, with nothing opened, when the title does not follow docs/commit-conventions.md or its squash subject, \"Title (#NNNN)\", would be over 72 characters (as queue_merge refuses it), a heading is not in the template, or the text is not in English, holds a private word or carries an attribution line. dryRun answers the filled description without opening. images are checked before anything is sent and stored only when the pull request opens. Stacked (base is another open pull request's branch), it turns that one into a draft: a stack's lower pull requests are drafts, which run no CI (#1066); one the merge queue holds (as itself, as a stack's top, or as a lower under a queued top) stays ready, as the queue never merges a draft it did not make, and the answer says to restack the new one with rebase_stack once it lands (#1673).",
       inputSchema: z.object({
         title: z.string().max(256).describe('Conventional commit form, e.g. "fix(ui): keep grid focus on the orchestrator"; it becomes the squash subject'),
         head: z.string().min(1).describe('The branch with the changes (owner:branch for a fork), already pushed'),
@@ -494,7 +508,7 @@ export const tools = {
     config: {
       title: "Run pnpm pre-pr on a pull request's head",
       description:
-        "For a head pushed after open_pr (new commits, or a rebase onto main): run the repository's pnpm pre-pr on the open pull request's head as it is now, as open_pr does, and post the pre-pr commit status on it, which queue_merge asks for and the merge queue waits for on a head that moved. The tier label is raised when the paths now call for more (never lowered). Refused, with nothing posted, on what pre-pr finds; prePrExempt and skipPrePr as for open_pr.",
+        "For a head pushed after open_pr (new commits, or a rebase onto main): run the repository's pnpm pre-pr on the open pull request's head as it is now, as open_pr does, and post the pre-pr commit status on it, which queue_merge asks for and the merge queue waits for on a head that moved. The tier label is raised when the paths now call for more (never lowered). Refused, with nothing posted, on what pre-pr finds and on an added private word; prePrExempt and skipPrePr as for open_pr.",
       inputSchema: z.object({ pr: itemRef.describe(`The pull request: ${REF_HELP}`), ...PRE_PR_INPUT, path: pathInput }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       _meta: { ui: { visibility: ['model'] } },

@@ -25,13 +25,13 @@ async function remoteUp() {
   remote = machineServer(
     async (method, params) => {
       const p = params as { appId: string; projectId: string; instanceId: string }
-      if (method === 'apps.openView') {
+      if (method === 'miniapps.openView') {
         const { instanceId } = there.open(p, 'ui://board/main')
         await beforeOpened()
         return opened(instanceId)
       }
-      if (method === 'apps.recoverView') return opened(there.list()[0]!.id)
-      if (method === 'apps.closeView') {
+      if (method === 'miniapps.recoverView') return opened(there.list()[0]!.id)
+      if (method === 'miniapps.closeView') {
         there.close(p.instanceId)
         return { ok: true }
       }
@@ -106,21 +106,21 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
   it('is closed there after the grace, and one a window still holds stays', async () => {
     const h = await hub()
     const [leaves, stays] = [await h.window(), await h.window()]
-    const a = (await leaves.call('apps.openView', BOARD)).instanceId as string
-    const b = (await stays.call('apps.openView', BOARD)).instanceId as string
+    const a = (await leaves.call('miniapps.openView', BOARD)).instanceId as string
+    const b = (await stays.call('miniapps.openView', BOARD)).instanceId as string
     leaves.close()
     await unclaimed(h, a)
     h.graceOver()
     await eventually(() => !openThere().includes(a))
     expect(openThere()).toEqual([b])
-    expect(await stays.call('apps.holdViews', { instanceIds: [a, b] })).toEqual({ missing: [a] })
+    expect(await stays.call('miniapps.holdViews', { instanceIds: [a, b] })).toEqual({ missing: [a] })
   })
 
   it.each(['linkLost', 'disconnected'] as const)('is closed there once the link is back, when the grace ended without it; %s alone closes nothing', async (away) => {
     const h = await hub()
     const [leaves, stays] = [await h.window(), await h.window()]
-    const a = (await leaves.call('apps.openView', BOARD)).instanceId as string
-    const b = (await stays.call('apps.openView', BOARD)).instanceId as string
+    const a = (await leaves.call('miniapps.openView', BOARD)).instanceId as string
+    const b = (await stays.call('miniapps.openView', BOARD)).instanceId as string
     await h[away]()
     leaves.close()
     await unclaimed(h, a)
@@ -135,12 +135,12 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
   it('is closed there by the next start of the host, unless a window claims it first', async () => {
     const before = await hub()
     const w = await before.window()
-    const a = (await w.call('apps.openView', BOARD)).instanceId as string
-    const b = (await w.call('apps.openView', BOARD)).instanceId as string
+    const a = (await w.call('miniapps.openView', BOARD)).instanceId as string
+    const b = (await w.call('miniapps.openView', BOARD)).instanceId as string
     await before.stop()
     const h = await hub()
     const back = await h.window()
-    expect(await back.call('apps.holdViews', { instanceIds: [b] })).toEqual({ missing: [] })
+    expect(await back.call('miniapps.holdViews', { instanceIds: [b] })).toEqual({ missing: [] })
     h.graceOver()
     await eventually(() => !openThere().includes(a))
     expect(openThere()).toEqual([b])
@@ -160,7 +160,7 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
     let answer = () => {}
     const answered = new Promise<void>((r) => (answer = r))
     beforeOpened = () => answered
-    void w.call('apps.openView', BOARD)
+    void w.call('miniapps.openView', BOARD)
     await eventually(() => openThere().length === 1)
     w.close()
     await eventually(() => h.windows() === 0)
@@ -178,11 +178,11 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
     const answered = new Promise<void>((r) => (answer = r))
     beforeOpened = () => answered
     const asked = { ...BOARD, openKey: 'k'.repeat(32) }
-    void leaves.call('apps.openView', asked)
+    void leaves.call('miniapps.openView', asked)
     await eventually(() => openThere().length === 1)
     leaves.close()
     await eventually(() => h.windows() === 1)
-    const a = (await takes.call('apps.recoverView', asked)).instanceId as string
+    const a = (await takes.call('miniapps.recoverView', asked)).instanceId as string
     answer()
     await eventually(() => answers.mock.calls.length === 2)
     h.graceOver()
@@ -194,9 +194,9 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
     const h = await hub()
     const w = await h.window()
     const inline = there.open({ appId: 'board', projectId: 'p1' }, 'ui://board/main').instanceId
-    const leased = (await w.call('apps.openView', BOARD)).instanceId as string
+    const leased = (await w.call('miniapps.openView', BOARD)).instanceId as string
     await h.linkLost()
-    for (const instanceId of [`m1.${inline}`, leased]) await expect(w.call('apps.closeView', { instanceId })).rejects.toThrow()
+    for (const instanceId of [`m1.${inline}`, leased]) await expect(w.call('miniapps.closeView', { instanceId })).rejects.toThrow()
     await h.linkBack()
     await eventually(() => !openThere().includes(leased))
     await eventually(() => store.settings.appSetting('views.linked') === '[]')
@@ -206,9 +206,9 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
   it('that the person closed while the link was away is closed there when it is back', async () => {
     const h = await hub()
     const w = await h.window()
-    const a = (await w.call('apps.openView', BOARD)).instanceId as string
+    const a = (await w.call('miniapps.openView', BOARD)).instanceId as string
     await h.linkLost()
-    await expect(w.call('apps.closeView', { instanceId: a })).rejects.toThrow()
+    await expect(w.call('miniapps.closeView', { instanceId: a })).rejects.toThrow()
     expect(openThere()).toEqual([a])
     await h.linkBack()
     await eventually(() => openThere().length === 0)

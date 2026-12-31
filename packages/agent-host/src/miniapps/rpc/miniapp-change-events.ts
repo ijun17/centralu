@@ -1,7 +1,7 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import type { MiniappCaller, MiniappRef } from '../runtime/runtime.js'
 
-type MiniappChanged = Extract<NormalizedEvent, { type: 'external_app_state_changed' }>
+type MiniappChanged = Extract<NormalizedEvent, { type: 'miniapp_state_changed' }>
 
 export const MINIAPP_CHANGE_WINDOW_MS = 250
 
@@ -18,7 +18,7 @@ export function broadcastMiniappChanges(send: (e: MiniappChanged) => void, windo
       const timer = setTimeout(() => {
         const w = pending.get(key)
         pending.delete(key)
-        if (w) send({ type: 'external_app_state_changed', appId: w.ref.appId, projectId: w.ref.projectId, ...(w.cause ? { cause: w.cause } : {}) })
+        if (w) send({ type: 'miniapp_state_changed', appId: w.ref.appId, projectId: w.ref.projectId, ...(w.cause ? { cause: w.cause } : {}) })
       }, windowMs)
       timer.unref()
       pending.set(key, { ref, cause, timer })
@@ -30,7 +30,7 @@ export function broadcastMiniappChanges(send: (e: MiniappChanged) => void, windo
   }
 }
 
-type MiniappRunsChanged = Extract<NormalizedEvent, { type: 'external_app_runs_changed' }>
+type MiniappRunsChanged = Extract<NormalizedEvent, { type: 'miniapp_runs_changed' }>
 
 export function broadcastMiniappRuns(send: (e: MiniappRunsChanged) => void, windowMs = MINIAPP_CHANGE_WINDOW_MS) {
   const pending = new Map<string, NodeJS.Timeout>()
@@ -40,7 +40,7 @@ export function broadcastMiniappRuns(send: (e: MiniappRunsChanged) => void, wind
       if (pending.has(key)) return
       const timer = setTimeout(() => {
         pending.delete(key)
-        send({ type: 'external_app_runs_changed', appId: ref.appId, projectId: ref.projectId })
+        send({ type: 'miniapp_runs_changed', appId: ref.appId, projectId: ref.projectId })
       }, windowMs)
       timer.unref()
       pending.set(key, timer)

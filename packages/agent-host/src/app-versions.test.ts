@@ -42,7 +42,7 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-describe('apps.versions', () => {
+describe('miniapps.versions', () => {
   it('a project app is the recent commits that touched its app folder — other commits are not mixed in', async () => {
     plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes')
     git('add', '.')
@@ -55,8 +55,8 @@ describe('apps.versions', () => {
     git('commit', '-qm', 'Tweak the notes mini app')
     rt.refresh()
 
-    const v = (await rpc('apps.versions', { appId: 'notes', projectId })) as AppVersions
-    expect(RpcMethods['apps.versions'].result.safeParse(v).success).toBe(true)
+    const v = (await rpc('miniapps.versions', { appId: 'notes', projectId })) as AppVersions
+    expect(RpcMethods['miniapps.versions'].result.safeParse(v).success).toBe(true)
     expect(v.kind).toBe('git')
     if (v.kind !== 'git') return
     expect(v.repo).toBe(true)
@@ -64,7 +64,7 @@ describe('apps.versions', () => {
       ['Tweak the notes mini app', 'Tester'],
       ['Add the notes mini app', 'Tester'],
     ])
-    await expect(rpc('apps.restoreVersion', { appId: 'notes', projectId, id: v.commits[1]!.sha })).rejects.toThrow(
+    await expect(rpc('miniapps.restoreVersion', { appId: 'notes', projectId, id: v.commits[1]!.sha })).rejects.toThrow(
       "A project mini app's versions are its git history; restore it with git",
     )
   })
@@ -74,11 +74,11 @@ describe('apps.versions', () => {
     plantMiniapp(join(repo, ...PROJECT_MINIAPPS), 'notes')
     const mine = (await trustedProject(rpc, plantMiniapp(join(root, 'own'), 'mine'))).id
     rt.refresh()
-    expect(await rpc('apps.versions', { appId: 'notes', projectId })).toEqual({ kind: 'git', repo: false, commits: [] })
-    expect(await rpc('apps.versions', { appId: 'mine', projectId: mine })).toEqual({ kind: 'snapshots', snapshots: [] })
+    expect(await rpc('miniapps.versions', { appId: 'notes', projectId })).toEqual({ kind: 'git', repo: false, commits: [] })
+    expect(await rpc('miniapps.versions', { appId: 'mine', projectId: mine })).toEqual({ kind: 'snapshots', snapshots: [] })
     await rt.call({ projectId: mine, appId: 'mine' }, 'echo', { text: 'x' }, { kind: 'view' }).catch(() => {})
-    const snaps = (await rpc('apps.versions', { appId: 'mine', projectId: mine })) as AppVersions
-    expect(RpcMethods['apps.versions'].result.safeParse(snaps).success).toBe(true)
+    const snaps = (await rpc('miniapps.versions', { appId: 'mine', projectId: mine })) as AppVersions
+    expect(RpcMethods['miniapps.versions'].result.safeParse(snaps).success).toBe(true)
     if (snaps.kind === 'snapshots') for (const s of snaps.snapshots) expect(Object.keys(s).sort()).toEqual(['at', 'bytes', 'current', 'files', 'id', 'reason'])
   })
 
@@ -96,7 +96,7 @@ describe('apps.versions', () => {
     git('add', '.')
     git('commit', '-qm', 'Change the project')
     rt.refresh()
-    const v = (await rpc('apps.versions', { appId: 'board', projectId })) as AppVersions
+    const v = (await rpc('miniapps.versions', { appId: 'board', projectId })) as AppVersions
     expect(v).toMatchObject({ kind: 'git', repo: true })
     if (v.kind === 'git') expect(v.commits.map((c) => c.subject)).toEqual(['Change the project', 'Make the project a mini app'])
   })
@@ -105,7 +105,7 @@ describe('apps.versions', () => {
     rmSync(join(repo, '.git'), { recursive: true, force: true })
     rootManifest()
     rt.refresh()
-    expect(await rpc('apps.versions', { appId: 'board', projectId })).toEqual({ kind: 'snapshots', snapshots: [] })
+    expect(await rpc('miniapps.versions', { appId: 'board', projectId })).toEqual({ kind: 'snapshots', snapshots: [] })
   })
 
   it("deleting the project forgets its apps' secrets, as it does their grants (#1141)", async () => {

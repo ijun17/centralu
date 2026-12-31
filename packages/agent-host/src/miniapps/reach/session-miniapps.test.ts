@@ -54,7 +54,7 @@ describe('decision 4 — which apps attach', () => {
   })
 })
 
-describe('whether a session can reach an app, and why not (#308, apps.reach)', () => {
+describe('whether a session can reach an app, and why not (#308, miniapps.reach)', () => {
   const notes = { projectId: 'p1', appId: 'notes' }
 
   it('a session reaches the apps decision 4 gives it, and is told an app it is never given belongs elsewhere', () => {

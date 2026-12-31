@@ -4,7 +4,7 @@ import type { StoreGet, StoreSet } from '../state.js'
 import { applyAppView, capInlineViews, codeStampOf, patchInlineView } from '../apps.js'
 
 export function appEvent(e: NormalizedEvent, set: StoreSet): boolean {
-  if (e.type === 'external_app_state_changed') {
+  if (e.type === 'miniapp_state_changed') {
     const key = appKeyOf(e.projectId, e.appId)
     const by = e.cause?.kind === 'view' ? (e.cause.instanceId ?? null) : null
     set((s) => ({
@@ -14,7 +14,7 @@ export function appEvent(e: NormalizedEvent, set: StoreSet): boolean {
     return true
   }
 
-  if (e.type === 'external_app_runs_changed') {
+  if (e.type === 'miniapp_runs_changed') {
     const key = appKeyOf(e.projectId, e.appId)
     set((s) => ({ externalAppRunChanges: { ...s.externalAppRunChanges, [key]: (s.externalAppRunChanges[key] ?? 0) + 1 } }))
     return true
@@ -22,7 +22,7 @@ export function appEvent(e: NormalizedEvent, set: StoreSet): boolean {
   return false
 }
 
-export function appViewEvent(e: Extract<NormalizedEvent, { type: 'app_view' }>, sessionId: string, set: StoreSet, get: StoreGet): void {
+export function appViewEvent(e: Extract<NormalizedEvent, { type: 'miniapp_view' }>, sessionId: string, set: StoreSet, get: StoreGet): void {
   const was = get().inlineViews[sessionId]?.[e.callId]
   set((s) => ({ inlineViews: { ...s.inlineViews, [sessionId]: applyAppView(s.inlineViews[sessionId], e) } }))
   if ((e.phase === 'closed' || e.phase === 'rejected') && was?.state === 'live') {

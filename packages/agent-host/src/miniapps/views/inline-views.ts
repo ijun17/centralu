@@ -4,7 +4,7 @@ import { invalidReason, resourceUriOf, type MiniappCallOutcome, type MiniappRef,
 import type { ViewHost } from './view-host.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 
-type MiniappViewEvent = Extract<NormalizedEvent, { type: 'app_view' }>
+type MiniappViewEvent = Extract<NormalizedEvent, { type: 'miniapp_view' }>
 
 export type InlineLimits = {
   livePerSession: number
@@ -185,7 +185,7 @@ export class InlineViews {
       return
     }
     if (this.disposed) return
-    const base = { type: 'app_view', sessionId: c.sessionId, callId, appId: c.ref.appId, projectId: c.ref.projectId, tool: c.tool } as const
+    const base = { type: 'miniapp_view', sessionId: c.sessionId, callId, appId: c.ref.appId, projectId: c.ref.projectId, tool: c.tool } as const
 
     const refusal = await this.refusal(c.ref, ui.uri)
     if (refusal) {
@@ -282,7 +282,7 @@ export class InlineViews {
       if (old === keep) continue
       this.shut(old)
       this.deps.emit({
-        type: 'app_view',
+        type: 'miniapp_view',
         sessionId,
         callId: old.callId,
         appId: old.ref.appId,
@@ -352,7 +352,7 @@ export class InlineViews {
       if (!reason) continue
       this.shut(v)
       this.deps.emit({
-        type: 'app_view',
+        type: 'miniapp_view',
         sessionId: v.sessionId,
         callId: v.callId,
         appId: v.ref.appId,

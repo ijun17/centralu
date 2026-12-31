@@ -10,18 +10,18 @@ const readable = (result: unknown, otherwise: string): AppToolResult =>
 export function appViews(rpc: RpcClient): AppViewsPort {
   return {
     callTool: async (appId, tool, args, from) => {
-      const answer = await rpc.call('apps.invoke', { appId, name: tool, args, projectId: from?.projectId ?? null, instanceId: from?.instanceId })
+      const answer = await rpc.call('miniapps.invoke', { appId, name: tool, args, projectId: from?.projectId ?? null, instanceId: from?.instanceId })
       return readable(answer.result, answer.text || UNREADABLE)
     },
     openView: async (appId, projectId, openKey, recover = false) => {
       const params = { appId, projectId, lease: true }
       const view = recover && openKey
-        ? await rpc.call('apps.recoverView', { ...params, openKey })
-        : await rpc.call('apps.openView', { ...params, ...(openKey ? { openKey } : {}) })
+        ? await rpc.call('miniapps.recoverView', { ...params, openKey })
+        : await rpc.call('miniapps.openView', { ...params, ...(openKey ? { openKey } : {}) })
       return { ...view, toolResult: readable(view.toolResult, UNREADABLE) }
     },
     reopenInlineView: async (sessionId, callId) => {
-      const { toolResult, ...view } = await rpc.call('apps.inlineReopen', { sessionId, callId })
+      const { toolResult, ...view } = await rpc.call('miniapps.inlineReopen', { sessionId, callId })
       return { ...view, ...(isAppToolResult(toolResult) ? { toolResult } : {}) }
     },
   }
