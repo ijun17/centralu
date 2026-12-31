@@ -11,8 +11,6 @@ import { accountFingerprint } from './usage.js'
 
 type AccountRead = { loggedIn: boolean | null; fingerprint: string | null; expiresAt?: string }
 
-const ACCOUNT_CACHE_MS = 60_000
-
 async function readAccount(bin: ToolLaunch): Promise<AccountRead> {
   const said = await execText(bin.command, [...bin.args, 'auth', 'status', '--json'], { timeoutMs: 5000 }).then((r) => r.stdout, (e: unknown) => str(asObj(e).stdout))
   const status = jsonObject(said)
@@ -22,17 +20,10 @@ async function readAccount(bin: ToolLaunch): Promise<AccountRead> {
 
 export class ClaudeAccount {
   readonly setup: ToolSignIn
-  private cached: { value: AccountRead; at: number } | null = null
+  private cached: AccountRead | null = null
 
-  constructor(
-    private readonly launch: () => Promise<ToolLaunch>,
-    changed: () => void,
-  ) {
-    const signedIn = () => {
-      this.cached = null
-      changed()
-    }
-    this.setup = new ToolSignIn({ label: CLAUDE_DESCRIPTOR.label, ways: CLAUDE_SIGN_IN_WAYS, run: claudeSignIn(launch, signedIn) })
+  constructor(private readonly launch: () => Promise<ToolLaunch>) {
+    this.setup = new ToolSignIn({ label: CLAUDE_DESCRIPTOR.label, ways: CLAUDE_SIGN_IN_WAYS, run: claudeSignIn(launch, () => this.forget()) })
   }
 
   async detect(): Promise<DetectResult> {
@@ -47,7 +38,7 @@ export class ClaudeAccount {
       }
       const { stdout } = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
-      const { loggedIn, expiresAt } = await readAccount(launch)
+      const { loggedIn, expiresAt } = this.cached = await readAccount(launch)
       return this.setup.installed('claude', version, loggedIn ?? true, expiresAt)
     } catch {
       return this.setup.missing(CLAUDE_DESCRIPTOR)
@@ -55,9 +46,10 @@ export class ClaudeAccount {
   }
 
   async read(): Promise<AccountRead> {
-    if (this.cached && Date.now() - this.cached.at < ACCOUNT_CACHE_MS) return this.cached.value
-    const value = await this.launch().then(readAccount).catch(() => ({ loggedIn: null, fingerprint: null }))
-    this.cached = { value, at: Date.now() }
-    return value
+    return (this.cached ??= await this.launch().then(readAccount).catch(() => ({ loggedIn: null, fingerprint: null })))
+  }
+
+  forget(): void {
+    this.cached = null
   }
 }

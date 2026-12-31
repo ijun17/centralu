@@ -189,7 +189,6 @@ export interface AgentAdapter {
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
   listUsage?(): Promise<UsageSnapshot>
-  readonly usageReadStartsAProcess?: true
 
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
 

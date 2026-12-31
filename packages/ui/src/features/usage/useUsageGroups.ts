@@ -61,10 +61,12 @@ export function useUsageGroups() {
   const live = useStore(listsRead)
   const connectedKey = useStore((s) => connectedIds(s.machines).join(','))
   const [groups, setGroups] = useState<Record<string, Group>>({})
+  const groupsNow = useRef(groups)
+  groupsNow.current = groups
 
   const retries = useRef<ReturnType<typeof setTimeout>[]>([])
   const loadOne = useCallback(
-    async (machine: string | null, how: { poll?: boolean; fresh?: readonly ToolName[] } = {}): Promise<void> => {
+    async (machine: string | null, how: { tick?: boolean; poll?: boolean; fresh?: readonly ToolName[] } = {}): Promise<void> => {
       if (!listsRead(useStore.getState())) return
       const key = machine ?? HERE
       const on = machine ?? undefined
@@ -73,8 +75,8 @@ export function useUsageGroups() {
           const g = all[key] ?? EMPTY
           return { ...all, [key]: { ...g, ...(typeof p === 'function' ? p(g) : p) } }
         })
-      await platform.agents
-        .detect({ machine: on })
+      const known = how.tick ? groupsNow.current[key]?.tools : undefined
+      await (known ? Promise.resolve(known) : platform.agents.detect({ machine: on }))
         .then((read) => {
           const found = machine ? read : withLiveSetups(read, useStore.getState().toolSetups)
           const usable = found.filter((t) => t.installed && t.loggedIn).map((t) => t.name)
@@ -131,14 +133,15 @@ export function useUsageGroups() {
   }, [setupState])
 
   const asked = useRef<Set<string>>(new Set())
-  const loadAll = useCallback(() => {
-    void loadOne(null, { poll: true })
+  const loadAll = useCallback((tick: boolean) => {
+    const how = tick ? { tick, poll: true } : {}
+    void loadOne(null, how)
     const ids = connectedIds(useStore.getState().machines)
-    for (const id of ids) void loadOne(id, { poll: true })
+    for (const id of ids) void loadOne(id, how)
     asked.current = new Set(ids)
   }, [loadOne])
 
-  useWhileVisible(() => loadAll(), POLL_MS, { immediate: true }, [loadAll, live])
+  useWhileVisible((_live, tick) => loadAll(tick), POLL_MS, { immediate: true, onFocus: true }, [loadAll, live])
 
   useEffect(() => {
     const now = new Set(connectedKey ? connectedKey.split(',') : [])

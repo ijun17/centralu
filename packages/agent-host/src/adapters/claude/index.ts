@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os'
 import { mkdtemp, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { AdapterCapabilities, NormalizedEvent, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
+import { errorMessage, type AdapterCapabilities, type NormalizedEvent, type ToolDescriptor, type UsageSnapshot } from '@cc/protocol'
 import { dataRoot } from '../../data-dir.js'
 import { whichTool } from '../../env-path.js'
 import { toolExecutable, toolLaunch, type ToolLaunch } from '../../tool-launch.js'
@@ -34,7 +34,6 @@ import { ClaudeAccount } from './account.js'
 const CLAUDE_PACKAGE = '@anthropic-ai/claude-code'
 const PROBE_USAGE_MS = 20_000
 const PROBE_USAGE_RETRY_MS = 500
-const PROBE_CACHE_MS = 5 * 60_000
 const PROBE_DIR_PREFIX = 'centralu-usage-probe-'
 const PROBE_DIR_STALE_MS = 10 * 60_000
 const PROBE_EXIT_WAIT_MS = 10_000
@@ -80,12 +79,7 @@ export class ClaudeAdapter implements AgentAdapter {
   private readonly launch: ClaudeLaunch
   private readonly probeAskMs: number
   private readonly probeRetryMs: number
-  private readonly signedIn = new ClaudeAccount(
-    () => this.statusLaunch(),
-    () => {
-      this.probed = null
-    },
-  )
+  private readonly signedIn = new ClaudeAccount(() => this.statusLaunch())
   readonly setup = this.signedIn.setup
 
   constructor(options: ClaudeAdapterOptions = {}) {
@@ -181,28 +175,20 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   async listUsage() {
+    this.signedIn.forget()
     const live = [...ClaudeAdapter.liveQueries].reverse()
     if (live.length > 0) return readUsageFromAny(live.map((query) => ({ query, sessionId: ClaudeAdapter.querySessions.get(query) ?? null })))
-    if (this.probed && Date.now() - this.probed.at < PROBE_CACHE_MS) {
-      if (this.probed.failure) throw this.probed.failure
-      return this.probed.snapshot!
-    }
     return (this.probing ??= this.probeUsage().finally(() => (this.probing = null)))
   }
   private probing: Promise<UsageSnapshot> | null = null
-  private probed: { at: number; snapshot?: UsageSnapshot; failure?: Error } | null = null
   private swept = false
 
   private async probeUsage(): Promise<UsageSnapshot> {
     try {
-      const snapshot = await this.runProbe()
-      this.probed = { at: Date.now(), snapshot }
-      return snapshot
+      return await this.runProbe()
     } catch (e) {
-      const failure = e instanceof Error ? e : new Error(String(e))
-      this.probed = { at: Date.now(), failure }
-      console.error(`[usage] claude: a probe session could not read usage: ${failure.message}`)
-      throw failure
+      console.error(`[usage] claude: a probe session could not read usage: ${errorMessage(e)}`)
+      throw e
     }
   }
 

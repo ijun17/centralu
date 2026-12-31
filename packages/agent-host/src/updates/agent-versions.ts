@@ -88,7 +88,7 @@ export class AgentVersionService {
     this.stopped = false
     void this.check(true)
     void this.rounds.run()
-    this.timers = [setInterval(() => void this.check(true), CHECK_INTERVAL_MS), setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
+    this.timers = [setInterval(() => this.checkWhileOneRuns(), CHECK_INTERVAL_MS), setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
     for (const t of this.timers) t.unref?.()
   }
 
@@ -97,6 +97,10 @@ export class AgentVersionService {
     for (const t of this.timers.splice(0)) clearInterval(t)
     for (const t of this.looks.values()) clearTimeout(t)
     this.looks.clear()
+  }
+
+  private checkWhileOneRuns(): void {
+    if (this.deps.sessions.listSessions().some((s) => s.live)) void this.check(true)
   }
 
   async check(force: boolean): Promise<AgentVersions> {

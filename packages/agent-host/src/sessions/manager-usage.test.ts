@@ -95,70 +95,115 @@ describe('agents.usage: limits and prompt cache figures', () => {
     }
   })
 
-  it('answers a poll from the last reading of a tool whose read starts a process, until a session of it runs or the person looks; any other tool is read (#2904)', async () => {
-    let now = 1_000_000
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
-    try {
-      let reads = 0
-      const good = { plan: 'Pro', windows: [{ id: 'weekly', label: 'Weekly', percent: 40, resetsAt: null, scope: null }], daily: [] }
-      Object.assign(adapter, { usageReadStartsAProcess: true, listUsage: async () => (reads++, good) })
-      const poll = () => rpc('agents.usage', { tool: 'claude', poll: true })
-
-      expect(await poll()).toMatchObject({ supported: true, usage: good, readAgeMs: 0 })
-      expect(reads).toBe(1)
-      now += 5 * 60_000
-      expect(await poll()).toMatchObject({ supported: true, usage: good, readAgeMs: 5 * 60_000 })
-      expect(reads).toBe(1)
-
-      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ usage: good, readAgeMs: 0 })
-      expect(reads).toBe(2)
-
-      now += 5 * 60_000
-      Object.assign(adapter, { usageReadStartsAProcess: undefined })
-      await poll()
-      expect(reads).toBe(3)
-      Object.assign(adapter, { usageReadStartsAProcess: true })
-
-      now += 5 * 60_000
-      const p = await addProject()
-      await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
-      expect(await poll()).toMatchObject({ usage: good, readAgeMs: 0 })
-      expect(reads).toBe(4)
-    } finally {
-      clock.mockRestore()
+  const weekly = (percent: number, resetsAt: number | null = null) => ({
+    plan: 'Pro',
+    windows: [{ id: 'weekly', label: 'Weekly', percent, resetsAt: resetsAt === null ? null : new Date(resetsAt).toISOString(), scope: null }],
+    daily: [],
+  })
+  const minutes = 60_000
+  const quietHost = () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 27, 12, 0) })
+    onTestFinished(() => void vi.useRealTimers())
+    return {
+      poll: () => rpc('agents.usage', { tool: 'claude', poll: true }),
+      look: () => rpc('agents.usage', { tool: 'claude' }),
+      later: (ms: number) => vi.setSystemTime(Date.now() + ms),
     }
+  }
+
+  it('answers a poll from the last reading while no process of the tool is live, one asleep included; a live one or the person gets a new reading (#2907)', async () => {
+    const { poll, look, later } = quietHost()
+    let reads = 0
+    Object.assign(adapter, { listUsage: async () => weekly(++reads) })
+    const p = await addProject()
+
+    expect(await poll()).toMatchObject({ supported: true, usage: weekly(1), readAgeMs: 0 })
+    later(8 * 60 * minutes)
+    expect(await poll()).toMatchObject({ supported: true, usage: weekly(1), readAgeMs: 8 * 60 * minutes })
+    expect(await look()).toMatchObject({ usage: weekly(2), readAgeMs: 0 })
+
+    later(5 * minutes)
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
+    expect(await poll()).toMatchObject({ usage: weekly(3), readAgeMs: 0 })
+
+    expect(await mgr.processes.sleepSession(s.id)).toBe(true)
+    later(5 * minutes)
+    expect(await poll()).toMatchObject({ usage: weekly(3), readAgeMs: 5 * minutes })
   })
 
-  it('answers a poll with the last failed read of such a tool for half an hour instead of starting it again, and reads at once for the person (#2904)', async () => {
-    let now = 1_000_000
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
-    try {
-      let reads = 0
-      let answer: () => Promise<unknown> = async () => Promise.reject(new Error(UNSHARED))
-      Object.assign(adapter, { usageReadStartsAProcess: true, listUsage: () => (reads++, answer()) })
-      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: false, reason: UNSHARED })
-      now += 5 * 60_000
-      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: false, reason: UNSHARED })
-      expect(reads).toBe(1)
-      const good = { plan: 'Pro', windows: [], daily: [] }
-      answer = async () => good
-      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: true, usage: good })
-      now += 5 * 60_000
-      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: true, usage: good, readAgeMs: 5 * 60_000 })
-      expect(reads).toBe(2)
+  it('does not try a failed read again for a poll, however long ago, and reads at once for the person (#2907)', async () => {
+    const { poll, look, later } = quietHost()
+    let reads = 0
+    let answer: () => Promise<unknown> = async () => Promise.reject(new Error(UNSHARED))
+    Object.assign(adapter, { listUsage: () => (reads++, answer()) })
+    expect(await poll()).toMatchObject({ supported: false, reason: UNSHARED })
+    later(24 * 60 * minutes)
+    expect(await poll()).toMatchObject({ supported: false, reason: UNSHARED })
+    expect(reads).toBe(1)
+    answer = async () => weekly(40)
+    expect(await look()).toMatchObject({ supported: true, usage: weekly(40) })
+    later(5 * minutes)
+    expect(await poll()).toMatchObject({ supported: true, usage: weekly(40), readAgeMs: 5 * minutes })
+    expect(reads).toBe(2)
+  })
 
-      answer = async () => Promise.reject(new Error(UNSHARED))
-      await rpc('agents.usage', { tool: 'claude' })
-      expect(reads).toBe(3)
-      now += 29 * 60_000
-      expect(await rpc('agents.usage', { tool: 'claude', poll: true })).toMatchObject({ supported: false, reason: UNSHARED, usage: good })
-      expect(reads).toBe(3)
-      now += 60_000
-      await rpc('agents.usage', { tool: 'claude', poll: true })
-      expect(reads).toBe(4)
-    } finally {
-      clock.mockRestore()
+  it('reads once for a poll after a window of the last reading has reset, and not again when the tool still names that reset (#2907)', async () => {
+    const { poll, later } = quietHost()
+    const reset = Date.now() + 60 * minutes
+    let reads = 0
+    Object.assign(adapter, { listUsage: async () => weekly(reads++ ? 0 : 90, reset) })
+    await poll()
+    later(60 * minutes - 1)
+    expect(await poll()).toMatchObject({ usage: weekly(90, reset) })
+    expect(reads).toBe(1)
+    later(1)
+    expect(await poll()).toMatchObject({ usage: weekly(0, reset), readAgeMs: 0 })
+    later(5 * minutes)
+    expect(await poll()).toMatchObject({ usage: weekly(0, reset), readAgeMs: 5 * minutes })
+    expect(reads).toBe(2)
+  })
+
+  it('keeps the old figure with its age and the reason when the one read after a reset fails (#2907)', async () => {
+    const { poll, later } = quietHost()
+    const reset = Date.now() + 60 * minutes
+    let reads = 0
+    Object.assign(adapter, { listUsage: async () => (reads++ ? Promise.reject(new Error(UNSHARED)) : weekly(90, reset)) })
+    await poll()
+    later(65 * minutes)
+    expect(await poll()).toMatchObject({ supported: false, reason: UNSHARED, usage: weekly(90, reset), readAgeMs: 65 * minutes })
+    later(5 * minutes)
+    expect(await poll()).toMatchObject({ supported: false, reason: UNSHARED, usage: weekly(90, reset), readAgeMs: 70 * minutes })
+    expect(reads).toBe(2)
+  })
+
+  it("answers a poll with the kept totals of a tool's own command while no process of it is live (#2907)", async () => {
+    const { poll, look, later } = quietHost()
+    let runs = 0
+    const totals = (value: number) => ({ scope: 'all time', asOf: value, rows: [{ id: 'sessions', label: 'Sessions', value, unit: 'count' }] })
+    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ totals: totals(++runs) }) })
+    expect(await poll()).toMatchObject({ usage: { totals: totals(1) } })
+    later(5 * minutes)
+    expect(await poll()).toMatchObject({ notReported: true, usage: { totals: totals(1) } })
+    expect(await look()).toMatchObject({ usage: { totals: totals(2) } })
+    const p = await addProject()
+    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
+    expect(await poll()).toMatchObject({ usage: { totals: totals(3) } })
+  })
+
+  it('adds no point to the usage history for a poll that read nothing (#2907)', async () => {
+    const { poll, look, later } = quietHost()
+    let reads = 0
+    Object.assign(adapter, { listUsage: async () => weekly(++reads * 10) })
+    const points = async () => {
+      const range = { from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date(Date.now() + 3_600_000).toISOString(), groupBy: 'day', by: 'session' }
+      return ((await rpc('usage.history', range)) as UsageHistory).readings.flatMap((l) => l.points.map((x) => x.percent))
     }
+    await poll()
+    later(60 * minutes)
+    await poll()
+    await vi.waitFor(async () => expect(await points()).toEqual([10]))
+    await look()
+    await vi.waitFor(async () => expect(await points()).toEqual([10, 20]))
   })
 
   it('a usage read refused as signed out tells the person once and makes agents.detect say signed out until the sign-in changes (#2903)', async () => {

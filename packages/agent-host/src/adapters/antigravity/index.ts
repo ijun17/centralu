@@ -90,7 +90,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
       },
     },
     listModels: () => offered.list(),
-    usageReadStartsAProcess: true,
     async listUsage() {
       const install = await usable()
       if (!install) throw toolNotInstalled(DESCRIPTOR)

@@ -6,6 +6,7 @@ import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const fake = vi.hoisted(() => ({
   status: '{}',
+  statusReads: 0,
   queries: [] as { closed: boolean }[],
   failFirst: 0,
   options: [] as Record<string, unknown>[],
@@ -46,7 +47,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   },
 }))
 
-vi.mock('../../os/exec.js', () => ({ execText: async () => ({ stdout: fake.status, stderr: '' }) }))
+vi.mock('../../os/exec.js', () => ({ execText: async (_command: string, args: string[]) => ({ stdout: args.includes('auth') ? (fake.statusReads++, fake.status) : '2.1.358', stderr: '' }) }))
 vi.mock('../../env-path.js', () => ({ whichTool: () => '/usr/local/bin/claude' }))
 
 const { ClaudeAdapter } = await import('./index.js')
@@ -141,7 +142,7 @@ describe('claude usage with no session running (#726)', () => {
     }
   })
 
-  it('stops the probe and removes its folder when the read fails, and does not start another for five minutes', async () => {
+  it('stops the probe and removes its folder when the read fails', async () => {
     fake.status = LOGGED_IN
     fake.queries.length = 0
     fake.options.length = 0
@@ -154,29 +155,8 @@ describe('claude usage with no session running (#726)', () => {
       expect(fake.queries[0]!.closed).toBe(true)
       expect(existsSync(String(fake.options[0]!.cwd))).toBe(false)
       expect(log.mock.calls.flat().join('\n')).toContain('a probe session could not read usage: still starting')
-      await expect(adapter.listUsage()).rejects.toThrow('still starting')
-      expect(fake.queries).toHaveLength(1)
     } finally {
       log.mockRestore()
-    }
-  })
-
-  it('keeps an answer for five minutes, so the meter\'s polls start one process each, not one per minute', async () => {
-    fake.status = LOGGED_IN
-    fake.queries.length = 0
-    fake.failFirst = 0
-    vi.useFakeTimers({ toFake: ['Date'] })
-    try {
-      const adapter = new ClaudeAdapter(CLAUDE_CLI)
-      await adapter.listUsage()
-      vi.setSystemTime(Date.now() + 4 * 60_000)
-      await adapter.listUsage()
-      expect(fake.queries).toHaveLength(1)
-      vi.setSystemTime(Date.now() + 2 * 60_000)
-      await adapter.listUsage()
-      expect(fake.queries).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
     }
   })
 
@@ -251,6 +231,25 @@ describe('the account claude reports (#726)', () => {
     expect(await fp({ loggedIn: true, orgId: 'org-2', email: 'a@x.com' })).not.toBe(base)
     expect(await fp({ loggedIn: true, authMethod: 'apiKey' })).toBeNull()
     expect(await fp({ loggedIn: false })).toBeNull()
+  })
+
+  it('starts nothing to say the account again until usage is read or the sign-in is checked, and then says the new one (#2907)', async () => {
+    fake.failFirst = 0
+    const adapter = new ClaudeAdapter(CLAUDE_CLI)
+    const signedInAs = (email: string) => (fake.status = JSON.stringify({ loggedIn: true, orgId: 'org-1', email }))
+    signedInAs('a@x.com')
+    fake.statusReads = 0
+    const first = await adapter.account()
+    signedInAs('b@x.com')
+    expect(await adapter.account()).toEqual(first)
+    expect(fake.statusReads).toBe(1)
+    await adapter.listUsage()
+    const second = await adapter.account()
+    expect(second.fingerprint).not.toBe(first.fingerprint)
+    signedInAs('a@x.com')
+    await adapter.detect()
+    expect((await adapter.account()).fingerprint).toBe(first.fingerprint)
+    expect(fake.statusReads).toBe(3)
   })
 
   it('answers unknown, not logged out, from a CLI that prints no JSON', async () => {

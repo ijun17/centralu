@@ -305,13 +305,13 @@ export function usageDonutStatesTests(): void {
   })
 
   test.describe('the usage donut and how old its reading is (#2904)', () => {
-    test('the timed read asks as a poll; a click reads only the opened tool afresh; a reading older than ten minutes says its age', async ({ page }) => {
+    test('a window that connects reads afresh; a click reads only the opened tool afresh; a reading older than ten minutes says its age', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'] })
       await page.evaluate(() => ((window as unknown as MockWindow).__mock.usageCalls = []))
       await answer(page, { claude: { ...WEEKLY(40), readAgeMs: 2 * 3_600_000 + 5 * 60_000 }, codex: { ...WEEKLY(10), readAgeMs: 60_000 } })
       await expectState(page, 'claude', 'known')
       const calls = () => page.evaluate(() => (window as unknown as MockWindow).__mock.usageCalls as { tool: string; poll: boolean }[])
-      expect((await calls()).filter((c) => c.tool === 'claude').every((c) => c.poll)).toBe(true)
+      expect((await calls()).filter((c) => c.tool === 'claude').some((c) => !c.poll)).toBe(true)
 
       await donut(page, 'claude').hover()
       await expect(page.getByTestId('usage-donut-read-claude')).toHaveText('Read 2h ago')
