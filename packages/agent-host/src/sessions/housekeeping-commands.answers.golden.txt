@@ -54,14 +54,6 @@
 > centralu {"action":"agent_status","args":{"tool":"codex"}}
 < No agent CLI called "codex" is known on this computer; agent_status without a tool lists them.
 
-## agent_status and agent_models > says a tool with no limits of its own has none, and then each provider's windows or why not (#2462)
-> centralu {"action":"agent_status","args":{}}
-< The agent CLIs on this computer:
-- Claude Code (claude): installed, logged in; "fake"
-  Limits: not available ("Claude Code does not report usage limits")
-  "ChatGPT": "5h": 12% used; "1w": 40% used
-  "Other": "Other did not share its usage"
-
 ## agent_status and agent_models > lists the models a tool offers, or says it does not
 > centralu {"action":"agent_models","args":{"tool":"claude"}}
 < "claude" does not list its models: "claude does not support listing models".

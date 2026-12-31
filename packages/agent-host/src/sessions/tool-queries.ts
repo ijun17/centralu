@@ -8,7 +8,7 @@ import {
   type CommandInfo, type UsageSnapshot,
   type ToolName
 } from '@cc/protocol'
-import { NO_SESSION_FOR_MODELS, ownLimits, type AgentAdapter, type LocalUsage } from '../adapters/contract.js'
+import { NO_SESSION_FOR_MODELS, type AgentAdapter, type LocalUsage } from '../adapters/contract.js'
 import { withTimeout } from '../timing.js'
 import { isSignedOut } from '../kernel/rpc-error.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
@@ -92,25 +92,14 @@ export class ToolQueries {
       const local = await this.localAnswer(tool, adapter, opts.settle)
       return local ? { ...answer, ...local } : answer
     }
-    const reportsNone = () => withLocal(none)
-    if (!adapter.listUsage) {
-      return opts.limits === false ? none : reportsNone()
-    }
+    if (!adapter.listUsage) return opts.limits === false ? none : withLocal(none)
     if (opts.limits === false) return { supported: true, usage: null, cache }
 
-    const answered = async ({ answer, at }: LimitsRead) => {
-      const own = ownLimits(answer)
-      if (own) return { supported: true, usage: own, readAgeMs: ageOf(at), cache }
-      const said = await reportsNone()
-      if (!answer.providers) return said
-      const { noLimitsOfItsOwn: _, ...snapshot } = answer
-      return { ...said, usage: { ...(said.usage ?? snapshot), providers: answer.providers }, readAgeMs: ageOf(at) }
-    }
+    const answered = ({ answer, at }: LimitsRead) => ({ supported: true, usage: answer, readAgeMs: ageOf(at), cache })
     const hit = this.limits.last(tool)
     const failedAnswer = (reason: string) => {
-      const kept = hit ? ownLimits(hit.answer) : null
-      const failed = { supported: false, reason, usage: kept, cache }
-      return kept && hit ? { ...failed, readAgeMs: ageOf(hit.at) } : withLocal(failed)
+      const failed = { supported: false, reason, usage: hit?.answer ?? null, cache }
+      return hit ? { ...failed, readAgeMs: ageOf(hit.at) } : withLocal(failed)
     }
     if (hit && withinAMinute(hit.at)) return answered(hit)
     const kept = opts.poll && adapter.usageReadStartsAProcess && !liveTools(this.host).includes(tool) ? this.limits.forPoll(tool) : null
@@ -119,7 +108,7 @@ export class ToolQueries {
     try {
       const read = await this.limits.read(tool, adapter.listUsage.bind(adapter))
       this.signIns?.usageRead(tool, 'read')
-      return await answered(read)
+      return answered(read)
     } catch (err) {
       this.signIns?.usageRead(tool, isSignedOut(err) ? 'refused' : 'failed')
       return failedAnswer(errorMessage(err))

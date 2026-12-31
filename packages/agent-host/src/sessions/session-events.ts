@@ -13,7 +13,7 @@ import type { BackgroundTask, Interruption, NormalizedEvent, SessionInfo, Sessio
 import { TurnStarts, type InputSource } from './turn-starts.js'
 import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
-import { isCommand } from '../adapters/session-kit.js'
+import { isCommand, runsShell } from '../adapters/session-kit.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
@@ -344,7 +344,7 @@ export class SessionEvents {
 
   observeCommit(e: Extract<NormalizedEvent, { type: 'tool_call' | 'tool_result' }>, m: SessionInfo): void {
     if (e.type === 'tool_call') {
-      if (!e.summary.centralu && looksLikeGitCommit(e.summary.title)) this.pendingCommits.set(e.callId, m.id)
+      if (runsShell(e.summary.tool) && looksLikeGitCommit(e.summary.title)) this.pendingCommits.set(e.callId, m.id)
       return
     }
     const sid = this.pendingCommits.get(e.callId)

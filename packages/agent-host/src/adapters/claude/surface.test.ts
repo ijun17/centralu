@@ -70,7 +70,7 @@ describe('what the Claude adapter writes down', () => {
   })
 
   it('every limitation on a name offered when measured is still offered by the recorded surface', () => {
-    const stale = compareSurface(surface, CLAUDE_LIMITATIONS).filter((f) => f.sort === 'stale')
+    const stale = compareSurface(SURFACE_BASELINE, CLAUDE_LIMITATIONS).filter((f) => f.sort === 'stale')
     expect(stale).toEqual([])
   })
 

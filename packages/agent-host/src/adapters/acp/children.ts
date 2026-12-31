@@ -41,7 +41,7 @@ export class ChildSessions {
   }
 
   private add(child: Pick<Child, 'callId' | 'title' | 'prompt' | 'id'>): Child {
-    const added = { ...child, normalizer: new AcpNormalizer(this.sessionId, this.shape?.mcpCallOf), text: null }
+    const added = { ...child, normalizer: new AcpNormalizer(this.sessionId, this.shape), text: null }
     this.children.push(added)
     return added
   }

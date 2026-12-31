@@ -74,7 +74,6 @@ export const AGENT_HOUSEKEEPING_TEXTS = {
         if (u.usage.plan) out.push(`  Plan: ${plainQuoted(u.usage.plan, 80)}`)
         for (const w of u.usage.windows) out.push(`  ${windowText(w)}`)
       }
-      for (const p of u.usage?.providers ?? []) out.push(`  ${plainQuoted(p.label, 80)}: ${p.reason ? plainQuoted(p.reason, 200) : p.windows.map(windowText).join('; ')}`)
     }
     return ['The agent CLIs on this computer:', ...out].join('\n')
   },

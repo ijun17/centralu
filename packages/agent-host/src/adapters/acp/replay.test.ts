@@ -151,6 +151,21 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    const shown = async (name: string) => of((await replay(dir, name)).events, 'tool_call').map((c) => [`${c.summary.tool}: ${c.summary.title}`, c.summary.paths])
+    if (names.includes('basic') && names.includes('tool-error')) {
+      it('basic, tool-error: the row of a file call names its file (#3499)', async () => {
+        const at = (file: string) => (tool === 'grok' && file === 'missing-file.txt' ? file : `<cwd>/${file}`)
+        expect(await shown('basic')).toEqual([[`Edit: ${at('probe.txt')}`, [at('probe.txt')]]])
+        expect((await shown('tool-error')).at(-1)).toEqual([`Read: ${at('missing-file.txt')}`, [at('missing-file.txt')]])
+      })
+    }
+
+    if (names.includes('search')) {
+      it('search: a search is named by its pattern, a read of a folder by the folder', async () => {
+        expect(await shown('search')).toEqual([['Grep: plover', []], ['Grep: *.txt', []], ['Read: <cwd>', ['<cwd>']]])
+      })
+    }
+
     if (names.includes('files')) {
       it('files: a file is marked after the edit that wrote it ended ok, never before (#843)', async () => {
         const { events } = await replay(dir, 'files')

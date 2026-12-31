@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName, UsageHistory } from '@cc/protocol'
-import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
+import type { AgentAdapter } from '../adapters/contract.js'
 import { openCodeUsageReader } from '../adapters/opencode/usage.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -183,86 +183,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const r = await rpc('agents.usage', { tool: 'cursor' })
     expect(r).toMatchObject({ supported: false, reason: 'cursor does not support usage queries', usage: null })
     expect(r).not.toHaveProperty('notReported')
-  })
-
-  it('has one definition of a tool that reports no limits: no listUsage, or one that answers no limits for the plan, read once a minute (#1623, #2459)', async () => {
-    let now = 1_000_000
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
-    try {
-      const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
-      const asks: unknown[] = []
-      Object.assign(adapter, {
-        listUsage: undefined,
-        localUsage: async (ask?: unknown) => (asks.push(ask), { totals }),
-      })
-      const r = await rpc('agents.usage', { tool: 'claude' })
-      expect(r).toMatchObject({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], totals } })
-      expect(r).toHaveProperty('reason', 'Claude Code does not report usage limits')
-      expect(r).not.toHaveProperty('provisional')
-      await rpc('agents.usage', { tool: 'claude' })
-      expect(asks).toHaveLength(2)
-
-      let reads = 0
-      let answer: () => Promise<unknown> = async () => ({ plan: 'max', windows: [], daily: [] })
-      Object.assign(adapter, { listUsage: () => (reads++, answer()) })
-      const limited = await rpc('agents.usage', { tool: 'claude' })
-      expect(limited).toMatchObject({ supported: true, usage: { plan: 'max' } })
-      expect(limited).not.toHaveProperty('notReported')
-
-      now += 61_000
-      answer = async () => NO_LIMITS
-      for (let i = 0; i < 2; i++) {
-        expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({
-          supported: false,
-          reason: 'Claude Code does not report usage limits',
-          notReported: true,
-          usage: { plan: null, windows: [], totals },
-        })
-      }
-      expect(reads).toBe(2)
-
-      now += 61_000
-      answer = async () => Promise.reject(new Error(UNSHARED))
-      const failed = await rpc('agents.usage', { tool: 'claude' })
-      expect(failed).toMatchObject({ supported: false, reason: UNSHARED, usage: { plan: null, windows: [], totals } })
-      expect(failed).not.toHaveProperty('notReported')
-    } finally {
-      clock.mockRestore()
-    }
-  })
-
-  it('says a tool with no limits of its own as one with none, its totals read on each ask, its providers on the answer (#2462)', async () => {
-    const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
-    const asks: unknown[] = []
-    let local: unknown = { totals }
-    let reads = 0
-    const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] }]
-    Object.assign(adapter, {
-      listUsage: async () => (reads++, { ...NO_LIMITS, providers }),
-      localUsage: async (ask?: unknown) => (asks.push(ask), local),
-    })
-    const r = await rpc('agents.usage', { tool: 'claude' })
-    expect(r).toMatchObject({ supported: false, notReported: true, reason: 'Claude Code does not report usage limits', usage: { plan: null, providers, totals } })
-    expect(r).not.toHaveProperty('provisional')
-    local = { totals: { ...totals, asOf: 7 }, provisional: true }
-    expect(await rpc('agents.usage', { tool: 'claude', settle: true })).toMatchObject({ notReported: true, provisional: true, usage: { providers, totals: { asOf: 7 } } })
-    expect(reads).toBe(1)
-    expect(asks[1]).toMatchObject({ settle: true })
-    local = {}
-    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ notReported: true, usage: { plan: null, windows: [], providers } })
-  })
-
-  it('says no limits with no providers and no command of its own as a tool with no listUsage: no snapshot at all (#2459)', async () => {
-    Object.assign(adapter, { listUsage: async () => NO_LIMITS, localUsage: undefined })
-    expect(await rpc('agents.usage', { tool: 'claude' })).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: null }))
-  })
-
-  it('carries the providers on an empty snapshot for a tool with no command of its own (#2462)', async () => {
-    const providers = [{ id: 'openai', label: 'ChatGPT', plan: null, windows: [{ id: 'secondary', label: '1w', percent: 4, resetsAt: null, scope: null }] }]
-    Object.assign(adapter, { listUsage: async () => ({ ...NO_LIMITS, providers }), localUsage: undefined })
-    const r = await rpc('agents.usage', { tool: 'claude' })
-    expect(r).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], providers } }))
-    expect((await mgr.toolQueries.usageFor('claude')).usage).toEqual({ plan: null, windows: [], daily: [], providers })
   })
 
   it('passes a provisional answer through, and asks the adapter to settle when the screen does (#1623)', async () => {

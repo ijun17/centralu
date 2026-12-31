@@ -1,12 +1,12 @@
 import type { NormalizedEvent, RequestInput, TokenUsage, ToolSummary } from '@cc/protocol'
-import { asObj } from '../../kernel/json-value.js'
+import { asObj, filled } from '../../kernel/json-value.js'
 import { TouchedFiles } from '../file-changes.js'
 import { inlineImageEvent, mcpImageEvents } from '../images.js'
 import { planUpdate } from '../plan.js'
 import { tokenCount } from '../token-usage.js'
 import { toolResultEvent } from '../tool-result.js'
 import { centraluRow, firstLine } from '../tool-titles.js'
-import type { AcpToolShape } from './profile.js'
+import type { AcpToolShape, LimitSaid } from './profile.js'
 import { blockText, ToolCallFields, type PromptResult, type SessionUpdate } from './wire.js'
 
 const KIND_TOOL: Record<string, string> = {
@@ -20,6 +20,9 @@ const KIND_TOOL: Record<string, string> = {
   think: 'Think',
   agent: 'Agent',
 }
+
+const FILE_KINDS = new Set(['read', 'edit', 'delete', 'move'])
+const NAMED_BY: Record<string, string> = { execute: 'command', search: 'pattern' }
 
 export const isAcpToolKind = (kind: string): boolean => Object.hasOwn(KIND_TOOL, kind)
 
@@ -41,15 +44,15 @@ export class AcpNormalizer {
 
   constructor(
     private readonly sessionId: string,
-    private readonly mcpCallOf?: AcpToolShape['mcpCallOf'],
+    private readonly shape?: Pick<AcpToolShape, 'mcpCallOf' | 'limitSaid'>,
   ) {
     this.touched = new TouchedFiles(sessionId)
   }
 
   update(u: SessionUpdate): NormalizedEvent[] {
-    const sessionId = this.sessionId
-    const held = u.sessionUpdate === 'agent_message_chunk' ? [] : this.releaseHeld()
-    return [...held, ...this.translate(u, sessionId)]
+    const events = this.translate(u, this.sessionId)
+    const between = u.sessionUpdate === 'agent_message_chunk' || events.every((e) => e.type === 'session_title')
+    return between ? events : [...this.releaseHeld(), ...events]
   }
 
   private translate(u: SessionUpdate, sessionId: string): NormalizedEvent[] {
@@ -88,6 +91,11 @@ export class AcpNormalizer {
     const before = this.lastMessage === messageId ? [] : this.releaseHeld()
     const m = this.messages.get(messageId) ?? { held: '', settled: false, trim: false }
     this.messages.set(messageId, m)
+    this.lastMessage = messageId
+    if (!m.held && this.shape?.limitSaid?.(text)) {
+      m.held = text
+      return before
+    }
     let out = m.held + text
     m.held = ''
     if (m.trim) {
@@ -109,7 +117,6 @@ export class AcpNormalizer {
         out = out.slice(0, out.length - keep)
       }
     }
-    this.lastMessage = messageId
     return [...before, ...(out ? [{ type: 'message_delta' as const, sessionId: this.sessionId, role: 'assistant' as const, text: out, messageId }] : [])]
   }
 
@@ -119,6 +126,13 @@ export class AcpNormalizer {
     const text = m.held
     m.held = ''
     return [{ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text, messageId: this.lastMessage }]
+  }
+
+  takeLimit(): LimitSaid | null {
+    const m = this.lastMessage === null ? undefined : this.messages.get(this.lastMessage)
+    const said = (m?.held && this.shape?.limitSaid?.(m.held)) || null
+    if (m && said) m.held = ''
+    return said
   }
 
   private readonly messages = new Map<string | undefined, { held: string; settled: boolean; trim: boolean }>()
@@ -148,7 +162,7 @@ export class AcpNormalizer {
       if (!ready) return []
       call = { output: '' }
       this.open.set(id, call)
-      const mcp = this.mcpCallOf?.(seen)
+      const mcp = this.shape?.mcpCallOf?.(seen)
       const own = mcp && centraluRow(mcp)
       const input = own ? mcp.args : seen.rawInput
       const summary = own ? { tool: own.tool, title: own.title ?? own.tool, paths: [], centralu: own.centralu } : summaryOf(seen)
@@ -239,8 +253,10 @@ export function pathsOf(u: ToolCallFields): string[] {
 
 function summaryOf(u: ToolCallFields): ToolSummary {
   const tool = (u.kind && KIND_TOOL[u.kind]) || u.title || 'tool'
-  const command = u.kind === 'execute' ? commandOf(u) : ''
-  return { tool, title: firstLine(command || u.title || tool), paths: pathsOf(u) }
+  const paths = pathsOf(u)
+  const files = u.kind && FILE_KINDS.has(u.kind) ? paths.join(', ') : ''
+  const named = filled(asObj(u.rawInput)[NAMED_BY[u.kind ?? ''] ?? ''])
+  return { tool, title: files || firstLine(named || u.title || tool), paths }
 }
 
 function outputOf(u: ToolCallFields): string | null {
@@ -262,9 +278,4 @@ function rawOutputOk(raw: unknown): boolean {
   const o = asObj(raw)
   if (typeof o.exitCode === 'number' && o.exitCode !== 0) return false
   return o.success !== false
-}
-
-function commandOf(u: ToolCallFields): string {
-  const command = asObj(u.rawInput).command
-  return typeof command === 'string' ? command : ''
 }
