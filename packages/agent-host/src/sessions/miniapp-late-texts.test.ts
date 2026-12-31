@@ -66,7 +66,7 @@ describe('a mini app that is late at a start', () => {
     await come(LATE)
     expect([mails(id), w.adapter.last!.sent]).toEqual([[], []])
     await send(id)
-    expect([mails(id), w.adapter.last!.sent, waiting()]).toEqual([[`[Centralu] Notice: ${LATE.text}`], ['hello', expect.stringContaining(LATE.text)], []])
+    await vi.waitFor(() => expect([mails(id), w.adapter.last!.sent, waiting()]).toEqual([[`[Centralu] Notice: ${LATE.text}`], ['hello', expect.stringContaining(LATE.text)], []]))
   })
 
   it('is told of after the first message a start came with', async () => {

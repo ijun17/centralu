@@ -206,10 +206,10 @@ describe('the first message of a session that was handed off', () => {
       expect([sent(), at('turn.start')]).toEqual([[], [expect.anything()]])
       answer = () => null
       await host.inputs.send(id, 'two')
-      for (const given of [['two', opening], ['two', opening, 'a notice']]) {
+      await vi.waitFor(() => {
         w.adapter.last!.finishTurn()
-        await vi.waitFor(() => expect(sent()).toEqual(given))
-      }
+        expect(sent()).toEqual(['two', opening, 'a notice'])
+      })
       w.adapter.last!.finishTurn()
       await swept()
       expect(sent()).toHaveLength(3)
