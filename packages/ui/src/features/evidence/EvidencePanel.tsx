@@ -15,7 +15,7 @@ export function EvidencePanel() {
   const project = useStore((s) => (projectId ? s.projects[projectId] : undefined))
   const width = useStore((s) => s.panelWidth)
   const setPanelWidth = useStore((s) => s.setPanelWidth)
-  const isRepo = !!project?.git || !!project?.gitUnread
+  const gitTabs = !!project?.git || !!project?.gitUnread || !project?.trusted
 
   useEffect(() => {
     if (projectId) void useStore.getState().loadCommandRuns(projectId)
@@ -28,13 +28,13 @@ export function EvidencePanel() {
       const digit = /^Digit([1-4])$/.exec(e.code)?.[1]
       if (!digit) return
       const tab = PANEL_TABS[Number(digit) - 1]!
-      if ((tab === 'git' || tab === 'history') && !isRepo) return
+      if ((tab === 'git' || tab === 'history') && !gitTabs) return
       e.preventDefault()
       useStore.getState().setPanelTab(tab)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [projectId, isRepo])
+  }, [projectId, gitTabs])
 
   if (!projectId || !project) return null
 
@@ -48,7 +48,7 @@ export function EvidencePanel() {
       leavesOver={overlayOpened}
       header={<ProjectAndBranch projectName={project.name} branch={project.git?.branch ?? null} />}
     >
-      <PanelGroups projectId={projectId} project={project} isRepo={isRepo} />
+      <PanelGroups projectId={projectId} project={project} gitTabs={gitTabs} />
     </SidePanel>
   )
 }

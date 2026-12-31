@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent } from '@cc/protocol'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { NormalizedEvent, ProjectInfo } from '@cc/protocol'
 import { sessionGridPanel } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
 import { projectScreenOf, useStore } from './store.js'
@@ -131,6 +131,66 @@ describe('project trust', () => {
     expect(useStore.getState().toast).toBe('Running sessions here pick up the new trust when they restart or resume.')
   })
 
+  it('shows the git state once trusted, a folder being read meanwhile, and drops it when trust is taken back', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const p = await useStore.getState().addProject('/tmp/trust-git')
+    const shown = () => useStore.getState().projects[p.id]!
+    expect(shown().git).toBeNull()
+
+    const calledNoRepository: boolean[] = []
+    const stop = useStore.subscribe(() => calledNoRepository.push(shown().trusted && !shown().git && !shown().gitUnread))
+    await useStore.getState().setProjectTrusted(p.id, true)
+    await vi.waitFor(() => expect(shown()).toMatchObject({ trusted: true, git: { branch: 'main' } }))
+    stop()
+    expect(calledNoRepository).not.toContain(true)
+    expect(shown()).not.toHaveProperty('gitUnread')
+
+    await useStore.getState().setProjectTrusted(p.id, false)
+    await vi.waitFor(() => expect(shown()).not.toHaveProperty('gitUnread'))
+    expect(shown()).toMatchObject({ trusted: false, git: null })
+  })
+
+  it.each([
+    ['with its git state', (list: ProjectInfo[]) => list],
+    ['as a row not yet read', (list: ProjectInfo[]) => list.map((p) => ({ ...p, git: null, gitUnread: true as const }))],
+  ])('shows the git state of a project another window trusted, listed %s', async (_, as) => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const p = await useStore.getState().addProject('/tmp/trust-elsewhere')
+    const list = mock.projects.list
+    vi.spyOn(mock.projects, 'list').mockImplementation(async () => as(await list()))
+    const saidWrong: boolean[] = []
+    onTestFinished(useStore.subscribe(({ projects }) => saidWrong.push(projects[p.id]!.trusted ? !projects[p.id]!.git && !projects[p.id]!.gitUnread : !!projects[p.id]!.git)))
+    await mock.projects.setTrusted({ projectId: p.id, trusted: true })
+    await useStore.getState().refreshProjects()
+    await vi.waitFor(() => expect(useStore.getState().projects[p.id]).toMatchObject({ trusted: true, git: { branch: 'main' } }))
+
+    await mock.projects.setTrusted({ projectId: p.id, trusted: false })
+    await vi.waitFor(() => expect(useStore.getState().projects[p.id]).toMatchObject({ trusted: false, git: null }))
+    expect(saidWrong).not.toContain(true)
+  })
+
+  it('is not called a folder without git by a list asked for before trust and answered after it', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const { id } = await useStore.getState().addProject('/tmp/trust-late')
+    const shown = () => useStore.getState().projects[id]!
+    const before = await mock.projects.list()
+    let answer!: () => void
+    vi.spyOn(mock.projects, 'list').mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(before))))
+    const listed = useStore.getState().refreshProjects()
+    vi.spyOn(mock.projects, 'gitStatus').mockReturnValue(new Promise(() => {}))
+    await useStore.getState().setProjectTrusted(id, true)
+    const calledNoRepository: boolean[] = []
+    const stop = useStore.subscribe(() => calledNoRepository.push(shown().trusted && !shown().git && !shown().gitUnread))
+    answer()
+    await listed
+    stop()
+    expect(calledNoRepository).not.toContain(true)
+    expect(shown().trusted).toBe(true)
+  })
+
   it('turning off trust blocks that project\'s app list, following the broadcast', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
@@ -171,9 +231,8 @@ describe('project trust', () => {
 
 describe('a project\'s default model follows the tool (#107)', () => {
   const withDefaults = async (mock: MockPlatform, path: string, defaults: Record<string, { model: string | null; effort: string | null }>) => {
-    const proj = await mock.projects.add({ path })
-    proj.defaultModels = defaults
-    proj.defaultTool = 'claude'
+    const { id } = await mock.projects.add({ path })
+    const proj = Object.assign(mock.projectsList.find((p) => p.id === id)!, { defaultModels: defaults, defaultTool: 'claude' as const })
     await mock.projects.setTrusted({ projectId: proj.id, trusted: true })
     return { ...proj, trusted: true }
   }
@@ -266,18 +325,16 @@ describe('new projects', () => {
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().projects[other.id]).toBeDefined())
     const untouched = useStore.getState().projects[other.id]
+    expect(useStore.getState().projects[p.id]?.trusted).toBe(false)
+    await mock.projects.setTrusted({ projectId: p.id, trusted: true })
+    await vi.waitFor(() => expect(useStore.getState().projects[p.id]?.trusted).toBe(true))
     const git = { branch: 'seen-here', changedFiles: 3, isRepo: true }
     useStore.setState((s) => ({ projects: { ...s.projects, [p.id]: { ...s.projects[p.id]!, git } } }))
-    expect(useStore.getState().projects[p.id]?.trusted).toBe(false)
 
-    await mock.projects.setTrusted({ projectId: p.id, trusted: true })
     await mock.projects.setCommands({ projectId: p.id, commands: [{ command: 'pnpm dev' }] })
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
 
-    await vi.waitFor(() => {
-      expect(useStore.getState().projects[p.id]?.trusted).toBe(true)
-      expect(useStore.getState().projects[p.id]?.commands).toEqual([{ command: 'pnpm dev' }])
-    })
+    await vi.waitFor(() => expect(useStore.getState().projects[p.id]?.commands).toEqual([{ command: 'pnpm dev' }]))
     expect(useStore.getState().projects[p.id]?.git).toEqual(git)
     expect(useStore.getState().projects[other.id]).toBe(untouched)
     expect(Object.keys(useStore.getState().projects)).toEqual([p.id, other.id])
@@ -394,6 +451,15 @@ describe("a project whose folder is gone (#3331)", () => {
     row().folderMissing = true
     await readProjectGit(id, useStore.setState, useStore.getState)
     expect(shown().folderMissing).toBe(true)
+  })
+
+  it('wakes nothing when another window only trusts it', async () => {
+    const { mock, id, shown } = await shop('one')
+    useStore.setState({ view: 'grid', gridPanels: [sessionGridPanel('one')] })
+    await mock.projects.setTrusted({ projectId: id, trusted: true })
+    await useStore.getState().refreshProjects()
+    await vi.waitFor(() => expect(shown().trusted).toBe(true))
+    expect(mock.resumeCalls).toEqual([])
   })
 
   it('takes the folder chosen here, and wakes each of its sleeping sessions on the screen that ran in the old one, no other', async () => {

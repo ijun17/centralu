@@ -153,22 +153,9 @@ function ProjectAddCard({ detail, busy, settled, keys, onAnswer }: ProjectCardPr
       <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted" data-testid="approval-path">
         {pathText(detail.path)}
       </p>
-      <ul className="mt-1 px-3 text-xs leading-body text-ink" data-testid="approval-facts">
-        <li data-testid="approval-found">{found}</li>
-        <li data-testid="approval-git">
-          {detail.git ? (
-            detail.origin ? (
-              <>
-                A git repository, origin <span className="break-all font-mono">{detail.origin}</span>
-              </>
-            ) : (
-              'A git repository with no origin'
-            )
-          ) : (
-            'Not a git repository'
-          )}
-        </li>
-      </ul>
+      <p className="mt-1 px-3 text-xs leading-body text-ink" data-testid="approval-found">
+        {found}
+      </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
         choose Add.
