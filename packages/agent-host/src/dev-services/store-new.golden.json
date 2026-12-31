@@ -1,5 +1,5 @@
 [
-[{"user_version":92}],
+[{"user_version":93}],
 {"type":"table","name":"projects","tbl_name":"projects","rootpage":2,"sql":"CREATE TABLE projects (\n  id            TEXT PRIMARY KEY,\n  path          TEXT NOT NULL UNIQUE,\n  name          TEXT NOT NULL,\n  default_tool  TEXT NOT NULL DEFAULT 'claude',\n  -- The default model and effort per tool (#107): {\"codex\":{\"model\":\"gpt-5.6\",\"effort\":\"high\"}, ...}.\n  -- This is where the scalars default_model/default_effort used to be — a model name is a tool's\n  -- own vocabulary, so remembering a single one with no tool attached meant a session for a\n  -- different tool inherited that name and died on its first turn.\n  default_models TEXT,\n  sidebar_order INTEGER NOT NULL DEFAULT 0,\n  created_at    INTEGER NOT NULL\n, commands TEXT NOT NULL DEFAULT '[]', worktree_setup TEXT, worktree_manager TEXT, trusted INTEGER NOT NULL DEFAULT 0)"},
 {"type":"index","name":"sqlite_autoindex_projects_1","tbl_name":"projects","rootpage":3,"sql":null},
 {"type":"index","name":"sqlite_autoindex_projects_2","tbl_name":"projects","rootpage":4,"sql":null},
@@ -103,6 +103,8 @@
 {"type":"index","name":"mail_recipients_owing","tbl_name":"mail_recipients","rootpage":108,"sql":"CREATE INDEX mail_recipients_owing ON mail_recipients(recipient) WHERE settled IS NULL AND note IS NOT 1"},
 {"type":"index","name":"mail_created","tbl_name":"mail","rootpage":109,"sql":"CREATE INDEX mail_created ON mail(created_at)"},
 {"type":"index","name":"mail_notices","tbl_name":"mail","rootpage":110,"sql":"CREATE INDEX mail_notices ON mail(created_at) WHERE kind = 'notice'"},
+{"type":"index","name":"messages_by_person","tbl_name":"messages","rootpage":112,"sql":"CREATE INDEX messages_by_person ON messages(session_id, ts) WHERE role = 'user' AND kind = 'text'"},
+{"type":"index","name":"messages_handoffs","tbl_name":"messages","rootpage":113,"sql":"CREATE INDEX messages_handoffs ON messages(CASE WHEN json_valid(payload) AND json_extract(payload, '$.type') = 'handoff' THEN json_extract(payload, '$.fromSessionId') END) WHERE kind = 'marker' AND CASE WHEN json_valid(payload) AND json_extract(payload, '$.type') = 'handoff' THEN json_extract(payload, '$.fromSessionId') END IS NOT NULL"},
 {"type":"table","name":"messages_fts","tbl_name":"messages_fts","rootpage":0,"sql":"CREATE VIRTUAL TABLE messages_fts USING fts5(\n          body, session_id UNINDEXED, seq UNINDEXED, tokenize='trigram'\n        )"},
 {"type":"trigger","name":"sessions_miniapp_added","tbl_name":"sessions","rootpage":0,"sql":"CREATE TRIGGER sessions_miniapp_added AFTER INSERT ON sessions WHEN NEW.app_id IS NOT NULL BEGIN UPDATE sessions SET miniapp_id = NEW.app_id WHERE rowid = NEW.rowid; END"},
 {"type":"trigger","name":"sessions_miniapp_changed","tbl_name":"sessions","rootpage":0,"sql":"CREATE TRIGGER sessions_miniapp_changed AFTER UPDATE OF app_id ON sessions WHEN NEW.miniapp_id IS NOT NEW.app_id BEGIN UPDATE sessions SET miniapp_id = NEW.app_id WHERE rowid = NEW.rowid; END"},

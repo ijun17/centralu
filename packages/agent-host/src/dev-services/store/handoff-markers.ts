@@ -1,28 +1,19 @@
 import type Database from 'better-sqlite3'
 import { asObj } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
-
-function handoffFrom(payload: string): string | null {
-  const p = asObj(parseJson(payload))
-  return p.type === 'handoff' && typeof p.fromSessionId === 'string' && p.fromSessionId ? p.fromSessionId : null
-}
+import { HANDED_OFF_FROM } from './migrations/v93.js'
 
 export class HandoffMarkers {
   constructor(private readonly db: Database.Database) {}
 
-  handoffPredecessors(): Set<string> {
+  handoffPredecessors(): Set<unknown> {
     const rows = this.db
-      .prepare<unknown[], { payload: string }>(
+      .prepare<unknown[], { from: unknown }>(
         `/* includes the archive: an archived successor keeps its note */
-         SELECT m.payload as payload FROM messages m JOIN sessions s ON s.id = m.session_id WHERE m.kind = 'marker'`,
+         SELECT DISTINCT ${HANDED_OFF_FROM} as "from" FROM messages WHERE kind = 'marker' AND ${HANDED_OFF_FROM} IS NOT NULL`,
       )
       .all()
-    const out = new Set<string>()
-    for (const r of rows) {
-      const from = handoffFrom(r.payload)
-      if (from) out.add(from)
-    }
-    return out
+    return new Set(rows.map((r) => r.from))
   }
 
   handoffHeirs(fromSessionId: string): { sessionId: string; trashed: boolean }[] {
@@ -30,10 +21,7 @@ export class HandoffMarkers {
       .prepare<unknown[], { sessionId: string; trashed: number }>(
         `SELECT m.session_id as sessionId, MAX(m.ts) as ts, s.deleted_at IS NOT NULL as trashed
            FROM messages m JOIN sessions s ON s.id = m.session_id
-          WHERE m.kind = 'marker'
-            AND CASE WHEN json_valid(m.payload)
-                  THEN json_extract(m.payload, '$.type') = 'handoff' AND json_extract(m.payload, '$.fromSessionId') = ?
-                  ELSE 0 END
+          WHERE m.kind = 'marker' AND ${HANDED_OFF_FROM} = ?
           GROUP BY m.session_id ORDER BY ts DESC`,
       )
       .all(fromSessionId)
