@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
 import { isAlive, renameRetrying, replaceFile, sleepSync } from './serve-util.mjs'
-import { CREDENTIAL_ID_RE, PAIR_LABEL_RE } from './serve-args.mjs'
+import { CREDENTIAL_ID_RE, holderOf, PAIR_LABEL_RE } from './serve-args.mjs'
 import { parseLinkPublicKey } from './serve-keys.mjs'
 import { windowsPowershell } from './serve-windows.mjs'
 
@@ -307,7 +307,7 @@ export function pairServe(dataDir, label, platform = process.platform, now = Dat
 }
 
 function withoutVerifierUnder(full, label) {
-  return full.filter((e) => e.label !== label && !(takesLegacyPlace(label) && e.label === LEGACY_LABEL))
+  return full.filter((e) => holderOf(e.label) !== holderOf(label) && !(takesLegacyPlace(label) && e.label === LEGACY_LABEL))
 }
 
 function takesLegacyPlace(label) {
@@ -320,7 +320,7 @@ export function pairKeyServe(dataDir, label, publicKey, platform = process.platf
   let entry = null
   const state = changeServeState(dataDir, (s) => {
     entry = { id: freshId(s), label, publicKey, created: now, via: 'pair-key' }
-    return { ...s, keys: [...s.keys.filter((k) => k.label !== label), entry] }
+    return { ...s, keys: [...s.keys.filter((k) => holderOf(k.label) !== holderOf(label)), entry] }
   }, platform)
   return { entry, state }
 }

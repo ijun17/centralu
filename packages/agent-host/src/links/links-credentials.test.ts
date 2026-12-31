@@ -315,6 +315,21 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(row.ownCredentialGone).toBe(false)
   })
 
+  it('takes one used under an earlier name of this computer before its own for its own, and lists one used after it and one that stands (#3535)', async () => {
+    const [mine, before] = ['hub:hub-mac-0123abcd', 'hub:hub-mac.lan-0123abcd']
+    const past = { id: '0000aaaa', label: before, created: 1 }
+    const later = { id: 'abab1212', label: before, created: 3 }
+    const stands = { ...cred('cdcd5656', before), publicKey: newLinkKey().publicKey.text }
+    const elsewhere = { id: 'efef3434', label: 'hub:hub-mac.lan-89abcdef', created: 4 }
+    const gone = (c: typeof past) => ({ ...c, replaced: false, gone: true })
+    const remote = await remoteHost(0, new Store(), {
+      credentials: () => ({ credentials: [own, stands, gone(past), gone(later), gone(elsewhere)], usedUnderHubLabels: [past, { id: own.id, label: mine, created: 2, publicKey: own.publicKey! }, later, stands, elsewhere] }),
+    })
+    const hub = await hubHost(() => lineFor(remote.port, { pairedAs: mine, others: [] }), new Store(), true, { credentialsMs: 20 })
+    await eventually(() => (hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
+    expect(hub.links.list()[0]!.otherCredentials).toEqual([cred(stands.id, before), gone(elsewhere), gone(later)].map((c) => ({ ...c, hubsName: false })))
+  })
+
   it("lists one that reuses this hub's credential id with another secret, as gone, and the hub's own is still not listed", async () => {
     const label = 'hub:hub-mac-0123abcd'
     const other = verifierOf('another secret of that user')

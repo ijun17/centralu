@@ -182,6 +182,26 @@ describe('serve --connection --pair-key', () => {
     expect(fileOf(d).keys).toHaveLength(2)
   })
 
+  it('ends every entry a hub made under an earlier name of its computer, and no other hub’s (#3535)', () => {
+    const d = tempDir()
+    const [mine, other] = ['fe00ba70', 'ab12cd34']
+    ensureServeState(d)
+    const under = (label: string, i: number) => ({ id: `aaaaaaa${i}`, label, created: 1 })
+    const full = [`hub:Mac.lan-${mine}`, `hub:Mac-mini-${mine}`, `hub:Mac.lan-${other}`, 'hub:Mac.lan', `agent-${mine}`].map((label, i) => ({ ...under(label, i), verifier: 'a'.repeat(64) }))
+    const keys = [`hub:Mac.lan-${mine}`, `hub:Mac-mini-${mine}`, `hub:Mac.lan-${other}`].map((label, i) => ({ ...under(label, i + 5), publicKey: hubKey(), via: 'pair-key' }))
+    writeFileSync(join(d, SERVE_STATE_FILE), JSON.stringify({ ...fileOf(d), full, keys }))
+    const now = `hub:Mac.local-${mine}`
+    const labels = (list: { label: string }[]) => list.map((e) => e.label)
+    pairKeyServe(d, now, hubKey())
+    expect(labels(fileOf(d).keys)).toEqual([`hub:Mac.lan-${other}`, now])
+    expect(labels(fileOf(d).full)).toEqual(labels(full))
+    dropVerifierUnder(d, now)
+    expect(labels(fileOf(d).full)).toEqual([`hub:Mac.lan-${other}`, 'hub:Mac.lan', `agent-${mine}`])
+    pairServe(d, `hub:Mac-mini-${mine}`)
+    pairServe(d, now)
+    expect(labels(fileOf(d).full)).toEqual([`hub:Mac.lan-${other}`, 'hub:Mac.lan', `agent-${mine}`, now])
+  })
+
   it('ends with a hub’s verifier entry the one it had before labels, and no other label’s', () => {
     const d = tempDir()
     ensureServeState(d)

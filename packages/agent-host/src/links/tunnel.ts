@@ -362,6 +362,10 @@ export function pairLabel(name: string, hubKey?: string): string {
   return `hub:${(hubNameForRemote(name) ?? 'hub').slice(0, 56)}${key}`
 }
 
+export function holderOf(label: string): string {
+  return label.replace(/^hub:.+-(?=[0-9a-f]{8}$)/, 'hub:')
+}
+
 export function detachCommand(spec: RemoteSpec, from: string | null = null): string {
   const name = from === null ? null : hubNameForRemote(from)
   return remoteCommand(spec, name ? `serve --detach --from ${name}` : 'serve --detach')
