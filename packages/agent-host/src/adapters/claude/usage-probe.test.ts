@@ -51,6 +51,7 @@ vi.mock('../../os/exec.js', () => ({ execText: async (_command: string, args: st
 vi.mock('../../env-path.js', () => ({ whichTool: () => '/usr/local/bin/claude' }))
 
 const { ClaudeAdapter } = await import('./index.js')
+const { ClaudeAccount } = await import('./account.js')
 
 const quick = () => new ClaudeAdapter({ ...CLAUDE_CLI, probeAskMs: 60, probeRetryMs: 10 })
 
@@ -250,6 +251,23 @@ describe('the account claude reports (#726)', () => {
     await adapter.detect()
     expect((await adapter.account()).fingerprint).toBe(first.fingerprint)
     expect(fake.statusReads).toBe(3)
+  })
+
+  it('does not keep an account whose reading a sign-in overtook (#2907)', async () => {
+    let reached = () => {}
+    let release = () => {}
+    const waiting = new Promise<void>((r) => (reached = r))
+    const account = new ClaudeAccount(() => (reached(), new Promise((r) => (release = () => r({ command: 'claude', args: [] })))))
+    fake.status = JSON.stringify({ loggedIn: false })
+    const before = account.read()
+    await waiting
+    account.forget()
+    release()
+    expect((await before).loggedIn).toBe(false)
+    fake.status = LOGGED_IN
+    const after = account.read()
+    release()
+    expect((await after).loggedIn).toBe(true)
   })
 
   it('answers unknown, not logged out, from a CLI that prints no JSON', async () => {

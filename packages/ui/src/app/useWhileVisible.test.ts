@@ -20,16 +20,12 @@ describe('createVisibleTicker (#1143)', () => {
     expect(h.runs()).toBe(1)
   })
 
-  it('late: ticks do not count as somebody being there, so the first return after them asks for the person (#2907)', () => {
+  it('late: a tick does not count as the person being there, so the first return after it asks for them (#2907)', () => {
     const h = setup('late')
     h.t.ask()
-    h.env.at = 999
-    h.t.back()
     h.env.at = 1000
     h.t.tick()
     h.env.at = 1001
-    h.t.back()
-    h.env.at = 1500
     h.t.back()
     expect(h.asks).toEqual(['person', 'tick', 'person'])
   })

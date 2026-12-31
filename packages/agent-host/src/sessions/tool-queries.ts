@@ -124,8 +124,7 @@ export class ToolQueries {
   ): Promise<{ usage: UsageSnapshot; provisional?: true } | null> {
     if (!adapter.localUsage) return null
     try {
-      const local = quiet && this.seededTotals.has(tool) ? this.keptTotals(tool) : await adapter.localUsage({ settle, seed: this.localTotalsSeed(tool) })
-      if (!local) return null
+      const local = await adapter.localUsage({ settle, quiet, seed: this.localTotalsSeed(tool) })
       this.keepLocalTotals(tool, local)
       const usage: UsageSnapshot = { plan: null, windows: [], daily: [], ...(local.totals ? { totals: local.totals } : {}) }
       return { usage, ...(local.provisional ? { provisional: true as const } : {}) }
@@ -142,10 +141,6 @@ export class ToolQueries {
   private localTotalsSeed(tool: ToolName): LocalUsage | undefined {
     if (this.seededTotals.has(tool)) return undefined
     this.seededTotals.add(tool)
-    return this.keptTotals(tool)
-  }
-
-  private keptTotals(tool: ToolName): LocalUsage | undefined {
     try {
       const totals = this.host.store.usage.localTotals(tool)
       if (!totals) return undefined

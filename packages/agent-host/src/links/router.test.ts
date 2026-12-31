@@ -527,6 +527,22 @@ describe('the hub router', () => {
       m1.answers['agents.usage'] = { supported: true, usage: null, cache }
       expect(await router.handle('agents.usage', { tool: 'claude', machine: 'm1', poll: true })).toEqual({ supported: true, usage: limits, sameAccountAsHub: true, readAgeMs: 120_000, cache })
       expect(local.find((c) => c.method === 'agents.usage')?.params).toEqual({ tool: 'claude', poll: true })
+      expect(m1.calls.at(-1)).toEqual({ method: 'agents.usage', params: { tool: 'claude', poll: true } })
+    })
+
+    it('answers a poll with the younger reading of the account, here or there (#2907)', async () => {
+      const { router, localAnswers, m1 } = rig()
+      const at = (percent: number, readAgeMs?: number) => ({ supported: true, usage: { ...limits, windows: [{ ...limits.windows[0]!, percent }] }, ...(readAgeMs === undefined ? {} : { readAgeMs }) })
+      localAnswers['agents.account'] = { loggedIn: true, fingerprint: 'same' }
+      m1.answers['agents.account'] = { loggedIn: true, fingerprint: 'same' }
+      const answered = async (here: object, there: object) => {
+        localAnswers['agents.usage'] = here
+        m1.answers['agents.usage'] = { ...there, cache }
+        return router.handle('agents.usage', { tool: 'claude', machine: 'm1', poll: true })
+      }
+      expect(await answered(at(10, 3 * 3_600_000), at(95, 0))).toEqual({ ...at(95, 0), sameAccountAsHub: true, cache })
+      expect(await answered(at(95, 0), at(10, 3 * 3_600_000))).toEqual({ ...at(95, 0), sameAccountAsHub: true, cache })
+      expect(await answered(at(95, 60_000), at(10))).toEqual({ ...at(95, 60_000), sameAccountAsHub: true, cache })
     })
 
     it('asks the machine for its limits when the accounts differ', async () => {

@@ -15,7 +15,7 @@ export type SoftReadOptions<T> = {
 
 export type SoftAnswer<T> = { value: T; provisional: boolean }
 
-export type SoftAsk<T> = { settle?: boolean; seed?: { value: T; at: number } }
+export type SoftAsk<T> = { settle?: boolean; quiet?: boolean; seed?: { value: T; at: number } }
 
 export function softRead<T>(o: SoftReadOptions<T>): (ask?: SoftAsk<T>) => Promise<SoftAnswer<T>> {
   const now = o.now ?? Date.now
@@ -56,6 +56,7 @@ export function softRead<T>(o: SoftReadOptions<T>): (ask?: SoftAsk<T>) => Promis
     if (!value && ask.seed && !isFromTheFuture(ask.seed.at, t)) value = { at: ask.seed.at, v: ask.seed.value, tookMs: 0 }
     if (value && t - value.at < freshFor(value)) return { value: value.v, provisional: false }
     if (failedAt !== null && !isFromTheFuture(failedAt, t) && t - failedAt < o.failMs) return { value: standIn(), provisional: false }
+    if (ask.quiet && (value || failedAt !== null)) return { value: standIn(), provisional: false }
     const run = start()
     if (value && !ask.settle) return { value: value.v, provisional: true }
     const soft: SoftAnswer<T> = { value: value ? value.v : o.fallback(), provisional: true }
@@ -63,11 +64,11 @@ export function softRead<T>(o: SoftReadOptions<T>): (ask?: SoftAsk<T>) => Promis
   }
 }
 
-export function localUsageReader(o: SoftReadOptions<LocalUsage>): (ask?: { settle?: boolean; seed?: LocalUsage }) => Promise<LocalUsage> {
+export function localUsageReader(o: SoftReadOptions<LocalUsage>): (ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }) => Promise<LocalUsage> {
   const read = softRead(o)
   return async (ask) => {
     const at = ask?.seed?.totals?.asOf
-    const { value, provisional } = await read({ settle: ask?.settle, ...(ask?.seed && at !== undefined ? { seed: { value: ask.seed, at } } : {}) })
+    const { value, provisional } = await read({ settle: ask?.settle, quiet: ask?.quiet, ...(ask?.seed && at !== undefined ? { seed: { value: ask.seed, at } } : {}) })
     return provisional ? { ...value, provisional: true } : value
   }
 }

@@ -36,7 +36,7 @@ export type AcpProfile = {
   update?(run: UpdateRun): Promise<string | null>
   readonly npm?: NpmCli
   listUsage?(): Promise<UsageSnapshot>
-  localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
+  localUsage?(ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
   readonly takesCompactPoint?: true
   listModels?(): Promise<ModelOption[]>
   readonly shape?: AcpToolShape

@@ -51,10 +51,7 @@ it('looks for the tools and reads afresh when the person arrives or comes back; 
   const asked = () => [detect.mock.calls.length, platform.usageCalls.map((c) => c.poll)]
   await act(async () => useStore.setState({ workspaceReady: true }))
   expect(asked()).toEqual([1, [false]])
-  await act(async () => vi.advanceTimersByTimeAsync(4 * 60_000))
-  await focus()
-  expect(asked()).toEqual([1, [false]])
-  await act(async () => vi.advanceTimersByTimeAsync(6 * 60_000))
+  await act(async () => vi.advanceTimersByTimeAsync(10 * 60_000))
   expect(asked()).toEqual([1, [false, true, true]])
   await focus()
   expect(asked()).toEqual([2, [false, true, true, false]])

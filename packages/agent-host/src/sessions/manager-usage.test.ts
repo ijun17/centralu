@@ -176,18 +176,49 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(reads).toBe(2)
   })
 
-  it("answers a poll with the kept totals of a tool's own command while no process of it is live (#2907)", async () => {
+  it("answers a poll with the newest totals of a tool's own command, also of a run that ended after its asker left, and runs it only for a live process or the person (#2907)", async () => {
     const { poll, look, later } = quietHost()
-    let runs = 0
-    const totals = (value: number) => ({ scope: 'all time', asOf: value, rows: [{ id: 'sessions', label: 'Sessions', value, unit: 'count' }] })
-    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ totals: totals(++runs) }) })
-    expect(await poll()).toMatchObject({ usage: { totals: totals(1) } })
-    later(5 * minutes)
-    expect(await poll()).toMatchObject({ notReported: true, usage: { totals: totals(1) } })
-    expect(await look()).toMatchObject({ usage: { totals: totals(2) } })
+    const runs: ((sessions: number) => void)[] = []
+    const command = () =>
+      new Promise<string>((resolve) => runs.push((sessions) => resolve(JSON.stringify({ sessions, prompts: 0, tokens: { input: 0, output: 0, cache: { read: 0, write: 0 } }, cost: 0 }))))
+    Object.assign(adapter, { listUsage: undefined, localUsage: openCodeUsageReader(command) })
+    const shows = (sessions: number) => ({ usage: { totals: { rows: expect.arrayContaining([expect.objectContaining({ id: 'sessions', value: sessions })]) } } })
+    const first = poll()
+    await vi.waitFor(() => expect(runs).toHaveLength(1))
+    runs[0]!(1)
+    expect(await first).toMatchObject(shows(1))
+    later(60 * minutes)
+    expect(await poll()).toMatchObject(shows(1))
+    expect(runs).toHaveLength(1)
+
+    expect(await look()).toMatchObject({ ...shows(1), provisional: true })
+    await vi.waitFor(() => expect(runs).toHaveLength(2))
+    runs[1]!(2)
+    await vi.waitFor(async () => expect(await poll()).toMatchObject(shows(2)))
+    expect(store.usage.localTotals('claude')).toMatchObject(shows(2).usage.totals)
+
+    later(60 * minutes)
     const p = await addProject()
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
-    expect(await poll()).toMatchObject({ usage: { totals: totals(3) } })
+    await poll()
+    await vi.waitFor(() => expect(runs).toHaveLength(3))
+    runs[2]!(3)
+  })
+
+  it('keeps a reading that came after its asker stopped waiting, for the polls after it (#2907)', async () => {
+    const { poll, later } = quietHost()
+    let answer: (s: unknown) => void = () => {}
+    let reads = 0
+    Object.assign(adapter, { listUsage: () => (reads++, new Promise((resolve) => (answer = resolve))) })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+    const asked = poll()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await asked).toMatchObject({ supported: false })
+    answer(weekly(40))
+    await vi.advanceTimersByTimeAsync(0)
+    later(5 * minutes)
+    expect(await poll()).toMatchObject({ supported: true, usage: weekly(40), readAgeMs: 5 * minutes })
+    expect(reads).toBe(1)
   })
 
   it('adds no point to the usage history for a poll that read nothing (#2907)', async () => {

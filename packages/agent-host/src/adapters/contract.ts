@@ -190,7 +190,7 @@ export interface AgentAdapter {
 
   listUsage?(): Promise<UsageSnapshot>
 
-  localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
+  localUsage?(ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
 
   account?(): Promise<{ loggedIn: boolean | null; fingerprint: string | null }>
 

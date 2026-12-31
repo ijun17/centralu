@@ -31,20 +31,18 @@ export class LimitReads {
   read(tool: ToolName, listUsage: () => Promise<UsageSnapshot>): Promise<LimitsRead> {
     const running = this.running.get(tool)
     if (running) return running
-    const read = withTimeout(listUsage(), LIMITS_READ_MS)
-      .then(
-        (answer) => {
-          const fresh = { answer, at: Date.now() }
-          this.kept.set(tool, fresh)
-          this.failures.delete(tool)
-          this.recorded(tool, answer)
-          return fresh
-        },
-        (err: unknown) => {
-          this.failures.set(tool, errorMessage(err))
-          throw err
-        },
-      )
+    const answered = listUsage().then((answer) => {
+      const fresh = { answer, at: Date.now() }
+      this.kept.set(tool, fresh)
+      this.failures.delete(tool)
+      this.recorded(tool, answer)
+      return fresh
+    })
+    const read = withTimeout(answered, LIMITS_READ_MS)
+      .catch((err: unknown) => {
+        this.failures.set(tool, errorMessage(err))
+        throw err
+      })
       .finally(() => this.running.delete(tool))
     this.running.set(tool, read)
     return read

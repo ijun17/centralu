@@ -20,7 +20,7 @@ async function readAccount(bin: ToolLaunch): Promise<AccountRead> {
 
 export class ClaudeAccount {
   readonly setup: ToolSignIn
-  private cached: AccountRead | null = null
+  private said: Promise<AccountRead> | null = null
 
   constructor(private readonly launch: () => Promise<ToolLaunch>) {
     this.setup = new ToolSignIn({ label: CLAUDE_DESCRIPTOR.label, ways: CLAUDE_SIGN_IN_WAYS, run: claudeSignIn(launch, () => this.forget()) })
@@ -38,18 +38,18 @@ export class ClaudeAccount {
       }
       const { stdout } = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
-      const { loggedIn, expiresAt } = this.cached = await readAccount(launch)
+      const { loggedIn, expiresAt } = await (this.said = readAccount(launch))
       return this.setup.installed('claude', version, loggedIn ?? true, expiresAt)
     } catch {
       return this.setup.missing(CLAUDE_DESCRIPTOR)
     }
   }
 
-  async read(): Promise<AccountRead> {
-    return (this.cached ??= await this.launch().then(readAccount).catch(() => ({ loggedIn: null, fingerprint: null })))
+  read(): Promise<AccountRead> {
+    return (this.said ??= this.launch().then(readAccount).catch(() => ({ loggedIn: null, fingerprint: null })))
   }
 
   forget(): void {
-    this.cached = null
+    this.said = null
   }
 }
