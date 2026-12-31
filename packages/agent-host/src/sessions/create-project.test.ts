@@ -369,9 +369,11 @@ describe('places.make', () => {
     expect((await make({ trunk: '-n0' })).trunk).toBeNull()
     const own = join(root, 'source')
     cpSync(source(), own, { recursive: true })
+    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', own, into])
+    git(own, ['tag', 'main'])
+    expect((await make()).trunk).toBe('main')
     git(own, ['update-ref', 'refs/heads/-n0', 'main'])
     git(own, ['symbolic-ref', 'HEAD', 'refs/heads/-n0'])
-    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', own, into])
     const odd = await make()
     expect(odd.trunk).toBeNull()
     const started = (await call('agents.createSession', { projectId: odd.id, cwd: odd.path, tool: 'claude', worktree: true })) as { worktree: { path: string } }
@@ -400,6 +402,16 @@ describe('places.make', () => {
     expect(readdirSync(join(worktrees, 'places'))).toEqual([])
     expect(placeStore.projects.listProjects()).toEqual([])
     expect(placeStore.projects.unfinishedPlaces()).toEqual([])
+  })
+
+  it('leaves no project behind when its settings cannot be written', async () => {
+    vi.spyOn(placeStore.projects, 'setWorktreeSetup').mockImplementation(() => {
+      throw new Error('disk full')
+    })
+    const settings = { defaultTool: 'claude', defaultModels: {}, worktreeSetup: null } as const
+    await expect(host.projects.creation.makePlace(HUB, { ...spec, settings })).rejects.toThrow('disk full')
+    expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+    expect(placeStore.projects.listProjects()).toEqual([])
   })
 
   it('is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder', async () => {

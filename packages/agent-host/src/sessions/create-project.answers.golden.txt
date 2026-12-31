@@ -75,6 +75,8 @@
 
 ## places.make > leaves nothing behind when the clone fails: no folder, no project, no record
 
+## places.make > leaves no project behind when its settings cannot be written
+
 ## places.make > is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder
 
 ## places.make > one begun while the clean-up at a start runs is not taken for one the last host left

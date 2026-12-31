@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { treeBytes } from './entry-sizes.js'
+import { duSizes, treeBytes } from './entry-sizes.js'
 import { itSymlink } from '../link.test-helpers.js'
 
 let dir = ''
@@ -15,6 +15,11 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+
+it.runIf(process.platform !== 'win32')('du sizes a name that starts with a dash, and the others beside it', async () => {
+  for (const name of ['-odd.bin', 'plain.bin']) writeFileSync(join(dir, name), Buffer.alloc(5000))
+  expect([...(await duSizes(dir, ['-odd.bin', 'plain.bin'])).keys()].sort()).toEqual(['-odd.bin', 'plain.bin'])
+})
 
 describe('the file system walk that sizes an ignored entry', () => {
   it('adds up the bytes, and has no size past its entry cap or its deadline', async () => {

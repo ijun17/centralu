@@ -7,7 +7,7 @@ const SIZE_BUDGET_MS = 5000
 export async function duSizes(cwd: string, paths: string[]): Promise<Map<string, number>> {
   const sizes = new Map<string, number>()
   try {
-    const out = await execText('du', ['-sk', ...paths], { cwd, timeoutMs: SIZE_BUDGET_MS, maxBuffer: 1 << 20 }).then(
+    const out = await execText('du', ['-sk', '--', ...paths], { cwd, timeoutMs: SIZE_BUDGET_MS, maxBuffer: 1 << 20 }).then(
       (r) => r.stdout,
       (e: ExecFailure) => e.stdout ?? '',
     )
