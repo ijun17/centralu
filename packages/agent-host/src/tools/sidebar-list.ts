@@ -127,8 +127,9 @@ export function headingProject(listed: readonly ProjectRow[], ref: string): Proj
 const nameAsTaken = (p: ProjectRow) => (p.machine ? `${p.machine}/${p.name}` : p.name)
 
 export function likeHeadings(projects: readonly ProjectRow[], names: readonly string[]): string[] {
+  const listed = projectsToName(projects)
   return names.map((n) => {
-    const p = projects.find((x) => nameAsTaken(x) === n)
+    const p = listed.find((x) => nameAsTaken(x) === n)
     return p ? heading(p) : n
   })
 }

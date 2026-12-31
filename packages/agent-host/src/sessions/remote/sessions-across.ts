@@ -3,7 +3,7 @@ import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import { levelRefusal } from '../levels.js'
 import type { HookPort } from '../hooks.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
-import { localSessions, type LocalPortsHost, type LocalPortsOwn } from '../local-ports.js'
+import { localSessions, projectRows, type LocalPortsHost, type LocalPortsOwn } from '../local-ports.js'
 import type { ProjectLookupTexts } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
@@ -79,8 +79,8 @@ function ownPlace(host: AcrossHost, caller: string): StartPlace {
   return { here: mine ? { id: mine.id, name: mine.name } : null }
 }
 
-async function namedPlace(host: AcrossHost, modules: () => Pick<SessionsModules, 'projects'>, ref: string): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
-  const named = await modules().projects.projectNamed(ref, host.store.projects.listProjects(), host.linkedReader(), host.projectLookupTexts)
+async function namedPlace(host: AcrossHost & LocalPortsHost, modules: () => Pick<SessionsModules, 'projects'>, ref: string): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
+  const named = await modules().projects.projectNamed(ref, projectRows(host.store), host.linkedReader(), host.projectLookupTexts)
   if (!named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
   return 'there' in named ? { here: null, there: named.there } : { here: { id: named.here.id, name: named.here.name } }
 }

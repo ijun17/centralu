@@ -26,7 +26,7 @@ export type ProjectRow = {
   placeOf?: string
 }
 
-type PlacedRow = Pick<ProjectRow, 'id' | 'machine' | 'placeOf'>
+type PlacedRow = Pick<ProjectRow, 'id' | 'machine' | 'machineId' | 'placeOf'>
 
 export const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
 
@@ -38,7 +38,7 @@ export function placesInto(projects: readonly PlacedRow[]): Map<string, string> 
     const own = projectKey(p.id, p.machine)
     if (p.placeOf === undefined) continue
     const drawn = sidebarProjectOf(own, projectKey(p.placeOf, null), (k) => listed.has(k))
-    const sameProject = projectKey(p.placeOf, p.machine)
+    const sameProject = projectKey(p.placeOf, p.machineId)
     const first = firstPlaces.get(sameProject)
     if (drawn !== own) into.set(own, drawn)
     else if (first) into.set(own, first)

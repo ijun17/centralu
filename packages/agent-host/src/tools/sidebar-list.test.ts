@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { listedSession, sessionLabel, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
-import { LINES_PER_PROJECT, LIST_LINES, headingProject, sidebarList } from './sidebar-list.js'
+import { LINES_PER_PROJECT, LIST_LINES, headingProject, likeHeadings, sidebarList } from './sidebar-list.js'
 import { sinceOf } from './since.js'
 
 const project = (n: number): ProjectRow => ({ id: `${n}`.padStart(8, '0') + '-0000-4000-8000-000000000000', name: `project-${n}`, machine: null, machineId: null, trusted: true })
@@ -106,6 +106,11 @@ describe('a place (#2677)', () => {
     expect(headingProject([app, place], 'app')).toBe(app)
     expect(sidebarList([place], [kid], {}, null)).toEqual(['app (p_pl) · Box · trusted', `  ${sessionLabel(kid)} · idle`])
     expect(headingProject([place], 'app')).toBe(place)
+  })
+
+  it('is not the project a name like it stands for, listed before that project (#2825)', () => {
+    const own: ProjectRow = { id: 'm1.app', name: 'app', machine: 'Box', machineId: 'm1', trusted: true }
+    expect(likeHeadings([app, place, own], ['Box/app'])).toEqual(['app (p_app) · Box · trusted'])
   })
 
   it('on the machine that holds them, the places of one project are listed under one heading, never one each (#2920)', () => {

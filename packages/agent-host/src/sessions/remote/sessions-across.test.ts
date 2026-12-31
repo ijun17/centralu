@@ -10,7 +10,7 @@ import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
 describe('a start through the sessions port', () => {
-  const world = (level: number, o: { there?: string; own?: string | null; hook?: HookPort } = {}) => {
+  const world = (level: number, o: { there?: string; own?: string | null; hook?: HookPort; places?: string[] } = {}) => {
     const startAgent = vi.fn(async () => ({ ok: true as const, state: 'working' as const, sessionId: 'c', sessionName: 'c', tool: 'claude', taskMail: 'mail-1' }))
     const remoteStart = vi.fn(async () => ({ ok: true as const, state: 'working' as const, sessionId: 'm1.c', sessionName: 'c', tool: 'claude', taskMail: 'mail-1' }))
     const reader: Pick<LinkedSessions, 'projects' | 'machineOf'> = {
@@ -19,7 +19,7 @@ describe('a start through the sessions port', () => {
     }
     const host = {
       meta: new Map([['s', { projectId: o.own === undefined ? 'p1' : o.own, level }]]),
-      store: { projects: { listProjects: () => [{ id: 'p1', name: 'shop' }] } },
+      store: { projects: { listProjects: () => [{ id: 'p1', name: 'shop' }, ...(o.places ?? []).map((id) => ({ id, name: 'site' }))], placeOf: (id: string) => (o.places?.includes(id) ? { hubId: 'h', projectId: 'on-the-hub' } : undefined) } },
       linkedReader: () => reader as LinkedSessions,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
       startTexts: START_TEXTS,
@@ -87,6 +87,12 @@ describe('a start through the sessions port', () => {
       expect(await none.port.start('s', { task: 't', project: 'shop' })).toMatchObject({ state: 'started', project: 'shop', top: true })
       expect(none.startAgent.mock.calls).toEqual([['s', { task: 't', startTexts: [] }], ['s', { task: 't', startTexts: [], project: { id: 'p1' } }]])
       expect(none.remoteStart).not.toHaveBeenCalled()
+    })
+
+    it('starts create in the first place of a hub’s project by the name find lists it under, on the computer that holds them (#2825)', async () => {
+      const none = world(1, { own: null, places: ['pl1', 'pl2'] })
+      expect(await none.port.start('s', { task: 't', project: 'site' })).toMatchObject({ state: 'started', project: 'site' })
+      expect(none.startAgent).toHaveBeenCalledWith('s', { task: 't', startTexts: [], project: { id: 'pl1' } })
     })
 
     it("starts create_sub with a machine in a new place of the caller's own project, and create in a linked machine's project on that machine", async () => {

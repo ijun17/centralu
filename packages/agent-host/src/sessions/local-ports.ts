@@ -6,7 +6,7 @@ import type { SessionCore } from './session-core.js'
 import { taskMailOf } from './start-facts.js'
 import type { SessionChildren } from './children/port.js'
 import { errorMessage, isAssistantKind, type SessionInfo } from '@cc/protocol'
-import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
+import { listedSession, type ProjectRow, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
 import type { MiniappAccess } from '../miniapps/port.js'
 import type { SessionContext } from './context/port.js'
@@ -77,6 +77,12 @@ export function localSessions(host: LocalPortsHost, own: () => LocalPortsOwn, mo
   }
 }
 
+export const projectRows = ({ projects }: LocalPortsHost['store']): ProjectRow[] =>
+  projects.listProjects().map((p) => {
+    const placeOf = projects.placeOf(p.id)?.projectId
+    return { id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted, ...(placeOf ? { placeOf } : {}) }
+  })
+
 export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): LocalSessions['directory'] & { sidebar(): Promise<Sidebar> } {
   const liveRow = (s: SessionInfo): SessionRow => ({
     id: s.id, name: labelOf(host.store.messages, s), project: s.projectId, state: s.state, pendingApproval: s.pendingApproval, pendingQuestions: s.pendingQuestions, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}),
@@ -103,10 +109,7 @@ export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): Lo
     sidebar: async () => {
       const inProjectOf = (s: SessionInfo) => (id: string) => host.meta.get(id)?.projectId === s.projectId
       return {
-        projects: host.store.projects.listProjects().map((p) => {
-          const placeOf = host.store.projects.placeOf(p.id)?.projectId
-          return { id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted, ...(placeOf ? { placeOf } : {}) }
-        }),
+        projects: projectRows(host.store),
         sessions: [...host.meta.values()].map((s) => listedSession(liveRow(s), s.parentSessionId, inProjectOf(s), lastActive(s.id))),
       }
     },
