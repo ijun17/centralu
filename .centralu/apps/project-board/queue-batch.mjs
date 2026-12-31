@@ -10,6 +10,7 @@ import {
   gathering,
   markBatchless,
   needsFull,
+  nextBranch,
   NOT_STARTED,
   passedPhrase,
   ranNoJob,
@@ -28,7 +29,6 @@ import {
   deleteBranch,
   FATAL,
   GitHubError,
-  isOutage,
   ownFailure,
   mergeInto,
   postStatus,
@@ -124,6 +124,15 @@ async function drop(b, { save, at, renew }, text, { ran = true, batchless = true
 async function build(b, ctx) {
   const { q, now, at, ref, renew, save } = ctx
   const repo = b.repo
+  if (b.branchMade) {
+    if (!renew()) return { yielded: true }
+    await cancelBatchRuns(b, renew)
+    await deleteBranch(repo, b.branch)
+    save((fq, fb) => {
+      batchEvent(fq, fb, `Batch ${b.branch}: built again as ${(b.branch = nextBranch(fq))}.`, at)
+      Object.assign(fb, { branch: b.branch, branchMade: false, head: null })
+    })
+  }
   const { permissions, defaultBranch } = await permissionsOf(repo, now)
   if (!canMerge(permissions)) {
     save((fq, fb) => (batchEvent(fq, fb, `Batch ${fb.branch}: no maintain or admin permission, so no batch.`, at), endBatch(fq, fb, 'dropped', { at, batchless: false })))
@@ -148,16 +157,15 @@ async function build(b, ctx) {
     })
     return { state: 'dropped' }
   }
-  if (!renew()) return { yielded: true }
   const main = await readCommit(repo, defaultBranch)
-  if (b.branchMade) await deleteBranch(repo, b.branch)
+  if (!renew()) return { yielded: true }
+  save((fq, fb) => (fb.branchMade = true))
   try {
     await createBranch(repo, b.branch, main.sha)
   } catch (e) {
     if (!ownFailure(e)) throw e
     return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go on with their own CI.`, { batchless: false, made: false })
   }
-  save((fq, fb) => (fb.branchMade = true))
   const steps = []
   const conflicts = []
   const refused = []
@@ -170,14 +178,11 @@ async function build(b, ctx) {
       if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
       if (e.lost) {
         const seen = await readBack(() => readCommit(repo, b.branch))
-        if (seen && seen.sha !== (steps.at(-1)?.sha ?? main.sha)) {
+        if (seen && ![main, ...steps].some((s) => s.sha === seen.sha)) {
           steps.push({ pr: m.pr, head: m.head, sha: seen.sha, tree: seen.tree })
           continue
         }
-        const outage = isOutage(e)
-        const dropped = await drop(b, ctx, `GitHub's answer to merging #${m.pr} into it was lost (${e.message}), and ${seen ? 'the branch did not show it afterwards' : 'the branch could not be read afterwards'}; its pull requests go back to their own CI.`, { batchless: !outage })
-        if (outage && !dropped.yielded) throw e
-        return dropped
+        throw e
       }
       refused.push(m.pr)
       continue
@@ -198,6 +203,7 @@ async function build(b, ctx) {
     })
   const tier = tierToRun({ tiers: TIERS, landTier: CI.landTier })
   if (!renew()) return { yielded: true }
+  save((fq, fb) => (fb.head = steps.at(-1).sha))
   try {
     await startCi(repo, b.branch, steps.at(-1).sha)
   } catch (e) {
@@ -379,7 +385,7 @@ async function cancelBatchRuns(b, renew) {
     const own = await readWorkflowChecks(b.repo, b.head, { workflows: CI.workflows, branch: b.branch })
     for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(b.repo, run.id).catch(() => null)
   } catch (e) {
-    if (e instanceof GitHubError && FATAL.has(e.kind)) throw e
+    if (!ownFailure(e)) throw e
   }
 }
 

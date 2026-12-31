@@ -679,7 +679,8 @@ async function restWrite(method, path, payload, what) {
     if (e instanceof GitHubError && e.kind === 'network') throw new GitHubError('network', `${e.message} ${what} may have gone through anyway: look on GitHub before trying again.`)
     if (e instanceof GitHubError && FATAL.has(e.kind)) throw e
     const detail = parseJson(e?.stdout ?? '')?.errors?.map((x) => x?.message ?? x?.code).filter(Boolean)
-    throw new GitHubError('github', `GitHub refused ${what}: ${firstLine(e)}${detail?.length ? ` (${detail.join('; ')})` : ''}`)
+    const { message, lost, status } = refusal(what, e)
+    throw new GitHubError('github', `${message}${detail?.length ? ` (${detail.join('; ')})` : ''}`, { lost, status })
   }
   const json = parseJson(out)
   if (!json) throw new GitHubError('github', `GitHub answered ${what} with something that is not JSON. Look on GitHub before trying again.`)

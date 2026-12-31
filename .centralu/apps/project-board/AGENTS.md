@@ -227,7 +227,7 @@ file and polls; `queue-tools.mjs` has the tools.
   without a new `author`, the first author's).
 - **`merge_queue`** (`all?`; read-only, agents and the screen) answers in short: the summary (what finished in the last day only as a
   count), the running batch, one line per active item, the guard and the board's code. `all: true` adds what finished in the last day and every field
-  (`queue`, `batches`, `events`, `counts`, `seq`): what the screen reads. And **`unqueue`** (`pr`; changes nothing
+  (`queue`, `batches`, `events`, `counts`): what the screen reads. And **`unqueue`** (`pr`; changes nothing
   on GitHub but the board's Status of the issues it closes, "Statuses follow the work" above).
 - **A draft the queuing session opened** (#1509 item 4): a pull request found a draft that `open_pr` opened
   **as a draft** for the same session that queued it (`opened-prs.json`: the notice address on both, and
@@ -310,8 +310,8 @@ file and polls; `queue-tools.mjs` has the tools.
   tick (`tellSessions`, #1161 item 1): it arrives as a report does, with the relay text in an
   attention message, and the event is marked `told` (or `failed` after 6 tries 30 s apart: the
   session is gone, or the Centralu cannot post). `merge_queue` never shows the address. An item
-  queued from an older Centralu has no address; `queue_merge` then says to follow it with `merge_queue`, which shows what needs attention.
-  A message is posted once: a session that lost it finds the same reason on the item, which stays in `merge_queue` until it is handled.
+  queued from an older Centralu has no address; `queue_merge` then says to follow it with `merge_queue({ all: true })`, which lists what landed too.
+  A message is posted once: a session that lost one finds what needs attention on the item in `merge_queue` until it is handled, and what landed or closed for a day with `all: true`.
 - **No progress** (#2764, `stall.mjs`): an item waiting or in CI, or the running batch, whose state, head and
   runs (each run's id and status; a batch's landed count too) stay the same for `STALL_MS` (45 minutes: build.yml's
   first attempts took at most 39, runner wait included, plus a poll and a margin) is told, once per stall, to its
@@ -632,9 +632,10 @@ default 4: the owner's, 2026-10-19, this repository's too).
   (`GitHubError.lost`) may have been done, and a member left in the branch unseen would have the later ones tested
   with it and landed from a tree no run saw without it. The branch's head is read back (`readBack`, the one
   helper the squash uses too): moved, the merge is done and the member is a step; unmoved or unreadable, the
-  batch is dropped, since GitHub may still be doing it and the branch is unknown, and the next one gets a new branch. An
-  outage (`isOutage`) then pauses the queue as anywhere and blames nobody; anything else keeps its members out of a batch with
-  others (`batchless`). A rate limit, no network, no login or a 5xx before that pauses and builds the same batch again from the start.
+  step fails as any other does: an outage (`isOutage`) pauses the queue and is counted, blaming nobody until the limit. The same batch is then
+  built again from the start, on a branch of a new name (`nextBranch`), since GitHub may still be doing the lost merge on the old one.
+  The old branch is deleted, and a run already started on it cancelled, first.
+  A rate limit, no network, no login or a 5xx at another step of the build goes the same way.
   With two or more merged, the branch is read until it shows the last step's commit (`branchShows`, dispatch.mjs: six reads a second apart),
   since a `workflow_dispatch` names a branch and GitHub resolved it to the commit before the merges in run 43113309704 (#2201: the batch
   waited 15 minutes for a run that could not come). A run that starts on another commit all the same is not the batch's:
@@ -694,7 +695,7 @@ default 4: the owner's, 2026-10-19, this repository's too).
   member left cannot form one and goes back to its own CI, unmarked. Every other stop keeps the old rule. Found merged with the
   batch's tree after it (a driver stopped before writing it down), it counts as landed. The batch
   branch is deleted when the batch ends, whatever the end, but only once the queue has written down
-  that it made it (`branchMade`), and only while it is still the driver.
+  that it is making it (`branchMade`), and only while it is still the driver.
 - **No new batch while a release waits for a runner** (#2115, 2026-11-07: a release rehearsal's last job
   waited more than 30 minutes behind 40 running jobs). With `queue.runnerHold` in project.json (`workflows`: release workflow
   files; `maxMinutes`, 45), the tick forms no new batch while a run of one of

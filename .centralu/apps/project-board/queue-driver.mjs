@@ -185,7 +185,7 @@ export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act
   }
 }
 
-export function readLease(dir) {
+function readLease(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, LEASE_FILE), 'utf8'))
   } catch {
@@ -834,11 +834,6 @@ export function startDriver(dir, { holder, ref = queueRef, tickMs = TICK_MS, onT
       if (stopped) return Promise.resolve()
       advanceClock(STEP_MS)
       return once()
-    },
-    stop() {
-      stopped = true
-      if (timer) clearTimeout(timer)
-      return running.then(() => releaseLease(dir, holder))
     },
     stopNow() {
       stopped = true

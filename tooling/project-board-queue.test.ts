@@ -551,18 +551,18 @@ describe('what the merge queue decides for one poll', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-queue-lease-'))
     try {
       expect(takeLease(dir, 'server:1', NOW)).toBe(true)
-      expect(takeLease(dir, 'watch:2', NOW + 1_000)).toBe(false)
+      expect(takeLease(dir, 'server:2', NOW + 1_000)).toBe(false)
       expect(takeLease(dir, 'server:1', NOW + 2_000)).toBe(true)
-      expect(takeLease(dir, 'watch:2', NOW + 2_000 + 3 * 60_000 + 1)).toBe(true)
+      expect(takeLease(dir, 'server:2', NOW + 2_000 + 3 * 60_000 + 1)).toBe(true)
       releaseLease(dir, 'server:1')
       expect(takeLease(dir, 'server:1', NOW + 2_000 + 3 * 60_000 + 2)).toBe(false)
-      releaseLease(dir, 'watch:2')
+      releaseLease(dir, 'server:2')
       expect(takeLease(dir, 'server:1', NOW + 2_000 + 3 * 60_000 + 3)).toBe(true)
       writeFileSync(join(dir, 'merge-queue.lease.json'), JSON.stringify({ holder: 'server:dead', pid: deadPid(), until: new Date(NOW + 60 * 60_000).toISOString() }))
-      expect(takeLease(dir, 'watch:3', NOW)).toBe(true)
+      expect(takeLease(dir, 'server:3', NOW)).toBe(true)
       for (const pid of [undefined, 0]) {
         writeFileSync(join(dir, 'merge-queue.lease.json'), JSON.stringify({ holder: 'server:old', pid, until: new Date(NOW + 60 * 60_000).toISOString() }))
-        expect(takeLease(dir, 'watch:4', NOW)).toBe(false)
+        expect(takeLease(dir, 'server:4', NOW)).toBe(false)
       }
     } finally {
       await removeTree(dir)
@@ -1751,7 +1751,6 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const again = await call('queue_merge', { pr: 77 })
     expect(again.text).toMatch(/^Queued again #77 .*, for tester\./)
     expect(again.data.owner).toBe('tester')
-    expect(again.data.watch).toContain('--owner tester')
     expect(queueOnDisk().items.map((i: any) => i.owner)).toEqual(['tester'])
     expect((await call('queue_merge', { pr: 77, owner: 'orchestrator' })).data.owner).toBe('orchestrator')
   })

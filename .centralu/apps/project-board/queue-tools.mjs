@@ -136,7 +136,6 @@ function queueView(q, { all }) {
     })),
     counts,
     pause: q.pause,
-    seq: q.seq,
     queue: items.map((i) => ({
       repo: i.repo,
       pr: i.pr,
@@ -265,7 +264,7 @@ function enqueueFor({ repo, number, lowers = [], owner, author, deleteBranch = t
 
 function queuedAnswer(summary, r, extra = {}) {
   const told = r.notice !== null && r.item.notice === r.notice
-  const how = told ? 'This session hears here when it lands or needs you: the queue posts its news into it as a message.' : 'This Centralu cannot post messages into this session: follow it with merge_queue.'
+  const how = told ? 'This session hears here when it lands or needs you: the queue posts its news into it as a message.' : 'This Centralu cannot post messages into this session: follow it with merge_queue({ all: true }), which also lists what landed.'
   return answer(`${summary}\n${how}`, { queued: true, owner: r.item.owner, author: r.item.author ?? null, told, ...extra })
 }
 
@@ -380,7 +379,7 @@ export const tools = {
       inputSchema: z.object({
         pr: itemRef.describe(`The pull request to land (a stack's top): ${REF_HELP}`),
         lowers: z.array(itemRef).max(20).optional().describe('The PRs under it in a stack, landing with it; they are closed as landed and their branches deleted'),
-        owner: z.string().max(80).optional().describe("Your session's name, shown on the item; default a new id"),
+        owner: z.string().max(80).optional().describe("Your session's name, kept on the item; default a new id"),
         author: z
           .string()
           .max(80)
@@ -422,7 +421,7 @@ export const tools = {
       description:
         'The merge queue (queue_merge) in short: the running batch, each item waiting, in CI or needing attention (and why), who drives it, the main guard, and how far its own code is behind main. Instead of gh pr list / gh run list to follow merges.',
       inputSchema: z.object({
-        all: z.boolean().optional().describe('Everything: also what finished in the last day, the batches, the latest messages and every field'),
+        all: z.boolean().optional().describe('Also what finished in the last day, the batches, the latest messages and every field'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

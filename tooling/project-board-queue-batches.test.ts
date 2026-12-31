@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { gitWrapper, removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
+import { gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
+import { fakeBrokerHost } from '../packages/agent-host/src/miniapps/runtime/test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { quickLanded } from '../.centralu/apps/project-board/queue.mjs'
@@ -148,13 +149,14 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
   })
 
   describe('when GitHub does not start CI on a batch, with two tiers of CI', () => {
-    const quick = [ghCheck('full tier', 'skipped', 10), ghCheck('verify', 'success', 11), ghCheck('windows tests', 'success', 12)]
+    const quick = (suite: number) => [suiteCheck('full tier', 'skipped', suite * 10, suite), suiteCheck('verify', 'success', suite * 10 + 1, suite), suiteCheck('windows tests', 'success', suite * 10 + 2, suite)]
+    const PAUSES = { ...TIERS, PROJECT_BOARD_QUEUE_STEP_MS: '20000' }
     const full = [suiteCheck('full tier', 'success', 60, 6000), ...batchChecks('success')]
     const ready = (patch: Gh = {}) =>
       batchState({
         runs: { [A]: [ownRun(77, A, 901, 5001, 'success')], [B]: [ownRun(78, B, 902, 5002, 'success')] },
-        checks: { [A]: quick, [B]: quick },
-        on: { 'dispatch:queue/batch-1': { runs: { [BATCH_HEAD]: [batchRun('success')] }, checks: { [BATCH_HEAD]: full } } },
+        checks: { [A]: quick(5001), [B]: quick(5002) },
+        on: Object.fromEntries([1, 2].map((n) => [`dispatch:queue/batch-${n}`, { runs: { [BATCH_HEAD]: [{ ...batchRun('success'), head_branch: `queue/batch-${n}` }] }, checks: { [BATCH_HEAD]: full } }])),
         ...patch,
       })
     const queueBoth = async () => {
@@ -179,7 +181,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     })
 
     it('pauses on a 5xx, keeps the batch, and builds and lands it once GitHub answers', async () => {
-      runtime(ready({ dispatchError: 'HTTP 500: Internal Server Error' }), { ...TIERS, PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
+      runtime(ready({ dispatchError: 'HTTP 500: Internal Server Error' }), PAUSES)
       await queueBoth()
       await until((x) => x.pause?.kind === 'outage', 'the pause')
       expect(batchesOnDisk().map((b) => b.state)).toEqual(['building'])
@@ -190,8 +192,65 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
     })
 
+    it('pauses on a 5xx at making the branch too, blames nobody, and lands the batch once GitHub answers', async () => {
+      runtime(ready({ branchError: 'HTTP 502: Bad Gateway' }), PAUSES)
+      await queueBoth()
+      await until((x) => x.pause?.kind === 'outage', 'the pause')
+      expect(batchesOnDisk().map((b) => b.state)).toEqual(['building'])
+      patchGh((st) => delete st.branchError)
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+      expect(batchesOnDisk()).toHaveLength(1)
+      expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
+    })
+
+    it('deletes the branch it made when too few are left to build the batch again', async () => {
+      runtime(ready({ intoDropped: [B] }), PAUSES)
+      await queueBoth()
+      await until((x) => x.pause?.kind === 'outage', 'the pause')
+      patchGh((st) => {
+        for (const n of ['77', '78']) st.prs[n].state = 'CLOSED'
+        delete st.intoDropped
+      })
+      await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to end')
+      expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'delete queue/batch-1'])
+    })
+
+    it('deletes a branch GitHub made though its answer was a 5xx, and builds the batch on the next name', async () => {
+      runtime(ready({ branchLost: true }), PAUSES)
+      await queueBoth()
+      await until((x) => x.pause?.kind === 'outage', 'the pause')
+      patchGh((st) => delete st.branchLost)
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+      expect(writes().map(short2).slice(0, 3)).toEqual(['branch queue/batch-1', 'delete queue/batch-1', 'branch queue/batch-2'])
+      expect(batchesOnDisk()).toHaveLength(1)
+    })
+
+    it('cancels the run it started when the build fails after it, before it builds the batch again', async () => {
+      const state = ready()
+      runtime({ ...state, on: { ...state.on, 'dispatch:queue/batch-1': { runs: { [`batch-${B}`]: [batchRun(null)] }, checksError: 'HTTP 502: Bad Gateway' } } }, PAUSES)
+      await queueBoth()
+      await until(() => batchesOnDisk()[0]?.outages === 3, 'the outage to last over two more tries')
+      expect(gh().dispatched).toHaveLength(1)
+      patchGh((st) => delete st.checksError)
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+      const order = writes().map(short2)
+      expect(order.indexOf(`cancel ${batchRun(null).id}`)).toBe(order.indexOf('delete queue/batch-1') - 1)
+      expect(order.filter((w) => w.startsWith('dispatch'))).toEqual(['dispatch queue/batch-1', 'dispatch queue/batch-2'])
+    })
+
+    it('stops building a batch whose merge GitHub keeps losing, tries its pull requests alone, tells the one it is, and lands the other', async () => {
+      const landsOn = (n: number) => [`dispatch:queue/batch-${n}`, { runs: { [BATCH_HEAD]: [], [`batch-${A}`]: [{ ...batchRun('success'), head_sha: `batch-${A}`, head_branch: `queue/batch-${n}` }] }, checks: { [`batch-${A}`]: full } }]
+      runtime(ready({ intoDropped: [B], on: Object.fromEntries(Array.from({ length: 30 }, (_, n) => landsOn(n + 1))) }), PAUSES)
+      await queueBoth()
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'attention', 'one to land and the other to be told')
+      expect(batchesOnDisk().find((b) => b.members.length === 2)!.outages).toBe(6)
+      expect(notices().filter((e) => e.kind === 'attention').map((e) => /#\d+/.exec(e.text)?.[0])).toEqual(['#78'])
+      const made = writes().filter((w) => w[0] === 'branch').map((w) => w[1])
+      expect(new Set(made).size).toBe(made.length)
+    })
+
     it("ends the pause with the batch's own step, so the next outage starts from one minute again", async () => {
-      runtime(ready({ dispatchError: 'HTTP 500: Internal Server Error', on: {} }), { ...TIERS, PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
+      runtime(ready({ dispatchError: 'HTTP 500: Internal Server Error', on: {} }), PAUSES)
       await queueBoth()
       await until((x) => x.pause?.ms > 60_000, 'the second pause')
       patchGh((st) => delete st.dispatchError)
@@ -251,13 +310,6 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
   })
 
   describe('when the answer to a write on the batch branch is lost (#1961)', () => {
-    const fresh = async (state: Gh) => {
-      await rt?.dispose({ awaitTree: true })
-      forgetApp()
-      await removeFakeDir(join(root, 'data'))
-      mkdirSync(join(root, 'data'))
-      runtime(state)
-    }
     const landsBoth = async () => {
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
@@ -278,55 +330,43 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(gh().headReads).toBe(2)
     })
 
-    it('drops the batch when the branch cannot be read afterwards, and goes on with none of it', async () => {
-      runtime(batchState({ intoLost: [A], headLost: { n: 1 } }))
+    it.each([
+      ['cannot be read afterwards', { intoLost: [A], headLost: { n: 1 } }, 'intoLost', ['branch queue/batch-1', `merge-into ${A}`]],
+      ['did not move (GitHub may still be at it)', { intoDropped: [B] }, 'intoDropped', ['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`]],
+    ] as const)('pauses when the branch %s, then builds the batch again on a branch of a new name, blaming no one, and lands it', async (_when, gh1, fault, before) => {
+      const base = batchState()
+      const second = { ...batchRun('success'), id: 951, head_branch: 'queue/batch-2' }
+      runtime(batchState({ ...gh1, on: { ...base.on, 'dispatch:queue/batch-2': { runs: { [BATCH_HEAD]: [second] }, checks: { [BATCH_HEAD]: batchChecks('success') } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
-      await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
-      expect(writes().map(short2).slice(0, 3)).toEqual(['branch queue/batch-1', `merge-into ${A}`, 'delete queue/batch-1'])
-      expect(batchEvents().find((t) => t.includes('was lost'))).toMatch(/GitHub's answer to merging #77 into it was lost .*, and the branch could not be read afterwards/)
+      await until((x) => x.pause?.kind === 'outage', 'the pause')
+      expect(queueOnDisk().pause.reason).toContain('EOF')
+      expect(batchesOnDisk().map((b) => b.state)).toEqual(['building'])
+      patchGh((st) => delete st[fault])
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+      expect(writes().map(short2).slice(0, before.length + 2)).toEqual([...before, 'delete queue/batch-1', 'branch queue/batch-2'])
+      expect(batchesOnDisk().map((b) => b.branch)).toEqual(['queue/batch-2'])
       expect(queueOnDisk().items.some((i: any) => i.batchless)).toBe(false)
-      expect(queueOnDisk().pause).toMatchObject({ kind: 'outage', reason: expect.stringContaining('EOF') })
-      await polls(6)
-      expect(batchesOnDisk()).toHaveLength(1)
+      expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-2'])
     })
 
-    it('drops the batch, blaming no one, when the branch did not move (the answer was lost before GitHub merged it, or GitHub is still at it)', async () => {
-      runtime(batchState({ intoDropped: [B] }))
+    it('does not count a lost merge as done when GitHub shows the branch as it was before the merges', async () => {
+      runtime(batchState({ intoDropped: [B], headStale: { n: 1 } }))
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
-      await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
-      expect(writes().map(short2).slice(0, 4)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'delete queue/batch-1'])
-      expect(queueOnDisk().items.some((i: any) => i.batchless)).toBe(false)
-      expect(batchEvents().find((t) => t.includes('was lost'))).toContain("GitHub's answer to merging #78 into it was lost")
-      expect(gh().headReads).toBe(1)
-      await polls(6)
-      expect(batchesOnDisk()).toHaveLength(1)
-      expect(writes().filter((w) => w[0] === 'branch')).toHaveLength(1)
-      expect(queueOnDisk().pause.kind).toBe('outage')
-      await fresh(batchState({ mergeErrors: [B] }))
+      await until((x) => x.pause?.kind === 'outage', 'the pause')
+      expect(batchesOnDisk().map((b) => b.state)).toEqual(['building'])
+      expect(gh().dispatched ?? []).toEqual([])
+    })
+
+    it('leaves out one GitHub refuses to merge into the batch, without reading the branch back', async () => {
+      runtime(batchState({ mergeErrors: [B] }))
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
       await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
       expect(queueOnDisk().items.find((i: any) => i.pr === 78).batchless).toBe(B)
       expect(gh().headReads ?? 0).toBe(0)
     })
-  })
-
-  it('builds the next batch on a branch of its own once the pause after a lost answer is over, and lands it', async () => {
-    const base = batchState()
-    const second = { ...batchRun('success'), id: 951, head_branch: 'queue/batch-2' }
-    runtime(batchState({ intoDropped: [B], on: { ...base.on, 'dispatch:queue/batch-2': { runs: { [BATCH_HEAD]: [second] }, checks: { [BATCH_HEAD]: batchChecks('success') } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until((x) => x.pause?.kind === 'outage', 'the pause')
-    patchGh((st) => delete st.intoDropped)
-    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
-    expect(batchesOnDisk().map((b) => [b.branch, b.state])).toEqual([
-      ['queue/batch-1', 'dropped'],
-      ['queue/batch-2', expect.stringMatching(/landing|done/)],
-    ])
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-2'])
   })
 
   it('goes on with a queue file an older board wrote, drops the fields nobody reads any more, and says nothing twice', async () => {
@@ -339,23 +379,28 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     forgetApp()
     const at = new Date().toISOString()
     const later = new Date(Date.now() + 3_600_000).toISOString()
+    const old = new Date(Date.now() - 7_200_000).toISOString()
     const q = queueOnDisk()
     q.batchOff = { until: later, reason: 'EOF' }
     q.acksFrom = 0
     q.guard = { green: SHA, unfinished: 9, nextAt: later, hunt: { red: SHA2, run: 990, commits: [], good: -1, bad: 0, probe: null }, known: [{ sha: C, pr: 76 }], hunted: [C] }
     q.batches[0].redispatched = at
-    q.events.push({ seq: ++q.seq, at, repo: R, pr: 70, owner: 'tester', kind: 'attention', notify: true, text: 'an old one', to: 'addr-old', told: true, toldAt: at }, { seq: ++q.seq, at, repo: R, pr: 71, owner: 'tester', kind: 'attention', notify: true, text: 'an acknowledged one', to: 'addr-old', told: true, toldAt: at, ackedAt: at })
+    q.events.push({ seq: ++q.seq, at, repo: R, pr: 70, owner: 'tester', kind: 'attention', notify: true, text: 'an old one', to: q.items[0].notice, told: true, toldAt: old }, { seq: ++q.seq, at, repo: R, pr: 71, owner: 'tester', kind: 'attention', notify: true, text: 'an acknowledged one', to: q.items[0].notice, told: true, toldAt: old, ackedAt: at })
     const { hunt, known } = q.guard
     writeFileSync(queueFile(), JSON.stringify(q))
     patchGh((st) => Object.assign(st, { runs: { ...st.runs, [BATCH_HEAD]: [batchRun('success')] }, checks: { ...st.checks, [BATCH_HEAD]: batchChecks('success') } }))
     runtime()
+    const posted: string[] = []
+    rt!.attachBrokerHost(fakeBrokerHost({ appNotice: async (_sessionId, text) => void posted.push(text) }))
     await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
     expect(batchesOnDisk()).toHaveLength(1)
     expect(writes().filter((w) => w[0] === 'merge').map(short2)).toEqual(['merge 77', 'merge 78'])
     const now = queueOnDisk()
     for (const k of ['batchOff', 'acksFrom']) expect(now, k).not.toHaveProperty(k)
     expect(now.guard).toEqual({ green: SHA, nextAt: later, hunt, known, hunted: [C] })
-    expect(now.events.filter((e: { text: string }) => e.text.startsWith('an '))).toHaveLength(2)
+    await until(() => posted.length >= 2, 'the news of both')
+    await polls(6)
+    expect(posted.map((t) => t.slice(0, 23))).toEqual(['Merge queue: merged #77', 'Merge queue: merged #78'])
   })
 
   it("does not batch a fork's pull request", async () => {

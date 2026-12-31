@@ -49,7 +49,7 @@ const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringi
 const fail = (msg) => { process.stderr.write('gh: ' + msg + '\n'); process.exit(1) }
 const R = 'repos/ijun17/centralu'
 const path = args[0] === 'api' ? args.filter((a) => a.startsWith('repos/'))[0] : null
-const write = (w) => { st.writes = [...(st.writes ?? []), w]; const patch = st.on && st.on[w[0] + ':' + w[1]]; if (patch) for (const [k, v] of Object.entries(patch)) st[k] = { ...st[k], ...v }; save() }
+const write = (w) => { st.writes = [...(st.writes ?? []), w]; const patch = st.on && st.on[w[0] + ':' + w[1]]; if (patch) for (const [k, v] of Object.entries(patch)) st[k] = typeof v === 'object' ? { ...st[k], ...v } : v; save() }
 if (st.viewLost && st.viewLost.n > 0 && args[0] === 'pr' && args[1] === 'view') { st.viewLost.n--; save(); fail('Post "https://api.github.com/graphql": EOF') }
 if (st.rateLimited) fail('API rate limit exceeded for user ID 1. (HTTP 403)')
 if (args[0] === 'issue' && args[1] === 'view') {
@@ -112,11 +112,13 @@ if (args[0] === 'issue' && args[1] === 'view') {
   save()
   out({ sha: shown.sha, commit: { tree: { sha: shown.tree } } })
 } else if (path === R + '/git/refs' && args.includes('POST')) {
+  if (st.branchError) fail(st.branchError)
   const body = JSON.parse(stdin)
   if ((st.refs ?? []).includes(body.ref)) fail('Reference already exists (HTTP 422)')
   write(['branch', body.ref.replace('refs/heads/', ''), body.sha])
   st.heads = { ...st.heads, [body.ref.replace('refs/heads/', '')]: st.main && st.main.sha === body.sha ? st.main : { sha: body.sha, tree: 'tree-' + body.sha } }
   save()
+  if (st.branchLost) fail('HTTP 502: Bad Gateway')
   out({ ref: body.ref })
 } else if (path === R + '/merges') {
   const body = JSON.parse(stdin)
