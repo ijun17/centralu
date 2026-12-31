@@ -101,6 +101,7 @@
         "packages/agent-host/src/updates/update-stopped.ts",
         "packages/agent-host/src/updates/update-stopped.test.ts",
         "packages/agent-host/src/updates/update-resume.test-helpers.ts",
+        "packages/agent-host/src/machines/credentials-there.ts",
         "packages/agent-host/src/machines/linked-machine-life.ts",
         "packages/agent-host/src/machines/linked-machine-ops.ts",
         "packages/agent-host/src/machines/links-registry.ts",

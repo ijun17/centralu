@@ -291,10 +291,8 @@ export class LinkedMachine extends LinkedMachineLife {
     if (r.code === 255) throw linkError(sshFailure(this.link.record.sshTarget, r.stderr))
     const said = parseRevoke(r.stdout)
     if (said === null) throw linkError(`${this.name} did not say whether it withdrew the credential${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : ''}`)
-    this.revokedHere.add(credentialId)
-    this.rememberRevoked(credentialId)
     this.deps.log?.(`[links] ${this.name}: ${said ? 'withdrew' : 'found no'} full credential ${credentialId}`)
-    await this.readCredentials?.()
+    await this.credentials.revoked(credentialId)
     this.deps.broadcast({ type: 'machine_status', machine: this.info() })
     return this.info()
   }
