@@ -49,13 +49,6 @@ export function appStatus(info: MiniappInfo, machines: MachineNames = {}): AppSt
       return { label: 'Failed', reason: info.error ?? 'It failed to start several times in a row.', runnable: false, tone: 'alert' }
     case 'untrusted':
       return { label: 'Not trusted', reason: UNTRUSTED_REASON, runnable: false, tone: 'quiet' }
-    case 'unconfirmed':
-      return {
-        label: !info.imported || info.imported.confirmedAt ? 'Needs review' : 'Not enabled',
-        reason: info.error ?? 'This mini app was imported and is not enabled yet.',
-        runnable: false,
-        tone: 'alert',
-      }
     case 'invalid':
       return { label: 'Invalid', reason: info.error ?? 'The mini app manifest could not be read.', runnable: false, tone: 'alert' }
   }
@@ -107,7 +100,7 @@ export function useExternalApp(projectId: string | null, appId: string): Externa
 }
 
 export function viewMustClose(info: MiniappInfo): boolean {
-  return info.status === 'untrusted' || info.status === 'invalid' || info.status === 'unconfirmed' || info.off === true
+  return info.status === 'untrusted' || info.status === 'invalid' || info.off === true
 }
 
 export { appCanLines, usesLines } from './uses-lines.js'

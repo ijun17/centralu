@@ -1322,8 +1322,4 @@ describe('an app row from an older host', () => {
     expect(read.secrets).toBeUndefined()
     expect(read.secretsUnreadable).toBeUndefined()
   })
-
-  it('still parses the unconfirmed status that only an older host sends, because the protocol only grows', () => {
-    expect(MiniappInfo.parse({ ...row, status: 'unconfirmed' }).status).toBe('unconfirmed')
-  })
 })

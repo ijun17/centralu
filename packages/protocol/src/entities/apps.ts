@@ -6,7 +6,6 @@ import { AppId } from './ids.js'
 export const MiniappStatus = z.enum([
   'invalid',
   'untrusted',
-  'unconfirmed',
   'stopped',
   'starting',
   'running',
@@ -50,7 +49,6 @@ export const MiniappInfo = z.object({
     .object({ movedTo: z.string().nullable(), at: z.number(), reason: z.string().optional() })
     .optional(),
   machine: z.string().nullable().optional(),
-  imported: z.object({ source: z.string(), at: z.number(), confirmedAt: z.number().nullable() }).optional(),
   span: GridSpan.optional(),
   icon: MiniappIcon.optional(),
   off: z.boolean().optional(),
