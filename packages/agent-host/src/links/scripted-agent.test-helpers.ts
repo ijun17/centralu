@@ -176,7 +176,6 @@ export class ScriptedAdapter implements AgentAdapter {
       resume: true,
       autoTitle: false,
       ...(queueBehind ? { midTurnInput: true } : {}),
-      attachments: ['image'],
       verbosities: [],
       exclusiveWriter: false,
       backgroundTasks: false,

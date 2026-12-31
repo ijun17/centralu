@@ -85,7 +85,7 @@ export class FakeHandle implements SessionHandle {
 export class FakeAdapter implements AgentAdapter {
   descriptor: AgentAdapter['descriptor']
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   loggedIn = true
   onSend: (h: FakeHandle, text: string) => void = () => {}

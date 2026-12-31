@@ -38,7 +38,7 @@ class Handle implements SessionHandle {
 class Adapter implements AgentAdapter {
   handles = new Map<string, Handle>()
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   constructor(readonly tool: ToolName) {}
   get descriptor() {

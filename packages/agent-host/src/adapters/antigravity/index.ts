@@ -23,7 +23,6 @@ import { agyUsageSnapshot } from './usage.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
-  subagentTool: 'invoke_subagent',
   midTurnInput: true,
   sleep: true,
 }

@@ -20,7 +20,6 @@ import { raceTimeout } from '../../timing.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import { ClaudeSession, type ClaudeLaunch } from './session.js'
 import { CLAUDE_SURFACE } from './surface.js'
-import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
 import { STOP_CONFIRM_MS } from '../core/stop-wait.js'
 import { realOs } from '../../os/real.js'
 import type { ToolRecords } from '../../lifecycle/folder-records.js'
@@ -124,16 +123,10 @@ export class ClaudeAdapter implements AgentAdapter {
     contextUsage: 'exact',
     resume: true,
     autoTitle: true,
-    attachments: ['image', 'file'],
     verbosities: [],
     exclusiveWriter: false,
     backgroundTasks: true,
-    toolDeferral: true,
     instructionChannel: 'server',
-    processModel: 'per-session',
-    builtInSubagents: true,
-    subagentTool: CLAUDE_SUBAGENT_TOOL,
-    peerMessaging: true,
     midTurnInput: true,
     sleep: true,
   }

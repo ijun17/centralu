@@ -34,7 +34,7 @@ class ScriptAdapter implements AgentAdapter {
   readonly tool: ToolName = 'claude'
   readonly descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities = {
-    approvals: true, contextUsage: 'exact' as const, resume: true, autoTitle: true, attachments: [],
+    approvals: true, contextUsage: 'exact' as const, resume: true, autoTitle: true, 
     verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   handles = new Map<string, ScriptHandle>()

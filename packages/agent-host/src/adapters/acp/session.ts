@@ -49,7 +49,7 @@ export type AcpSessionDeps = {
   stopConfirmMs: number
   compactShare?: number
   shape?: AcpToolShape
-  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool' | 'midTurnInput'>
+  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'midTurnInput'>
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 

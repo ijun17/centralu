@@ -13,15 +13,10 @@ export const ACP_CAPABILITIES: AdapterCapabilities = {
   contextUsage: 'exact',
   resume: true,
   autoTitle: true,
-  attachments: ['image', 'file'],
   verbosities: [],
   exclusiveWriter: false,
   backgroundTasks: false,
   midTurnInput: false,
-  toolDeferral: false,
-  processModel: 'per-session',
-  builtInSubagents: false,
-  peerMessaging: false,
   sleep: false,
 }
 

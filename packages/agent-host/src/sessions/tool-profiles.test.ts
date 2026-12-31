@@ -32,7 +32,7 @@ describe('through the sessions module: the same role under either tool and any p
   class Adapter implements AgentAdapter {
     readonly descriptor: AgentAdapter['descriptor']
     readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false,
     }
     handed: CreateSessionOpts[] = []
     constructor(readonly tool: ToolName) {

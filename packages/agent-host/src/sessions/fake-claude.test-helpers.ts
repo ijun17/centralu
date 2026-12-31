@@ -33,7 +33,7 @@ export class Adapter implements AgentAdapter {
   readonly tool: ToolName = 'claude'
   constructor(backgroundTasks = false) {
     this.capabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks,
+      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks,
     }
   }
   async detect() {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ToolsMock } from '../packages/platform/src/mock/tools.js'
 import { createAdapters } from '../packages/agent-host/src/adapters/registry.js'
 
-const FIELDS = ['verbosities', 'exclusiveWriter', 'toolDeferral', 'instructionChannel', 'processModel', 'builtInSubagents', 'peerMessaging'] as const
+const FIELDS = ['verbosities', 'exclusiveWriter', 'instructionChannel'] as const
 
 describe('the mock tools say what the real adapters say', () => {
   const mock = new ToolsMock(() => {})

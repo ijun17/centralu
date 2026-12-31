@@ -21,7 +21,7 @@ import { listCodexModels } from './models.js'
 import { raceTimeout } from '../../timing.js'
 import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
-import { CODEX_SUBAGENT_TOOL, NO_ROLLOUT } from './thread-open.js'
+import { NO_ROLLOUT } from './thread-open.js'
 import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'
 
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
@@ -59,16 +59,10 @@ export class CodexAdapter implements AgentAdapter {
     contextUsage: 'exact',
     resume: true,
     autoTitle: true,
-    attachments: ['image', 'file'],
     verbosities: [...CODEX_VERBOSITIES],
     exclusiveWriter: true,
     backgroundTasks: true,
-    toolDeferral: false,
     instructionChannel: 'developer',
-    processModel: 'per-session',
-    builtInSubagents: true,
-    subagentTool: CODEX_SUBAGENT_TOOL,
-    peerMessaging: false,
     midTurnInput: true,
     sleep: true,
   }

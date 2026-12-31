@@ -62,11 +62,10 @@ describe('what the ACP tools keep alike', () => {
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,
       instructionChannel: 'developer',
-      subagentTool: 'invoke_subagent',
       midTurnInput: true,
       sleep: true,
     })
-    expect(ACP_CAPABILITIES).toMatchObject({ approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: ['image', 'file'], midTurnInput: false, processModel: 'per-session' })
+    expect(ACP_CAPABILITIES).toMatchObject({ approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, midTurnInput: false })
     expect(ACP_CAPABILITIES.instructionChannel).toBeUndefined()
   })
 })

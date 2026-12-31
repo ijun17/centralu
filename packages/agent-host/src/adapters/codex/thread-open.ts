@@ -66,8 +66,6 @@ export function startThreadParams(opts: CreateSessionOpts, servers: Record<strin
   }
 }
 
-export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
-
 function developerInstructions(opts: CreateSessionOpts): { developerInstructions?: string } {
   const text = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
   return text ? { developerInstructions: text } : {}

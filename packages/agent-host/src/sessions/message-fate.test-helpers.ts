@@ -337,7 +337,7 @@ class AcpAgent extends StandInTool {
 
 const profile = (name: string, { midTurnInput, resume }: Pick<AdapterCapabilities, 'midTurnInput' | 'resume'>, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput } as unknown as AdapterCapabilities,
+  capabilities: { approvals: true, contextUsage: 'exact', resume, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput } as unknown as AdapterCapabilities,
   surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
