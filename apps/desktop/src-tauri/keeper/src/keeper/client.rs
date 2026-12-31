@@ -198,6 +198,7 @@ pub fn bundle_of(exe: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::os::test_support::temp_dir;
 
     #[test]
     fn finds_the_app_bundle_around_the_executable() {
@@ -208,10 +209,9 @@ mod tests {
         assert_eq!(bundle_of(Path::new("/usr/bin/centralu")), PathBuf::from("/usr/bin/centralu"));
     }
 
-    fn one_answer(name: &str, answer: &'static str) -> (PathBuf, thread::JoinHandle<Value>) {
+    fn one_answer(dir: &Path, name: &str, answer: &'static str) -> (PathBuf, thread::JoinHandle<Value>) {
         use std::os::unix::net::UnixListener;
-        let sock = std::env::temp_dir().join(format!("cc-client-{}-{name}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&sock);
+        let sock = dir.join(format!("{name}.sock"));
         let listener = UnixListener::bind(&sock).unwrap();
         let asked = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -224,11 +224,11 @@ mod tests {
 
     #[test]
     fn each_request_sends_its_op_and_reads_its_answer() {
+        let dir = temp_dir("client");
         let check = |name: &str, answer: &'static str, call: &dyn Fn(&Path) -> String, sent: Value, got: &str| {
-            let (sock, asked) = one_answer(name, answer);
+            let (sock, asked) = one_answer(&dir, name, answer);
             assert_eq!(call(&sock), got, "{name}");
             assert_eq!(asked.join().unwrap(), sent, "{name}");
-            let _ = std::fs::remove_file(&sock);
         };
         check("restart", r#"{"ok":true,"started":true}"#, &|s| format!("{:?}", restart_host(s)), json!({ "op": "restart" }), "Ok(true)");
         check("settings", r#"{"ok":true}"#, &|s| format!("{:?}", background(s)), json!({ "op": "settings" }), "Ok(false)");
@@ -260,9 +260,7 @@ mod tests {
 
     #[test]
     fn a_keeper_answering_is_asked_to_stop_and_waited_for_until_it_is_gone() {
-        let dir = std::env::temp_dir().join(format!("cc-stop-and-wait-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = temp_dir("stop-and-wait");
         let (sock, lock) = (dir.join("keeper.sock"), dir.join("keeper.lock"));
         assert_eq!(stop_and_wait(&sock, &lock, Duration::from_secs(5)), Stopped::NoneAnswered);
 
@@ -291,14 +289,13 @@ mod tests {
         assert_eq!(stop_and_wait(&sock, &lock, Duration::from_secs(10)), Stopped::Stopped);
         assert!(gone.load(Ordering::SeqCst), "it waited for the keeper's lock, not its socket");
         keeper.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_log_a_detached_keeper_writes_with_its_hosts_stderr_is_readable_by_this_user_only() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = crate::keeper::test_support::temp_dir("launch-log");
-        let log = dir.0.join("keeper.log");
+        let dir = temp_dir("launch-log");
+        let log = dir.join("keeper.log");
         let mut child = spawn_detached(Path::new("/bin/sh"), &["-c".into(), "exit 0".into()], &[], &log).unwrap();
         child.wait().unwrap();
         assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);

@@ -1,5 +1,5 @@
 use super::*;
-use centralu_keeper_core::keeper::test_support::temp_path as temp;
+use centralu_keeper_core::os::test_support::temp_dir as temp;
 
 fn plist(version: u64) -> String {
     format!(
@@ -18,8 +18,8 @@ fn bundle(dir: &Path, version: u64, exe: &str) -> PathBuf {
     app
 }
 
-fn carried(version: u64, exe: &str, pinned: bool) -> Carried {
-    let resources = temp("res");
+fn carried(dir: &Path, version: u64, exe: &str, pinned: bool) -> Carried {
+    let resources = dir.join(format!("res-{version}"));
     let app = bundle(&resources.join("shell"), version, exe);
     let tree = tree_hash(&app).unwrap();
     fs::write(
@@ -57,7 +57,8 @@ fn the_tree_hash_is_the_one_the_release_staging_writes() {
 
 #[test]
 fn the_decision_table() {
-    let c = carried(2, "two", true);
+    let data = temp("data");
+    let c = carried(&data, 2, "two", true);
     let same = Installed::Shell { version: 2, tree: c.tree.clone() };
     let other_bytes = Installed::Shell { version: 2, tree: "0".repeat(64) };
     assert_eq!(plan(&c, &Installed::None), Plan::Install, "none installed");
@@ -74,8 +75,8 @@ fn the_decision_table() {
 
 #[test]
 fn none_installed_installs_the_carried_shell() {
-    let c = carried(1, "one", true);
     let data = temp("data");
+    let c = carried(&data, 1, "one", true);
     let dir = shell_dir(&data);
     assert_eq!(installed(&dir), Installed::None);
     assert_eq!(install(&c, &dir).unwrap(), Swapped { old_aside: false });
@@ -89,8 +90,8 @@ fn none_installed_installs_the_carried_shell() {
 fn an_older_shell_is_upgraded_and_the_old_one_kept_until_the_new_one_started_a_keeper() {
     let data = temp("data");
     let dir = shell_dir(&data);
-    install(&carried(1, "one", true), &dir).unwrap();
-    let c = carried(2, "two", true);
+    install(&carried(&data, 1, "one", true), &dir).unwrap();
+    let c = carried(&data, 2, "two", true);
     assert_eq!(plan(&c, &installed(&dir)), Plan::Install);
     assert_eq!(install(&c, &dir).unwrap(), Swapped { old_aside: true });
     assert_eq!(exe_of(&dir.join(SHELL_APP)), "two");
@@ -104,12 +105,12 @@ fn an_older_shell_is_upgraded_and_the_old_one_kept_until_the_new_one_started_a_k
 fn the_same_or_a_newer_shell_is_kept() {
     let data = temp("data");
     let dir = shell_dir(&data);
-    let c = carried(2, "two", true);
+    let c = carried(&data, 2, "two", true);
     install(&c, &dir).unwrap();
     assert_eq!(plan(&c, &installed(&dir)), Plan::Keep);
     let newer = temp("data");
     let ndir = shell_dir(&newer);
-    install(&carried(3, "three", true), &ndir).unwrap();
+    install(&carried(&data, 3, "three", true), &ndir).unwrap();
     assert_eq!(plan(&c, &installed(&ndir)), Plan::Keep);
     assert_eq!(exe_of(&ndir.join(SHELL_APP)), "three");
 }
@@ -118,7 +119,7 @@ fn the_same_or_a_newer_shell_is_kept() {
 fn a_corrupted_installed_bundle_is_replaced() {
     let data = temp("data");
     let dir = shell_dir(&data);
-    let c = carried(1, "one", true);
+    let c = carried(&data, 1, "one", true);
     install(&c, &dir).unwrap();
     fs::remove_file(dir.join(SHELL_APP).join("Contents/Info.plist")).unwrap();
     assert_eq!(installed(&dir), Installed::Unreadable);
@@ -133,14 +134,14 @@ fn a_corrupted_installed_bundle_is_replaced() {
 fn a_copy_that_does_not_hash_to_the_carried_hash_is_refused_and_the_old_shell_stays() {
     let data = temp("data");
     let dir = shell_dir(&data);
-    install(&carried(1, "one", true), &dir).unwrap();
-    let mut c = carried(2, "two", true);
+    install(&carried(&data, 1, "one", true), &dir).unwrap();
+    let mut c = carried(&data, 2, "two", true);
     fs::write(c.app.join("Contents/MacOS/centralu-shell"), "two, damaged").unwrap();
     let err = install(&c, &dir).unwrap_err();
     assert!(err.contains("hashes to"), "{err}");
     assert_eq!(exe_of(&dir.join(SHELL_APP)), "one");
     assert_eq!(names(&dir), [SHELL_APP], "no copy left behind");
-    c = carried(2, "two", true);
+    c = carried(&data, 2, "two", true);
     c.tree = "f".repeat(64);
     assert!(install(&c, &dir).is_err());
     assert_eq!(exe_of(&dir.join(SHELL_APP)), "one");
@@ -151,9 +152,9 @@ fn a_failure_at_any_step_leaves_the_installed_shell_in_place() {
     for step in [Step::Copy, Step::SetAside, Step::RenameIn] {
         let data = temp("data");
         let dir = shell_dir(&data);
-        install(&carried(1, "one", true), &dir).unwrap();
+        install(&carried(&data, 1, "one", true), &dir).unwrap();
         let fail = move |s: Step| if s == step { Err(io::Error::other("injected")) } else { Ok(()) };
-        let err = install_with(&carried(2, "two", true), &dir, &fail).unwrap_err();
+        let err = install_with(&carried(&data, 2, "two", true), &dir, &fail).unwrap_err();
         assert!(err.contains("injected"), "{step:?}: {err}");
         assert!(dir.join(SHELL_APP).is_dir(), "{step:?}: no shell is installed any more: {:?}", names(&dir));
         assert_eq!(exe_of(&dir.join(SHELL_APP)), "one", "{step:?}: the old shell is still installed");
@@ -166,7 +167,7 @@ fn a_failure_at_any_step_leaves_the_installed_shell_in_place() {
 fn a_window_that_stopped_between_the_renames_gets_the_old_shell_back() {
     let data = temp("data");
     let dir = shell_dir(&data);
-    install(&carried(1, "one", true), &dir).unwrap();
+    install(&carried(&data, 1, "one", true), &dir).unwrap();
     fs::rename(dir.join(SHELL_APP), dir.join(OLD)).unwrap();
     assert_eq!(installed(&dir), Installed::None);
     assert!(recover(&dir));
@@ -218,7 +219,6 @@ fn a_leftover_whose_folders_cannot_be_made_writable_is_still_removed_when_it_can
     fs::set_permissions(copy.join("Contents"), fs::Permissions::from_mode(0o555)).unwrap();
     remove_any(&copy).unwrap();
     assert!(fs::symlink_metadata(&copy).is_err());
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[cfg(target_os = "macos")]
@@ -251,14 +251,14 @@ mod extended_attributes {
 
     #[test]
     fn a_quarantine_mark_on_the_carried_shell_does_not_follow_it_into_the_installed_copy() {
-        let c = carried(1, "one", true);
+        let data = temp("data");
+        let c = carried(&data, 1, "one", true);
         let carried_files = [c.app.clone(), c.app.join("Contents/MacOS"), c.app.join("Contents/MacOS/centralu-shell"), c.app.join("Contents/Info.plist")];
         for p in &carried_files {
             mark(p, QUARANTINE);
             mark(p, OURS);
             assert!(marks(p).iter().any(|m| m == QUARANTINE) && marks(p).iter().any(|m| m == OURS), "{}: {:?}", p.display(), marks(p));
         }
-        let data = temp("data");
         let dir = shell_dir(&data);
         install(&c, &dir).unwrap();
         let app = dir.join(SHELL_APP);

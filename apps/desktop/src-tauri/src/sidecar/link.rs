@@ -120,13 +120,13 @@ mod tests {
     #[test]
     fn after_one_shell_fallback_every_later_start_of_this_window_goes_direct() {
         use centralu_keeper_core::start_plan::{Build, Os};
-        let dir = centralu_keeper_core::keeper::test_support::temp_dir("shell-off");
-        let resources = dir.0.join("resources");
+        let dir = centralu_keeper_core::os::test_support::temp_dir("shell-off");
+        let resources = dir.join("resources");
         std::fs::create_dir_all(resources.join("shell")).unwrap();
         std::fs::write(resources.join("shell").join(crate::shell::install::DESCRIPTOR), "not a shell description").unwrap();
         let facts = Facts { os: Os::MacOs, build: Build::Release, env: Env::default(), bundled_host: true, keeper_answering: false, shell: Shell::Untried, serve_usable: false };
-        let mut link = KeeperLink::new(facts, Some(dir.0.join("host")), Some(resources), "0.0.0".into());
-        link.data = dir.0.join("data");
+        let mut link = KeeperLink::new(facts, Some(dir.join("host")), Some(resources), "0.0.0".into());
+        link.data = dir.join("data");
         link.sock = crate::keeper::socket_path(&link.data);
         assert_eq!(link.plan(false), StartMode::ThroughShell { allow_unpinned: false });
         assert!(!link.through_shell(false), "a damaged shell started a keeper");
@@ -558,6 +558,7 @@ impl KeeperLink {
 #[cfg(test)]
 mod update_stop_tests {
     use super::*;
+    use centralu_keeper_core::os::test_support::temp_dir;
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixListener;
     use std::path::Path;
@@ -622,37 +623,28 @@ mod update_stop_tests {
         link
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/tmp/ccw-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn a_refused_stop_for_an_update_keeps_the_window_attached_and_says_why() {
-        let dir = scratch("refused");
+        let dir = temp_dir("refused");
         let sock = stand_in_keeper(&dir, Takes::Refuses, Arc::default());
         let link = link_to(&sock);
         let e = link.stop_for_update().unwrap_err();
         assert!(e.contains("another stop is under way") && e.contains("nothing was stopped"), "{e}");
         assert!(!link.shutting_down(), "the window stopped attaching to a keeper that is still there");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_stop_for_an_update_with_no_answer_and_no_socket_goes_on_to_the_relaunch() {
-        let dir = scratch("vanished");
+        let dir = temp_dir("vanished");
         let sock = stand_in_keeper(&dir, Takes::Vanishes, Arc::default());
         let link = link_to(&sock);
         assert_eq!(link.stop_for_update(), Ok(()));
         assert!(link.shutting_down(), "the window would start a keeper of its own build behind the relaunch");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn apply_now_refused_by_the_keeper_does_not_relaunch_even_with_background_mode_on() {
-        let dir = scratch("apply");
+        let dir = temp_dir("apply");
         let ops = Arc::new(Mutex::new(Vec::new()));
         let sock = stand_in_keeper(&dir, Takes::Refuses, ops.clone());
         let sup = Supervisor::default();
@@ -663,12 +655,11 @@ mod update_stop_tests {
         assert!(!e.contains("background mode"), "{e}");
         let asked: Vec<String> = ops.lock().unwrap().iter().filter(|op| *op != "status").cloned().collect();
         assert_eq!(asked, ["stop forUpdate"], "anything but the one stop for an update was asked");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_quit_while_the_keeper_is_on_its_way_out_is_refused_and_says_why() {
-        let dir = scratch("leaving");
+        let dir = temp_dir("leaving");
         let link = link_to(&dir.join("keeper.sock"));
         let mut leaving = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
         link.state.lock().unwrap().view.as_mut().unwrap().keeper.pid = leaving.id();
@@ -677,13 +668,12 @@ mod update_stop_tests {
         let _ = leaving.wait();
         assert_eq!(quit, Err(QUIT_DURING_AN_UPDATE_STOP.into()));
         assert!(!link.shutting_down(), "the window stopped attaching after a quit that did not happen");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_restart_into_this_build_stops_the_keeper_for_an_update_when_it_can() {
         for (stops_for_update, sent) in [(true, "stop forUpdate"), (false, "stop")] {
-            let dir = scratch(&format!("restart-{stops_for_update}"));
+            let dir = temp_dir(&format!("restart-{stops_for_update}"));
             let ops = Arc::new(Mutex::new(Vec::new()));
             let sock = stand_in_keeper(&dir, Takes::StopsIn(0), ops.clone());
             let link = link_to(&sock);
@@ -691,13 +681,12 @@ mod update_stop_tests {
             assert_eq!(link.restart_keeper(), Ok(()));
             assert_eq!(*ops.lock().unwrap(), [sent]);
             assert!(!link.shutting_down(), "the window stopped attaching, so no keeper of its build would start");
-            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 
     #[test]
     fn quitting_under_a_keeper_only_detaches_asking_the_keeper_nothing_and_waiting_for_nothing() {
-        let dir = scratch("detach");
+        let dir = temp_dir("detach");
         let sock = dir.join("keeper.sock");
         let listener = UnixListener::bind(&sock).unwrap();
         let answering = std::thread::spawn(move || {
@@ -724,31 +713,28 @@ mod update_stop_tests {
         listener.set_nonblocking(true).unwrap();
         assert!(listener.accept().is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock), "the quit asked the keeper something");
         assert!(link.shutting_down(), "the window would attach again behind the quit");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_quit_the_keeper_refuses_leaves_the_window_attaching() {
-        let dir = scratch("unreachable");
+        let dir = temp_dir("unreachable");
         let sock = stand_in_keeper(&dir, Takes::Refuses, Arc::default());
         let link = link_to(&sock);
         assert!(link.stop().is_err());
         assert!(!link.shutting_down(), "the window stopped attaching after a quit that did not happen");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_quit_with_the_keeper_already_gone_goes_on() {
-        let dir = scratch("gone");
+        let dir = temp_dir("gone");
         let link = link_to(&dir.join("keeper.sock"));
         assert_eq!(link.stop(), Ok(()));
         assert!(link.shutting_down(), "the window would start a keeper behind the quit");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_quit_during_the_stop_for_an_update_is_refused_and_the_relaunch_goes_on() {
-        let dir = scratch("quit");
+        let dir = temp_dir("quit");
         let ops = Arc::new(Mutex::new(Vec::new()));
         let sock = stand_in_keeper(&dir, Takes::StopsIn(1), ops.clone());
         let link = Arc::new(link_to(&sock));
@@ -763,6 +749,5 @@ mod update_stop_tests {
         assert_eq!(applying.join().unwrap(), Ok(()), "the relaunch was called off");
         assert!(link.shutting_down(), "the window would start a keeper of its own build behind the relaunch");
         assert_eq!(ops.lock().unwrap().iter().filter(|op| *op == "stop").count(), 0, "a plain stop went to a keeper on its way out");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -30,6 +30,9 @@ pub fn running_for() -> std::io::Result<std::time::Duration> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "how long this process has run is not read here"))
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+
 pub fn is_system_stop(sender: i32) -> bool {
     sender == 1
 }

@@ -426,13 +426,12 @@ mod windows_sound_tests {
 #[cfg(test)]
 mod report_page_tests {
     use super::{is_report_name, report_page};
+    use centralu_keeper_core::os::test_support::temp_dir;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
-    fn reports_folder(tag: &str) -> PathBuf {
-        let unique = format!("cc-report-page-{tag}-{}", std::process::id());
-        let reports = std::env::temp_dir().join(unique).join("Centralu").join("reports");
-        let _ = fs::remove_dir_all(&reports);
+    fn reports_folder(dir: &Path) -> PathBuf {
+        let reports = dir.join("Centralu").join("reports");
         fs::create_dir_all(&reports).unwrap();
         fs::canonicalize(&reports).unwrap()
     }
@@ -449,7 +448,8 @@ mod report_page_tests {
 
     #[test]
     fn opens_only_a_report_folders_own_page() {
-        let reports = reports_folder("only");
+        let dir = temp_dir("report-page");
+        let reports = reports_folder(&dir);
         let folder = reports.join("2026-12-15-sales");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("index.html"), "<p>hi</p>").unwrap();
@@ -470,13 +470,13 @@ mod report_page_tests {
         assert!(report_page(&no_page, &reports).is_err());
         fs::create_dir(no_page.join("index.html")).unwrap();
         assert!(report_page(&no_page, &reports).is_err());
-        let _ = fs::remove_dir_all(reports.parent().unwrap().parent().unwrap());
     }
 
     #[cfg(unix)]
     #[test]
     fn refuses_a_page_or_folder_that_is_a_link() {
-        let reports = reports_folder("link");
+        let dir = temp_dir("report-page");
+        let reports = reports_folder(&dir);
         let real = reports.parent().unwrap().join("real");
         fs::create_dir(&real).unwrap();
         fs::write(real.join("index.html"), "<p>hi</p>").unwrap();
@@ -488,6 +488,5 @@ mod report_page_tests {
         fs::create_dir(&folder).unwrap();
         std::os::unix::fs::symlink(real.join("index.html"), folder.join("index.html")).unwrap();
         assert!(report_page(&folder, &reports).is_err());
-        let _ = fs::remove_dir_all(reports.parent().unwrap().parent().unwrap());
     }
 }

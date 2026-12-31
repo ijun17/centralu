@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use centralu_keeper_core::os::test_support::{temp_dir, TempDir};
 use content_verify::{hex, remove_content, verify_in_place, TrustedKey, MANIFEST_NAME, SIGNATURE_NAME};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::json;
@@ -22,21 +23,6 @@ fn key() -> SigningKey {
 
 fn trusted(k: &SigningKey) -> TrustedKey {
     TrustedKey::from_raw("test", k.verifying_key().as_bytes()).unwrap()
-}
-
-struct Temp(PathBuf);
-impl Temp {
-    fn new(tag: &str) -> Temp {
-        Temp(centralu_keeper_core::keeper::test_support::temp_path(tag))
-    }
-    fn join(&self, p: &str) -> PathBuf {
-        self.0.join(p)
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = remove_content(&self.0);
-    }
 }
 
 fn write_content(dir: &Path, version: &str, min_shell: u64, files: &[(&str, Vec<u8>, bool)], k: &SigningKey) {
@@ -74,13 +60,13 @@ fn files(keeper: &str) -> Vec<(&'static str, Vec<u8>, bool)> {
 }
 
 struct Case {
-    t: Temp,
+    t: TempDir,
     k: SigningKey,
 }
 
 impl Case {
     fn new(tag: &str) -> Case {
-        let t = Temp::new(tag);
+        let t = temp_dir(tag);
         fs::create_dir_all(t.join("data")).unwrap();
         let k = key();
         write_content(&t.join("src"), "0.2.0", 1, &files(READY_KEEPER), &k);

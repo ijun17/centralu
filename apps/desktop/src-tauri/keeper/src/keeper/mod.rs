@@ -6,8 +6,6 @@ pub mod keys;
 pub mod window_peer;
 pub mod server;
 pub mod source;
-#[cfg(any(test, feature = "test-support"))]
-pub mod test_support;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
