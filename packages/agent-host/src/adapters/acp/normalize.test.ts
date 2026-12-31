@@ -104,6 +104,25 @@ describe('a message’s text', () => {
   })
 })
 
+describe('the title of a call', () => {
+  const titled = (u: Record<string, unknown>) => {
+    const [row] = new AcpNormalizer('s').update(frame({ sessionUpdate: 'tool_call', toolCallId: 'c', status: 'in_progress', ...u }))
+    return row?.type === 'tool_call' ? [row.summary.title, row.summary.paths] : null
+  }
+  const long = `/w/${'deep/'.repeat(60)}a.txt`
+
+  it.each(['read', 'edit', 'delete', 'move'])('of kind %s is its files, each whole, so that the window finds and links them (#3499)', (kind) => {
+    expect(titled({ kind, title: 'patch', rawInput: { x: 1 }, locations: [{ path: '/w/b.txt' }, { path: long }] })).toEqual([`/w/b.txt, ${long}`, ['/w/b.txt', long]])
+  })
+
+  it("of a search is what it looks for, not the folder its place names; a call that holds neither keeps the agent's own", () => {
+    expect(titled({ kind: 'search', title: 'grep', rawInput: { pattern: 'plover', path: 'src' }, locations: [{ path: '/w/src' }] })).toEqual(['plover', ['/w/src']])
+    expect(titled({ kind: 'edit', title: 'write', rawInput: { x: 1 } })).toEqual(['write', []])
+    expect(titled({ kind: 'search', title: 'Find it', rawInput: { pattern: ['a'] } })).toEqual(['Find it', []])
+    expect(titled({ kind: 'fetch', title: 'Get a page', rawInput: { url: 'https://example.com' }, locations: [{ path: '/w/page.html' }] })).toEqual(['Get a page', ['/w/page.html']])
+  })
+})
+
 describe('files an edit marks', () => {
   const edit = (n: AcpNormalizer) =>
     n.update(frame({ sessionUpdate: 'tool_call', toolCallId: 'e', title: 'Edit a.txt', kind: 'edit', status: 'pending', rawInput: { path: '/w/a.txt' }, locations: [{ path: '/w/a.txt' }] }))

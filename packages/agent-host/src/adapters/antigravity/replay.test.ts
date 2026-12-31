@@ -52,9 +52,10 @@ describe('Antigravity 1.6.5, replayed', () => {
     const { events } = await replay('permissions')
     expect(of(events, 'tool_call').map((c) => [c.summary.tool, c.summary.title])).toEqual([
       ['Bash', 'echo hello-from-shell'],
-      ['Edit', 'File notes.txt'],
-      ['Read', expect.stringContaining('secret.txt')],
+      ['Edit', '<cwd>/notes.txt'],
+      ['Read', '<cwd>-outside/secret.txt'],
     ])
+    expect(of(events, 'tool_call').map((c) => c.summary.paths)).toEqual([[], ['<cwd>/notes.txt'], ['<cwd>-outside/secret.txt']])
     expect(of(events, 'tool_call').map((c) => c.input)).toMatchObject([{ command: 'echo hello-from-shell' }, { file_path: expect.stringContaining('notes.txt'), content: 'edited\n' }, { file_path: expect.stringContaining('secret.txt') }])
     expect(rows(events).map(([, ok]) => ok)).toEqual([true, true, true])
     expect(of(events, 'context_update').at(-1)).toMatchObject({ exactness: 'exact' })
@@ -156,6 +157,44 @@ describe('Antigravity 1.6.5, replayed', () => {
     expect(created).toMatchObject({ _meta: { antigravity: { eagerMcpServers: ['centralu'], systemPrompt: { append: expect.stringContaining('You are running inside Centralu') } } } })
     const apps = await replay('centralu-miniapp')
     expect(of(apps.events, 'tool_call').map((c) => c.summary.centralu?.app ?? c.summary.centralu?.tool)).toEqual(['mail', 'sessions', 'weather', 'weather'])
+  })
+
+  const QUOTA = 'You have exhausted your quota on this model.'
+  const CREDITS = 'Your AI credits balance is too low to continue.'
+  const limited = async (from: string, to: string) => {
+    const recorded = recording('usage-limit')
+    const { events, state } = await replay('usage-limit', { ...recorded, frames: JSON.parse(JSON.stringify(recorded.frames).replace(JSON.stringify(from).slice(1, -1), JSON.stringify(to).slice(1, -1))) })
+    expect(state.problems).toEqual([])
+    return { texts: of(events, 'message_delta').map((e) => e.text), errors: of(events, 'error').map((e) => e.error), ends: of(events, 'turn_complete').length }
+  }
+
+  it('usage-limit: a turn that ends on one of the two sentences the program has for it stopped at a limit, as in the other agents (#2480)', async () => {
+    const at = (words: string, data: object) => ({ texts: [], errors: [{ code: 'internal', message: `Antigravity: ${words}`, retryable: true, data }], ends: 0 })
+    expect(await limited(QUOTA, QUOTA)).toEqual(at(QUOTA, { reason: 'usage_limit' }))
+    expect(await limited(QUOTA, CREDITS)).toEqual(at(CREDITS, { reason: 'usage_limit', credits: true }))
+  })
+
+  it.each([
+    ['another sentence', `\n⚠ ${QUOTA}\n`, '\n⚠ The server is on fire.\n'],
+    ['the sentence without its frame', `\n⚠ ${QUOTA}\n`, QUOTA],
+    ['the sentence within more words', `\n⚠ ${QUOTA}\n`, `It says:\n⚠ ${QUOTA}\n`],
+  ])('usage-limit: %s is a reply', async (_, from, to) => {
+    expect(await limited(from, to)).toEqual({ texts: [to], errors: [], ends: 1 })
+  })
+
+  it('usage-limit: the sentence is a reply when more follows it, and in a turn the person stopped', async () => {
+    const recorded = recording('usage-limit')
+    const said = recorded.frames.findIndex((f) => JSON.stringify(f).includes('exhausted your quota'))
+    const after = JSON.parse(JSON.stringify(recorded.frames[said]).replace(/"text":"[^"]*"/, '"text":"Going on."'))
+    for (const id of ['msg-1', 'msg-2']) {
+      const next = JSON.parse(JSON.stringify(after).replace('msg-1', id))
+      const { events } = await replay('usage-limit', { ...recorded, frames: [...recorded.frames.slice(0, said + 1), next, ...recorded.frames.slice(said + 1)] })
+      expect(of(events, 'message_delta').map((e) => e.text).join('')).toBe(`\n⚠ ${QUOTA}\nGoing on.`)
+      expect([of(events, 'error'), of(events, 'turn_complete').length]).toEqual([[], 1])
+    }
+    const stopped = JSON.parse(JSON.stringify(recorded.frames).replace('end_turn', 'cancelled'))
+    const { events } = await replay('usage-limit', { ...recorded, frames: stopped })
+    expect([of(events, 'error'), of(events, 'message_delta').map((e) => e.text)]).toEqual([[], [`\n⚠ ${QUOTA}\n`]])
   })
 
   it('signed-out: a start is refused with how to sign in', async () => {

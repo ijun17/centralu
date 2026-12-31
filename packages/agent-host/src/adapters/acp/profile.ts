@@ -1,5 +1,5 @@
-import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor } from '@cc/protocol'
-import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
+import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
+import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
 import type { UsageLimit } from '../usage-limit.js'
@@ -35,7 +35,7 @@ export type AcpProfile = {
   installedVersion(): Promise<string | null>
   update?(run: UpdateRun): Promise<string | null>
   readonly npm?: NpmCli
-  listUsage?(): Promise<LimitsAnswer>
+  listUsage?(): Promise<UsageSnapshot>
   readonly usageReadStartsAProcess?: true
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
   readonly takesCompactPoint?: true
@@ -56,6 +56,8 @@ export function launchedIn(launch: Pick<AgentSpawnSpec, 'command' | 'args'> & { 
 }
 
 export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
+
+export type LimitSaid = { words: string; limit: UsageLimit }
 
 export type AcpQuestions = { callId: string; questions: Question[]; reply(answers: QuestionAnswer[] | null): unknown }
 
@@ -90,6 +92,7 @@ export type AcpToolShape = {
   readonly joinedPromptTakesOver?: true
   readonly listPartial?: (page: unknown) => boolean
   failureOf?(err: RpcError): TurnFailure | null
+  limitSaid?(text: string): LimitSaid | null
   readonly ownNotifications?: readonly string[]
   readonly acceptedRequests?: Readonly<Record<string, unknown>>
   readonly ownRequests?: Readonly<Record<string, string>>

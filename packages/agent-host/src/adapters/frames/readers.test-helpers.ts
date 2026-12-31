@@ -13,7 +13,7 @@ export type Frame = Record<string, unknown>
 type ReadFrames = (frames: readonly Frame[]) => NormalizedEvent[]
 
 const acp = (shape: AcpToolShape): ReadFrames => (frames) => {
-  const n = new AcpNormalizer('s', shape.mcpCallOf)
+  const n = new AcpNormalizer('s', shape)
   return frames.flatMap((f) => {
     const u = SessionUpdate.safeParse((f.params as { update?: unknown } | undefined)?.update)
     return u.success ? n.update(u.data.sessionUpdate === 'tool_call' || u.data.sessionUpdate === 'tool_call_update' ? readToolCall(shape, u.data) : u.data) : []

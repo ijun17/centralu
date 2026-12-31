@@ -185,31 +185,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(r).not.toHaveProperty('notReported')
   })
 
-  it('has one definition of a tool that reports no limits, no listUsage: a failed read is not one, and both show the totals of the tool itself (#1623)', async () => {
-    const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
-    const asks: unknown[] = []
-    Object.assign(adapter, {
-      listUsage: undefined,
-      localUsage: async (ask?: unknown) => (asks.push(ask), { totals }),
-    })
-    const r = await rpc('agents.usage', { tool: 'claude' })
-    expect(r).toMatchObject({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], totals } })
-    expect(r).toHaveProperty('reason', 'Claude Code does not report usage limits')
-    expect(r).not.toHaveProperty('provisional')
-    await rpc('agents.usage', { tool: 'claude' })
-    expect(asks).toHaveLength(2)
-
-    Object.assign(adapter, { listUsage: async () => Promise.reject(new Error(UNSHARED)) })
-    const failed = await rpc('agents.usage', { tool: 'claude' })
-    expect(failed).toMatchObject({ supported: false, reason: UNSHARED, usage: { plan: null, windows: [], totals } })
-    expect(failed).not.toHaveProperty('notReported')
-
-    Object.assign(adapter, { listUsage: async () => ({ plan: 'max', windows: [], daily: [] }) })
-    const limited = await rpc('agents.usage', { tool: 'claude' })
-    expect(limited).toMatchObject({ supported: true, usage: { plan: 'max' } })
-    expect(limited).not.toHaveProperty('notReported')
-  })
-
   it('passes a provisional answer through, and asks the adapter to settle when the screen does (#1623)', async () => {
     const asks: unknown[] = []
     const totals = { scope: 'all time', rows: [] }

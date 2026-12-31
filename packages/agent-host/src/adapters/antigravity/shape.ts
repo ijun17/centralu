@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Os } from '../../os/port.js'
 import { asObj, filled, jsonObject } from '../../kernel/json-value.js'
-import type { AcpQuestions } from '../acp/profile.js'
+import type { AcpQuestions, LimitSaid } from '../acp/profile.js'
 import { blockText, type ToolCallFields } from '../acp/wire.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import type { McpCall } from '../tool-titles.js'
@@ -37,6 +37,13 @@ export function agyMcpCall(call: ToolCallFields): McpCall | null {
 export const agyChildPrompt = (call: ToolCallFields): unknown => (call.kind === 'agent' ? asObj(call.rawInput).Prompt : null)
 
 export const agyChildOfStep = (call: ToolCallFields): string | null => /^([^:]+):/.exec(call.toolCallId)?.[1] ?? null
+
+const LIMITS: LimitSaid[] = [
+  { words: 'You have exhausted your quota on this model.', limit: { reason: 'usage_limit' } },
+  { words: 'Your AI credits balance is too low to continue.', limit: { reason: 'usage_limit', credits: true } },
+]
+
+export const agyLimit = (text: string): LimitSaid | null => LIMITS.find((l) => text === `\n⚠ ${l.words}\n`) ?? null
 
 const KEPT_PICTURE = /^\[Resource offloaded to (file:\/\/\/(?!\/).+\/\.system_generated\/steps\/\d+\/media_\d+\.\w+)\]$/gm
 

@@ -15,7 +15,7 @@ export class ReplayedHistory {
   private agent: { text: string; id: string | undefined } = { text: '', id: undefined }
 
   constructor(private readonly shape?: Pick<AcpToolShape, 'readCall' | 'mcpCallOf'>) {
-    this.normalizer = new AcpNormalizer(HISTORY_SESSION, shape?.mcpCallOf)
+    this.normalizer = new AcpNormalizer(HISTORY_SESSION, shape)
   }
 
   add(u: SessionUpdate): void {

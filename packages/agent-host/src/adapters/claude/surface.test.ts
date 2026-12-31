@@ -69,7 +69,7 @@ describe('what the Claude adapter writes down', () => {
     for (const l of CLAUDE_LIMITATIONS.filter((x) => x.treatment === 'dropped')) expect(CLAUDE_KNOWN_TYPES.has(l.name), l.name).toBe(false)
   })
 
-  it('every limitation on a name offered when measured is still offered by the reviewed baseline', () => {
+  it('every limitation on a name offered when measured is still offered by the recorded surface', () => {
     const stale = compareSurface(SURFACE_BASELINE, CLAUDE_LIMITATIONS).filter((f) => f.sort === 'stale')
     expect(stale).toEqual([])
   })

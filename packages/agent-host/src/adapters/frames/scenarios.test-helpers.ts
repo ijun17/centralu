@@ -817,6 +817,21 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'search',
+    tools: ['opencode'],
+    async run(d) {
+      d.seed({ 'notes.txt': 'The bird is a plover.\n' })
+      await turn(d, 'With your own tools, not the shell: search the files here for the word plover, then find every file named *.txt, then read this folder. Then say done.')
+    },
+  },
+  {
+    name: 'usage-limit',
+    tools: ['antigravity'],
+    async run(d) {
+      await turn(d, 'Reply with exactly: ok')
+    },
+  },
+  {
     name: 'compact',
     tools: ANY_TOOL,
     async run(d) {

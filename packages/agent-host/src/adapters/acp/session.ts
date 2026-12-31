@@ -195,7 +195,7 @@ class AcpWire implements ToolWire {
     private readonly deps: AcpSessionDeps,
   ) {
     this.label = deps.label
-    this.normalizer = new AcpNormalizer(opts.sessionId, deps.shape?.mcpCallOf)
+    this.normalizer = new AcpNormalizer(opts.sessionId, deps.shape)
     this.children = new ChildSessions(opts.sessionId, deps.shape)
     this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
   }
@@ -530,8 +530,10 @@ class AcpWire implements ToolWire {
         return limitEnding(this.label, 'the reply reached its length limit')
       case 'max_turn_requests':
         return limitEnding(this.label, 'the turn reached its limit of steps')
-      default:
-        return { how: 'complete' }
+      default: {
+        const said = this.normalizer.takeLimit()
+        return said ? { how: 'failed', error: { code: 'internal', message: `${this.label}: ${said.words}`, retryable: true, data: said.limit }, inputError: null } : { how: 'complete' }
+      }
     }
   }
 
