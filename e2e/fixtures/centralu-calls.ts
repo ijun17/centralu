@@ -93,7 +93,7 @@ export function centraluCallTests(): void {
       expect(await card.getByTestId('tool-card-title').evaluate(cut)).toBe(true)
       await expect(card.getByTestId('tool-card-input')).toHaveCount(0)
       await card.getByTestId('tool-card-toggle').click()
-      const input = card.getByTestId('tool-card-input').locator('pre')
+      const input = card.getByTestId('tool-card-input').getByText(args)
       await expect(input).toHaveText(args)
       expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
       await expect(card.getByTestId('tool-card-output')).toHaveText('No item.')

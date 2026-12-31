@@ -139,7 +139,7 @@ export class RunRow {
   }
 }
 
-function maskedJson(value: unknown, redact: (t: string) => string): string {
+export function maskedJson(value: unknown, redact: (t: string) => string): string {
   return redact(JSON.stringify(maskStrings(value, redact)) ?? 'null')
 }
 

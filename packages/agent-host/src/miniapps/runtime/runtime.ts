@@ -15,7 +15,7 @@ import { ErrorLog } from './error-log.js'
 import { MiniappUnavailableError } from '../rules/unavailable.js'
 import type { HeldErrorBundle, NewError } from './errors.js'
 import { scanProject } from '../found/discovery.js'
-import { announcingLedger, type MiniappRunListed } from '../rules/runs.js'
+import { announcingLedger, maskedJson, type MiniappRunListed } from '../rules/runs.js'
 import { SecretStore } from '../process/secrets.js'
 import { MiniappStartEnv } from './miniapp-start-env.js'
 import { MiniappResourceReads } from './miniapp-resources.js'
@@ -362,6 +362,10 @@ export class Miniapps {
 
   sweepCarryLeftovers(): void {
     sweepCarryLeftovers(this.deps.dataRoot)
+  }
+
+  maskedInput(input: unknown): string {
+    return maskedJson(input, this.secrets.redactAll())
   }
 
   setSecret(ref: MiniappRef, name: string, value: string | null): void {

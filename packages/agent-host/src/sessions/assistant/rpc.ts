@@ -80,7 +80,7 @@ export const DECLARATIONS: readonly Declaration<AssistantContext>[] = [
     handler: async (_p: unknown, { assistantSlot }) => assistantSlot.assistantPeek(),
   }),
   declare('assistant.configure', {
-    rights: 'everyday',
+    rights: 'window',
     route: HUB,
     handler: async (p, { assistantSlot }) => ack(assistantSlot.configureAssistant(p.tool)),
   }),

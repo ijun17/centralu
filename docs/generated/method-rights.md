@@ -47,7 +47,6 @@ With the limited credential: runs.
 - `apps.runs`
 - `apps.usage`
 - `apps.versions`
-- `assistant.configure`
 - `assistant.get`
 - `assistant.peek`
 - `attachments.save`
@@ -202,6 +201,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `apps.viewDocument`
 - `apps.viewFrame`
 - `apps.viewMessage`
+- `assistant.configure`
 - `grid.set`
 - `host.devServer`
 - `host.systemEnding`
@@ -210,6 +210,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.inbox`
 - `mail.peek`
 - `mail.read`
+- `messages.toolInput`
 - `programs.allow`
 - `programs.list`
 - `programs.revoke`

@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { pixel } from './fixtures/app-theme.js'
+import { appScreenHtml } from './fixtures/app-views.js'
 import { setup as controlSetup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 import { setup } from './fixtures/project-screen.js'
@@ -186,4 +188,39 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   expect(await overflow(table)).toBe('hidden')
   await table.hover()
   await expect.poll(() => overflow(table)).toBe('auto')
+})
+
+async function openTemplate(page: Page, body: string) {
+  await page.setViewportSize({ width: 400, height: 400 })
+  const template = new URL('../packages/agent-host/app-template/', import.meta.url)
+  await page.setContent(appScreenHtml(template, { '{{MINIAPP_ID}}': 'counter', '{{MINIAPP_NAME}}': 'Counter' }))
+  await page.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), body)
+}
+
+async function showsOnThumbAndAfterScroll(page: Page, right: number, top: number) {
+  const atThumb = async () => (await pixel(page, right - 5, top + 40)).join()
+  await page.mouse.move(150, 250)
+  const hidden = await atThumb()
+  await page.mouse.move(160, 250)
+  expect(await atThumb()).toBe(hidden)
+
+  await page.mouse.move(right - 5, top + 30)
+  await expect.poll(atThumb).not.toBe(hidden)
+  await page.mouse.move(150, 250)
+  await expect.poll(atThumb).toBe(hidden)
+
+  await page.mouse.wheel(0, 20)
+  await expect.poll(atThumb).not.toBe(hidden)
+  await expect.poll(atThumb).toBe(hidden)
+}
+
+test("the mini app template's bar in a scroller: hidden at rest and over the content, shown on its thumb, and for a moment after a scroll (#2862)", async ({ page }) => {
+  await openTemplate(page, '<div style="position:fixed;left:0;top:100px;width:300px;height:250px;overflow:auto"><div style="height:800px"></div></div>')
+  await showsOnThumbAndAfterScroll(page, 300, 100)
+})
+
+test("the mini app template's bar of the page itself does the same (#2862)", async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit' && process.platform === 'linux', 'headless WebKit on Linux draws no bar of the page itself')
+  await openTemplate(page, '<div style="height:1600px"></div>')
+  await showsOnThumbAndAfterScroll(page, 400, 0)
 })

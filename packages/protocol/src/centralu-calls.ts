@@ -45,6 +45,11 @@ export function centraluCallTitle(
   return s.title.startsWith(codexName) ? s.title.slice(codexName.length).trim() : s.title
 }
 
+export function titleHoldsInput(s: Pick<ToolSummary, 'tool' | 'title'>): boolean {
+  const cutArguments = s.title.includes(`: ${s.tool} {`) && s.title.endsWith('…}')
+  return s.title !== s.tool && !cutArguments
+}
+
 export function toolCallLine(s: Pick<ToolSummary, 'tool' | 'title' | 'centralu'>): string {
   const c = centraluCallOf(s)
   if (!c) return s.title
