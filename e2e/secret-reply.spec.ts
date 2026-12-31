@@ -129,9 +129,9 @@ test('A refused file sends no mail, a refused mail writes it again at the next t
   await replyBox(page).fill('Use it')
   const send = () => shell(page).getByTestId('mail-send').press('Enter')
 
-  await refuseSecrets(page, 'Box runs an older Centralu that cannot take a secret. Update it, then send again. Nothing was sent.')
+  await refuseSecrets(page, 'Box is not reachable right now')
   await send()
-  await expect(page.getByTestId('toast')).toContainText('Box runs an older Centralu')
+  await expect(page.getByTestId('toast')).toContainText('Box is not reachable right now')
   await expect(replyBox(page)).toHaveValue('Use it')
   await expect(mark(page)).toHaveCount(1)
   expect(await answerTo(page, ask)).toBeUndefined()
@@ -151,9 +151,9 @@ test('A refused file sends no mail, a refused mail writes it again at the next t
   await expect(mark(page)).toHaveCount(1)
   expect(await saved(page)).toHaveLength(1)
 
-  await refuseSecrets(page, 'This Centralu host is older than the window and cannot take a secret.')
+  await refuseSecrets(page, 'Centralu is not connected right now, and a secret does not wait for it.')
   await send()
-  await expect(page.getByTestId('toast')).toContainText('older than the window')
+  await expect(page.getByTestId('toast')).toContainText('a secret does not wait for it')
   await expect(mark(page)).toHaveCount(1)
   expect(await answerTo(page, ask)).toBeUndefined()
 

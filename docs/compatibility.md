@@ -62,10 +62,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   nothing else, and the start is refused with the way to update it. `places.make`, and `fromHub` on
   `agents.createSession`, serve hubs from before it and go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
   `links/links-start-agent.test.ts`.
-- **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
-  `takesSignInKey`**, from the window and from a hub on its link to
-  a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
-  `links/links-lifecycle.test.ts`, `e2e/secret-host.spec.ts`.
+- **`takesSecrets: true` and `takesSignInKey: true` in `hello_ok`** are sent for windows and hubs up to
+  0.1.0-beta.136, which send no secret and no API key without them. This build reads neither. Both go once
+  `MIN_SUPPORTED_VERSION` is a later build. Guard: `transport/server.test.ts`.
 - **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
   0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
   a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
