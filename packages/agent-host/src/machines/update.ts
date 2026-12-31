@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isLocalBuildVersion } from '@cc/protocol'
 import { removeAutostart } from './autostart.js'
 import { DATA_PS, DATA_SH, STEP, installRemote, readStep, type InstallOptions, type InstallResult, type InstalledVersion } from './install.js'
 import { VERSION_WORD } from '../links/registry.js'
@@ -255,6 +256,10 @@ export async function handOver(c: HostControl, runners: InstalledVersion[], p: O
   return { ...switchResult(s, machine, stoppedTurns), current: p.to, previous: p.keep }
 }
 
+export function wayBack(next: InstalledVersion, was: SwitchParams['was']): InstalledVersion | null {
+  return [was.current, was.previous].find((v) => v && v.version !== next.version && !isLocalBuildVersion(v.version)) ?? null
+}
+
 export type UpdateOptions = Omit<InstallOptions, 'exec' | 'spec' | 'target' | 'script' | 'onStep' | 'activate'>
 
 export async function updateRemote(c: HostControl, o: UpdateOptions): Promise<InstallResult> {
@@ -262,8 +267,7 @@ export async function updateRemote(c: HostControl, o: UpdateOptions): Promise<In
   const next = placed.installed
   if (!next) throw new Error(`Installing on ${c.target} answered without saying what it placed; the Centralu there may be too old to be updated from another computer`)
   const was = { current: placed.current ?? null, previous: placed.previous ?? null }
-  const keep = was.current && was.current.version !== next.version ? was.current : was.previous
-  return handOver(c, [next, ...(was.current ? [was.current] : [])], { to: next, keep, was, saveStore: false })
+  return handOver(c, [next, ...(was.current ? [was.current] : [])], { to: next, keep: wayBack(next, was), was, saveStore: false })
 }
 
 export function rollbackRemote(c: HostControl, there: { current: InstalledVersion; previous: InstalledVersion }): Promise<InstallResult> {

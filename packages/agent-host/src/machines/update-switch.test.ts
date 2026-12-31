@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hungHolderAlive, hungListening } from '../links/fake-registry.test-helpers.js'
-import { parseStopLine, readSwitchStatus, stopRemoteHost, type HostControl } from './update.js'
+import { parseStopLine, readSwitchStatus, stopRemoteHost, wayBack, type HostControl } from './update.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { handOverAnswered, NODE_V, updateOverFakeSsh } from './update.test-helpers.js'
 
@@ -17,6 +17,23 @@ describe('stopRemoteHost', () => {
   it('says what the serve there printed when it gave no stop line', async () => {
     const stop = stopRemoteHost({ exec: async () => ({ code: 2, stderr: 'unknown option for serve: --stop', stdout: '' }), spec: { shell: 'posix' }, target: 'box' }, { forUpdate: true })
     await expect(stop).rejects.toThrow('Stopping Centralu on box gave no answer: unknown option for serve: --stop')
+  })
+})
+
+describe('wayBack', () => {
+  const at = (version: string) => ({ version, node: NODE_V })
+  it.each([
+    { next: '9.9.0-beta.2', current: '9.9.0-beta.1', previous: '9.9.0-beta.0', back: '9.9.0-beta.1' },
+    { next: '9.9.0-beta.2', current: '9.9.0-beta.2', previous: '9.9.0-beta.1', back: '9.9.0-beta.1' },
+    { next: '9.9.0-beta.2', current: '9.9.0-beta.1.local.1', previous: '9.9.0-beta.1', back: '9.9.0-beta.1' },
+    { next: '9.9.0-beta.2', current: '9.9.0-beta.2.local.1', previous: '9.9.0-beta.2', back: null },
+    { next: '9.9.0-beta.2', current: '9.9.0-beta.1.local.1', previous: null, back: null },
+    { next: '9.9.0-beta.2', current: '9.9.0-beta.1.local.2', previous: '9.9.0-beta.1.local.1', back: null },
+    { next: '9.9.0-beta.2.local.2', current: '9.9.0-beta.2.local.1', previous: '9.9.0-beta.2', back: '9.9.0-beta.2' },
+    { next: '9.9.0-beta.2.local.1', current: '9.9.0-beta.2', previous: '9.9.0-beta.1', back: '9.9.0-beta.2' },
+    { next: '9.9.0-beta.2', current: null, previous: null, back: null },
+  ])('from $current over $previous to $next leads back to $back', ({ next, current, previous, back }) => {
+    expect(wayBack(at(next), { current: current ? at(current) : null, previous: previous ? at(previous) : null })).toEqual(back ? at(back) : null)
   })
 })
 

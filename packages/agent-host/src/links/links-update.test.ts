@@ -63,7 +63,7 @@ describe('machines.update through the link (#82)', () => {
     return p?.action ?? (p?.activate === false ? 'install_beside' : 'install')
   }
 
-  async function setup(o: { startsVersion: string; busy?: boolean; noActivity?: boolean; unmanaged?: boolean; oldVersion?: string; blind?: () => boolean; followMs?: number }) {
+  async function setup(o: { startsVersion: string; busy?: boolean; noActivity?: boolean; unmanaged?: boolean; oldVersion?: string; before?: string; blind?: () => boolean; followMs?: number }) {
     const OLD_VERSION = o.oldVersion ?? MIN_SUPPORTED_VERSION
     const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
@@ -101,7 +101,7 @@ describe('machines.update through the link (#82)', () => {
         case 'node':
           return out('CENTRALU-INSTALL node ok\n')
         case 'install_beside':
-          return out(done({ installed: next, current: o.unmanaged ? null : old, previous: null, removed: [], left: [] }))
+          return out(done({ installed: next, current: o.unmanaged ? null : old, previous: o.before ? { version: o.before, node: NODE } : null, removed: [], left: [] }))
         default:
           return out('')
       }
@@ -138,6 +138,11 @@ describe('machines.update through the link (#82)', () => {
     const r = await u.call('machines.rollback', { machineId: 'm1' })
     expect(r).toMatchObject({ current: { version: before } })
     await eventually(() => hub.links.list()[0]!.versions?.remote.version === before && status(hub) === 'connected')
+  })
+
+  it('leads back to the release a dev build was installed over, not to the dev build (#2215)', async () => {
+    const { u } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: `${MIN_SUPPORTED_VERSION}.local.1`, before: MIN_SUPPORTED_VERSION })
+    expect(await u.call('machines.update', { machineId: 'm1' })).toMatchObject({ current: { version: RELEASE }, previous: { version: MIN_SUPPORTED_VERSION } })
   })
 
   it('says how an update it could not follow ended, once, on the next reach of the machine', async () => {
