@@ -1,7 +1,7 @@
-import { displayName, sidebarProjectOf } from '@cc/protocol'
+import { displayName } from '@cc/protocol'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { find } from '../kernel/find.js'
-import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
+import { placesInto, projectKey, projectsToName, sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
 import { noProjectNamed } from './project-texts.js'
 import { notAskedWhy } from '../links/machine-reach.js'
 
@@ -11,29 +11,8 @@ export const LINES_PER_PROJECT = 8
 
 export type ListQuery = { words?: readonly string[]; project?: string; since?: number; lines?: number }
 
-const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
-
 const heading = (p: ProjectRow) =>
   [p.id ? projectLabel(p) : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${notAskedWhy(p.away)}` : null].filter(Boolean).join(' · ')
-
-function placesInto(projects: readonly ProjectRow[]): Map<string, string> {
-  const listed = new Set(projects.map((p) => projectKey(p.id, p.machine)))
-  const into = new Map<string, string>()
-  const firstPlaces = new Map<string, string>()
-  for (const p of projects) {
-    const own = projectKey(p.id, p.machine)
-    if (p.placeOf === undefined) continue
-    const drawn = sidebarProjectOf(own, projectKey(p.placeOf, null), (k) => listed.has(k))
-    const sameProject = projectKey(p.placeOf, p.machine)
-    const first = firstPlaces.get(sameProject)
-    if (drawn !== own) into.set(own, drawn)
-    else if (first) into.set(own, first)
-    else firstPlaces.set(sameProject, own)
-  }
-  return into
-}
-
-const headed = (projects: readonly ProjectRow[], into: ReadonlyMap<string, string>) => projects.filter((p) => !into.has(projectKey(p.id, p.machine)))
 
 export const namesProject = (p: ProjectRow, ref: string) => {
   const r = ref.trim().toLowerCase()
@@ -79,7 +58,7 @@ function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
 export function sidebarList(listedProjects: readonly ProjectRow[], sessions: readonly SidebarSession[], q: ListQuery, mine: string | null): string[] {
   const inProject = new Map<string, SidebarSession[]>()
   const into = placesInto(listedProjects)
-  const projects = headed(listedProjects, into)
+  const projects = projectsToName(listedProjects, into)
   const keys = new Map(projects.map((p) => [p, projectKey(p.id, p.machine)]))
   const known = new Set(keys.values())
   for (const listed of sessions) {
@@ -137,7 +116,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
 }
 
 export function headingProject(listed: readonly ProjectRow[], ref: string): ProjectRow | string {
-  const projects = headed(listed, placesInto(listed))
+  const projects = projectsToName(listed)
   const hits = projects.filter((p) => namesProject(p, ref))
   const [one] = hits
   if (one && hits.length === 1) return one
