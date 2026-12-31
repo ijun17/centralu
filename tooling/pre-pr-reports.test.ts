@@ -111,28 +111,6 @@ describe("what pre-pr reads in its tools' answers", () => {
     }
   }, 90_000 * SLOW)
 
-  it('ends a real vitest run at the first passing test that is not known, the rest left pending', () => {
-    const dir = tempDir('cc-prepr-stop-')
-    try {
-      symlinkSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules'), join(dir, 'node_modules'), 'junction')
-      const later = Array.from({ length: 5 }, (_, i) => `  it('later ${i}', async () => { await new Promise((r) => setTimeout(r, 500)); expect(1).toBe(2) })`)
-      writeFileSync(
-        join(dir, 'stop.test.ts'),
-        ["import { describe, expect, it } from 'vitest'", "describe('g', () => {", "  it('known', () => expect(1).toBe(1))", "  it('new', () => expect(1).toBe(1))", ...later, '})', ''].join('\n'),
-      )
-      const r = realRunners.vitest(dir, ['stop.test.ts'], { timeoutMs: 60_000 * SLOW, known: [{ file: 'stop.test.ts', name: 'g > known' }] })
-      const status = Object.fromEntries(vitestTests(r.report, dir).map((t: { name: string; status: string }) => [t.name, t.status]))
-      expect(status['g > known']).toBe('passed')
-      expect(status['g > new']).toBe('passed')
-      expect(Object.values(status).filter((v) => v === 'pending').length).toBeGreaterThanOrEqual(3)
-      const all = realRunners.vitest(dir, ['stop.test.ts'], { timeoutMs: 60_000 * SLOW })
-      expect(vitestTests(all.report, dir).filter((t: { status: string }) => t.status === 'pending')).toEqual([])
-    } finally {
-      unlinkLinks(dir)
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }, 90_000 * SLOW)
-
   it('reads how long the slowest of some files of a report took on its own, not the span the shared pass took around them', () => {
     const root = join(tmpdir(), 'r')
     const report = { testResults: [{ name: join(root, 'a.test.ts'), startTime: 1000, endTime: 5000 }, { name: join(root, 'b.test.ts'), startTime: 38_000, endTime: 45_000 }, { name: join(root, 'c.test.ts'), startTime: 0, endTime: 50_000 }] }

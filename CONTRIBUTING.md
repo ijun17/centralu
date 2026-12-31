@@ -476,8 +476,8 @@ not run; it prints each step's time as it goes. In that order:
   the same pull request. The thresholds are constants in `scripts/quality.mjs`; a raise exempts `quality-baseline` with the
   reason in **Verified**, and `quality` stays on for the rest; `pnpm quality --baseline` / `--tighten` / `--reuse-index` do the rest.
 - `revert`: each new or changed test file, run with every other change of the pull request reverted to its
-  base: a new test that passes there protects nothing, and is reported. The run stops at the first such test (one more
-  may finish with it). A test the base's file had skipped (`skip`, `todo`, `skipIf`) counts as there, so un-skipping one is not reported.
+  base: a new test that passes there protects nothing, and is reported. One run names all of them. A test the
+  base's file had skipped (`skip`, `todo`, `skipIf`) counts as there, so un-skipping one is not reported.
   A file under `e2e/` that a changed test outside `e2e/` reaches through imports, at any depth, is reverted too: there it is the
   code under test. A changed test file whose base version does not load with the rest reverted (it needs a test helper your branch
   changed) is left out, with a warning: which of its tests are new cannot be told, and **Verified** says how many were not judged;
