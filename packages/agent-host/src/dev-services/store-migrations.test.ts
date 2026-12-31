@@ -247,12 +247,12 @@ describe('an open that migrates says so on stderr, so a long one does not look f
     expect(migratedLines(said)).toEqual([`[store] migrated v38 → v${KNOWN} (${KNOWN - 38} steps, 0ms)`])
   })
 
-  it('names the steps a host swap left for later among them', () => {
+  it('names the steps left for later among them', () => {
     const file = currentStore([40, 56])
     leftBySwap(file, '[40,56]')
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     new Store(file).close()
-    expect(migratedLines(said)).toEqual([`[store] migrated v${KNOWN} → v${KNOWN} (2 steps, v40 v56 left by a swap, 0ms)`])
+    expect(migratedLines(said)).toEqual([`[store] migrated v${KNOWN} → v${KNOWN} (2 steps, v40 v56 left for later, 0ms)`])
   })
 })

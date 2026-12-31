@@ -9,11 +9,12 @@ export interface MigrationStep {
   breaksOlderReaders: boolean
   minReader?: number
   heavy?: true
-  run: () => void
+  run: () => void | 'later'
 }
 
 export interface MigrationHost {
   getDb(): Database.Database
+  freeDisk(): number | null
   vacuumAfterStep(report?: (done: VacuumDone) => void): void
 }
 
@@ -22,6 +23,10 @@ export abstract class MigrationRange {
 
   protected get db(): Database.Database {
     return this.host.getDb()
+  }
+
+  protected freeDisk(): number | null {
+    return this.host.freeDisk()
   }
 
   protected vacuumAfterStep(report?: (done: VacuumDone) => void): void {

@@ -10,7 +10,7 @@ import { HUB_SELF_KEY } from './store-keys.js'
 import { placeKey } from './projects.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
 import type { ProjectRootsSignal } from './projects.js'
-import { inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
+import { HELD_BYTES, inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
 
 export type TrashRecord = {
   projectId: string | null
@@ -55,8 +55,8 @@ function keptSize(json: string | null, range: SeqRange): HeldSize | null {
 
 const CONVERSATION_GOES = `CASE WHEN json_valid(trash) THEN json_extract(trash, '$.removeExternal') IS 1 ELSE 0 END`
 const SEQ_RANGE = `(SELECT MIN(seq) FROM messages WHERE session_id = s.id) as firstSeq, (SELECT MAX(seq) FROM messages WHERE session_id = s.id) as lastSeq`
-const CONVERSATION = { table: 'messages', where: 'session_id = ?', order: ['seq'] } as const
-const SUBAGENT_STEPS = { table: 'subagent_messages', where: 'session_id = ?', order: ['parent_call_id', 'seq'] } as const
+const CONVERSATION = { table: 'messages', held: HELD_BYTES, where: 'session_id = ?', order: ['seq'] } as const
+const SUBAGENT_STEPS = { table: 'subagent_messages', held: HELD_BYTES, where: 'session_id = ?', order: ['parent_call_id', 'seq'] } as const
 
 export class TrashRecords {
   constructor(

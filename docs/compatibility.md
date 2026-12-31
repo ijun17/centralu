@@ -155,9 +155,10 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    transaction; a new store's schema and all its steps commit in one. A `VACUUM` is queued for after the commit
    (`vacuumAfterStep`). A new step that reads, rewrites or re-indexes every message, or vacuums, is marked
    `heavy: true`. Guard: `store-migrations.test.ts`.
-7. **A step a host swap once left for later runs after the newer steps.** An open that finds it in
+7. **A step left for later runs after the newer steps.** Step 95 leaves itself for later while the disk has no room to
+   rewrite the tool outputs, and a host swap once left others. An open that finds a step in
    `app_settings.deferred_migrations` runs it then, so a new step must leave every older heavy or breaking step correct
-   when it runs afterwards. Nothing adds to that list now. Guard: `store-migrations.test.ts`.
+   when it runs afterwards. Guard: `store-migrations.test.ts`, `store-step-95.test.ts`.
 8. **The step number comes from your brief**, or ask the Assistant, which assigns them: the next integer after the
    last. Guard: pre-pr `store-step`; `store-min-reader.test.ts` checks the steps run from the oldest store with no gap.
 9. **The oldest store is version 27** (`OLDEST_STORE`): a new store starts from it, and a store below it, or one with
@@ -180,6 +181,9 @@ processes):
 - Read stored JSON with the helpers in `packages/agent-host/src/kernel/json.ts`, and write a list back with
   `SettingsRecords.list`, which keeps the elements this build cannot read. Guard: `json.test.ts`,
   `store-unreadable-rows.test.ts`.
+- **The output of a tool call** is the `summary` in the row's payload followed by its `output` column, compressed with
+  brotli; an empty column means nothing follows. A payload with an `output` of its own holds the whole one, and the column
+  does not count: an older build writes the payload alone. Guard: `store-step-95.test.ts`.
 - **A new settings field goes at the top level of its record**, never inside a nested object: an older build writes a
   nested object back with only the fields it knows. Guard: `ui-preferences.test.ts`.
 - **A stored sidebar layout is read again by the window that draws it** (`readSidebarLayout`). One it cannot read gives the

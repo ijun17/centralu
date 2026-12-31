@@ -1,7 +1,7 @@
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import { stampAfter } from './archive-stamp.js'
-import { inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
+import { HELD_BYTES, inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
 
 export type SubagentStepsRow = {
   sessionId: string
@@ -16,8 +16,8 @@ export type SubagentStepsRow = {
 
 export type TrashedSubagentStepsRow = SubagentStepsRow & { deletedAt: number }
 
-const LIVE_STEPS = { state: 'trashed_at IS NULL', table: 'subagent_messages', where: 'session_id = ? AND trashed_at IS NULL', order: ['parent_call_id', 'rowid'] } as const
-const TRASHED_STEPS = { state: 'trashed_at IS NOT NULL', table: 'subagent_messages', where: 'session_id = ? AND trashed_at IS NOT NULL', order: ['trashed_at', 'parent_call_id', 'rowid'] } as const
+const LIVE_STEPS = { state: 'trashed_at IS NULL', table: 'subagent_messages', held: HELD_BYTES, where: 'session_id = ? AND trashed_at IS NULL', order: ['parent_call_id', 'rowid'] } as const
+const TRASHED_STEPS = { state: 'trashed_at IS NOT NULL', table: 'subagent_messages', held: HELD_BYTES, where: 'session_id = ? AND trashed_at IS NOT NULL', order: ['trashed_at', 'parent_call_id', 'rowid'] } as const
 
 export class SubagentStepRecords {
   private lastMovedAt = 0
@@ -92,7 +92,7 @@ export class SubagentStepRecords {
     const at = Math.max(stampAfter(this.lastMovedAt, now), (prev ?? 0) + 1)
     this.lastMovedAt = at
     const pick = this.db.prepare<unknown[], { rowid: number; bytes: number }>(
-      `SELECT rowid, octet_length(payload) as bytes FROM subagent_messages
+      `SELECT rowid, ${HELD_BYTES} as bytes FROM subagent_messages
         WHERE session_id = ? AND trashed_at IS NULL AND rowid <= ? LIMIT ?`,
     )
     const mark = this.db.prepare(`UPDATE subagent_messages SET trashed_at = ? WHERE rowid = ?`)

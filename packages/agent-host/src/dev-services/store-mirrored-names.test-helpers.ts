@@ -8,6 +8,7 @@ import { MIRRORED_SETTING_KEYS } from './store/migrations/v86.js'
 import { keepOldRun } from './store/kept-runs.test-helpers.js'
 
 const FIRST_WRITING_NEW_NAMES = 87
+const FIRST_WITHOUT_OUTPUTS_ASIDE = 94
 
 let newest = Number.POSITIVE_INFINITY
 
@@ -33,6 +34,12 @@ export class Build extends Store {
     Object.assign(this.db, { prepare: (sql: string) => prepare(oldSql(sql)) })
   }
 
+  takeOutputsAside(): void {
+    for (const table of ['messages', 'subagent_messages']) {
+      if (!this.raw.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = 'output'`).get(table)) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN output BLOB`)
+    }
+  }
+
   keyOf(key: string): string {
     const [old, name] = MIRRORED_SETTING_KEYS.find(([, to]) => key.startsWith(to)) ?? ['', '']
     return this.oldNames ? old + key.slice(name.length) : key
@@ -53,6 +60,7 @@ export function open(version: number, file?: string): Build {
     stores.push(s)
     s.plain = s.raw.prepare.bind(s.raw)
     if (version < FIRST_WRITING_NEW_NAMES) s.writeOldNames()
+    if (version < FIRST_WITHOUT_OUTPUTS_ASIDE) s.takeOutputsAside()
     return s
   } finally {
     newest = Number.POSITIVE_INFINITY

@@ -6,12 +6,16 @@ import { parseJson } from '../../kernel/json.js'
 import type { Os, SqliteReads } from '../../os/port.js'
 import { MAY_STOP } from '../../os/worker-reads.js'
 import { INDEXED_KINDS, indexedText } from './search-index.js'
+import { packOutput } from './tool-output.js'
 
 const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL)`
 
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
 const OPEN_CALL_ROWS = 600
+
+const PUT_MESSAGE = `INSERT INTO messages (session_id, seq, role, kind, payload, output, ts) VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind, payload = excluded.payload, output = excluded.output, ts = excluded.ts`
 
 type Place = { sessionId: string; seq: number }
 
@@ -43,11 +47,7 @@ export class MessageRecords {
   }
 
   appendMessages(msgs: StoredMessage[]): void {
-    const stmt = this.db.prepare(
-      `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind,
-         payload = excluded.payload, ts = excluded.ts`,
-    )
+    const stmt = this.db.prepare(PUT_MESSAGE)
     const rowidOf = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? AND seq = ?`)
     const fts = this.db.prepare(
       `INSERT OR REPLACE INTO messages_fts (rowid, body, session_id, seq) VALUES (?, ?, ?, ?)`,
@@ -55,8 +55,8 @@ export class MessageRecords {
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     const tx = this.db.transaction((rows: StoredMessage[]) => {
       for (const m of rows) {
-        const payload = JSON.stringify(m.payload)
-        stmt.run(m.sessionId, m.seq, m.role, m.kind, payload, m.ts)
+        const { payload, output } = packOutput(m.kind, m.payload)
+        stmt.run(m.sessionId, m.seq, m.role, m.kind, payload, output, m.ts)
         const body = indexedText(m.kind, payload)
         const rid = rowidOf.get(m.sessionId, m.seq)?.rowid
         if (rid === undefined) continue
@@ -155,13 +155,8 @@ export class MessageRecords {
   }
 
   upsertMessageNoIndex(m: StoredMessage): void {
-    this.db
-      .prepare(
-        `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind,
-           payload = excluded.payload, ts = excluded.ts`,
-      )
-      .run(m.sessionId, m.seq, m.role, m.kind, JSON.stringify(m.payload), m.ts)
+    const { payload, output } = packOutput(m.kind, m.payload)
+    this.db.prepare(PUT_MESSAGE).run(m.sessionId, m.seq, m.role, m.kind, payload, output, m.ts)
   }
 
   appendSubagentMessage(
@@ -169,15 +164,16 @@ export class MessageRecords {
     parentCallId: string,
     m: Pick<StoredMessage, 'role' | 'kind' | 'payload' | 'ts'>,
   ): number {
+    const { payload, output } = packOutput(m.kind, m.payload)
     const next = this.db.prepare<unknown[], { seq: number }>(
       `SELECT COALESCE(MAX(seq), 0) + 1 as seq FROM subagent_messages WHERE session_id = ? AND parent_call_id = ?`,
     )
     const put = this.db.prepare(
-      `INSERT INTO subagent_messages (session_id, parent_call_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO subagent_messages (session_id, parent_call_id, seq, role, kind, payload, output, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     return this.db.transaction((): number => {
       const { seq } = oneRow(next.get(sessionId, parentCallId))
-      put.run(sessionId, parentCallId, seq, m.role, m.kind, JSON.stringify(m.payload), m.ts)
+      put.run(sessionId, parentCallId, seq, m.role, m.kind, payload, output, m.ts)
       return seq
     })()
   }

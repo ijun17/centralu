@@ -24,19 +24,24 @@ const said = (sessionId: string, seq: number, text: string): StoredMessage => ({
 const step = (sessionId: string, call: string, text: string) =>
   s.messages.appendSubagentMessage(sessionId, call, { role: 'assistant', kind: 'text', payload: { type: 'message_delta', sessionId, role: 'assistant', text }, ts: 1 })
 
+const ran = (sessionId: string) => ({ role: 'system' as const, kind: 'tool_result' as const, payload: { type: 'tool_result', sessionId, callId: 'c', ok: true, summary: LONG.slice(0, 2_000), output: LONG }, ts: 1 })
+
 const filled = (id: string) => {
   session(id)
   s.messages.appendMessages([
-    said(id, 1, 'short'),
+    { sessionId: id, seq: 1, ...ran(id) },
     said(id, 2, LONG),
     { sessionId: id, seq: 3, role: 'system', kind: 'image', payload: { type: 'message_image', sessionId: id, mime: 'image/png', data: IMAGE }, ts: 3 },
     said(id, 4, '끝\u0000'),
   ])
-  for (const call of ['call-b', 'call-a']) for (const text of ['one', LONG, 'three']) step(id, call, text)
+  for (const call of ['call-b', 'call-a']) {
+    for (const text of ['one', LONG]) step(id, call, text)
+    s.messages.appendSubagentMessage(id, call, ran(id))
+  }
 }
 
 const castSum = (table: string, owner: string, id: string) =>
-  (db().prepare(`SELECT COUNT(*) as rows, COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) as bytes FROM ${table} WHERE ${owner} = ?`).get(id) as { rows: number; bytes: number })
+  (db().prepare(`SELECT COUNT(*) as rows, COALESCE(SUM(LENGTH(CAST(payload AS BLOB))${table.startsWith('miniapp') ? '' : ' + COALESCE(LENGTH(output), 0)'}), 0) as bytes FROM ${table} WHERE ${owner} = ?`).get(id) as { rows: number; bytes: number })
 const freshSum = (id: string) => {
   const messages = castSum('messages', 'session_id', id)
   return { messages: messages.rows, bytes: messages.bytes + castSum('subagent_messages', 'session_id', id).bytes }
@@ -240,7 +245,7 @@ describe('the size of an archived session', () => {
 describe('the size of subagent steps and of kept runs', () => {
   const stepsOf = (id: string, trashed: boolean) => {
     const { runs, steps, bytes } = db()
-      .prepare(`SELECT COUNT(DISTINCT parent_call_id) as runs, COUNT(*) as steps, SUM(LENGTH(CAST(payload AS BLOB))) as bytes FROM subagent_messages
+      .prepare(`SELECT COUNT(DISTINCT parent_call_id) as runs, COUNT(*) as steps, SUM(LENGTH(CAST(payload AS BLOB)) + COALESCE(LENGTH(output), 0)) as bytes FROM subagent_messages
                 WHERE session_id = ? AND trashed_at IS ${trashed ? 'NOT ' : ''}NULL`)
       .get(id) as { runs: number; steps: number; bytes: number }
     return { sessionId: id, runs, steps, bytes }

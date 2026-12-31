@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 92, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 95, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -260,6 +260,7 @@ erDiagram
     TEXT kind
     TEXT payload
     INTEGER ts
+    BLOB output
   }
   messages_fts {
     ANY body
@@ -408,6 +409,7 @@ erDiagram
     TEXT payload
     INTEGER ts
     INTEGER trashed_at
+    BLOB output
   }
   usage_buckets {
     INTEGER hour PK
@@ -835,6 +837,7 @@ Added in schema.sql.
 | `kind` | TEXT | no |  |  | schema.sql |
 | `payload` | TEXT | no |  |  | schema.sql |
 | `ts` | INTEGER | no |  |  | schema.sql |
+| `output` | BLOB | yes |  |  | v95 |
 
 Indexes:
 
@@ -1067,6 +1070,7 @@ Added in v41.
 | `payload` | TEXT | no |  |  | v41 |
 | `ts` | INTEGER | no |  |  | v41 |
 | `trashed_at` | INTEGER | yes |  |  | v58 |
+| `output` | BLOB | yes |  |  | v95 |
 
 Indexes:
 

@@ -56,9 +56,10 @@ export abstract class MigrationRunner extends ReaderGate {
           copied = true
         }
         work?.say('update', step.to)
-        floor = this.runStep(step, floor, () => {
+        floor = this.runStep(step, floor, (left) => {
           if (step.to > this.schemaVersion) this.db.pragma(`user_version = ${step.to}`)
-          if (deferred.delete(step.to)) this.writeDeferred([...deferred])
+          if (left) this.writeDeferred([...deferred.add(step.to)])
+          else if (deferred.delete(step.to)) this.writeDeferred([...deferred])
         })
       }
       this.afterCommit(() => {
@@ -72,7 +73,7 @@ export abstract class MigrationRunner extends ReaderGate {
     this.afterCommit(() => {
       if (this.migrationsRun === 0 || this.dbPath === ':memory:') return
       console.error(
-        `[store] migrated v${current} → v${this.schemaVersion} (${this.migrationsRun} steps${owed.length > 0 ? `, ${owed.map((v) => `v${v}`).join(' ')} left by a swap` : ''}, ${Date.now() - t0}ms)`,
+        `[store] migrated v${current} → v${this.schemaVersion} (${this.migrationsRun} steps${owed.length > 0 ? `, ${owed.map((v) => `v${v}`).join(' ')} left for later` : ''}, ${Date.now() - t0}ms)`,
       )
     })
     if (current > this.latestKnownVersion && this.dbPath !== ':memory:') {
@@ -83,12 +84,11 @@ export abstract class MigrationRunner extends ReaderGate {
     }
   }
 
-  private runStep(step: MigrationStep, floor: number, record: () => void): number {
+  private runStep(step: MigrationStep, floor: number, record: (left: boolean) => void): number {
     const raise = step.breaksOlderReaders && floorOfStep(step) > floor
     this.inOneCommit(() => {
       if (raise) this.writeMinReader(floorOfStep(step))
-      step.run()
-      record()
+      record(step.run() === 'later')
     })
     this.migrationsRun += 1
     return raise ? floorOfStep(step) : floor

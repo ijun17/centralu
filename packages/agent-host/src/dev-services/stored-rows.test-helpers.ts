@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import type { StoredMessage } from '@cc/protocol'
 import type { Store } from './store.js'
 import { readRows } from './store/messages.js'
+import { unpackOutput } from './store/tool-output.js'
 
 const dbOf = (store: Store) => (store as unknown as { db: Database.Database }).db
 
@@ -51,9 +52,12 @@ export function messageReads(reads: readonly Planned[]): { all: number; overEver
 export function storedRows(store: Store, sessionId: string, launch?: string): StoredMessage[] {
   const db = dbOf(store)
   const raw = launch === undefined
-    ? db.prepare(`SELECT session_id as sessionId, seq, role, kind, payload, ts FROM messages WHERE session_id = ? ORDER BY seq`).all(sessionId)
-    : db.prepare(`SELECT session_id as sessionId, seq, role, kind, payload, ts FROM subagent_messages WHERE session_id = ? AND parent_call_id = ? ORDER BY seq`).all(sessionId, launch)
-  return readRows(raw as (StoredMessage & { payload: string })[])
+    ? db.prepare(`SELECT session_id as sessionId, seq, role, kind, payload, ts, output FROM messages WHERE session_id = ? ORDER BY seq`).all(sessionId)
+    : db.prepare(`SELECT session_id as sessionId, seq, role, kind, payload, ts, output FROM subagent_messages WHERE session_id = ? AND parent_call_id = ? ORDER BY seq`).all(sessionId, launch)
+  return readRows(raw as (StoredMessage & { payload: string })[]).map((r) => {
+    const { output, payload, ...row } = r as StoredMessage & { output: Buffer | null; payload: { summary: string } }
+    return { ...row, payload: output === null || 'output' in payload ? payload : { ...payload, output: unpackOutput(payload.summary, output) } }
+  })
 }
 
 export const storedSession = (store: Store, sessionId: string): unknown => dbOf(store).prepare(`SELECT * FROM sessions WHERE id = ?`).get(sessionId)

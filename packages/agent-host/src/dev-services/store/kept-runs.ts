@@ -5,8 +5,8 @@ import { sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
 
 const REQUEST_PREVIEW_CHARS = 300
 
-const RUN_CONVERSATION = { table: 'miniapp_run_messages', where: 'run_id = ?', order: ['seq'] } as const
-const RUN_STEPS = { table: 'miniapp_run_subagent_messages', where: 'run_id = ?', order: ['parent_call_id', 'seq'] } as const
+const RUN_CONVERSATION = { table: 'miniapp_run_messages', held: 'octet_length(payload)', where: 'run_id = ?', order: ['seq'] } as const
+const RUN_STEPS = { table: 'miniapp_run_subagent_messages', held: 'octet_length(payload)', where: 'run_id = ?', order: ['parent_call_id', 'seq'] } as const
 
 export type KeptRunRow = {
   runId: string

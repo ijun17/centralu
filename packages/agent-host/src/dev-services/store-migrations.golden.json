@@ -271,12 +271,25 @@
   {
    "to": 92,
    "breaksOlderReaders": false
+  },
+  {
+   "to": 93,
+   "breaksOlderReaders": false
+  },
+  {
+   "to": 94,
+   "breaksOlderReaders": false
+  },
+  {
+   "to": 95,
+   "breaksOlderReaders": false,
+   "heavy": true
   }
  ],
- "version": 92,
- "ran": 65,
+ "version": 95,
+ "ran": 68,
  "store": {
-  "userVersion": 92,
+  "userVersion": 95,
   "master": [
    {
     "type": "index",
@@ -774,7 +787,7 @@
     "type": "table",
     "name": "messages",
     "tbl_name": "messages",
-    "sql": "CREATE TABLE messages (\n      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,\n      seq        INTEGER NOT NULL,\n      role       TEXT NOT NULL,\n      kind       TEXT NOT NULL,\n      payload    TEXT NOT NULL,\n      ts         INTEGER NOT NULL,\n      PRIMARY KEY (session_id, seq)\n    )"
+    "sql": "CREATE TABLE messages (\n      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,\n      seq        INTEGER NOT NULL,\n      role       TEXT NOT NULL,\n      kind       TEXT NOT NULL,\n      payload    TEXT NOT NULL,\n      ts         INTEGER NOT NULL, output BLOB,\n      PRIMARY KEY (session_id, seq)\n    )"
    },
    {
     "type": "table",
@@ -876,7 +889,7 @@
     "type": "table",
     "name": "subagent_messages",
     "tbl_name": "subagent_messages",
-    "sql": "CREATE TABLE subagent_messages (\n              session_id     TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,\n              parent_call_id TEXT NOT NULL,\n              seq            INTEGER NOT NULL,\n              role           TEXT NOT NULL,\n              kind           TEXT NOT NULL,\n              payload        TEXT NOT NULL,\n              ts             INTEGER NOT NULL, trashed_at INTEGER,\n              PRIMARY KEY (session_id, parent_call_id, seq)\n            )"
+    "sql": "CREATE TABLE subagent_messages (\n              session_id     TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,\n              parent_call_id TEXT NOT NULL,\n              seq            INTEGER NOT NULL,\n              role           TEXT NOT NULL,\n              kind           TEXT NOT NULL,\n              payload        TEXT NOT NULL,\n              ts             INTEGER NOT NULL, trashed_at INTEGER, output BLOB,\n              PRIMARY KEY (session_id, parent_call_id, seq)\n            )"
    },
    {
     "type": "table",
@@ -1953,7 +1966,8 @@
      "role TEXT notnull=1 default=null pk=0",
      "kind TEXT notnull=1 default=null pk=0",
      "payload TEXT notnull=1 default=null pk=0",
-     "ts INTEGER notnull=1 default=null pk=0"
+     "ts INTEGER notnull=1 default=null pk=0",
+     "output BLOB notnull=0 default=null pk=0"
     ],
     "rows": [
      {
@@ -1962,7 +1976,8 @@
       "role": "user",
       "kind": "text",
       "payload": "{\"text\":\"hello there\"}",
-      "ts": 1
+      "ts": 1,
+      "output": null
      },
      {
       "session_id": "s1",
@@ -1970,7 +1985,8 @@
       "role": "assistant",
       "kind": "text",
       "payload": "{\"text\":\"one token per row\"}",
-      "ts": 4
+      "ts": 4,
+      "output": null
      },
      {
       "session_id": "s1",
@@ -1978,7 +1994,8 @@
       "role": "assistant",
       "kind": "reasoning",
       "payload": "{\"text\":\"thinking hard\"}",
-      "ts": 6
+      "ts": 6,
+      "output": null
      },
      {
       "session_id": "s1",
@@ -1986,7 +2003,8 @@
       "role": "assistant",
       "kind": "tool_call",
       "payload": "{\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls\"}}",
-      "ts": 7
+      "ts": 7,
+      "output": null
      },
      {
       "session_id": "s1",
@@ -1994,7 +2012,8 @@
       "role": "user",
       "kind": "text",
       "payload": "{\"text\":\"승인을 기다립니다\"}",
-      "ts": 8
+      "ts": 8,
+      "output": null
      },
      {
       "session_id": "s2",
@@ -2002,7 +2021,8 @@
       "role": "user",
       "kind": "text",
       "payload": "{\"text\":\"archived words\"}",
-      "ts": 9
+      "ts": 9,
+      "output": null
      }
     ]
    },
@@ -2368,7 +2388,8 @@
      "kind TEXT notnull=1 default=null pk=0",
      "payload TEXT notnull=1 default=null pk=0",
      "ts INTEGER notnull=1 default=null pk=0",
-     "trashed_at INTEGER notnull=0 default=null pk=0"
+     "trashed_at INTEGER notnull=0 default=null pk=0",
+     "output BLOB notnull=0 default=null pk=0"
     ],
     "rows": []
    },
