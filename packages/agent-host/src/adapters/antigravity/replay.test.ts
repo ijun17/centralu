@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toolCallLine } from '@cc/protocol'
+import { toolCallLine, type NormalizedEvent } from '@cc/protocol'
 import { memoryOs } from '../../os/memory.js'
 import { realOs } from '../../os/real.js'
 import { callOrder, of, recordingAt, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
@@ -182,19 +182,36 @@ describe('Antigravity 1.6.5, replayed', () => {
     expect(await limited(from, to)).toEqual({ texts: [to], errors: [], ends: 1 })
   })
 
-  it('usage-limit: the sentence is a reply when more follows it, and in a turn the person stopped', async () => {
+  it('usage-limit: the sentence is a reply when more follows it; a title is no more', async () => {
     const recorded = recording('usage-limit')
     const said = recorded.frames.findIndex((f) => JSON.stringify(f).includes('exhausted your quota'))
     const after = JSON.parse(JSON.stringify(recorded.frames[said]).replace(/"text":"[^"]*"/, '"text":"Going on."'))
-    for (const id of ['msg-1', 'msg-2']) {
-      const next = JSON.parse(JSON.stringify(after).replace('msg-1', id))
-      const { events } = await replay('usage-limit', { ...recorded, frames: [...recorded.frames.slice(0, said + 1), next, ...recorded.frames.slice(said + 1)] })
-      expect(of(events, 'message_delta').map((e) => e.text).join('')).toBe(`\n⚠ ${QUOTA}\nGoing on.`)
+    const then = (next: unknown) => replay('usage-limit', { ...recorded, frames: [...recorded.frames.slice(0, said + 1), next as (typeof recorded.frames)[number], ...recorded.frames.slice(said + 1)] })
+    for (const [next, text] of [[after, 'Going on.'], [JSON.parse(JSON.stringify(after).replace('msg-1', 'msg-2')), 'Going on.'], [recorded.frames[said], `\n⚠ ${QUOTA}\n`]]) {
+      const { events } = await then(next)
+      expect(of(events, 'message_delta').map((e) => e.text).join('')).toBe(`\n⚠ ${QUOTA}\n${text}`)
       expect([of(events, 'error'), of(events, 'turn_complete').length]).toEqual([[], 1])
     }
-    const stopped = JSON.parse(JSON.stringify(recorded.frames).replace('end_turn', 'cancelled'))
-    const { events } = await replay('usage-limit', { ...recorded, frames: stopped })
-    expect([of(events, 'error'), of(events, 'message_delta').map((e) => e.text)]).toEqual([[], [`\n⚠ ${QUOTA}\n`]])
+    const title = JSON.parse(JSON.stringify(after).replace(/"update":\{.*\}(?=\}\})/, '"update":{"sessionUpdate":"session_info_update","title":"A title"}'))
+    const { events } = await then(title)
+    expect([of(events, 'session_title').length, of(events, 'error').map((e) => e.error.data)]).toEqual([1, [{ reason: 'usage_limit' }]])
+  })
+
+  it.each(['end_turn', 'cancelled'])('usage-limit: a turn the person stopped is no limit to go on from, whatever the agent ends it with (%s)', async (reason) => {
+    const recorded = recording('usage-limit')
+    const { frames } = recorded
+    const events: NormalizedEvent[] = []
+    const cancel = { t: 0, dir: 'out', msg: { jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: 'ses-1' } } } as (typeof frames)[number]
+    const said = frames.findIndex((f) => JSON.stringify(f).includes('exhausted your quota'))
+    const stopped = world('usage-limit', { ...recorded, frames: JSON.parse(JSON.stringify([...frames.slice(0, said), cancel, ...frames.slice(said)]).replace('end_turn', reason)) })
+    const session = await stopped.adapter.createSession({ sessionId: 's', cwd: '/work', projectTrusted: true }, (e) => events.push(e))
+    session.send('Reply with exactly: ok')
+    await vi.waitFor(() => expect(stopped.state.waitingFor()).toBe('outgoing session/cancel'))
+    session.interrupt()
+    await vi.waitFor(() => expect(stopped.state.waitingFor()).toBe('outgoing session/close'))
+    await session.dispose()
+    expect(of(events, 'error')).toEqual([])
+    expect(of(events, 'message_delta').map((e) => e.text)).toEqual([`\n⚠ ${QUOTA}\n`])
   })
 
   it('signed-out: a start is refused with how to sign in', async () => {

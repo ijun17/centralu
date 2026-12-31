@@ -531,7 +531,7 @@ class AcpWire implements ToolWire {
       case 'max_turn_requests':
         return limitEnding(this.label, 'the turn reached its limit of steps')
       default: {
-        const said = this.normalizer.takeLimit()
+        const said = turn.core.stopAsked ? null : this.normalizer.takeLimit()
         return said ? { how: 'failed', error: { code: 'internal', message: `${this.label}: ${said.words}`, retryable: true, data: said.limit }, inputError: null } : { how: 'complete' }
       }
     }

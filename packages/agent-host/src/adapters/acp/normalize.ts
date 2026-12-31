@@ -50,9 +50,9 @@ export class AcpNormalizer {
   }
 
   update(u: SessionUpdate): NormalizedEvent[] {
-    const sessionId = this.sessionId
-    const held = u.sessionUpdate === 'agent_message_chunk' ? [] : this.releaseHeld()
-    return [...held, ...this.translate(u, sessionId)]
+    const events = this.translate(u, this.sessionId)
+    const between = u.sessionUpdate === 'agent_message_chunk' || events.every((e) => e.type === 'session_title')
+    return between ? events : [...this.releaseHeld(), ...events]
   }
 
   private translate(u: SessionUpdate, sessionId: string): NormalizedEvent[] {
