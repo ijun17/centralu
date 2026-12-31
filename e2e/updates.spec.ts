@@ -231,3 +231,18 @@ test('a shell that answers "not ready" with no reason leaves the restart tooltip
   await expect(page.getByTestId('update-line')).toHaveText('Restart to update')
   await expect(await tipOf(page, page.getByTestId('update-line'))).toHaveText('Restart Centralu to finish updating to 9.9.1.')
 })
+
+test('the app on disk is read again on focus, and every few seconds only while an update waits', async ({ page }) => {
+  await page.clock.install()
+  await start(page)
+  const disk = (check: object) => page.evaluate((c) => { (window as any).__mock.relaunchCheck = c }, check)
+  const apply = page.getByTestId('update-apply-now')
+  await disk({ ready: true, version: '9999.0.0' })
+  await page.clock.runFor(20_000)
+  await expect(apply).toHaveCount(0)
+  await focus(page)
+  await expect(apply).toBeVisible()
+  await disk({ ready: true, version: '0.0.0-alpha' })
+  await page.clock.runFor(6_000)
+  await expect(apply).toHaveCount(0)
+})
