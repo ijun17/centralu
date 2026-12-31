@@ -237,9 +237,9 @@ file and polls; `queue-tools.mjs` has the tools.
   (seen ready by the queue's poll or marked by the queue: the record gets `readied`, so a person who turns it
   back into a draft is not undone), a stack lower, or one `open_pr` did not open still needs attention (`draft`), and so does a record handed over with `integrate` when found
   ready (it is turned back into a draft, below).
-- **Each poll** reads one item (`decideBefore`, `decideCi`): no maintain or admin, a draft, DIRTY
-  (which the queue first tries to resolve itself, below), BEHIND, BLOCKED, a squash subject over 72 characters, a base that is not the default branch or a
-  lower's branch, or a head pushed since it was queued without the `pre-pr` status (below) → attention. The subject is judged **before a batch can take the item** (#1593: #1586's quick tier passed,
+- **Each poll** reads one item (`decideBefore`, `decideCi`): no maintain or admin, a fork's pull request (nothing of a fork runs in a
+  branch of this repository, and the queue lands only what a batch tested), a draft, DIRTY
+  (which the queue first tries to resolve itself, below), a squash subject over 72 characters, or a head pushed since it was queued without the `pre-pr` status (below) → attention. The subject is judged **before a batch can take the item** (#1593: #1586's quick tier passed,
   batch-225 ran the full tier for 30 minutes, and landing refused it): `decideCi` answers attention `subject` first of all (after
   a failure alone in a batch on this head), whatever CI says yet: a quick run still going, not reported, failed or green, a record handed
   over with integrate, or a full run. A batch takes an item whose quick run is still going too, so the item must not be in `ci`:
@@ -259,27 +259,19 @@ file and polls; `queue-tools.mjs` has the tools.
   and uses up none of the head's reruns (#1527). No run on a head
   for 15 minutes, or a required check never reported for 20 minutes while nothing else runs (a renamed
   job, a path-filtered workflow), or one still pending 20 minutes after its own run finished (GitHub
-  left a job `in_progress` with no end, batch 792) → attention; a batch is dropped to its members' own CI.
+  left a job `in_progress` with no end, batch 792) → attention; a batch is dropped and its members go back to the queue.
   A check run, job or workflow run that has a conclusion is completed whatever its status says
   (`doneStatus`, ci.mjs: GitHub sets a conclusion only then, and has kept `in_progress` beside a
   `success`); a run that never gets one is ended by GitHub's own job time limit, so there is no run clock. A head that moved starts over (reruns, required set,
-  clocks, attention). Green and **CLEAN only** (an unattended queue is strict: UNSTABLE, HAS_HOOKS and
-  UNKNOWN wait, and after 30 minutes → attention; one exception, #1015: UNSTABLE when every check on
-  the head passed or belongs to a run of a CI workflow that a successful run on the same head made
-  moot, cancelled or older, and every commit status succeeded, as a cancelled duplicate pull_request
-  run left #971 UNSTABLE for good; `onlySupersededFailures`. Also a duplicate run whose every failed
-  job succeeded in a twin, another completed run of that workflow on the head, whatever their ids,
-  times or attempts (a skipped job is no twin; #1346: the newer of two same-second runs failed a job on
-  a flake that the other passed on a rerun; `twinPassedSuites`, read by a batch's landing too). Landed as usual, nothing rerun: a rerun
-  of the duplicate would spend a whole CI run to change nothing) → every open lower must be inside the top's head
+  clocks, attention). Green, it waits for a batch, the one way to land (below, "Batches"). **Before each squash** (`land`), every open lower must be inside the top's head
   (compare: the green run, read on that head, ran on all of them) and no lower's own latest CI run on
-  its head may have failed at or after the run that proved the top was created, its own or its batch's
+  its head may have failed at or after the run that proved the top was created, its batch's or the one the batch stands on
   (`lowerFailureCounts`, → attention `lower-failed`). A later failure is evidence the top's run
   missed (#1072 under #1075: a runner-dependent Windows bug); an earlier one is outlived by the top's
   run on a newer main (#1039 under #1040: a test main had since fixed). Then squash with `--match-head-commit` on the head read, subject `Title (#N)` without
   attribution lines (`squashMessage`). Only GitHub's word that it merged counts, read back after every
   `gh pr merge`: it can exit 0 under GitHub's own merge queue without merging (→ attention, not asked again
-  on that head), and it can fail on the connection ("EOF") after GitHub merged (#1958): merged at the head
+  on that head: a landing that was refused is the item's `alone.reason`, which its polls answer until a new head or another `queue_merge`), and it can fail on the connection ("EOF") after GitHub merged (#1958): merged at the head
   that was read is a landing, not a refusal (and when GitHub cannot be asked afterwards, whatever gh said, a failed poll, tried again). GitHub failing the merge call itself (a 5xx, or GraphQL's "Something went wrong while executing your query", which carries no status and reads as one, #2758) is an outage, not a refusal: the queue pauses, backs off and asks again on the same head, and finds it merged if it was. A status is read from gh's own words (stderr), never from the command line, which carries the pull request's text. Closing a lower is read back the same way. A stack lands only when the top merged into the default branch, here or found merged
   (a driver stopped between the merge and writing it down, or by hand): then each head branch is
   deleted and the lowers closed, a branch kept when another open pull request is based on it (deleting
@@ -437,7 +429,7 @@ the batch as `failures`), and `decideRun` decides from it, for an item's head an
   no network, no login, a rate limit and no gh are the machine's and pause for as long as they last)
   is counted apart (`outages`) and goes to attention after `OUTAGE_LIMIT` (6) of them, about 45 minutes of pauses, so one
   item's broken read cannot hold the whole queue for ever. A batch counts the same. The inner places that read a refusal (a
-  refused rerun, a refused start of a full run) are unchanged; a batch's branch and its CI start read an outage as one.
+  refused rerun) are unchanged; a batch's branch and its CI start read an outage as one.
 - **The contract with CI** (two sessions built the two sides at once): in a full-tier run, when the
   `verify` job fails, CI cancels the rest of that run at once (fail fast). The queue therefore never
   reads a run's conclusion alone: a `cancelled` run with a failed job is a failure.
@@ -465,8 +457,8 @@ the git work; `onConflict` in `queue-driver.mjs` decides, once per head.
   folder, named `centralu-queue-merge-<pid>-…` in the temporary folder, its worktree registration,
   fetched refs) is swept at the start of the next run (`sweep`: folders of processes that have
   ended). A remote branch not at the head GitHub reported is read again on the next poll, and
-  nothing is merged into it. A fork's branch, or a stack's top based on a lower's branch, is handed
-  off at once (the reason says why). GitHub saying DIRTY of a branch that has the default branch in
+  nothing is merged into it. A stack's top based on a lower's branch is handed
+  off at once (the reason says why); a fork's branch never gets here (`decideBefore`, attention `fork`). GitHub saying DIRTY of a branch that has the default branch in
   it already ("Already up to date" here) is handed off too: there is nothing to push, and waiting for
   a new head would wait for ever.
 - **The lint allowlists** (#1423): `tooling/lint-allowlist/*.txt` are mechanical files too. Two pull
@@ -535,7 +527,7 @@ the git work; `onConflict` in `queue-driver.mjs` decides, once per head.
   the person's account can read (`~/.npmrc`, `~/.cargo/credentials`, a gh login stored in a file
   rather than the keychain) and the network remain within reach. The owner accepted that
   (2026-10-18): a pull request from a branch of this repository already runs its code in CI with the
-  same trust, and the queue never runs a fork's (`cannotMergeBase`).
+  same trust, and the queue never runs a fork's (`decideBefore` answers `fork` before it looks at a conflict).
 - **node_modules without an install**: when the merged tree's `pnpm-lock.yaml` is the default
   branch's and the one the queue's checkout installed (`node_modules/.modules.yaml` there), the
   checkout's node_modules are linked into the worktree (`mirrorModules`: each workspace package's
@@ -605,18 +597,15 @@ the git work; `onConflict` in `queue-driver.mjs` decides, once per head.
 
 The free plan runs about one CI build at a time, so pull requests queued together each waited for
 their own run in one line. `batch.mjs` holds the rules (pure), `queue-batch.mjs` does them on GitHub,
-and the tick drives the running batch before any item, under the same lease. On while `project.json`
-has `queue.batch` (`min` items to start one, at least 2, or 1 with two tiers of CI below; `max`,
-default 4: the owner's, 2026-10-19, this repository's too).
+and the tick drives the running batch before any item, under the same lease. A batch is the only way the queue lands anything,
+**a batch of one included**; `queue.batch` `max` in `project.json` is how many it takes (4: the owner's, 2026-10-19).
 
-- **Which**: active items in CI whose own CI was read on their head, not sent back from a batch on
-  that head (`batchless`), not a fork's (its head would run CI in this repository's branch), in one repository, those fixed after a conflict
-  first (`front`), then in the order they were queued; a stack is one item, so one member. With two
-  tiers, **every ready item** (2026-10-19): its own quick run passed, still runs, waits for a runner
-  or has not reported yet, but not one whose own CI failed (its poll handles that). Without tiers,
-  only one whose own run has not started (every run `queued`, `waiting`, `requested` or `pending`):
-  that run could land it, and cancelling a started one throws work away. Day one, taking only those
-  not started or finished, made batches of 1.25 pull requests on average, about 20 minutes each, one
+- **Which** (`batchCandidates`): active items in CI whose own CI was read on their head, in one repository, those fixed after a conflict
+  first (`front`), then in the order they were queued; a stack is one item, so one member. **Every ready item** (2026-10-19): its own
+  run passed (its `ci.verdict` is `quick`, a full run a person started included), still runs, waits for a runner
+  or has not reported yet, but not one whose own CI failed (its poll handles that). One sent back from a batch on that
+  head (`batchless`) is taken alone, when it is the oldest. Taking only those not started or finished made batches of 1.25 pull
+  requests on day one, about 20 minutes each, one
   after another (5 queued: about 100 minutes). Sent back, an item is batchable again only after its
   own next poll. One batch runs at a time; an item in a batch is not polled on its own (`dueItem`).
 - **Gathering**: a batch that is not full waits while another active item of its repository, queued
@@ -626,7 +615,7 @@ default 4: the owner's, 2026-10-19, this repository's too).
   characters: a title edited after the poll that made it a candidate sends it back to its own poll, #1593). A
   branch `queue/batch-<n>` is made at the default branch (never moved: one that exists ends the
   batch), and each head is merged into it in order on GitHub (`POST /merges`); one that conflicts
-  goes on with its own CI and is not batched again on that head; so does one GitHub will not merge
+  goes back to the queue and is tried alone once on that head; so does one GitHub will not merge
   into it for another reason (a 404 or 422, a head gone, already in main). **A lost answer is not a
   refusal** (#1961, as #1958 for a squash): a `POST /merges` that fails on the connection ("EOF") or with a 5xx
   (`GitHubError.lost`) may have been done, and a member left in the branch unseen would have the later ones tested
@@ -636,47 +625,42 @@ default 4: the owner's, 2026-10-19, this repository's too).
   built again from the start, on a branch of a new name (`nextBranch`), since GitHub may still be doing the lost merge on the old one.
   The old branch is deleted, and a run already started on it cancelled, first.
   A rate limit, no network, no login or a 5xx at another step of the build goes the same way.
-  With two or more merged, the branch is read until it shows the last step's commit (`branchShows`, dispatch.mjs: six reads a second apart),
+  Then the branch is read until it shows the last step's commit (`branchShows`, dispatch.mjs: six reads a second apart),
   since a `workflow_dispatch` names a branch and GitHub resolved it to the commit before the merges in run 43113309704 (#2201: the batch
   waited 15 minutes for a run that could not come). A run that starts on another commit all the same is not the batch's:
-  after 15 minutes with no run of its own the batch is dropped. The main guard's probes and the full tier of a pull request the queue
-  cannot batch start the same way (`dispatchOn` is the one way the queue starts CI). The CI
+  after 15 minutes with no run of its own the batch is dropped. `dispatchOn` is the one way the queue starts CI. The CI
   workflows are started on the branch (`workflow_dispatch`); an outage there pauses the queue
   and the batch is built again; GitHub refusing it (no trigger, no permission) ends the batch before anything is cancelled, and
   each member is tried alone once, then its session is told in GitHub's words (`alone`).
-  Then the members' own runs that have not started are cancelled (with two tiers, every one not
-  finished: the batch's full run tests what a quick run does, and the runners are the batch's), each
+  Then the members' own runs not finished are cancelled (the batch's run tests what theirs do, and the runners are the batch's), each
   written down before it is cancelled (`cancelled`, which a batch split or re-formed from this one
   keeps for its members).
 - **CI on the batch** is read as an item's head is (`decideRun`, shared with `decideCi`): the
   required set from the default branch plus jobs the batch adds, and only an infrastructure failure
   rerun, once (Reruns, above). A member that changes meanwhile (pushed, closed, a draft, taken out,
   queued again) ends the run; the rest are tried again without it. **Red** (a test or build failure,
-  or an infrastructure failure twice): split in halves, a half of
-  two or more tried again, one alone goes back to its own CI; with two tiers every half is tried
-  again, down to single pull requests (bisect, below). Anything else (no run in 15 minutes, a
+  or an infrastructure failure twice): split in halves, each tried again, down to single pull requests (bisect, below). Anything else (no run in 15 minutes, a
   refused rerun) sends them all back.
 - **The required-checks rule** (#962's open question, decided here): the queue's own rule, with no
   branch protection change. A member's required checks count as passed when the batch run passed
   every required check (the same workflow file and job names, read the same way) on a commit whose
   tree is what the default branch becomes when it lands. GitHub is not asked to take a status in
   place of a check: the repository has no protection rule, and if one is added that requires checks
-  on the head, GitHub answers BLOCKED and the member goes back to its own CI. Requiring only a batch
+  on the head, GitHub answers BLOCKED and the member is sent back. Requiring only a batch
   status in branch protection was the other option; it was not taken: it changes the repository's
-  settings, and every merge would then need a batch's status, which a pull
-  request queued alone never gets.
+  settings, and a merge by hand would then need a batch's status.
 - **Landing**: one member per tick, in order, as its own squash (`land`, `afterMerge`: the same
   checks, subject, lowers and branches as alone), each only while the default branch's tree is the
   tree the batch had before it; the last one leaves exactly the tree CI tested, and the batch's end
   says whether it did. A member's own runs were cancelled, so GitHub may call it UNSTABLE: that alone
   does not stop it when every check that did not pass is a run the batch cancelled, or a run a
-  successful run of the same workflow superseded (a duplicate started in the same second, an older
-  run: `supersededSuites`, as on the single path, #1015), or a mix of both (`onlyCancelledByBatch`;
+  successful run of the same workflow superseded (`supersededSuites`: cancelled beside it, older than it, #1015, or a duplicate whose every failed
+  job succeeded in its twin, whatever their ids, times or attempts, #1346; a skipped job is no twin), or a mix of both (`onlyCancelledByBatch`;
   queue/batch-89 sat in landing for a same-second duplicate and looped back); anything else waits 30
   minutes, then the rest go back. Before each merge
   a `merge-queue` success status on its head names the batch run. A head moved, a draft,
   DIRTY, BEHIND, BLOCKED, a long subject (the last guard: the poll and the build catch it before, so it is a title edited
-  while the batch ran): that member and the rest go back to their own CI (where the usual attention
+  while the batch ran): that member and the rest go back to the queue (where the usual attention
   says what is wrong). A long subject is the one stop that leaves the member neither `alone` nor `batchless`
   (`decideLanding` answers `subject: true`): its head is what CI tested, its poll says `subject`, and shortened it is batched
   again by itself, a batch of one included; the members after it are sent back as for any stop (`batchless`), which stays as
@@ -686,13 +670,12 @@ default 4: the owner's, 2026-10-19, this repository's too).
   for a pull request whose tests had passed). That stop alone ("something else landed", `decideLanding`'s `moved`) is not
   the members' fault: the ones not landed are put into a **new batch on the new default branch at once**
   (`rebatchAfterMove`, called as the old batch ends), with no `batchless`, no `alone`, no message to a session, and
-  without the round through their own CI that sending them back costs. This covers a batch of several: the members after
+  without the round that sending them back costs. This covers a batch of several: the members after
   the point it stopped at stay together. **Capped**: each member is batched again at most `MOVED_CAP` (3) times per head
   (`moved: { head, n }` on the item; a new head or queueing it again starts over), so a busy default branch cannot
   keep a pull request from landing for ever, nor the queue forming the same batch for ever. Past the cap it is treated
   as before: a batch of one marks it `alone` with why (and "batched again 3 times"), so its session is told once; one of
-  several is kept out of a batch with others (`batchless`) and goes alone next. Without tiers a batch needs two, so one
-  member left cannot form one and goes back to its own CI, unmarked. Every other stop keeps the old rule. Found merged with the
+  several is kept out of a batch with others (`batchless`) and goes alone next. Every other stop keeps the old rule. Found merged with the
   batch's tree after it (a driver stopped before writing it down), it counts as landed. The batch
   branch is deleted when the batch ends, whatever the end, but only once the queue has written down
   that it is making it (`branchMade`), and only while it is still the driver.
@@ -710,8 +693,7 @@ default 4: the owner's, 2026-10-19, this repository's too).
 - `merge_queue` lists running batches first, `batch` on each member, and `batches`; the screen tags a
   member "batch N". A batch that ended keeps why (`why`, written by `endBatch`), and its line says it
   after "ended (stopped)" (#1527). Batch events are for the screen, not a session; a member's merge is its owner's
-  news as ever ("Tested in batch …"). `PROJECT_BOARD_QUEUE_BATCH_MIN` changes `min` only for tests.
-  Tests: `tooling/project-board-queue-batches.test.ts` (the rules, and the app against the fake `gh`: green,
+  news as ever ("Tested in batch …").   Tests: `tooling/project-board-queue-batches.test.ts` (the rules, and the app against the fake `gh`: green,
   red and split, the default branch moved, dispatch refused, a conflict, lost answers to a merge into the
   branch).
 
@@ -720,65 +702,37 @@ default 4: the owner's, 2026-10-19, this repository's too).
 GitHub Actions was the bottleneck: a full run of `build.yml` is about 24 jobs, the free plan runs 20
 at once, and every push of every pull request started one. The owner chose two tiers: a pull
 request's own run is the **quick tier** (`changes`, `verify`, the Windows unit tests, the macOS tests); the **full
-tier** (every job) runs on main and on a manual run (a batch's dispatch, or a person's)
+tier** (every job) runs on main and on a manual run
 (`.github/scripts/ci-changes.mjs`). A skipped job counts as passed, so a quick run
-alone is green on what it reports. On while `project.json` has `ci.fullTier`, the name of the check
+alone is green on what it reports. `project.json` `ci.fullTier` names the check
 that passes on a full run only (build.yml's `full tier` job; `ranTier` reads it: `full` when it
-passed, `quick` when it finished otherwise, null while not reported).
+passed, `quick` when it finished otherwise, null while not reported); the app does not start without it.
 
-**What lands on what (`ci.landTier`, #1259).** With `full` (the default, and this repository's until
-2026-10-19), nothing lands that has not passed the full tier on what lands. With `quick` (this
-repository's since the owner's decision of 2026-10-19), a change lands after the **fast tier**: its
-own quick run, then its batch's run of the quick tier on what lands (the batch's dispatch asks for
-`tier: quick`; `ci-changes.mjs` answers the full tier anyway for a commit on main).
-For a batch, CI runs the checks its files can affect (#2729), and the full tier runs on main after it lands. The
-rules below are `full`'s where they say "full tier"; with `quick`, a batch lands from its green quick
-run and the full tier's check is not asked for. That run is judged as a pull request's own quick run is
-(`quickGreen`): every run finished, nothing it reported failed or is pending, the full tier's check
-skipped; and more strictly, since it decides a landing (`quickLanded`), every run concluded well and
+**What lands (#1259, the owner's decision of 2026-10-19).** A change lands after the **fast tier**: its
+own quick run, then its batch's run on what lands (`BATCH_RUN`: the batch's dispatch asks for
+`tier: quick`; `ci-changes.mjs` answers the full tier anyway for a commit on main), the checks its files can affect (#2729);
+the full tier runs on main after it lands. A pull request's own run is judged by what it reported (`quickGreen`: every run
+finished, nothing failed or pending), and is never enough to land: a full run a person started on its branch goes through a
+batch too, which on the same tree runs no job (#3034). A batch's run is judged more strictly (`quickLanded`): the full tier's check reported, skipped or passed, every run concluded well and
 **each check named in `ci.quickChecks`** (this repository's: `changes`, `verify`, `verify (vitest *)`, `windows tests (vitest
 *)`, `macos tests`; `*` for any run of characters) was reported and succeeded, every check its name matches: a quick
 check never reported (a renamed job, one a broken `changes` switched off, a shard GitHub never created)
-or skipped does not land, it is left to `decideRun` (missing-check). The list is checked at start: with
-`landTier` "quick" and no names, the app does not start (an error, not "anything goes"). The required set is the whole workflow's, whose full-tier jobs a quick run never reports (a
-matrix job left out reports no check of its name at all), so those are not missing: without this the
-green batch queue/batch-98 stopped with "never reported" (2026-10-19). The main guard does not read
-the required set: it judges main's runs and its probes by their conclusion, and both are full runs.
+or skipped does not land. With the names missing the app does not start (an error, not "anything goes"). The required set is the whole workflow's, whose full-tier jobs a quick run never reports (a
+matrix job left out reports no check of its name at all), so those are not missing for `quickLanded`: without this the
+green batch queue/batch-98 stopped with "never reported" (2026-10-19). A run `quickLanded` does not take is left to `decideRun`; when that
+reads every required check as passed all the same, the batch waits for the run to end and is dropped. The main guard does not read
+the required set: it judges main's runs, all full, by their conclusion.
 
-- **An item lands from a full run**: its own head's (`decideCi` merges only when `ranTier` is `full`:
-  a full run a person started on its branch), or a batch's. A head whose own run
-  finished, ran less than the full tier and passed what it ran (`quickGreen`) waits for a batch
-  (`ci.verdict` `quick`); one the queue cannot batch (a fork's, batches
-  off): from a branch of this repository, the queue starts the full tier on its branch itself, once per
-  head (`workflow_dispatch` of the CI workflows, no inputs; `fullDispatch` on the item; #1509 item 4), and
-  lands it when that run is green on the newest main (next point); attention `full-tier` only when no full run has reported in 15 minutes
-  (`FULL_START_MS`) or GitHub refused to start it, saying how to start it by hand. A fork's branch is never
-  run here: attention `full-tier` as before.
-- **Its own full run lands it only on the newest main** (#3063: #3049 was green alone, #3057 had landed since, and together
-  they made main red). Right before the squash, after every other read (`lastLook` in `land`, so main moving during the poll is
-  seen), GitHub is asked whether the head contains the default branch as it is then. It does: squashed at once, no batch, no
-  extra run. It does not: the item is a batch's candidate like one with the quick tier (`decideBehind`, `ci.verdict` `quick`),
-  a stack too, once its base is moved. One the queue cannot batch (a fork's, batches off) gets attention `behind`: rebase and
-  push, since only a run on a head with main in it tests the two together; main moving makes GitHub say `UNKNOWN` for a
-  while, and that attention stays through it, so its session hears it once. What is left is a merge made outside the queue in
-  the second between that question and the squash: GitHub's merge takes the head it must match, not the base. A repository
-  without two tiers lands a green head as before: its batches take only pull requests whose own run has not started.
-- **Every item lands through a batch** then, **a batch of one included**: `min` may be 1 (this
-  repository's), and the fewest left after a split, a conflict or a change is 1, whatever `min`. A batch also takes
-  items whose quick tier passed, oldest first; one sent back from a batch on its head (`batchless`)
-  is taken alone, when it is the oldest. The batch's run must have passed the full tier's check too,
-  or nothing lands from it (the batch is dropped).
 - **What a batch's run checks is CI's to decide** (#2729, the owner's decision of 2026-12-10: a batch waits for the checks
-  its files can affect, and main's own run checks the rest after it lands). Every batch is started with `tier: quick` (`dispatchInputs`), and `build.yml` answers
+  its files can affect, and main's own run checks the rest after it lands). Every batch is started with `tier: quick` (`BATCH_RUN`), and `build.yml` answers
   such a run with the checks its files can affect (`.github/scripts/ci-changes.mjs`, the batch tier; docs/releasing.md "What
   CI does"): `verify` always, and the other jobs as far as the files reach (the OS test jobs with their whole lists), and within the UI scenarios the specs the files reach.
   **This app keeps no list of paths of its own** (`tooling/build-workflow.test.ts` holds its source free of them). The batch
-  lands from that run as from a quick run (`quickLanded`, `ci.quickChecks`); a batch with **no `tier`** at all (made by an
-  older board) lands only from a run whose full tier passed (`needsFull`, `gateGreen`).
+  lands from that run (`quickLanded`, `ci.quickChecks`).
   The run never passes `full tier`, so main's push run after the landing runs every job (#2625), and the main guard is the
   net for what the batch left out.
 - **A batch on a tree a full run already passed runs no job** (#3034). CI decides it (`passedOnTree`, docs/releasing.md "A
-  tree a full run already passed"), only because `dispatchInputs` asks with `skip_passed`. `ranNoJob` (batch.mjs) sees it:
+  tree a full run already passed"), only because `BATCH_RUN` asks with `skip_passed`. `ranNoJob` (batch.mjs) sees it:
   `changes` passed and every other check is skipped. Such a batch never lands by its own checks, only through `standIn`
   (stand-in.mjs, shared with the release): the run the note on `changes` names must be a successful manual run of the CI
   workflow in this repository, on the tree the batch recorded (`b.tree`, never one read from the note), with its full tier
@@ -793,11 +747,11 @@ the required set: it judges main's runs and its probes by their conclusion, and 
   event, its pass event, the `merge-queue` status on a member's head (`Passed the full tier of CI in queue/batch-N`),
   the message a member's session gets when it lands ("Tested in batch …, in the fast tier."), and the attention for a
   batch of one that ended without landing (`alone.tier`: "its batch of one ran the fast tier and ended without landing
-  it", and what the pull request lands from, `landsFrom`, not "only from a full run" under `landTier` "quick").
+  it").
 - **The model test** (`tooling/project-board-queue-model.test.ts`): the real `tick` of queue-driver.mjs (and so the batch
   steps, `runCi`, `landNext`, `drop`) run against a model of GitHub that replaces github.mjs only: pull requests with files,
   main and its tree, batch branches, runs that take time (all checks reported a moment before the run is completed), fail,
-  are cancelled and rerun; main moving, pushes, unqueueing, an older board's batch with no tier, lost answers to a merge into
+  are cancelled and rerun; main moving, pushes, unqueueing, a batch an older board wrote no tier on, lost answers to a merge into
   the branch (before, after, or late: GitHub does it after the read-back) and to a read of the branch's head, where the batch's
   steps must be the branch's members at every tick. It checks every landing against the run that proved it, and that every
   batch was started as the quick tier. Change the queue's steps and this runs them.
@@ -814,8 +768,7 @@ the required set: it judges main's runs and its probes by their conclusion, and 
   Without this a red batch of one was formed again every tick.
 - **The release** takes a commit's own push run as evidence only when the full tier's check passed on it,
   when the required set names it (`ciForRelease` `tier`): a quick run skipped what main's runs test.
-- `PROJECT_BOARD_CI_FULL_TIER` sets the check's name for tests only (empty: no tiers, as a repository
-  without them), and `PROJECT_BOARD_CI_LAND_TIER` the landing tier; the queue's app tests run each way. Tests: `tooling/project-board-queue-batches.test.ts`,
+- `PROJECT_BOARD_CI_QUICK_CHECKS` sets `ci.quickChecks` for tests only. Tests: `tooling/project-board-queue-batches.test.ts`,
   `tooling/project-board-ci.test.ts`, `tooling/build-workflow.test.ts`.
 
 ### The main guard (#1259)
@@ -1018,10 +971,8 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
   not happen, also when it throws (a rate limit, no network: `land` re-drafts, then rethrows); a poll that finds a record ready for review (a person, `mark_ready`, a driver stopped in between)
   turns it back first. Chosen over a capability flag on the lease: an older driver can take the lease after the
   hand-over, and a flag cannot stop what it does then.
-- **Only through a batch**: an `auto` item's own run is CI's `changes` job alone (a draft), so `decideCi` never reads it as
-  a gate: the item waits for a batch, which runs the quick tier on what lands, and needs attention (`batch`) when the
-  queue cannot batch. `integrate` refuses where the queue has no batches or no two tiers of CI (`project.json`
-  `queue.batch`, `ci.fullTier`), or no checkout or remote to judge in (`setup`).
+- **Its own run is no gate**: an `auto` item's own run is CI's `changes` job alone (a draft), so `decideCi` does not read it:
+  the item waits for its batch, which runs the quick tier on what lands. `integrate` refuses where there is no checkout or remote to judge in (`setup`).
 - **An older board** polling the record says it is a draft and to mark it ready; `integrate`'s answer tells the session to
   leave it. If someone readies it anyway, the next poll here turns it back.
 - **Labels only raise**: an open pull request taken as the record is refused when its highest `tier:<name>` label

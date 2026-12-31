@@ -8,7 +8,7 @@ import { g, GIT_ENV, gitAsT, githubStandIn } from './git-fixture.test-helpers.js
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
 import { actOnRed } from '../.centralu/apps/project-board/main-report.mjs'
-import { REPO_ROOT, R, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, short2, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, R, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, short2, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('agents find the board tool for the gh command they would type', { timeout: 60_000 * SLOW }, () => {
   it('names the gh command each tool replaces in its description, and help lists only tools that exist, the same text every time', async () => {
@@ -75,7 +75,6 @@ function guardRuntime(repo: ReturnType<typeof mainRepo>, state?: Gh, env: Record
   return runtime(
     state && ghState(state),
     {
-      ...FAST_LAND,
       PROJECT_BOARD_QUEUE_GUARD: 'on',
       PROJECT_BOARD_QUEUE_GUARD_MS: '50',
       PROJECT_BOARD_QUEUE_CHECKOUT: repo.work,

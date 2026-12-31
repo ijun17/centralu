@@ -8,7 +8,7 @@ import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { quickLanded } from '../.centralu/apps/project-board/queue.mjs'
 import { ranNoJob } from '../.centralu/apps/project-board/batch.mjs'
 import { evaluateChecks } from '../.centralu/apps/project-board/ci.mjs'
-import { R, SHA, SHA2, A, B, C, type Row, check, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, TIERS, NO_BATCH, FAST_LAND, REAL_QUICK, runtime, call, gh, patchGh, writes, ghCalls, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, batchesOnDisk, batchEvents, short2, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { R, SHA, SHA2, A, B, C, type Row, check, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, REAL_CHECKS, runtime, call, gh, patchGh, writes, prWrites, ALONE, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, ownPassed, batchesOnDisk, batchEvents, short2, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('the merge queue batches pull requests waiting for CI into one run (#962)', { timeout: 240_000 * SLOW }, () => {
   it('builds queue/batch-1 from main, runs CI on it once, cancels their own waiting runs, and lands each in order on the tested tree', async () => {
@@ -37,62 +37,23 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     const merges = writes().filter((w) => w[0] === 'merge')
     expect(merges[0]![2]).toEqual(expect.arrayContaining(['--squash', '--match-head-commit', A, '--subject', 'feat(apps): change 77 (#77)']))
     expect(merges[1]![2]).toEqual(expect.arrayContaining(['--match-head-commit', B]))
-    expect(writes().find((w) => w[0] === 'status')).toEqual(['status', A, 'success', 'merge-queue', 'Passed CI in queue/batch-1 with #78'])
+    expect(writes().find((w) => w[0] === 'status')).toEqual(['status', A, 'success', 'merge-queue', 'Passed the fast tier of CI in queue/batch-1 with #78'])
     expect(notices().map((e) => e.text)).toEqual([
-      'Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)". Tested in batch queue/batch-1 with #78.',
-      'Merge queue: merged #78 (feat(apps): change 78) as abcdef1, "feat(apps): change 78 (#78)". Tested in batch queue/batch-1 with #77.',
+      'Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)". Tested in batch queue/batch-1 with #78, in the fast tier.',
+      'Merge queue: merged #78 (feat(apps): change 78) as abcdef1, "feat(apps): change 78 (#78)". Tested in batch queue/batch-1 with #77, in the fast tier.',
     ])
     expect(batchEvents().at(-1)).toBe('Batch queue/batch-1: landed #77, #78; main at main-78 is the tree CI tested.')
     expect(writes().filter((w) => w[0].startsWith('rerun'))).toEqual([])
   })
 
-  it('splits a red batch at once, without rerunning a test failure: two go back to their own CI, whose cancelled runs are rerun, and land from there', async () => {
-    const landsAlone = (pr: number, head: string, id: number, suite: number) => ({
-      runs: { [head]: [ownRun(pr, head, id, suite, 'success', 2)] },
-      checks: { [head]: ownChecks(suite, 'success') },
-      prs: { [String(pr)]: ghPr(pr, { headRefOid: head, mergeStateStatus: 'CLEAN' }) },
-    })
-    const base = batchState()
-    runtime(
-      batchState({
-        on: {
-          ...base.on,
-          'dispatch:queue/batch-1': { runs: { [BATCH_HEAD]: [batchRun('failure')] }, checks: { [BATCH_HEAD]: batchChecks('failure') } },
-          'rerun:901': landsAlone(77, A, 901, 5001),
-          'rerun:902': landsAlone(78, B, 902, 5002),
-        },
-      }),
-    )
+  it('tests the rest again on the new main, blaming nobody, when main is not the tree the batch had before the next one', async () => {
+    runtime(batchState({ mainDrift: [77] }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land on their own')
+    await until((x) => stateOf(x, 78) === 'merged', '#78 to land from a second batch')
     const order = writes().map(short2)
-    expect(order.slice(0, 6)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'dispatch queue/batch-1', 'cancel 901', 'cancel 902'])
-    expect(order).not.toContain('rerun-failed 950')
-    expect(order).toContain('delete queue/batch-1')
-    expect(order.filter((w) => w.startsWith('rerun ')).sort()).toEqual(['rerun 901', 'rerun 902'])
-    expect(order.filter((w) => w.startsWith('status'))).toEqual([])
-    expect(batchesOnDisk().map((b) => b.state)).toEqual(['failed'])
-    expect(batchEvents().some((t) => t.includes('"windows tests" (job 62) failed at batch-b') && t.includes('test or build failure') && t.includes('Split'))).toBe(true)
-    expect(batchesOnDisk()).toHaveLength(1)
-  })
-
-  it('stops landing when main is not the tree the batch had before the next one, and sends that one back to its own CI without blaming it', async () => {
-    runtime(batchState({ mainDrift: true }))
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until(() => batchesOnDisk()[0]?.state === 'stopped', 'the batch to stop')
-    await until(() => writes().some((w) => short2(w) === 'rerun 902'), "#78's own run to be rerun")
-    const order = writes().map(short2)
-    expect(order).toContain('merge 77')
-    expect(order).not.toContain('merge 78')
-    expect(order).not.toContain(`status ${B}`)
+    expect(order.indexOf('merge 78')).toBeGreaterThan(order.indexOf('dispatch queue/batch-2'))
     expect(batchEvents()).toContain('Batch queue/batch-1: stopped before #78: main is not the tree the batch had before #78 (something else landed) (#77 landed). That is no fault of #78: it is tested again on the new main.')
-    expect(batchEvents().at(-1)).toBe('Batch queue/batch-1: #78 goes on with its own CI. Too few are left to form a batch.')
-    const q = await call('merge_queue', { all: true })
-    expect(q.data.queue.find((i: any) => i.pr === 78)).toMatchObject({ state: 'ci', batch: null })
-    expect(queueOnDisk().items.find((i: any) => i.pr === 78).batchless).toBeUndefined()
-    expect(queueOnDisk().items.find((i: any) => i.pr === 78).alone).toBeUndefined()
     expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
   })
 
@@ -105,7 +66,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-1'])
   })
 
-  it("reruns a batch whose job was cancelled at its time limit once, then sends its pull requests back saying the limit was hit again", async () => {
+  it("reruns a batch whose job was cancelled at its time limit once, then says the limit was hit again", async () => {
     const base = batchState()
     runtime(
       batchState({
@@ -124,33 +85,9 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(batchesOnDisk()[0].why).toContain('"windows tests" (job 62) hit its time limit again')
   })
 
-  it('cancels none of their own runs when GitHub refuses to start CI on their batch, does not batch them again on that head, and lists the queue in the order it was made', async () => {
-    runtime(batchState({ dispatchError: "Workflow does not have 'workflow_dispatch' trigger (HTTP 422)" }))
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
-    await morePolls(4)
-    expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'delete queue/batch-1'])
-    expect(batchesOnDisk()).toHaveLength(1)
-    expect(batchesOnDisk()[0].why).toContain("does not have 'workflow_dispatch' trigger")
-    const q = await call('merge_queue', { all: true })
-    expect(q.data.queue.map((i: any) => [i.pr, i.state, i.batch])).toEqual([
-      [77, 'ci', null],
-      [78, 'ci', null],
-    ])
-    const readAt = (v: any, pr: number) => v.queue.find((i: any) => i.pr === pr).updatedAt as string
-    for (const [first, last] of [
-      [77, 78],
-      [78, 77],
-    ] as const) {
-      const v = await until((x) => readAt(x, last) > readAt(x, first), `#${last} to be read after #${first}`)
-      expect(v.queue.map((i: any) => i.pr)).toEqual([77, 78])
-    }
-  })
-
-  describe('when GitHub does not start CI on a batch, with two tiers of CI', () => {
+  describe('when GitHub does not start CI on a batch', () => {
     const quick = (suite: number) => [suiteCheck('full tier', 'skipped', suite * 10, suite), suiteCheck('verify', 'success', suite * 10 + 1, suite), suiteCheck('windows tests', 'success', suite * 10 + 2, suite)]
-    const PAUSES = { ...TIERS, PROJECT_BOARD_QUEUE_STEP_MS: '20000' }
+    const PAUSES = { PROJECT_BOARD_QUEUE_STEP_MS: '20000' }
     const full = [suiteCheck('full tier', 'success', 60, 6000), ...batchChecks('success')]
     const ready = (patch: Gh = {}) =>
       batchState({
@@ -165,7 +102,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     }
 
     it("tries each pull request alone once after a refusal, then tells its session in GitHub's words", async () => {
-      runtime(ready({ dispatchError: "Workflow does not have 'workflow_dispatch' trigger (HTTP 422)" }), TIERS)
+      runtime(ready({ dispatchError: "Workflow does not have 'workflow_dispatch' trigger (HTTP 422)" }))
       await queueBoth()
       await until((x) => stateOf(x, 77) === 'attention' && stateOf(x, 78) === 'attention', 'both to need attention')
       await morePolls(4)
@@ -259,15 +196,18 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     })
   })
 
-  it('makes no batch again with one that conflicts, when too few are left to batch', async () => {
-    runtime(batchState({ conflicts: [B] }))
+  it('tries one that conflicts alone once, then tells its session, and lands the one it conflicted with', async () => {
+    runtime(batchState({ ...ownPassed, conflicts: [B], on: {} }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
-    await morePolls(6)
-    expect(batchesOnDisk()).toHaveLength(1)
-    expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'delete queue/batch-1'])
-    expect(queueOnDisk().items.find((i: any) => i.pr === 78).batchless).toBe(B)
+    const q = await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'attention', 'one to land and the other to be told')
+    await morePolls(4)
+    expect(batchesOnDisk().map((b) => [b.members.map((m: any) => m.pr), b.state])).toEqual([
+      [[77], 'done'],
+      [[78], 'dropped'],
+    ])
+    expect(q.queue.find((i: any) => i.pr === 78).reason.text).toContain('ended without landing it: it conflicts with main.')
+    expect(writes().map(short2).slice(-3)).toEqual(['branch queue/batch-2', `merge-into ${B}`, 'delete queue/batch-2'])
   })
 
   it('never deletes a batch branch it did not make, and carries on with the next name', async () => {
@@ -281,13 +221,12 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
   })
 
   it('never deletes the batch branch when it ends after three errors before the queue made it', async () => {
-    runtime(batchState({ mainError: true }))
+    runtime(batchState({ ...ownPassed, mainError: true }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until(() => batchesOnDisk()[0]?.state === 'error', 'the batch to end in errors')
-    await morePolls(4)
-    expect(writes().map(short2)).toEqual([])
-    expect(batchesOnDisk()).toHaveLength(1)
+    await until((x) => stateOf(x, 77) === 'attention' && stateOf(x, 78) === 'attention', 'both to be told')
+    expect(batchesOnDisk().map((b) => b.state)).toEqual(['error', 'error', 'error'])
+    expect(writes()).toEqual([])
   })
 
   it('writes down each run it cancels before cancelling it', async () => {
@@ -296,17 +235,6 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     await call('queue_merge', { pr: 78, owner: 'tester' })
     await until(() => queueOnDisk().pause?.kind === 'rate', 'the pause')
     expect(batchesOnDisk()[0].cancelled.map((c: any) => [c.pr, c.run, c.suite])).toEqual([[77, 901, 5001]])
-  })
-
-  it('leaves out one GitHub will not merge into the batch (not a conflict), and never batches it again on that head', async () => {
-    runtime(batchState({ mergeErrors: [B] }))
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
-    await morePolls(6)
-    expect(batchesOnDisk()).toHaveLength(1)
-    expect(queueOnDisk().items.find((i: any) => i.pr === 78).batchless).toBe(B)
-    expect(batchEvents().find((t) => t.includes('would not merge'))).toContain('GitHub would not merge #78 into it')
   })
 
   describe('when the answer to a write on the batch branch is lost (#1961)', () => {
@@ -336,7 +264,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     ] as const)('pauses when the branch %s, then builds the batch again on a branch of a new name, blaming no one, and lands it', async (_when, gh1, fault, before) => {
       const base = batchState()
       const second = { ...batchRun('success'), id: 951, head_branch: 'queue/batch-2' }
-      runtime(batchState({ ...gh1, on: { ...base.on, 'dispatch:queue/batch-2': { runs: { [BATCH_HEAD]: [second] }, checks: { [BATCH_HEAD]: batchChecks('success') } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
+      runtime(batchState({ ...gh1, on: { ...base.on, 'dispatch:queue/batch-2': { runs: { [BATCH_HEAD]: [second] }, checks: { [BATCH_HEAD]: batchChecks('success') } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: '20000' })
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
       await until((x) => x.pause?.kind === 'outage', 'the pause')
@@ -359,13 +287,14 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(gh().dispatched ?? []).toEqual([])
     })
 
-    it('leaves out one GitHub refuses to merge into the batch, without reading the branch back', async () => {
-      runtime(batchState({ mergeErrors: [B] }))
+    it('leaves out one GitHub refuses to merge into the batch, without taking the answer for a lost one, and tells its session', async () => {
+      runtime(batchState({ ...ownPassed, mergeErrors: [B], on: {} }))
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
-      await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
-      expect(queueOnDisk().items.find((i: any) => i.pr === 78).batchless).toBe(B)
-      expect(gh().headReads ?? 0).toBe(0)
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'attention', 'one to land and the other to be told')
+      expect(batchEvents().find((t) => t.includes('would not merge'))).toContain('GitHub would not merge #78 into it')
+      expect(notices().filter((e) => e.kind === 'attention')).toHaveLength(1)
+      expect(queueOnDisk().pause).toBeNull()
     })
   })
 
@@ -385,6 +314,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     q.acksFrom = 0
     q.guard = { green: SHA, unfinished: 9, nextAt: later, hunt: { red: SHA2, run: 990, commits: [], good: -1, bad: 0, probe: null }, known: [{ sha: C, pr: 76 }], hunted: [C] }
     q.batches[0].redispatched = at
+    Object.assign(q.items[0], { fullDispatch: { head: A, at }, uncleanSince: at })
     q.events.push({ seq: ++q.seq, at, repo: R, pr: 70, owner: 'tester', kind: 'attention', notify: true, text: 'an old one', to: q.items[0].notice, told: true, toldAt: old }, { seq: ++q.seq, at, repo: R, pr: 71, owner: 'tester', kind: 'attention', notify: true, text: 'an acknowledged one', to: q.items[0].notice, told: true, toldAt: old, ackedAt: at })
     const { hunt, known } = q.guard
     writeFileSync(queueFile(), JSON.stringify(q))
@@ -397,27 +327,23 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(writes().filter((w) => w[0] === 'merge').map(short2)).toEqual(['merge 77', 'merge 78'])
     const now = queueOnDisk()
     for (const k of ['batchOff', 'acksFrom']) expect(now, k).not.toHaveProperty(k)
+    for (const k of ['fullDispatch', 'uncleanSince']) expect(now.items[0], k).not.toHaveProperty(k)
     expect(now.guard).toEqual({ green: SHA, nextAt: later, hunt, known, hunted: [C] })
     await until(() => posted.length >= 2, 'the news of both')
     await polls(6)
     expect(posted.map((t) => t.slice(0, 23))).toEqual(['Merge queue: merged #77', 'Merge queue: merged #78'])
   })
 
-  it("does not batch a fork's pull request", async () => {
+  it("runs nothing of a fork's pull request and lands it never, green or not, and says so once", async () => {
     const base = batchState()
-    runtime(
-      batchState({
-        prs: {
-          ...base.prs,
-          '78': ghPr(78, { headRefOid: B, mergeStateStatus: 'UNSTABLE', isCrossRepository: true }),
-        },
-      }),
-    )
+    runtime(batchState({ prs: { '77': base.prs['77'], '78': ghPr(78, { headRefOid: B, isCrossRepository: true }) }, ...ownPassed, on: {} }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'tester' })
-    await morePolls(9)
-    expect(batchesOnDisk()).toEqual([])
-    expect(writes()).toEqual([])
+    const q = await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'attention', 'the other to land and the fork to be told')
+    await morePolls(3)
+    expect(q.queue.find((i: any) => i.pr === 78).reason.kind).toBe('fork')
+    expect(notices().filter((e) => e.kind === 'attention')).toHaveLength(1)
+    expect(writes().filter((w) => w[1] === B || w[1] === '78')).toEqual([])
   })
 
   it('leaves out one that conflicts with the ones before it, and batches the rest', async () => {
@@ -429,7 +355,6 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
         checks: { ...base.checks, [C]: ownChecks(5003, null) },
         conflicts: [C],
       }),
-      { PROJECT_BOARD_QUEUE_BATCH_MIN: '3' },
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 79, owner: 'tester' })
@@ -441,13 +366,13 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     const item = queueOnDisk().items.find((i: any) => i.pr === 79)
     expect(item).toMatchObject({ state: 'ci', batchless: C })
     expect(item.batch).toBeUndefined()
-    expect(batchEvents().find((t) => t.includes('conflicted'))).toContain('#79 conflicted with the ones before, and goes on with its own CI.')
+    expect(batchEvents().find((t) => t.includes('conflicted'))).toContain('#79 conflicted with the ones before, and goes back to the queue.')
   })
 })
 
-describe('the merge queue lands only from a full run, with two tiers of CI', { timeout: 240_000 * SLOW }, () => {
+describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW }, () => {
   const quickChecks = (conclusion = 'success') => [ghCheck('full tier', 'skipped', 10), ghCheck('verify', conclusion, 11), ghCheck('windows tests', 'success', 12), ghCheck('macos tests', 'success', 13)]
-  const fullChecks = (suite: number, conclusion = 'success', tier = 'success') => [
+  const fullChecks = (suite: number, conclusion = 'success', tier = 'skipped') => [
     suiteCheck('full tier', tier, suite * 10, suite),
     suiteCheck('verify', 'success', suite * 10 + 1, suite),
     suiteCheck('windows tests', conclusion, suite * 10 + 2, suite),
@@ -465,7 +390,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
   describe('a release run waiting for a runner (#2115)', () => {
     const release = (status: string) => ({ id: 7001, status, conclusion: null, event: 'push', head_branch: 'v1.0.0', head_sha: 'f'.repeat(40) })
     const waiting = (jobStatus: string) => ({ jobs: { 7001: [{ id: 1, name: 'centralu (shim)', status: jobStatus, conclusion: null, steps: [] }] } })
-    const hold = (extra: object = {}) => ({ ...TIERS, PROJECT_BOARD_QUEUE_RUNNER_HOLD: JSON.stringify({ workflows: ['release.yml'], ...extra }), PROJECT_BOARD_QUEUE_RUNNER_HOLD_MS: '0' })
+    const hold = (extra: object = {}) => ({ PROJECT_BOARD_QUEUE_RUNNER_HOLD: JSON.stringify({ workflows: ['release.yml'], ...extra }), PROJECT_BOARD_QUEUE_RUNNER_HOLD_MS: '0' })
 
     it('forms no batch while a job of the release run is queued, says so, and forms it once nothing waits', async () => {
       runtime(tieredState({ releaseRuns: { 'release.yml': [release('in_progress')] }, ...waiting('queued') }), hold())
@@ -553,7 +478,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
   it('batches a pull request again, with no push, when its batch was dropped because it was a draft for a while (#2098)', async () => {
     const second = ghRun('success', 1, ONE, { id: 951, head_branch: 'queue/batch-2', event: 'workflow_dispatch', check_suite_id: 6001 })
     const going = [suiteCheck('full tier', null, 60000, 6000), suiteCheck('verify', null, 60001, 6000)]
-    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun(null)] }, checks: { [ONE]: going } } } }), TIERS)
+    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun(null)] }, checks: { [ONE]: going } } } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until(() => batchesOnDisk()[0]?.state === 'ci', 'the batch running')
     await until(() => batchesOnDisk()[0]?.ci?.runs?.length > 0, "the batch's run read")
@@ -574,7 +499,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
 
   it('batches a pull request again too when it was a draft for a while as its batch waited to land (#2098)', async () => {
     const second = ghRun('success', 1, ONE, { id: 951, head_branch: 'queue/batch-2', event: 'workflow_dispatch', check_suite_id: 6001 })
-    runtime(tieredState({ prs: { '77': ghPr(77, { mergeStateStatus: 'UNKNOWN' }) } }), TIERS)
+    runtime(tieredState({ prs: { '77': ghPr(77, { mergeStateStatus: 'UNKNOWN' }) } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until(() => batchesOnDisk()[0]?.state === 'landing', 'the batch waiting to land')
     patchGh((st) => (st.prs['77'] = ghPr(77, { isDraft: true, mergeStateStatus: 'DRAFT' })))
@@ -587,14 +512,14 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     expect(notices().filter((e) => e.kind === 'attention' && String(e.text).includes('batch of one'))).toEqual([])
   })
 
-  it('lands a pull request whose own run was the quick tier through a batch of one, never from that run', async () => {
-    runtime(tieredState(), TIERS)
+  it('lands a pull request whose own run passed through a batch of one, never from that run', async () => {
+    runtime(tieredState())
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
     await until(() => batchesOnDisk()[0]?.state === 'done', 'the batch to end')
     expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${SHA}`, 'dispatch queue/batch-1', `status ${SHA}`, 'merge 77', 'delete feat/b77', 'delete queue/batch-1'])
-    expect(writes().find((w) => w[0] === 'status')).toEqual(['status', SHA, 'success', 'merge-queue', 'Passed the full tier of CI in queue/batch-1'])
-    expect(notices().map((e) => e.text)).toEqual(['Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)". Tested in batch queue/batch-1 with nothing else, in the full tier.'])
+    expect(writes().find((w) => w[0] === 'status')).toEqual(['status', SHA, 'success', 'merge-queue', 'Passed the fast tier of CI in queue/batch-1'])
+    expect(notices().map((e) => e.text)).toEqual([`Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)".${ALONE()}`])
   })
 
   describe('a squash subject over 72 characters (#1593)', () => {
@@ -616,7 +541,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
 
     it('puts no batch together with it: attention subject at its poll, and once the title fits it lands through a batch, with no new push', async () => {
       seedQueue([queued()])
-      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) } }), TIERS)
+      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) } }))
       await until((x) => stateOf(x) === 'attention', 'attention')
       expect(queueOnDisk().items[0].reason).toMatchObject({ kind: 'subject' })
       expect(Date.parse(queueOnDisk().items[0].attentionAt)).toBeGreaterThan(0)
@@ -634,7 +559,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     it('makes no batch of it while its quick tier still runs, as it is a candidate then (a batch made and dropped every tick before)', async () => {
       const going = [ghCheck('full tier', 'skipped', 10), ghCheck('verify', null, 11), ghCheck('windows tests', null, 12)]
       seedQueue([queued()])
-      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) }, checks: { [SHA]: going }, runs: { [SHA]: [ghRun(null)] } }), TIERS)
+      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) }, checks: { [SHA]: going }, runs: { [SHA]: [ghRun(null)] } }))
       await until((x) => stateOf(x) === 'attention', 'attention')
       expect(queueOnDisk().items[0].reason).toMatchObject({ kind: 'subject' })
       await morePolls(3)
@@ -644,8 +569,8 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     })
 
     it('sends a member back at the batch build when its title was edited after the poll that made it a candidate', async () => {
-      seedQueue([queued({ head: SHA, ci: { head: SHA, verdict: 'quick', runs: [{ id: 900, status: 'completed' }], batchable: true } })])
-      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) } }), TIERS)
+      seedQueue([queued({ head: SHA, ci: { head: SHA, verdict: 'quick', runs: [{ id: 900, status: 'completed' }] } })])
+      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) } }))
       await until((x) => stateOf(x) === 'attention', 'attention')
       expect(queueOnDisk().items[0].reason).toMatchObject({ kind: 'subject' })
       expect(writes().map(short2).filter((w) => w.startsWith('branch') || w.startsWith('dispatch'))).toEqual([])
@@ -653,7 +578,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     })
 
     it('refuses to queue a pull request whose squash subject is over 72 characters, with nothing queued and nothing written', async () => {
-      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) } }), TIERS)
+      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG }) } }))
       const r = await call('queue_merge', { pr: 77, owner: 'tester' })
       expect(r.isError).toBe(true)
       expect(r.data).toMatchObject({ queued: false, kind: 'subject', subject: true })
@@ -665,7 +590,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     })
 
     it('does not call another refusal subject when the title is only one of the reasons', async () => {
-      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG, isDraft: true }) } }), TIERS)
+      runtime(tieredState({ prs: { '77': ghPr(77, { title: LONG, isDraft: true }) } }))
       const r = await call('queue_merge', { pr: 77, owner: 'tester' })
       expect(r.data).toMatchObject({ queued: false, kind: 'refused', subject: true })
       expect(r.text).toContain('is a draft')
@@ -674,7 +599,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     })
 
     it("judges a stack's top, whose title is the squash subject, and not its lowers", async () => {
-      runtime(tieredState({ prs: { '76': ghPr(76, { title: LONG }), '77': ghPr(77, { title: FITS, baseRefName: 'feat/b76' }) } }), TIERS)
+      runtime(tieredState({ prs: { '76': ghPr(76, { title: LONG }), '77': ghPr(77, { title: FITS, baseRefName: 'feat/b76' }) } }))
       expect((await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })).isError).toBe(false)
       await call('unqueue', { pr: 77 })
       patchGh((st) => (st.prs['77'] = ghPr(77, { title: LONG, baseRefName: 'feat/b76' })))
@@ -695,7 +620,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
         },
         checks: { [SHA]: [...own, ...dup] },
       }),
-      TIERS,
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
@@ -718,7 +642,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
         },
         checks: { [SHA]: [...own, ...dup] },
       }),
-      TIERS,
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
@@ -747,7 +670,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
           'dispatch:queue/batch-1': { runs: { [`batch-${H(80)}`]: [batchRunOf(1, `batch-${H(80)}`)] }, checks: { [`batch-${H(80)}`]: full(6001) } },
         },
       }),
-      { ...TIERS, PROJECT_BOARD_QUEUE_BATCH_MIN: '4' },
     )
     for (const n of prs) await call('queue_merge', { pr: n, owner: 'tester' })
     await until(() => batchesOnDisk()[0]?.state === 'done', 'the batch to land')
@@ -776,7 +698,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
         logs: { '60032': 'FAIL e2e window.spec.ts > opens the window\nError: expected 1 window, got 0' },
         on: { 'dispatch:queue/batch-1': ran(1, 78, false), 'dispatch:queue/batch-2': ran(2, 77, true), 'dispatch:queue/batch-3': ran(3, 78, false) },
       }),
-      { ...TIERS, PROJECT_BOARD_QUEUE_BATCH_MIN: '2' },
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'tester' })
@@ -806,7 +727,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
         },
         logs: { '60002': 'FAIL e2e full.spec.ts > the full tier\nError: expected the window' },
       }),
-      TIERS,
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'attention', 'attention')
@@ -814,68 +734,26 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     const q = await call('merge_queue', { all: true })
     expect(q.data.queue[0].reason).toMatchObject({ kind: 'failed', job: { name: 'windows tests', id: '60002' } })
     expect(notices()).toHaveLength(1)
-    expect(notices()[0]!.text).toContain('#77 failed alone in batch queue/batch-1, a run of the full tier on main at main0: "windows tests" (job 60002) failed at batch-c with a test or build failure')
+    expect(notices()[0]!.text).toContain('#77 failed alone in batch queue/batch-1, a run of the fast tier on main at main0: "windows tests" (job 60002) failed at batch-c with a test or build failure')
     expect(notices()[0]!.text).toContain('First failure: FAIL e2e full.spec.ts > the full tier')
     expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${SHA}`, 'dispatch queue/batch-1', 'delete queue/batch-1'])
     expect(batchesOnDisk()).toHaveLength(1)
   })
 
-  describe('a pull request green on its own full run (#3063)', () => {
-    const onMain = (status: string) => ({ compare: { [`main...${SHA}`]: status } })
-    const THROUGH_A_BATCH = ['branch queue/batch-1', `merge-into ${SHA}`, 'dispatch queue/batch-1', `status ${SHA}`, 'merge 77']
-
-    it.each([
-      ['ahead', 'behind'],
-      ['identical', 'diverged'],
-    ])('lands directly when its head contains the newest main (GitHub says %s), and through a batch when not (%s)', async (contains, lacks) => {
-      const compare = { [`main...${SHA}`]: lacks, [`main...${SHA2}`]: contains }
-      runtime(
-        tieredState({ prs: { '77': ghPr(77), '78': ghPr(78, { headRefOid: SHA2 }) }, runs: { [SHA]: [ghRun('success')], [SHA2]: [ghRun('success', 1, SHA2, { id: 990, head_branch: 'feat/b78' })] }, checks: { [SHA]: fullChecks(5000), [SHA2]: fullChecks(5000) }, compare }),
-        TIERS,
-      )
-      await call('queue_merge', { pr: 77, owner: 'tester' })
-      await call('queue_merge', { pr: 78, owner: 'tester' })
-      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both merges')
-      const written = writes().map(short2)
-      expect(written).not.toContain(`merge-into ${SHA2}`)
-      expect(written).toEqual(expect.arrayContaining(['merge 78', ...THROUGH_A_BATCH]))
-      expect(written.indexOf('merge 77')).toBeGreaterThan(written.indexOf(`status ${SHA}`))
-      expect(notices().map((e) => e.kind)).toEqual(['merged', 'merged'])
-    })
-
-    it("goes through a batch as a stack's top too, once its base is moved, and closes the lower", async () => {
-      runtime(
-        tieredState({
-          prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2, isDraft: true }), '77': ghPr(77, { baseRefName: 'feat/low' }) },
-          checks: { [SHA]: fullChecks(5000) },
-          ...onMain('diverged'),
-        }),
-        TIERS,
-      )
-      await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
-      await until((x) => stateOf(x) === 'merged', 'the merge')
-      expect(writes().map(short2)).toEqual(expect.arrayContaining(['base 77', ...THROUGH_A_BATCH, 'close 76']))
-    })
-
-    it.each([
-      ['batches are off', {}, NO_BATCH],
-      ["a fork's pull request", { isCrossRepository: true }, TIERS],
-    ])('asks for a rebase when the queue cannot batch it (%s), and lands it once its head contains the newest main', async (why, extra, env) => {
-      runtime(tieredState({ prs: { '77': ghPr(77, extra) }, checks: { [SHA]: fullChecks(5000) }, ...onMain('diverged') }), env)
-      await call('queue_merge', { pr: 77, owner: 'tester' })
-      const q = await until((x) => stateOf(x) === 'attention', 'attention')
-      expect(q.queue[0].reason.kind).toBe('behind')
-      expect(q.queue[0].reason.text).toContain(`the queue cannot batch it (${why}). Rebase it onto main and push`)
-      for (const mergeStateStatus of ['UNKNOWN', 'CLEAN', 'UNKNOWN', 'CLEAN']) {
-        patchGh((st) => Object.assign(st.prs['77'], { mergeStateStatus }))
-        await morePolls(2)
-      }
-      expect(writes()).toEqual([])
-      expect(notices()).toHaveLength(1)
-      patchGh((st) => Object.assign(st, onMain('ahead')))
-      await until((x) => stateOf(x) === 'merged', 'the merge')
-      expect(batchesOnDisk()).toEqual([])
-    })
+  it.each([
+    ['contains the newest main', 'ahead'],
+    ['is behind it', 'diverged'],
+  ])('lands a pull request green on its own full run through a batch too, when its head %s, and moves the base of a stack top first (#3063)', async (_which, status) => {
+    runtime(
+      tieredState({
+        prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2, isDraft: true }), '77': ghPr(77, { baseRefName: 'feat/low' }) },
+        checks: { [SHA]: fullChecks(5000, 'success', 'success') },
+        compare: { [`main...${SHA}`]: status },
+      }),
+    )
+    await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
+    await until((x) => stateOf(x) === 'merged', 'the merge')
+    expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${SHA}`, 'dispatch queue/batch-1', 'base 77', `status ${SHA}`, 'merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
   })
 
   it.each([
@@ -887,9 +765,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
         prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2, isDraft: true }), '77': ghPr(77) },
         runs: { [SHA]: [ghRun('success')], [SHA2]: [ghRun('failure', 1, SHA2, { id: 990, head_branch: 'feat/low', created_at: failedAt })] },
         compare: { [`${SHA2}...${SHA}`]: 'ahead' },
-        on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('success')] }, checks: { [ONE]: fullChecks(6000) } } },
       }),
-      TIERS,
     )
     await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     const q = await until((x) => stateOf(x) === state, state)
@@ -901,7 +777,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
   })
 
   it('lands after the fast tier (#1259): the batch asks for the quick tier and lands from it, its full tier skipped', async () => {
-    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('success')] }, checks: { [ONE]: fullChecks(6000, 'success', 'skipped') } } } }), FAST_LAND)
+    runtime(tieredState())
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
     expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
@@ -942,10 +818,10 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     suiteCheck('macos tests', 'success', suite * 10 + 4, suite),
   ]
 
-  it("lands a batch whose quick run passed while the full tier's jobs never reported, under ci.landTier quick", async () => {
+  it("lands a batch whose quick run passed while the full tier's jobs never reported", async () => {
     runtime(
       tieredState({ workflow: FULL_WORKFLOW, on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('success')] }, checks: { [ONE]: realQuick(6000) } } } }),
-      REAL_QUICK,
+      REAL_CHECKS,
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
@@ -953,12 +829,13 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
   })
 
-  it('lands a quick batch run only with the full tier check reported as skipped, and every run concluded well', () => {
+  it('lands a batch run only with the full tier check reported, skipped or passed, and every run concluded well', () => {
     const checks = (rows: Row[]) => evaluateChecks({ required: ['full tier', 'verify', 'windows tests', 'keeper e2e'], reported: rows })
     const quickRows = [check('full tier', 'skipped'), check('verify', 'success'), check('windows tests', 'success')]
     const ok = [{ status: 'completed', conclusion: 'success' }]
     const named = ['verify', 'windows tests']
     expect(quickLanded(checks(quickRows), ok, 'full tier', named)).toBe(true)
+    expect(quickLanded(checks([check('full tier', 'success'), ...quickRows.slice(1)]), ok, 'full tier', named)).toBe(true)
     expect(quickLanded(checks(quickRows.slice(1)), ok, 'full tier', named)).toBe(false)
     expect(quickLanded(checks(quickRows), [{ status: 'completed', conclusion: 'failure' }], 'full tier', named)).toBe(false)
     expect(quickLanded(checks([check('full tier', 'skipped'), check('verify', 'failure'), check('windows tests', 'success')]), ok, 'full tier', named)).toBe(false)
@@ -982,52 +859,48 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
   it("lands nothing from a batch whose quick run failed, the full tier's jobs unreported as well", async () => {
     runtime(
       tieredState({ workflow: FULL_WORKFLOW, on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('failure')] }, checks: { [ONE]: realQuick(6000, 'failure') } } } }),
-      REAL_QUICK,
+      REAL_CHECKS,
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'attention', 'attention')
     expect(writes().map(short2)).not.toContain('merge 77')
   })
 
-  it('refuses to start landing after the fast tier with no quick check named (an empty ci.quickChecks)', async () => {
-    runtime(tieredState(), { ...REAL_QUICK, PROJECT_BOARD_CI_QUICK_CHECKS: '[]' })
-    await expect(call('merge_queue')).rejects.toThrow(/ci\.quickChecks must name the quick tier/)
+  it('refuses to start with no quick check named (an empty ci.quickChecks)', async () => {
+    runtime(tieredState(), { ...REAL_CHECKS, PROJECT_BOARD_CI_QUICK_CHECKS: '[]' })
+    await expect(call('merge_queue')).rejects.toThrow(/ci\.quickChecks the checks a batch lands from/)
   })
 
   it('still lands nothing from a red batch on the fast tier', async () => {
-    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('failure')] }, checks: { [ONE]: fullChecks(6000, 'failure', 'skipped') } } } }), FAST_LAND)
+    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('failure')] }, checks: { [ONE]: fullChecks(6000, 'failure', 'skipped') } } } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'attention', 'attention')
     expect(writes().map(short2)).not.toContain('merge 77')
   })
 
-  it('lands nothing from a batch whose run did not run the full tier', async () => {
-    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('success')] }, checks: { [ONE]: fullChecks(6000, 'success', 'skipped') } } } }), TIERS)
+  it.each([
+    ['a check ci.quickChecks names was skipped', [suiteCheck('full tier', 'skipped', 60, 6000), suiteCheck('verify', 'success', 61, 6000), suiteCheck('windows tests', 'skipped', 62, 6000)]],
+    ['the full tier check said nothing', [suiteCheck('verify', 'success', 61, 6000), suiteCheck('windows tests', 'success', 62, 6000)]],
+  ])('lands nothing from a batch whose required checks all count as passed when %s: it waits for the run to end, then drops it', async (_what, reported) => {
+    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun(null)] }, checks: { [ONE]: reported } } } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until(() => batchesOnDisk()[0]?.state === 'ci' && batchesOnDisk()[0].required, 'the first read of its run')
+    await polls(4)
+    expect(batchesOnDisk().map((b) => b.state)).toEqual(['ci'])
+    patchGh((st) => (st.runs[ONE] = [oneRun('success')]))
     await until((x) => stateOf(x) === 'attention', 'attention')
-    expect(notices().at(-1)!.text).toContain('passed without running the full tier')
+    expect(notices().at(-1)!.text).toContain('its run passed, but not with every check ci.quickChecks names, or without a word from the "full tier" check.')
     expect(writes().map(short2)).not.toContain('merge 77')
     expect(batchesOnDisk().map((b) => b.state)).toEqual(['dropped'])
   })
 
-  it('lands a full run on its own head with batches off, and tells the session about a fork it cannot batch', async () => {
-    runtime(
-      tieredState({
-        prs: {
-          '77': ghPr(77, { headRefName: 'feat/unbatched', title: 'feat(x): unbatched' }),
-          '78': ghPr(78, { headRefOid: B, isCrossRepository: true }),
-        },
-        runs: { [SHA]: [ghRun('success')], [B]: [ownRun(78, B, 902, 5002, 'success')] },
-        checks: { [SHA]: fullChecks(5000), [B]: quickChecks().map((c) => ({ ...c, check_suite: { id: 5002 } })) },
-      }),
-      NO_BATCH,
-    )
+  it('cancels the run of a batch it gives up on after six outages, before it deletes the branch', async () => {
+    runtime(tieredState({ on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun(null)] }, checks: { [ONE]: [] } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'tester' })
-    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'attention', 'the full run to land and the fork to need attention')
-    expect(writes().map(short2)).toEqual(['merge 77', 'delete feat/unbatched'])
-    expect(batchesOnDisk()).toEqual([])
-    expect(notices().find((e) => e.text.includes('#78'))!.text).toContain("ran only the quick tier of CI")
+    await until(() => batchesOnDisk()[0]?.state === 'ci', 'the batch running')
+    patchGh((st) => (st.viewLost = { n: 6 }))
+    await until(() => batchesOnDisk()[0]?.state === 'error', 'the batch to be given up')
+    expect(writes().map(short2).slice(-2)).toEqual(['cancel 950', 'delete queue/batch-1'])
   })
 })
 
@@ -1051,7 +924,6 @@ describe('the merge queue batches a pull request again when main moved under its
           'dispatch:queue/batch-2': { runs: { [last]: [batchRunOf(2, last)] }, checks: { [last]: fullChecks(6002) } },
         },
       }),
-      { ...TIERS, PROJECT_BOARD_QUEUE_BATCH_MIN: '3' },
     )
     for (const n of [77, 78, 79]) await call('queue_merge', { pr: n, owner: 'tester' })
     await until((x) => [77, 78, 79].every((n) => stateOf(x, n) === 'merged'), 'all three to land')
@@ -1092,7 +964,7 @@ describe('the merge queue lands every batch after the checks its files can affec
     })
 
   it('starts a batch as the quick tier and lands it from that run, saying the tier it ran', async () => {
-    runtime(state(reports(6000)), REAL_QUICK)
+    runtime(state(reports(6000)), REAL_CHECKS)
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
     expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
@@ -1130,7 +1002,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
   const statuses = () => writes().filter((w) => w[0] === 'status')
 
   it('lands, and names the run it stands on in the queue, the status, the log and the message', async () => {
-    runtime(skippedState(), FAST_LAND)
+    runtime(skippedState())
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const q = await until((x) => stateOf(x) === 'merged' && x.batches[0]?.state === 'done', 'the merge')
     expect(q.batches[0]).toMatchObject({ tier: 'full', standsOn: 880, run: { id: 880, url: `https://github.com/${R}/actions/runs/880` } })
@@ -1150,7 +1022,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
     ['a run of the quick tier', { tier: 'skipped' }],
     ['a run with a check that did not pass', { verify: 'failure' }],
   ])('lands nothing when the note names %s, and tells the session', async (_, state) => {
-    runtime(skippedState(state), FAST_LAND)
+    runtime(skippedState(state))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.batches[0]).toMatchObject({ state: 'dropped', standsOn: null })
@@ -1163,7 +1035,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
   const NAMELESS = 'its run ran no job, and its changes job names no run it stands on. Nothing lands from it.'
 
   it('lands nothing when the note names no run, though every check counts as passed', async () => {
-    runtime(skippedState({ note: null }), FAST_LAND)
+    runtime(skippedState({ note: null }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.queue[0].reason.text).toContain(NAMELESS)
@@ -1173,7 +1045,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
 
   it('waits for a note while the shards a skipped run never reports are missing, then says the note was what it lacked', async () => {
     const sharded = `${WORKFLOW_NAMES}  shards:\n    name: verify (vitest 1/1)\n`
-    runtime(skippedState({ note: null, workflow: sharded }), FAST_LAND)
+    runtime(skippedState({ note: null, workflow: sharded }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until(() => !!batchesOnDisk()[0]?.missingSince, 'the wait for the missing check')
     expect(writes().map(short2)).not.toContain('delete queue/batch-1')
@@ -1182,7 +1054,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
     const waited = queueOnDisk()
     waited.batches[0].missingSince = '2026-10-17T06:00:00.000Z'
     writeFileSync(queueFile(), JSON.stringify(waited))
-    runtime(undefined, FAST_LAND)
+    runtime(undefined)
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.queue[0].reason.text).toContain(NAMELESS)
     expect(q.queue[0].reason.text).not.toMatch(/tier and ended|Fix the workflow/)
@@ -1190,7 +1062,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
   })
 
   it('lands a pull request that removes a job, which the run on its own tree cannot report', async () => {
-    runtime(skippedState({ workflow: `${WORKFLOW_NAMES}  old:\n    name: old job\n`, workflowAt: { [ONE]: WORKFLOW_NAMES } }), FAST_LAND)
+    runtime(skippedState({ workflow: `${WORKFLOW_NAMES}  old:\n    name: old job\n`, workflowAt: { [ONE]: WORKFLOW_NAMES } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const q = await until((x) => ['done', 'dropped'].includes(x.batches[0]?.state), 'the end of the batch')
     expect(q.batches[0]).toMatchObject({ state: 'done', standsOn: 880 })
@@ -1201,7 +1073,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
     const base = skippedState()
     const without = WORKFLOW_NAMES.replace('  verify:\n    name: verify\n', '')
     expect(without).not.toBe(WORKFLOW_NAMES)
-    runtime(skippedState({ workflowAt: { [ONE]: without }, checks: { ...base.checks, [FULL]: base.checks[FULL].filter((c: { name: string }) => c.name !== 'verify') } }), FAST_LAND)
+    runtime(skippedState({ workflowAt: { [ONE]: without }, checks: { ...base.checks, [FULL]: base.checks[FULL].filter((c: { name: string }) => c.name !== 'verify') } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const q = await until((x) => ['merged', 'attention'].includes(stateOf(x)), 'the end of the pull request')
     expect(q.batches[0]).toMatchObject({ state: 'dropped', standsOn: null })
@@ -1220,7 +1092,6 @@ describe('a batch that ran no job lands from the full run its note names, and fr
         runs: { ...base.runs, [SHA2]: [ghRun('failure', 1, SHA2, { id: 990, head_branch: 'feat/low', created_at: failedAt })] },
         compare: { [`${SHA2}...${SHA}`]: 'ahead' },
       }),
-      FAST_LAND,
     )
     await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     const q = await until((x) => stateOf(x) === state, state)
@@ -1232,7 +1103,7 @@ describe('a batch that ran no job lands from the full run its note names, and fr
   })
 
   it('reads the note again when GitHub does not answer, and lands from it then', async () => {
-    runtime(skippedState({ notesFail: 1 }), FAST_LAND)
+    runtime(skippedState({ notesFail: 1 }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const q = await until((x) => stateOf(x) === 'merged', 'the merge')
     expect(gh().notesFail).toBe(0)
@@ -1335,7 +1206,7 @@ describe('the merge queue does by itself what it told a session to do by hand (#
       seedOpened(opened('addr-tester', true))
       runtime(ghState({ prs: { '77': ghPr(77, { isDraft: true, mergeStateStatus: 'DRAFT' }) } }))
       await until((x) => stateOf(x) === 'merged', 'the merge')
-      expect(writes().map((w) => w[0])).toEqual(['ready', 'merge', 'delete'])
+      expect(prWrites().map((w) => w[0])).toEqual(['ready', 'merge', 'delete'])
       expect(events().find((e) => e.kind === 'action')!.text).toContain('was opened as a draft by the session queuing it; the queue marked it ready for review')
     })
 
@@ -1365,7 +1236,7 @@ describe('the merge queue does by itself what it told a session to do by hand (#
       seedOpened(opened('addr-tester', true))
       runtime(ghState({ prs: { '77': ghPr(77, { isDraft: true, mergeStateStatus: 'DRAFT' }) } }))
       await until((x) => stateOf(x) === 'merged', 'the merge')
-      expect(writes().map((w) => w[0])).toEqual(['ready', 'merge', 'delete'])
+      expect(prWrites().map((w) => w[0])).toEqual(['ready', 'merge', 'delete'])
       expect(recordOf()).toMatchObject({ notice: 'addr-tester', draft: true, readied: true })
     })
 
@@ -1374,7 +1245,7 @@ describe('the merge queue does by itself what it told a session to do by hand (#
       seedOpened(opened('addr-tester', true))
       runtime(ghState())
       await until((x) => stateOf(x) === 'merged', 'the merge')
-      expect(writes().map((w) => w[0])).toEqual(['merge', 'delete'])
+      expect(prWrites().map((w) => w[0])).toEqual(['merge', 'delete'])
       expect(recordOf()).toMatchObject({ notice: 'addr-tester', draft: true, readied: true })
     })
 
@@ -1384,55 +1255,6 @@ describe('the merge queue does by itself what it told a session to do by hand (#
       runtime(ghState())
       await until((x) => stateOf(x) === 'merged', 'the merge')
       expect(recordOf().readied).toBeUndefined()
-    })
-  })
-
-  describe('a pull request the queue cannot batch', () => {
-    const quick = [ghCheck('full tier', 'skipped', 10), ghCheck('verify', 'success', 11), ghCheck('windows tests', 'success', 12)]
-    const unbatched = (extra: Record<string, unknown> = {}) =>
-      ghState({
-        prs: { '77': ghPr(77, { headRefName: 'feat/unbatched', title: 'feat(x): unbatched', ...extra }) },
-        checks: { [SHA]: quick },
-        runs: { [SHA]: [ghRun('success')] },
-      })
-
-    it('has the full tier started on its branch, once, when it passed only the quick tier', async () => {
-      seedQueue([item({ title: 'feat(x): unbatched' })])
-      runtime(unbatched(), NO_BATCH)
-      await until(() => writes().some((w) => w[0] === 'dispatch'), 'the dispatch')
-      await morePolls()
-      expect(writes().filter((w) => w[0] === 'dispatch')).toEqual([['dispatch', 'feat/unbatched']])
-      expect(gh().dispatched).toEqual([{ ref: 'feat/unbatched', inputs: null }])
-      const calls = ghCalls()
-      const read = calls.findIndex((a) => a.join(' ').includes('/commits/feat%2Funbatched'))
-      expect(read).toBeGreaterThanOrEqual(0)
-      expect(read).toBeLessThan(calls.findIndex((a) => a.join(' ').includes('/dispatches')))
-      expect(events().find((e) => e.kind === 'action')!.text).toContain('started the full tier on feat/unbatched')
-      expect(queueOnDisk().items[0].fullDispatch).toMatchObject({ head: SHA })
-    })
-
-    it('writes the dispatch down before asking for it, so a call the network cuts off is not repeated into a second run', async () => {
-      seedQueue([item({ title: 'feat(x): unbatched' })])
-      runtime(
-        ghState({
-          prs: { '77': ghPr(77, { headRefName: 'feat/unbatched', title: 'feat(x): unbatched' }) },
-          checks: { [SHA]: quick },
-          runs: { [SHA]: [ghRun('success')] },
-          dispatchError: 'dial tcp: lookup api.github.com: no such host',
-        }),
-        NO_BATCH,
-      )
-      await until(() => queueOnDisk().pause?.kind === 'network', 'the pause')
-      expect(queueOnDisk().items[0].fullDispatch).toMatchObject({ head: SHA })
-      expect(queueOnDisk().items[0].fullDispatch.refused).toBeUndefined()
-    })
-
-    it("does not run a fork's branch here: it still asks its session", async () => {
-      seedQueue([item()])
-      runtime(unbatched({ isCrossRepository: true }), NO_BATCH)
-      await until((x) => stateOf(x) === 'attention', 'attention')
-      expect(writes()).toEqual([])
-      expect(queueOnDisk().items[0].reason.kind).toBe('full-tier')
     })
   })
 

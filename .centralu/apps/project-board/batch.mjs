@@ -1,4 +1,3 @@
-import { ranTier } from './ci.mjs'
 import { ACTIVE, BATCH_ACTIVE, findItem, pushEvent, queueOrder } from './queue.mjs'
 import { sameRepo, short } from './util.mjs'
 
@@ -6,18 +5,10 @@ const BRANCH_PREFIX = 'queue/batch-'
 export const STATUS_CONTEXT = 'merge-queue'
 export { BATCH_ACTIVE }
 const MAX_BATCHES_KEPT = 20
-export const NOT_STARTED = new Set(['queued', 'waiting', 'requested', 'pending'])
+export const BATCH_RUN = { tier: 'quick', skip_passed: 'true' }
+const READY = new Set(['pending', 'none', 'quick'])
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
 export const MOVED_CAP = 3
-export const tierToRun = ({ tiers, landTier }) => (!tiers ? null : landTier !== 'quick' ? 'full' : 'quick')
-export const dispatchInputs = ({ tiers, landTier }) => (tiers && landTier === 'quick' ? { tier: 'quick', skip_passed: 'true' } : undefined)
-export const needsFull = ({ tiers, landTier, b }) => !!tiers && (landTier !== 'quick' || b.tier !== 'quick')
-export function gateGreen({ full, checks, runs, fullTier }) {
-  if (!full) return { lands: true }
-  const ran = ranTier(checks, fullTier)
-  if (ran === 'full') return { lands: true }
-  return ran === null && runs.some((r) => r.status !== 'completed') ? { wait: true } : { drop: 'tier' }
-}
 const TIER_NAME = { quick: 'fast tier', full: 'full tier' }
 export const tierPhrase = (b) => (TIER_NAME[b?.tier] ? `the ${TIER_NAME[b.tier]}${b.standsOn ? `, in run ${b.standsOn} on the same tree` : ''}` : '')
 export const passedPhrase = (b) => (b.standsOn ? `${tierPhrase(b)} as ${b.branch}` : `${tierPhrase(b) ? `${tierPhrase(b)} of CI` : 'CI'} in ${b.branch}`)
@@ -36,25 +27,11 @@ const LANDING_WAIT_MS = 30 * 60_000
 export const activeBatch = (q) => (q.batches ?? []).find((b) => BATCH_ACTIVE.has(b.state)) ?? null
 const refList = (b, prs, ref) => prs.map((p) => ref(b.repo, p)).join(', ')
 
-export function batchCandidates(q, { max, tiers = false }) {
-  const waiting = (i) => (i.ci.verdict === 'pending' || i.ci.verdict === 'none') && i.ci.runs?.length > 0 && i.ci.runs.every((r) => NOT_STARTED.has(r.status))
-  const ready = (i) => ['pending', 'none', 'quick'].includes(i.ci.verdict)
-  const ok = q.items.filter(
-    (i) =>
-      i.state === 'ci' &&
-      !i.batch &&
-      i.head &&
-      (tiers ? i.alone?.head !== i.head : i.batchless !== i.head) &&
-      i.ci?.head === i.head &&
-      i.ci.batchable !== false &&
-      (tiers ? ready(i) : waiting(i)),
-  )
+export function batchCandidates(q, max) {
+  const ok = q.items.filter((i) => i.state === 'ci' && !i.batch && i.head && i.alone?.head !== i.head && i.ci?.head === i.head && READY.has(i.ci.verdict))
   ok.sort(queueOrder)
-  const repo = ok[0]?.repo
-  const same = ok.filter((i) => sameRepo(i.repo, repo))
-  if (!tiers) return same.slice(0, max)
-  if (same[0] && same[0].batchless === same[0].head) return [same[0]]
-  return same.filter((i) => i.batchless !== i.head).slice(0, max)
+  if (ok[0]?.batchless === ok[0]?.head) return ok.slice(0, 1)
+  return ok.filter((i) => sameRepo(i.repo, ok[0].repo) && i.batchless !== i.head).slice(0, max)
 }
 
 const GATHER_MS = 60_000
@@ -132,7 +109,7 @@ export function endBatch(q, b, state, { at, batchless = true, why = null } = {})
   }
 }
 
-export function rebatchAfterMove(q, b, { at, ref, min = 1, cap = MOVED_CAP, why = null, defaultBranch = 'the default branch' }) {
+export function rebatchAfterMove(q, b, { at, ref, cap = MOVED_CAP, why = null, defaultBranch = 'the default branch' }) {
   const spent = (it) => (it.moved?.head === it.head ? it.moved.n : 0)
   const left = b.members
     .slice(b.landed ?? 0)
@@ -149,9 +126,9 @@ export function rebatchAfterMove(q, b, { at, ref, min = 1, cap = MOVED_CAP, why 
     )
   for (const it of over) if (it.alone && b.tier) it.alone.tier = b.tier
   const names = (items) => refList(b, items.map((it) => it.pr), ref)
-  const spentText = over.length ? ` ${names(over)} used ${over.length === 1 ? 'its' : 'their'} ${cap} restarts and go${over.length === 1 ? 'es' : ''} on with ${over.length === 1 ? 'its' : 'their'} own CI.` : ''
-  if (again.length < min) {
-    if (left.length) batchEvent(q, b, `Batch ${b.branch}: ${names(left)} go${left.length === 1 ? 'es' : ''} on with ${left.length === 1 ? 'its' : 'their'} own CI.${again.length ? ' Too few are left to form a batch.' : ''}${spentText}`, at)
+  const spentText = over.length ? ` ${names(over)} used ${over.length === 1 ? 'its' : 'their'} ${cap} restarts and go${over.length === 1 ? 'es' : ''} back to the queue.` : ''
+  if (!again.length) {
+    if (over.length) batchEvent(q, b, `Batch ${b.branch}:${spentText}`, at)
     return null
   }
   for (const it of again) it.moved = { head: it.head, n: spent(it) + 1 }
@@ -165,7 +142,7 @@ export function rebatchAfterMove(q, b, { at, ref, min = 1, cap = MOVED_CAP, why 
   return made
 }
 
-export function splitBatch(q, b, { at, ref, min = 2 }) {
+export function splitBatch(q, b, { at, ref }) {
   const prs = b.steps.map((s) => s.pr)
   const mid = Math.ceil(prs.length / 2)
   const halves = [prs.slice(0, mid), prs.slice(mid)].filter((h) => h.length)
@@ -173,7 +150,7 @@ export function splitBatch(q, b, { at, ref, min = 2 }) {
   const made = []
   for (const half of halves) {
     const items = half.map((pr) => findItem(q, b.repo, pr)).filter((i) => i && !i.batch)
-    if (items.length >= min) {
+    if (items.length) {
       for (const i of items) delete i.batchless
       made.push(formBatch(q, items, { at, ref, cancelled: b.cancelled }))
     }

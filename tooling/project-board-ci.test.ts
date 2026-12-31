@@ -13,7 +13,6 @@ import {
   firstFailure,
   failureLineIndex,
   matchKnownFailure,
-  quickTierReason,
   ranTier,
   squashMessage,
   stripAttribution,
@@ -224,11 +223,6 @@ describe('which tier of CI ran on a commit', () => {
     expect(ranTier(of(run(TIER, 'skipped', { at: '2026-10-18T01:00:00Z', id: 1 }), run(TIER, 'success', { at: '2026-10-18T02:00:00Z', id: 2 })), TIER)).toBe('full')
     expect(ranTier(evaluateChecks({ required: REQUIRED, reported: [run(TIER, 'skipped'), ...allPassed()] }), TIER)).toBe('quick')
     expect(ranTier(of(run('verify', 'success')), null)).toBe('full')
-  })
-
-  it('says how a pull request that ran only the quick tier lands', () => {
-    expect(of(run(TIER, 'skipped'), ...allPassed()).verdict).toBe('green')
-    expect(quickTierReason('PR #7', 'feat/x')).toContain('gh workflow run build.yml --ref feat/x')
   })
 })
 

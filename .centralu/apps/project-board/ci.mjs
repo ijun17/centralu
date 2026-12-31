@@ -230,9 +230,6 @@ export const SAME_TREE_NOTE = /^Ran no job: run (\d+) on \S+ passed the full tie
 export const standsForTree = (r, { repo, tree, workflows }) =>
   r?.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && workflows.includes(r.path) && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree
 
-export const quickTierReason = (n, branch) =>
-  `${n} ran only the quick tier of CI, and nothing lands without a full run on what lands. Queue it with queue_merge, which lands it through a batch built on main (after the fast tier where project.json ci.landTier is quick, #1259), or start the full tier on its branch (gh workflow run build.yml --ref ${branch ?? '<branch>'}) and try again once that run is green.`
-
 export const canMerge = (permissions) => permissions?.admin === true || permissions?.maintain === true
 
 export const NO_PERMISSION = Object.freeze({

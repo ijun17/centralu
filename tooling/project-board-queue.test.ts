@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { fakeBrokerHost } from '../packages/agent-host/src/miniapps/runtime/test-helpers.js'
 import { SLOW } from './test-timing.js'
-import { decideBefore, decideBehind, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideCi, decideRun, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, lowerFailureCounts, noticeKey, dequeue, normalize, queueOrder, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 import { evaluateChecks, failureText } from '../.centralu/apps/project-board/ci.mjs'
 import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
@@ -15,10 +15,10 @@ import { latestRuns, LEASE_MS, queueBusy, takeLease, releaseLease } from '../.ce
 import { classifyRun, jobFailure, looksLikeNetworkError, onFlakyList, REPORT_STEP } from '../.centralu/apps/project-board/run-failure.mjs'
 import { GitError, isNetworkFailure } from '../.centralu/apps/project-board/git.mjs'
 import { GitHubError, countsTowardLimit, isOutage } from '../.centralu/apps/project-board/github.mjs'
-import { batchCandidates, batchLine, decideLanding, dispatchInputs, endBatch, formBatch, gateGreen, gathering, markBatchless, MOVED_CAP, needsFull, onlyCancelledByBatch, rebatchAfterMove, splitBatch, tierToRun } from '../.centralu/apps/project-board/batch.mjs'
+import { batchCandidates, batchLine, decideLanding, endBatch, formBatch, gathering, markBatchless, MOVED_CAP, onlyCancelledByBatch, rebatchAfterMove, splitBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { STALL_MS, watchStalls } from '../.centralu/apps/project-board/stall.mjs'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
-import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, PROJECT, LISTS, MECHANICAL_FILES, deadPid, ghCheck, green, ghRun, ghPr, verifiedAt, type Gh, ghState, appRef, root, rt, IDLE_SERVER, runtime, call, patchGh, writes, ghCalls, filesNamed, queueOnDisk, notices, pollUntil, until, polls, stateOf, morePolls, itemsOnDisk, forgetApp, seedQueue } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, PROJECT, LISTS, MECHANICAL_FILES, deadPid, ghCheck, green, ghRun, ghPr, verifiedAt, type Gh, ghState, appRef, root, rt, IDLE_SERVER, runtime, call, patchGh, writes, prWrites, ALONE, batchesOnDisk, ghCalls, filesNamed, queueOnDisk, notices, pollUntil, until, polls, stateOf, morePolls, itemsOnDisk, forgetApp, seedQueue } from './project-board-queue.test-helpers.js'
 
 
 const ref = (_repo: string, n: number) => `#${n}`
@@ -57,33 +57,32 @@ describe("an issue's or pull request's key across repositories", () => {
 })
 
 describe('what the merge queue decides for one poll', () => {
-  it('merges only a green, CLEAN, open pull request for a maintainer, and never a draft', () => {
-    expect(decideCi({ item: fresh(), pr: openPr(), checks: GREEN(), defaultBranch: 'main', now: NOW, ref })).toMatchObject({ action: { type: 'merge' } })
+  it('gives a green pull request of a maintainer to a batch, whatever GitHub says of merging it, and never a draft or a fork', () => {
+    for (const extra of [{}, { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' }, { mergeStateStatus: 'UNSTABLE' }, { mergeStateStatus: 'BEHIND' }, { baseRefName: 'feat/lower' }])
+      expect(decideCi({ item: fresh(), pr: openPr(extra), checks: GREEN(), runs: [run('success')], now: NOW, ref })).toEqual({ state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } })
     expect(decideBefore({ item: fresh(), permissions: { push: true }, pr: openPr(), ref })).toMatchObject({ state: 'attention', reason: { kind: 'permission' } })
     expect(decideBefore({ item: fresh(), permissions: maintainer, pr: openPr({ isDraft: true }), ref })).toMatchObject({ state: 'attention', reason: { kind: 'draft' } })
+    for (const mergeStateStatus of ['CLEAN', 'DIRTY']) expect(decideBefore({ item: fresh(), permissions: maintainer, pr: openPr({ isCrossRepository: true, mergeStateStatus }), ref })).toMatchObject({ state: 'attention', reason: { kind: 'fork' } })
     expect(decideBefore({ item: fresh(), permissions: maintainer, pr: openPr({ mergeStateStatus: 'DIRTY' }), ref })).toMatchObject({ state: 'attention', reason: { kind: 'dirty' } })
     expect(decideBefore({ item: fresh(), permissions: maintainer, pr: openPr(), ref })).toBe(null)
-    expect(decideCi({ item: fresh(), pr: openPr(), checks: checksOf([check('verify', null), check('windows tests', 'success')]), defaultBranch: 'main', now: NOW, ref }).action).toBeUndefined()
-    expect(decideCi({ item: fresh(), pr: openPr(), checks: checksOf([]), defaultBranch: 'main', now: NOW, ref }).action).toBeUndefined()
-    expect(decideCi({ item: fresh(), pr: openPr({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' }), checks: GREEN(), defaultBranch: 'main', now: NOW, ref })).toMatchObject({ state: 'waiting' })
-    expect(decideCi({ item: fresh(), pr: openPr({ mergeStateStatus: 'BEHIND' }), checks: GREEN(), defaultBranch: 'main', now: NOW, ref }).reason.kind).toBe('behind')
-    expect(decideCi({ item: fresh(), pr: openPr({ mergeStateStatus: 'BLOCKED' }), checks: GREEN(), defaultBranch: 'main', now: NOW, ref }).reason.kind).toBe('blocked')
+    expect(decideCi({ item: fresh(), pr: openPr(), checks: checksOf([check('verify', null), check('windows tests', 'success')]), runs: [run(null)], now: NOW, ref }).quick).toBeUndefined()
+    expect(decideCi({ item: fresh(), pr: openPr(), checks: checksOf([]), now: NOW, ref }).quick).toBeUndefined()
   })
 
   it('reruns a cancelled run once per head, and asks for attention when it is cancelled again', () => {
     const cancelled = checksOf([check('verify', 'cancelled'), check('windows tests', 'success')])
-    const first = decideCi({ item: fresh(), pr: openPr(), checks: cancelled, runs: [run('cancelled')], defaultBranch: 'main', now: NOW, ref })
+    const first = decideCi({ item: fresh(), pr: openPr(), checks: cancelled, runs: [run('cancelled')], now: NOW, ref })
     expect(first).toMatchObject({ state: 'ci', action: { type: 'rerun', runId: 900, failedOnly: false } })
     const after = fresh({ reruns: first.patch.reruns })
-    expect(decideCi({ item: after, pr: openPr(), checks: cancelled, runs: [run('cancelled')], defaultBranch: 'main', now: NOW + 60_000, ref })).toEqual({ state: 'ci' })
-    const again = decideCi({ item: after, pr: openPr(), checks: cancelled, runs: [run('cancelled', 2)], defaultBranch: 'main', now: NOW + 600_000, ref })
+    expect(decideCi({ item: after, pr: openPr(), checks: cancelled, runs: [run('cancelled')], now: NOW + 60_000, ref })).toEqual({ state: 'ci' })
+    const again = decideCi({ item: after, pr: openPr(), checks: cancelled, runs: [run('cancelled', 2)], now: NOW + 600_000, ref })
     expect(again).toMatchObject({ state: 'attention', reason: { kind: 'cancelled' } })
     expect(again.action).toBeUndefined()
   })
 
   it('names a cancelled required check outside any run it can rerun, and says it was cancelled, not failed', () => {
     const outside = (state: string) =>
-      decideCi({ item: fresh(), pr: openPr(), checks: checksOf([check('verify', state, { jobId: '21' }), check('windows tests', 'success')]), runs: [run('success')], defaultBranch: 'main', now: NOW, ref })
+      decideCi({ item: fresh(), pr: openPr(), checks: checksOf([check('verify', state, { jobId: '21' }), check('windows tests', 'success')]), runs: [run('success')], now: NOW, ref })
     expect(outside('cancelled')).toMatchObject({ state: 'attention', reason: { kind: 'cancelled', job: { name: 'verify', id: '21' } } })
     expect(outside('failure')).toMatchObject({ state: 'attention', reason: { kind: 'failing', job: { name: 'verify', id: '21' } } })
     expect(outside('cancelled').reason.text).toContain('required check "verify" (job 21) was cancelled at c0ffee0, outside a run the queue can rerun.')
@@ -107,15 +106,15 @@ describe('what the merge queue decides for one poll', () => {
   it('reruns failed jobs once per head only for an infrastructure failure; failing again needs attention, naming the job; a new head starts over', () => {
     const failing = checksOf([check('verify', 'success'), check('windows tests', 'failure', { jobId: '12' })])
     const timedOut = (attempt = 1, id = 900) => ({ [id]: { real: false, cause: 'timeout', job: { name: 'windows tests', id: '12' }, attempt } })
-    const first = decideCi({ item: fresh(), pr: openPr(), checks: failing, runs: [run('failure')], failures: timedOut(), defaultBranch: 'main', now: NOW, ref })
+    const first = decideCi({ item: fresh(), pr: openPr(), checks: failing, runs: [run('failure')], failures: timedOut(), now: NOW, ref })
     expect(first).toMatchObject({ action: { type: 'rerun', failedOnly: true } })
     expect(first.event).toContain('a job that hit its timeout')
     const after = fresh({ reruns: first.patch.reruns })
-    expect(decideCi({ item: after, pr: openPr(), checks: failing, runs: [run(null, 2)], defaultBranch: 'main', now: NOW, ref })).toEqual({ state: 'ci' })
-    const twice = decideCi({ item: after, pr: openPr(), checks: failing, runs: [run('failure', 2)], failures: timedOut(2), defaultBranch: 'main', now: NOW, ref })
+    expect(decideCi({ item: after, pr: openPr(), checks: failing, runs: [run(null, 2)], now: NOW, ref })).toEqual({ state: 'ci' })
+    const twice = decideCi({ item: after, pr: openPr(), checks: failing, runs: [run('failure', 2)], failures: timedOut(2), now: NOW, ref })
     expect(twice).toMatchObject({ state: 'attention', reason: { kind: 'failed', job: { name: 'windows tests', id: '12' } } })
     expect(twice.reason.text).toContain('"windows tests" (job 12) failed twice')
-    expect(decideCi({ item: after, pr: openPr({ headRefOid: SHA2 }), checks: failing, runs: [run('failure', 1, 901)], failures: timedOut(1, 901), defaultBranch: 'main', now: NOW, ref })).toMatchObject({ action: { type: 'rerun', runId: 901 } })
+    expect(decideCi({ item: after, pr: openPr({ headRefOid: SHA2 }), checks: failing, runs: [run('failure', 1, 901)], failures: timedOut(1, 901), now: NOW, ref })).toMatchObject({ action: { type: 'rerun', runId: 901 } })
   })
 
   it('waits PROJECT_BOARD_QUEUE_RERUN_STUCK_MS for a rerun to start, then needs attention', async () => {
@@ -150,10 +149,10 @@ describe('what the merge queue decides for one poll', () => {
     expect(hit).toMatchObject({ real: false, cause: 'timeout', inSetup: false, step: 'pnpm test (host, protocol, launcher)' })
     expect(classifyRun(cancelledRun, [job('host tests, remote Node (windows-2022)', 'cancelled', { ...ended('pnpm test (host, protocol, launcher)'), notes: ['The operation was canceled.'] })])).toMatchObject({ real: false, cause: 'cancelled', step: null })
     const checks = checksOf([check('verify', 'success'), check('windows tests', 'cancelled', { jobId: '12' })])
-    const first = decideCi({ item: fresh(), pr: openPr(), checks, runs: [run('cancelled')], failures: { 900: hit }, defaultBranch: 'main', now: NOW, ref })
+    const first = decideCi({ item: fresh(), pr: openPr(), checks, runs: [run('cancelled')], failures: { 900: hit }, now: NOW, ref })
     expect(first).toMatchObject({ action: { type: 'rerun', failedOnly: false } })
     expect(first.event).toContain('in step "pnpm test (host, protocol, launcher)"')
-    const again = decideCi({ item: fresh({ reruns: first.patch.reruns }), pr: openPr(), checks, runs: [run('cancelled', 2)], failures: { 900: { ...hit, attempt: 2 } }, defaultBranch: 'main', now: NOW + 600_000, ref })
+    const again = decideCi({ item: fresh({ reruns: first.patch.reruns }), pr: openPr(), checks, runs: [run('cancelled', 2)], failures: { 900: { ...hit, attempt: 2 } }, now: NOW + 600_000, ref })
     expect(again).toMatchObject({ state: 'attention', reason: { kind: 'timeout', job: { name: 'host tests, remote Node (windows-2022)' } } })
     expect(again.reason.text).toContain('hit its time limit again')
     expect(again.reason.text).toContain('in step "pnpm test (host, protocol, launcher)"')
@@ -163,17 +162,17 @@ describe('what the merge queue decides for one poll', () => {
   it('never reruns a test or build failure, also in a run CI cancelled because of it (fail fast): attention at once, naming the job', () => {
     const real = { 900: { real: true, cause: 'test', step: 'pnpm test', job: { name: 'verify', id: '11' }, attempt: 1 } }
     const failing = checksOf([check('verify', 'failure', { jobId: '11' }), check('windows tests', 'success')])
-    const d = decideCi({ item: fresh(), pr: openPr(), checks: failing, runs: [run('failure')], failures: real, defaultBranch: 'main', now: NOW, ref })
+    const d = decideCi({ item: fresh(), pr: openPr(), checks: failing, runs: [run('failure')], failures: real, now: NOW, ref })
     expect(d).toMatchObject({ state: 'attention', reason: { kind: 'failed', job: { name: 'verify', id: '11' } } })
     expect(d.action).toBeUndefined()
     expect(d.reason.text).toContain('"verify" (job 11) failed at c0ffee0 with a test or build failure (step "pnpm test")')
     const failFast = checksOf([check('verify', 'failure', { jobId: '11' }), check('windows tests', 'cancelled')])
-    const ff = decideCi({ item: fresh(), pr: openPr(), checks: failFast, runs: [run('cancelled')], failures: real, defaultBranch: 'main', now: NOW, ref })
+    const ff = decideCi({ item: fresh(), pr: openPr(), checks: failFast, runs: [run('cancelled')], failures: real, now: NOW, ref })
     expect(ff).toMatchObject({ state: 'attention', reason: { kind: 'failed', job: { name: 'verify' } } })
     expect(ff.reason.text).toContain('CI cancelled the rest of run 900 (fail fast)')
-    expect(decideCi({ item: fresh(), pr: openPr(), checks: failFast, runs: [run('cancelled', 2)], failures: real, defaultBranch: 'main', now: NOW, ref })).toMatchObject({ state: 'attention', reason: { kind: 'failed' } })
+    expect(decideCi({ item: fresh(), pr: openPr(), checks: failFast, runs: [run('cancelled', 2)], failures: real, now: NOW, ref })).toMatchObject({ state: 'attention', reason: { kind: 'failed' } })
     const cancelled = checksOf([check('verify', 'cancelled'), check('windows tests', 'cancelled')])
-    expect(decideCi({ item: fresh(), pr: openPr(), checks: cancelled, runs: [run('cancelled')], defaultBranch: 'main', now: NOW, ref })).toMatchObject({ action: { type: 'rerun', failedOnly: false } })
+    expect(decideCi({ item: fresh(), pr: openPr(), checks: cancelled, runs: [run('cancelled')], now: NOW, ref })).toMatchObject({ action: { type: 'rerun', failedOnly: false } })
   })
 
   it("tells a real failure from an infrastructure one by the run's jobs, their steps and what GitHub wrote on them", () => {
@@ -329,25 +328,7 @@ describe('what the merge queue decides for one poll', () => {
     expect(classifyRun(failedRun, [job('e2e (webkit 4/5)', 'Install WebKit'), job('verify', 'Run pnpm verify')])).toMatchObject({ real: true, job: { name: 'verify' } })
     const failing = checksOf([check('verify', 'failure'), check('windows tests', 'success')])
     const setup = { 900: classifyRun({ id: 900, attempt: 1, conclusion: 'failure' }, [job('verify', 'Install WebKit')]) }
-    expect(decideCi({ item: fresh(), pr: openPr(), checks: failing, runs: [run('failure', 1, 900)], failures: setup, defaultBranch: 'main', now: NOW, ref })).toMatchObject({ state: 'ci', action: { type: 'rerun', runId: 900, failedOnly: true } })
-  })
-
-  it('lands a stack through its top: retargets it from a lower branch, refuses another base, and keeps the subject within 72', () => {
-    const top = openPr({ baseRefName: 'feat/lower' })
-    expect(decideCi({ item: fresh({ lowers: [76] }), pr: top, checks: GREEN(), defaultBranch: 'main', lowerBranches: ['feat/lower'], now: NOW, ref })).toMatchObject({ action: { type: 'retarget', base: 'main' } })
-    expect(decideCi({ item: fresh(), pr: top, checks: GREEN(), defaultBranch: 'main', lowerBranches: [], now: NOW, ref }).reason.kind).toBe('base')
-    const long = openPr({ title: `feat(apps): ${'x'.repeat(70)}` })
-    expect(decideCi({ item: fresh(), pr: long, checks: GREEN(), defaultBranch: 'main', now: NOW, ref }).reason.kind).toBe('subject')
-  })
-
-  it('merges only on CLEAN: UNSTABLE, HAS_HOOKS and UNKNOWN wait, and say so after a while', () => {
-    for (const mergeStateStatus of ['UNSTABLE', 'HAS_HOOKS', 'UNKNOWN']) {
-      const first = decideCi({ item: fresh(), pr: openPr({ mergeStateStatus }), checks: GREEN(), defaultBranch: 'main', now: NOW, ref })
-      expect(first, mergeStateStatus).toMatchObject({ state: 'waiting', patch: { uncleanSince: new Date(NOW).toISOString() } })
-      expect(first.action, mergeStateStatus).toBeUndefined()
-      const later = decideCi({ item: fresh(first.patch), pr: openPr({ mergeStateStatus }), checks: GREEN(), defaultBranch: 'main', now: NOW + 31 * 60_000, ref })
-      expect(later, mergeStateStatus).toMatchObject({ state: 'attention', reason: { kind: 'not-clean' } })
-    }
+    expect(decideCi({ item: fresh(), pr: openPr(), checks: failing, runs: [run('failure', 1, 900)], failures: setup, now: NOW, ref })).toMatchObject({ state: 'ci', action: { type: 'rerun', runId: 900, failedOnly: true } })
   })
 
   it('counts a job as passed when it passed in its twin run of the same workflow, whatever their ids, times or attempts (#1346)', () => {
@@ -356,54 +337,46 @@ describe('what the merge queue decides for one poll', () => {
     const runs = [wf(39288594599, 'success', 61, 2), wf(39288595041, 'failure', 62)]
     const checks = [job('verify', 'success', 61), job('windows tests (vitest 1/2)', 'success', 61), job('verify', 'success', 62), job('windows tests (vitest 1/2)', 'failure', 62)]
     expect([...twinPassedSuites(runs, checks)]).toEqual([62])
-    expect(onlySupersededFailures(checks, runs)).toBe(true)
-    expect([...supersededSuites(runs, checks)]).toContain(62)
+    expect([...supersededSuites(runs, checks)]).toEqual([62])
     const both = checks.map((c) => (c.name === 'windows tests (vitest 1/2)' ? { ...c, conclusion: 'failure' } : c))
     expect(twinPassedSuites([wf(39288594599, 'failure', 61), runs[1]], both).size).toBe(0)
-    expect(onlySupersededFailures(both, [wf(39288594599, 'failure', 61), runs[1]])).toBe(false)
+    expect(supersededSuites([wf(39288594599, 'failure', 61), runs[1]], both).size).toBe(0)
     expect(twinPassedSuites([{ ...runs[0], workflow_id: 8 }, runs[1]], checks).size).toBe(0)
     const skipped = checks.map((c) => (c.suiteId === 61 && c.name === 'windows tests (vitest 1/2)' ? { ...c, conclusion: 'skipped' } : c))
     expect(twinPassedSuites(runs, skipped).size).toBe(0)
-    expect(onlySupersededFailures(skipped, runs)).toBe(false)
   })
 
-  it('merges a green UNSTABLE head when only a cancelled duplicate or an older run of the CI workflow did not pass (#1015)', () => {
+  it('counts a run as superseded when it was cancelled beside, or is older than, a successful run of its workflow (#1015)', () => {
     const wf = (id: number, conclusion: string | null, created: string, suite: number) => ({ id, workflow_id: 7, check_suite_id: suite, status: conclusion ? 'completed' : 'in_progress', conclusion, created_at: created })
-    const job = (conclusion: string | null, suiteId: number) => ({ kind: 'run', name: 'verify', status: conclusion ? 'completed' : 'in_progress', conclusion, suiteId })
-    const runs = [wf(931, 'success', '2026-10-17T05:00:00Z', 51), wf(932, 'cancelled', '2026-10-17T05:00:02Z', 52)]
-    expect(onlySupersededFailures([job('success', 51), job('cancelled', 52)], runs)).toBe(true)
-    expect(onlySupersededFailures([job('failure', 50), job('success', 51)], [wf(930, 'failure', '2026-10-17T04:00:00Z', 50), runs[0]])).toBe(true)
-    expect(onlySupersededFailures([job('success', 51), job('failure', 53)], [runs[0], wf(933, 'failure', '2026-10-17T06:00:00Z', 53)])).toBe(true)
-    expect(onlySupersededFailures([job('success', 51), { ...job('failure', 53), name: 'lint' }], [runs[0], wf(933, 'failure', '2026-10-17T06:00:00Z', 53)])).toBe(false)
-    expect(onlySupersededFailures([job('success', 51), job(null, 53)], [runs[0], wf(933, null, '2026-10-17T06:00:00Z', 53)])).toBe(false)
-    expect(onlySupersededFailures([job('cancelled', 52)], [runs[1]])).toBe(false)
-    expect(onlySupersededFailures([job('success', 51), job('failure', 70)], runs)).toBe(false)
-    expect(onlySupersededFailures([job('success', 51), { kind: 'status', name: 'x', state: 'failure' }], runs)).toBe(false)
-    const unstable = openPr({ mergeStateStatus: 'UNSTABLE' })
-    expect(decideCi({ item: fresh(), pr: unstable, checks: GREEN(), defaultBranch: 'main', supersededOnly: true, now: NOW, ref })).toMatchObject({ action: { type: 'merge' } })
-    expect(decideCi({ item: fresh(), pr: unstable, checks: GREEN(), defaultBranch: 'main', supersededOnly: false, now: NOW, ref })).toMatchObject({ state: 'waiting' })
+    const passed = wf(931, 'success', '2026-10-17T05:00:00Z', 51)
+    expect([...supersededSuites([passed, wf(932, 'cancelled', '2026-10-17T05:00:02Z', 52)])]).toEqual([52])
+    expect([...supersededSuites([wf(930, 'failure', '2026-10-17T04:00:00Z', 50), passed])]).toEqual([50])
+    expect(supersededSuites([passed, wf(933, 'failure', '2026-10-17T06:00:00Z', 53)]).size).toBe(0)
+    expect(supersededSuites([passed, wf(933, null, '2026-10-17T06:00:00Z', 53)]).size).toBe(0)
+    expect(supersededSuites([wf(932, 'cancelled', '2026-10-17T05:00:02Z', 52)]).size).toBe(0)
   })
 
   it('says when a required check never reports, once nothing else is running (a renamed job, a path-filtered workflow)', () => {
     const missing = checksOf([check('verify', 'success')])
-    const first = decideCi({ item: fresh(), pr: openPr(), checks: missing, runs: [run('success')], defaultBranch: 'main', now: NOW, ref })
-    expect(first).toMatchObject({ state: 'ci', patch: { missingSince: new Date(NOW).toISOString() } })
-    const later = decideCi({ item: fresh(first.patch), pr: openPr(), checks: missing, runs: [run('success')], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })
+    const decide = (now: number, extra: object = {}) => decideRun({ subject: { head: SHA }, head: SHA, checks: missing, runs: [run('success')], now, n: 'Batch queue/batch-1', ...extra })
+    const first = decide(NOW)
+    expect(first).toEqual({ state: 'ci', patch: { noCiSince: null, missingSince: new Date(NOW).toISOString() } })
+    const subject = { head: SHA, ...first.patch }
+    const later = decide(NOW + 21 * 60_000, { subject })
     expect(later).toMatchObject({ state: 'attention', reason: { kind: 'missing-check' } })
     expect(later.reason.text).toContain('"windows tests"')
-    const running = checksOf([check('verify', null)])
-    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: running, runs: [run(null)], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
+    expect(decide(NOW + 21 * 60_000, { subject, checks: checksOf([check('verify', null)]), runs: [run(null)] })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
   })
 
   it('says when a required check still reads pending after every run on the head finished, instead of waiting for ever', () => {
     const stuck = checksOf([check('verify', 'success', { suiteId: 51 }), check('windows tests', null, { suiteId: 51 })])
     const done = [{ ...run('success'), suite: 51 }]
-    const first = decideCi({ item: fresh(), pr: openPr(), checks: stuck, runs: done, defaultBranch: 'main', now: NOW, ref })
+    const first = decideCi({ item: fresh(), pr: openPr(), checks: stuck, runs: done, now: NOW, ref })
     expect(first).toMatchObject({ state: 'ci', patch: { missingSince: new Date(NOW).toISOString() } })
-    const later = decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: done, defaultBranch: 'main', now: NOW + 21 * 60_000, ref })
+    const later = decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: done, now: NOW + 21 * 60_000, ref })
     expect(later).toMatchObject({ state: 'attention', reason: { kind: 'missing-check' } })
     expect(later.reason.text).toContain('"windows tests" still reads pending')
-    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [{ ...run(null), suite: 51 }], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
+    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [{ ...run(null), suite: 51 }], now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
   })
 
   it("keeps waiting on a check pending in a run beside the pull request's, which still goes", () => {
@@ -422,8 +395,8 @@ describe('what the merge queue decides for one poll', () => {
       check('verify', 'success', { suiteId: 52, at: at(31) }),
       check('windows tests', null, { suiteId: 52, at: at(32) }),
     ])
-    const first = decideCi({ item: fresh(), pr: openPr(), checks, runs, defaultBranch: 'main', now: NOW, ref })
-    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks, runs, defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci' })
+    const first = decideCi({ item: fresh(), pr: openPr(), checks, runs, now: NOW, ref })
+    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks, runs, now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci' })
   })
 
   it('counts a pull request found merged as landed only when it merged into the default branch', () => {
@@ -433,9 +406,9 @@ describe('what the merge queue decides for one poll', () => {
 
   it('says a head with no CI run at all needs attention only after 15 minutes', () => {
     const none = checksOf([])
-    const first = decideCi({ item: fresh(), pr: openPr(), checks: none, runs: [], defaultBranch: 'main', now: NOW, ref })
+    const first = decideCi({ item: fresh(), pr: openPr(), checks: none, runs: [], now: NOW, ref })
     expect(first).toMatchObject({ state: 'ci', patch: { noCiSince: new Date(NOW).toISOString() } })
-    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: none, runs: [], defaultBranch: 'main', now: NOW + 16 * 60_000, ref }).reason.kind).toBe('no-ci')
+    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: none, runs: [], now: NOW + 16 * 60_000, ref }).reason.kind).toBe('no-ci')
   })
 
   it('keeps a pull request in one item only, and the key of a message changes with the reason, the head and the job', () => {
@@ -459,9 +432,9 @@ describe('what the merge queue decides for one poll', () => {
     const q = emptyQueue()
     const { item } = enqueue(q, { repo: R, pr: 80, owner: 'first', at: 'x' }, ref)
     const spent = { cancelled: { run: 900, attempt: 1, at: 'x' } }
-    Object.assign(item, { state: 'attention', reason: { kind: 'not-clean', text: 'x' }, noCiSince: 'a', missingSince: 'b', uncleanSince: 'c', errors: 2, reruns: spent })
+    Object.assign(item, { state: 'attention', reason: { kind: 'not-clean', text: 'x' }, noCiSince: 'a', missingSince: 'b', errors: 2, reruns: spent })
     enqueue(q, { repo: R, pr: 80, at: 'y' }, ref)
-    expect(q.items[0]).toMatchObject({ state: 'waiting', owner: 'first', noCiSince: null, missingSince: null, uncleanSince: null, errors: 0, reruns: spent })
+    expect(q.items[0]).toMatchObject({ state: 'waiting', owner: 'first', noCiSince: null, missingSince: null, errors: 0, reruns: spent })
   })
 
   it('puts a pull request queued again after a conflict at the front, and only then (#1182)', () => {
@@ -497,7 +470,7 @@ describe('what the merge queue decides for one poll', () => {
     const edited = normalize({ items: [{ repo: R, pr: 77, state: 'ci', head: SHA, queueCancelled: 'run 900' }, { repo: R, pr: 78, state: 'ci', queueCancelled: [null, { run: 900, attempt: 2 }] }] }).items
     expect(edited.map((i: { queueCancelled: unknown }) => i.queueCancelled)).toEqual([[], [{ run: 900, attempt: 2 }]])
     const cancelled = checksOf([check('verify', 'cancelled'), check('windows tests', 'success')])
-    expect(decideCi({ item: edited[0], pr: openPr(), checks: cancelled, runs: [run('cancelled')], defaultBranch: 'main', now: NOW, ref })).toMatchObject({ action: { type: 'rerun', kind: 'cancelled' } })
+    expect(decideCi({ item: edited[0], pr: openPr(), checks: cancelled, runs: [run('cancelled')], now: NOW, ref })).toMatchObject({ action: { type: 'rerun', kind: 'cancelled' } })
   })
 
   it('leaves out an item or batch that names no repository, and an item of that batch is its own again', () => {
@@ -603,27 +576,10 @@ const landing = (extra: Record<string, unknown> = {}) => {
 }
 
 describe('what the merge queue decides for a batch (#962)', () => {
-  it('batches only items whose own CI has not started, never one sent back from a batch on the same head, the oldest first', () => {
-    const q = queueOf(
-      waitingItem(3, C),
-      waitingItem(1, A),
-      waitingItem(2, B, 'in_progress'),
-      waitingItem(4, 'd'.repeat(40), 'queued', { batchless: 'd'.repeat(40) }),
-      waitingItem(5, 'e'.repeat(40), 'queued', { ci: { head: 'f'.repeat(40), verdict: 'pending', runs: [{ id: 1, status: 'queued' }] } }),
-      waitingItem(6, '6'.repeat(40), 'queued', { state: 'attention' }),
-      waitingItem(7, '7'.repeat(40), 'queued', { ci: { head: '7'.repeat(40), verdict: 'green', runs: [{ id: 2, status: 'completed' }] } }),
-    )
-    expect(batchCandidates(q, { max: 6 }).map((i: any) => i.pr)).toEqual([1, 3])
-    expect(batchCandidates(q, { max: 1 }).map((i: any) => i.pr)).toEqual([1])
-    q.items[3].head = '9'.repeat(40)
-    q.items[3].ci.head = q.items[3].head
-    expect(batchCandidates(q, { max: 6 }).map((i: any) => i.pr)).toEqual([1, 3, 4])
-  })
-
   it('batches a pull request fixed after a conflict first, before the older ones (#1182)', () => {
     const q = queueOf(waitingItem(1, A), waitingItem(2, B), waitingItem(3, C, 'queued', { front: '2026-10-17T11:00:00Z' }), waitingItem(4, 'd'.repeat(40), 'queued', { front: '2026-10-17T10:00:00Z' }))
-    expect(batchCandidates(q, { max: 6 }).map((i: any) => i.pr)).toEqual([4, 3, 1, 2])
-    expect(batchCandidates(q, { max: 1, tiers: true }).map((i: any) => i.pr)).toEqual([4])
+    expect(batchCandidates(q, 6).map((i: any) => i.pr)).toEqual([4, 3, 1, 2])
+    expect(batchCandidates(q, 1).map((i: any) => i.pr)).toEqual([4])
   })
 
   it('takes batch members out of the items the queue polls on their own, and gives them back when it ends', () => {
@@ -638,21 +594,21 @@ describe('what the merge queue decides for a batch (#962)', () => {
       [undefined, 'y'],
       [undefined, 'y'],
     ])
-    expect(batchCandidates(q, { max: 6 })).toEqual([])
+    expect(batchCandidates(q, 6)).toEqual([])
   })
 
-  it('splits a red batch in halves: a half of two or more is tried again, one left alone goes back to its own CI', () => {
+  it('splits a red batch in halves: each is tried again, down to one pull request, and one that left the queue is not', () => {
     const q = queueOf(waitingItem(1, A), waitingItem(2, B), waitingItem(3, C))
     const b = formBatch(q, q.items, { at: 'x', ref })
     b.state = 'ci'
     b.steps = q.items.map((i: any) => ({ pr: i.pr, head: i.head, sha: `s${i.pr}`, tree: `T${i.pr}` }))
+    dequeue(q, { repo: R, pr: 2, at: 'y' }, ref)
     const made = splitBatch(q, b, { at: 'y', ref })
     expect(b.state).toBe('failed')
-    expect(made.map((x: any) => x.members.map((m: any) => m.pr))).toEqual([[1, 2]])
+    expect(made.map((x: any) => x.members.map((m: any) => m.pr))).toEqual([[1], [3]])
     expect(q.items.map((i: any) => [i.pr, i.batch ?? null, i.batchless ?? null])).toEqual([
       [1, 2, null],
-      [2, 2, null],
-      [3, null, C],
+      [3, 3, null],
     ])
   })
 
@@ -709,24 +665,20 @@ describe('what the merge queue decides for a batch (#962)', () => {
   })
 })
 
-describe('what the merge queue decides with two tiers of CI', () => {
+describe("what the merge queue decides from a pull request's own run", () => {
   const TIER = 'full tier'
   const tiered = (rows: Row[]) => evaluateChecks({ required: ['verify', 'windows tests', TIER, 'e2e (webkit 1/5)'], reported: rows })
   const QUICK = () => tiered([check(TIER, 'skipped'), check('verify', 'success'), check('windows tests', 'success')])
   const FULL = () => tiered([check(TIER, 'success'), check('verify', 'success'), check('windows tests', 'success'), check('e2e (webkit 1/5)', 'success')])
   const ci = (extra: Record<string, unknown> = {}) =>
-    decideCi({ item: fresh(), pr: openPr(), checks: QUICK(), runs: [run('success')], defaultBranch: 'main', now: NOW, ref, fullTier: TIER, canBatch: true, ...extra })
+    decideCi({ item: fresh(), pr: openPr(), checks: QUICK(), runs: [run('success')], now: NOW, ref, ...extra })
 
-  it('never merges a head whose own run was the quick tier: it waits for a batch, which runs the full tier', () => {
+  it('gives a head whose own run passed to a batch, whether that run was the quick tier or a full one', () => {
     expect(QUICK().verdict).toBe('pending')
-    expect(ci()).toEqual({ state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } })
-    const allReported = evaluateChecks({ required: ['verify', TIER], reported: [check(TIER, 'skipped'), check('verify', 'success')] })
-    expect(allReported.verdict).toBe('green')
-    expect(ci({ checks: allReported })).toMatchObject({ state: 'ci', quick: true })
-    expect(ci({ checks: allReported }).action).toBeUndefined()
-    expect(ci({ checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }) })).toMatchObject({ quick: true })
-    expect(ci({ checks: FULL() })).toMatchObject({ state: 'ci', action: { type: 'merge' } })
-    expect(ci({ checks: allReported, fullTier: null })).toMatchObject({ action: { type: 'merge' } })
+    const batched = { state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } }
+    expect(ci()).toEqual(batched)
+    expect(ci({ checks: FULL() })).toEqual(batched)
+    expect(ci({ checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }) })).toEqual(batched)
   })
 
   it('reruns a quick run that failed, and waits while one still runs', () => {
@@ -737,33 +689,11 @@ describe('what the merge queue decides with two tiers of CI', () => {
     expect(ci({ checks: going, runs: [run(null)] })).toEqual({ state: 'ci', patch: { noCiSince: null, missingSince: null } })
   })
 
-  it('asks the session when the queue cannot batch it, or its batch of one ended without landing it', () => {
-    const fork = ci({ canBatch: false, pr: openPr({ isCrossRepository: true }) })
-    expect(fork).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
-    expect(fork.reason.text).toContain("a fork's pull request")
-    expect(fork.reason.text).toContain('gh workflow run build.yml --ref feat/queue')
+  it('asks the session when its batch of one ended without landing it', () => {
     const alone = ci({ item: fresh({ alone: { head: SHA, text: 'Batch queue/batch-4: required check "verify" failed twice.' } }) })
     expect(alone).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
-    expect(alone.reason.text).toContain('its batch of one ended without landing it: Batch queue/batch-4: required check "verify" failed twice.')
+    expect(alone.reason.text).toContain("#77's batch of one ended without landing it: Batch queue/batch-4: required check \"verify\" failed twice.")
     expect(ci({ item: fresh({ alone: { head: SHA2, text: 'x' } }) })).toMatchObject({ state: 'ci', quick: true })
-  })
-
-  it('says a batch of one ended without landing a pull request green on its own full run behind main, instead of batching it for ever (#3063)', () => {
-    const behind = (item: Record<string, unknown>) => decideBehind({ item: fresh(item), pr: openPr(), defaultBranch: 'main', canBatch: true, ref })
-    const alone = behind({ alone: { head: SHA, text: 'it conflicts with main.' } })
-    expect(alone).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
-    expect(alone.reason.text).toContain('which does not contain the newest main, so it lands only through a batch, but its batch of one ended without landing it: it conflicts with main.')
-    expect(behind({ alone: { head: SHA2, text: 'x' } })).toEqual({ state: 'ci', quick: true })
-  })
-
-  it('keeps an attention decided from what GitHub says of the merge while GitHub works that out again, so it is not told twice (#3063)', () => {
-    const during = (kind: string, head = SHA) => {
-      const reason = { kind, text: 'told once' }
-      const told = fresh({ reason, noticeKey: noticeKey(reason, SHA) })
-      return decideCi({ item: { ...told, ...resetFor(told, head) }, pr: openPr({ headRefOid: head, mergeStateStatus: 'UNKNOWN', mergeable: 'UNKNOWN' }), checks: GREEN(), defaultBranch: 'main', now: NOW, ref }).state
-    }
-    expect(['behind', 'blocked', 'full-tier', 'refused'].map((kind) => during(kind))).toEqual(['attention', 'attention', 'attention', 'waiting'])
-    expect(during('behind', SHA2)).toBe('waiting')
   })
 
   describe('a squash subject over 72 characters (#1593)', () => {
@@ -776,17 +706,15 @@ describe('what the merge queue decides with two tiers of CI', () => {
       expect(long.quick).toBeUndefined()
       expect(long.reason.text).toContain(subjectOf(55))
       expect(long.reason.text).toContain('is 73 characters, over 72. Shorten the PR title, then call merge_queue once')
-      const q = queueOf({ ...fresh({ state: long.state, ci: { head: SHA, verdict: 'quick', runs: [], batchable: true } }) })
-      expect(batchCandidates(q, { max: 4, tiers: true })).toEqual([])
+      const q = queueOf({ ...fresh({ state: long.state, ci: { head: SHA, verdict: 'quick', runs: [] } }) })
+      expect(batchCandidates(q, 4)).toEqual([])
       expect(ci({ pr: titled(54) })).toEqual({ state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } })
       expect(ci({ pr: titled(54) }).reason).toBeUndefined()
     })
 
-    it('judges it before a batch of one that ended without landing it, a queue that cannot batch, and a handed-over record', () => {
+    it('judges it before a batch of one that ended without landing it, and for a handed-over record', () => {
       const alone = fresh({ alone: { head: SHA, text: 'Batch queue/batch-4: required check "verify" failed twice.' } })
       expect(ci({ pr: titled(55), item: alone })).toMatchObject({ state: 'attention', reason: { kind: 'subject' } })
-      expect(ci({ pr: titled(55), canBatch: false })).toMatchObject({ state: 'attention', reason: { kind: 'subject' } })
-      expect(ci({ pr: openPr({ title: `feat(apps): ${'x'.repeat(55)}`, isCrossRepository: true }), canBatch: false })).toMatchObject({ reason: { kind: 'subject' } })
       expect(ci({ pr: titled(55), item: fresh({ auto: { branch: 'docs/x' } }) })).toMatchObject({ state: 'attention', reason: { kind: 'subject' } })
       expect(ci({ pr: titled(54), item: fresh({ auto: { branch: 'docs/x' } }) })).toMatchObject({ state: 'ci', quick: true })
     })
@@ -810,22 +738,6 @@ describe('what the merge queue decides with two tiers of CI', () => {
     })
   })
 
-  it('starts the full tier itself on a branch of this repository it cannot batch, once per head, and says so when no full run reports', () => {
-    const first = ci({ canBatch: false })
-    expect(first).toMatchObject({ state: 'ci', action: { type: 'dispatch-full', branch: 'feat/queue' }, patch: { fullDispatch: { head: SHA } } })
-    expect(first.event).toContain('started the full tier on feat/queue')
-    const sentAt = (minutesAgo: number) => fresh({ fullDispatch: { head: SHA, at: new Date(NOW - minutesAgo * 60_000).toISOString() } })
-    expect(ci({ canBatch: false, item: sentAt(2) })).toEqual({ state: 'ci', patch: { noCiSince: null, missingSince: null } })
-    const late = ci({ canBatch: false, item: sentAt(20) })
-    expect(late).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
-    expect(late.reason.text).toContain('no full run has reported on c0ffee0 in 15 minutes')
-    expect(late.reason.text).toContain('gh workflow run build.yml --ref feat/queue')
-    expect(ci({ canBatch: false, item: fresh({ fullDispatch: { head: SHA, at: new Date(NOW - 60_000).toISOString(), refused: 'Workflow does not have workflow_dispatch trigger' } }) })).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
-    expect(ci({ canBatch: false, item: fresh({ fullDispatch: { head: SHA2, at: new Date(NOW).toISOString() } }) })).toMatchObject({ action: { type: 'dispatch-full' } })
-    expect(ci({ canBatch: false, pr: openPr({ isCrossRepository: true }) })).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
-    expect(resetFor(fresh({ fullDispatch: { head: SHA, at: 'x' } }), SHA2)).toMatchObject({ head: SHA2, fullDispatch: null })
-  })
-
   it('keeps a pull request that failed alone in a batch in attention, without rerunning its own run the batch cancelled', () => {
     const reason = { kind: 'failed', text: '#77 failed alone in batch queue/batch-3: "verify" failed.', job: { name: 'verify', id: '61' } }
     const cancelled = tiered([check(TIER, 'skipped'), check('verify', 'cancelled'), check('windows tests', 'cancelled')])
@@ -839,17 +751,16 @@ describe('what the merge queue decides with two tiers of CI', () => {
     const quick = (pr: number, head: string, extra: Record<string, unknown> = {}) =>
       waitingItem(pr, head, 'completed', { ci: { head, verdict: 'quick', runs: [{ id: 900 + pr, status: 'completed' }] }, ...extra })
     const q = queueOf(quick(2, B), quick(1, A), waitingItem(3, C))
-    expect(batchCandidates(q, { max: 6, tiers: true }).map((i: any) => i.pr)).toEqual([1, 2, 3])
-    expect(batchCandidates(q, { max: 6 }).map((i: any) => i.pr)).toEqual([3])
+    expect(batchCandidates(q, 6).map((i: any) => i.pr)).toEqual([1, 2, 3])
     q.items[1].batchless = A
-    expect(batchCandidates(q, { max: 6, tiers: true }).map((i: any) => i.pr)).toEqual([1])
+    expect(batchCandidates(q, 6).map((i: any) => i.pr)).toEqual([1])
     q.items[1].batchless = null
     q.items[0].batchless = B
-    expect(batchCandidates(q, { max: 6, tiers: true }).map((i: any) => i.pr)).toEqual([1, 3])
+    expect(batchCandidates(q, 6).map((i: any) => i.pr)).toEqual([1, 3])
     q.items[1].alone = { head: A, text: 'x' }
-    expect(batchCandidates(q, { max: 6, tiers: true }).map((i: any) => i.pr)).toEqual([2])
+    expect(batchCandidates(q, 6).map((i: any) => i.pr)).toEqual([2])
     q.items[0].alone = { head: B, text: 'x' }
-    expect(batchCandidates(q, { max: 6, tiers: true }).map((i: any) => i.pr)).toEqual([3])
+    expect(batchCandidates(q, 6).map((i: any) => i.pr)).toEqual([3])
   })
 
   it('batches every ready item, whether its own quick run passed, still runs, waits or has not reported, four at most, those fixed after a conflict first', () => {
@@ -864,10 +775,11 @@ describe('what the merge queue decides with two tiers of CI', () => {
       waitingItem(5, '5'.repeat(40), 'completed', { ci: { head: '5'.repeat(40), verdict: 'failing', runs: [{ id: 905, status: 'completed' }] } }),
       quick(6, '6'.repeat(40), { front: '2026-10-17T10:30:00Z' }),
       quick(7, '7'.repeat(40), { lowers: [70, 71] }),
+      quick(8, '8'.repeat(40), { state: 'attention' }),
+      quick(9, '9'.repeat(40), { ci: { head: A, verdict: 'quick', runs: [] } }),
     )
-    expect(batchCandidates(q, { max: 4, tiers: true }).map((i: any) => i.pr)).toEqual([6, 1, 2, 3])
-    expect(batchCandidates(q, { max: 10, tiers: true }).map((i: any) => i.pr)).toEqual([6, 1, 2, 3, 4, 7])
-    expect(batchCandidates(q, { max: 10 }).map((i: any) => i.pr)).toEqual([3])
+    expect(batchCandidates(q, 4).map((i: any) => i.pr)).toEqual([6, 1, 2, 3])
+    expect(batchCandidates(q, 10).map((i: any) => i.pr)).toEqual([6, 1, 2, 3, 4, 7])
     expect(PROJECT.queue.batch.max).toBe(4)
   })
 
@@ -905,7 +817,7 @@ describe('what the merge queue decides with two tiers of CI', () => {
   })
 })
 
-describe('a batch stopped because main moved is batched again, not sent to its own CI (#1548)', () => {
+describe('a batch stopped because main moved is batched again (#1548)', () => {
   const stoppedBatch = (heads: string[], landed = 0) => {
     const q = queueOf(...heads.map((h, i) => waitingItem(i + 1, h)))
     const b = formBatch(q, q.items, { at: 'x', ref })
@@ -917,7 +829,7 @@ describe('a batch stopped because main moved is batched again, not sent to its o
     endBatch(q, b, 'stopped', { at: 'y', batchless: false, why: 'main moved' })
     return { q, b }
   }
-  const again = (q: any, b: any, extra: Record<string, unknown> = {}) => rebatchAfterMove(q, b, { at: 'z', ref, min: 1, why: 'Batch queue/batch-1 stopped before #1: main is not the tree.', defaultBranch: 'main', ...extra })
+  const again = (q: any, b: any, extra: Record<string, unknown> = {}) => rebatchAfterMove(q, b, { at: 'z', ref, why: 'Batch queue/batch-1 stopped before #1: main is not the tree.', defaultBranch: 'main', ...extra })
 
   it('puts a batch of one into a new batch, without blaming it: no alone, no batchless, no message to a session', () => {
     const { q, b } = stoppedBatch([A])
@@ -960,9 +872,9 @@ describe('a batch stopped because main moved is batched again, not sent to its o
     expect(q.items[0].alone.text).toContain('stopped before #1')
     expect(q.items[0].alone.text).toContain(`batched again ${MOVED_CAP} times on this head already, and main moved under each batch`)
     expect(q.events.filter((e: any) => e.notify)).toEqual([])
-    const d = decideCi({ item: { ...q.items[0], head: A }, pr: openPr({ headRefOid: A }), checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }), runs: [run('success')], defaultBranch: 'main', now: NOW, ref, fullTier: 'full tier', canBatch: true, landTier: 'quick' })
+    const d = decideCi({ item: { ...q.items[0], head: A }, pr: openPr({ headRefOid: A }), checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }), runs: [run('success')], now: NOW, ref })
     expect(d.reason.kind).toBe('full-tier')
-    expect(d.reason.text).toContain("lands from its batch's run (the fast tier: the checks the batch's files can affect), but its batch of one ran the fast tier and ended without landing it: Batch queue/batch-1 stopped before #1")
+    expect(d.reason.text).toContain("#1's batch of one ran the fast tier and ended without landing it: Batch queue/batch-1 stopped before #1")
   })
 
   it('counts restarts per head: a pull request pushed again starts over, and so does one queued again', () => {
@@ -975,23 +887,14 @@ describe('a batch stopped because main moved is batched again, not sent to its o
     expect(enqueue(q, { repo: R, pr: 1, at: 'z' }).item.moved).toBeUndefined()
   })
 
-  it('past the cap, one of several goes on with its own CI without blame, the others are batched again', () => {
+  it('past the cap, one of several goes back to the queue without blame, the others are batched again', () => {
     const { q, b } = stoppedBatch([A, B])
     q.items[0].moved = { head: A, n: MOVED_CAP }
     const made = again(q, b)
     expect(made.members.map((m: any) => m.pr)).toEqual([2])
     expect(q.items[0]).toMatchObject({ batchless: A })
     expect(q.items[0].alone).toBeUndefined()
-    expect(q.events.at(-1).text).toContain('#1 used its 3 restarts and goes on with its own CI')
-  })
-
-  it('forms no batch of one without tiers: what is left goes back to its own CI, unmarked', () => {
-    const { q, b } = stoppedBatch([A, B], 1)
-    expect(again(q, b, { min: 2 })).toBeNull()
-    expect(q.items[1]).toMatchObject({ state: 'ci' })
-    expect(q.items[1].batchless).toBeUndefined()
-    expect(q.items[1].alone).toBeUndefined()
-    expect(q.items[1].moved).toBeUndefined()
+    expect(q.events.at(-1).text).toContain('#1 used its 3 restarts and goes back to the queue')
   })
 
   it('tells a stop caused by main moving from any other stop', () => {
@@ -1003,37 +906,7 @@ describe('a batch stopped because main moved is batched again, not sent to its o
   })
 })
 
-describe('which tier a batch must run before it lands, and what lands from a run', () => {
-  const names = ['changes', 'full tier', 'verify', 'windows tests (vitest 1/2)']
-  const rows = (over: Record<string, string> = {}) => names.filter((n) => over[n] !== 'absent').map((n) => check(n, over[n] ?? 'success'))
-  const checksOf2 = (over: Record<string, string> = {}) => evaluateChecks({ required: names, reported: rows(over) })
-  const finished = [{ status: 'completed', conclusion: 'success' }]
-  const gate = (over: Record<string, string>, extra: Record<string, unknown> = {}) => gateGreen({ full: true, checks: checksOf2(over), runs: finished, fullTier: 'full tier', ...extra })
-
-  it('runs the fast tier landing after it, the full tier otherwise, and starts the workflow with the quick tier for a batch (#2729)', () => {
-    expect(tierToRun({ tiers: true, landTier: 'quick' })).toBe('quick')
-    expect(tierToRun({ tiers: true, landTier: 'full' })).toBe('full')
-    expect(tierToRun({ tiers: false, landTier: 'quick' })).toBeNull()
-    expect(dispatchInputs({ tiers: true, landTier: 'quick' })).toEqual({ tier: 'quick', skip_passed: 'true' })
-    expect(dispatchInputs({ tiers: true, landTier: 'full' })).toBeUndefined()
-    expect(dispatchInputs({ tiers: false, landTier: 'quick' })).toBeUndefined()
-    expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: 'quick' } })).toBe(false)
-    expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: 'full' } })).toBe(true)
-    expect(needsFull({ tiers: true, landTier: 'quick', b: {} })).toBe(true)
-    expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: null } })).toBe(true)
-    expect(needsFull({ tiers: true, landTier: 'full', b: {} })).toBe(true)
-    expect(needsFull({ tiers: false, landTier: 'full', b: { tier: 'full' } })).toBe(false)
-  })
-
-  it('lands a batch that needs a full run only from a run where the full tier passed, waiting while it may still come', () => {
-    expect(gate({})).toEqual({ lands: true })
-    expect(gate({ 'full tier': 'skipped' })).toEqual({ drop: 'tier' })
-    expect(gate({ 'full tier': 'absent' })).toEqual({ drop: 'tier' })
-    expect(gate({ 'full tier': 'absent' }, { runs: [{ status: 'in_progress', conclusion: null }] })).toEqual({ wait: true })
-    expect(gate({ 'full tier': 'skipped' }, { runs: [{ status: 'in_progress', conclusion: null }] })).toEqual({ drop: 'tier' })
-    expect(gate({ 'full tier': 'skipped' }, { full: false })).toEqual({ lands: true })
-  })
-
+describe('which tier a batch ran', () => {
   it('names the tier a batch ran in its line, and the tier of a batch of one that ended without landing in the session\'s message', () => {
     const { b } = greenBatch()
     b.state = 'ci'
@@ -1049,9 +922,8 @@ describe('which tier a batch must run before it lands, and what lands from a run
     one.tier = 'full'
     endBatch(q, one, 'dropped', { at: 'y', why: 'it failed.' })
     expect(q.items[0].alone).toEqual({ head: A, text: 'it failed.', tier: 'full' })
-    const d = decideCi({ item: { ...q.items[0], head: A }, pr: openPr({ headRefOid: A }), checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }), runs: [run('success')], defaultBranch: 'main', now: NOW, ref, fullTier: 'full tier', canBatch: true, landTier: 'quick' })
-    expect(d.reason.text).toContain('its batch of one ran the full tier and ended without landing it: it failed.')
-    expect(decideCi({ item: fresh({ alone: { head: SHA, text: 'x' } }), pr: openPr(), checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }), runs: [run('success')], defaultBranch: 'main', now: NOW, ref, fullTier: 'full tier', canBatch: true }).reason.text).toContain('lands only from a full run, but its batch of one ended without landing it: x')
+    const d = decideCi({ item: { ...q.items[0], head: A }, pr: openPr({ headRefOid: A }), checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }), runs: [run('success')], now: NOW, ref })
+    expect(d.reason.text).toContain("#1's batch of one ran the full tier and ended without landing it: it failed.")
   })
 })
 
@@ -1193,7 +1065,7 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
   })
 
   it("writes the lease on the system clock, which another process shares, not on the queue's stepped one (#1656)", async () => {
-    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] } }))
+    runtime(ghState({ on: { 'dispatch:queue/batch-1': {} } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await polls(200)
     const lease = JSON.parse(readFileSync(filesNamed(join(root, 'data'), 'merge-queue.lease.json')[0]!, 'utf8'))
@@ -1352,7 +1224,7 @@ describe('the merge queue posts its news into the session that queued (#1161 ite
     await until((x) => stateOf(x) === 'merged', 'the merge')
     await until(() => told.length > 0, 'the notice')
     await polls(6)
-    expect(told).toEqual([{ sessionId: 's1', text: 'Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)".', appId: 'project-board' }])
+    expect(told).toEqual([{ sessionId: 's1', text: `Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)".${ALONE()}`, appId: 'project-board' }])
     expect(notices().map((e) => e.told)).toEqual([true])
     expect(JSON.stringify((await call('merge_queue', { all: true })).data)).not.toContain('"to"')
   })
@@ -1383,10 +1255,10 @@ describe('the merge queue posts its news into the session that queued (#1161 ite
 
 describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, () => {
   it('moves one poll per merge_queue read, and none between reads', async () => {
-    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11), ghCheck('windows tests', 'success', 12)] }, runs: { [SHA]: [ghRun(null)] } }))
+    runtime(ghState({ on: { 'dispatch:queue/batch-1': {} } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     const reads = () => ghCalls().filter((a) => a[0] === 'pr' && a[1] === 'view').length
-    await until((x) => stateOf(x) === 'ci', 'in CI')
+    await until(() => batchesOnDisk()[0]?.state === 'ci', 'its batch in CI')
     const counts = [reads()]
     for (let i = 0; i < 5; i++) {
       await call('merge_queue', { all: true })
@@ -1413,7 +1285,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     await until((x) => stateOf(x) === 'merged', 'the merge')
   })
 
-  it('merges a green pull request on its own: squash on the head it read, "Title (#N)", no attribution, branch deleted, and says so', async () => {
+  it('merges a green pull request through a batch of one: squash on the head it read, "Title (#N)", no attribution, branch deleted, and says so', async () => {
     runtime(ghState())
     const q = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(q.isError).toBe(false)
@@ -1426,8 +1298,8 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(args).not.toContain('--auto')
     expect(args).not.toContain('--delete-branch')
     expect(args[args.indexOf('--body') + 1]).not.toMatch(/Co-Authored-By/i)
-    expect(writes().filter((w) => w[0] === 'delete')).toEqual([['delete', 'feat/b77']])
-    expect(notices().map((e) => e.text)).toEqual(['Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)".'])
+    expect(prWrites().filter((w) => w[0] === 'delete')).toEqual([['delete', 'feat/b77']])
+    expect(notices().map((e) => e.text)).toEqual([`Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)".${ALONE()}`])
   })
 
   it('merges a head whose newer duplicate run was cancelled while its own run passed every required check', async () => {
@@ -1483,7 +1355,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     )
     expect((await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })).isError).toBe(false)
     await until((x) => stateOf(x) === 'merged', 'the stack to land')
-    const order = writes().map((w) => w.slice(0, 2).join(' '))
+    const order = prWrites().map((w) => w.slice(0, 2).join(' '))
     expect(order).toEqual(['base 77', 'merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
     expect(writes().find((w) => w[0] === 'close')).toEqual(['close', '76', 'Landed in #77, which merged this stack as one commit.'])
     expect(notices().at(-1)!.text).toContain('Closed #76 as landed in it.')
@@ -1502,11 +1374,11 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     )
     await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the stack to land')
-    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
+    expect(prWrites().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
     expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
   })
 
-  it("lands no stack whose lower failed after the run that proved the top, and lands it once that lower passes", async () => {
+  it("lands no stack whose lower failed after the run that proved the top, says it once, and lands it once that lower passes and it is queued again", async () => {
     runtime(
       ghState({
         prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2, isDraft: true }), '77': ghPr(77, { baseRefName: 'main' }) },
@@ -1521,10 +1393,13 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.queue[0].reason.kind).toBe('lower-failed')
     expect(notices().at(-1)!.text).toContain('#76, under #77, has a CI run 990 on its head beef000 that failed after the run that proved #77 (started 2026-10-17 08:00 UTC)')
-    expect(writes()).toEqual([])
+    expect(prWrites()).toEqual([])
+    await morePolls()
+    expect(notices()).toHaveLength(1)
     patchGh((s) => (s.runs[SHA2] = [ghRun('success', 2, SHA2, { id: 990, head_branch: 'feat/low', created_at: '2026-10-17T09:00:00Z' })]))
+    await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the stack to land')
-    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
+    expect(prWrites().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
   })
 
   it('lands no stack whose top does not contain a lower\'s head', async () => {
@@ -1532,7 +1407,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.queue[0].reason.kind).toBe('stack')
-    expect(writes()).toEqual([])
+    expect(prWrites()).toEqual([])
   })
 
   it('reruns a cancelled run once, then asks the queuing session for attention once, and never merges it', async () => {
@@ -1629,7 +1504,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge after the rerun')
-    expect(writes().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
+    expect(prWrites().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
   })
 
   const SHUTDOWN_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-runner-shutdown.txt'), 'utf8')
@@ -1647,7 +1522,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     runtime(shutDown({ on: { 'rerun-failed:900': { runs: { [SHA]: [ghRun('success', 2)] }, checks: { [SHA]: green() } } } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge after the rerun')
-    expect(writes().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
+    expect(prWrites().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
   })
 
   it('asks for attention when the shutdown happens again after the rerun, and names no test the shutdown cut short', async () => {
@@ -1683,7 +1558,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge after the rerun')
-    expect(writes().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
+    expect(prWrites().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
   })
 
   it('reruns once a job whose crates could not be fetched, and lands it when the rerun passes', async () => {
@@ -1697,7 +1572,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     )
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge after the rerun')
-    expect(writes().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
+    expect(prWrites().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
   })
 
   const said = '##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.'
@@ -1732,7 +1607,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
 
   it('answers in short by default (what runs, one line each, what finished as a count), and everything with all', async () => {
     const at = new Date().toISOString()
-    const item = (pr: number, extra: object) => ({ repo: R, pr, lowers: [], owner: 'tester', title: `change ${pr}`, queuedAt: at, updatedAt: at, nextAt: at, reruns: {}, ...extra })
+    const item = (pr: number, extra: object) => ({ repo: R, pr, lowers: [], owner: 'tester', title: `change ${pr}`, queuedAt: at, updatedAt: at, nextAt: new Date(Date.now() + 3_600_000).toISOString(), reruns: {}, ...extra })
     seedQueue([item(77, { state: 'attention', reason: { kind: 'dirty', text: 'It conflicts.' } }), item(78, { state: 'ci', head: SHA }), item(79, { state: 'merged', commit: SHA2 })])
     runtime(ghState(), IDLE_SERVER)
     const short = await call('merge_queue')
@@ -2009,10 +1884,10 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.queue[0].reason.kind).toBe('not-merged')
     await morePolls()
-    expect(writes().map((w) => w[0])).toEqual(['merge'])
+    expect(prWrites().map((w) => w[0])).toEqual(['merge'])
     patchGh((s) => Object.assign(s.prs['77'], { state: 'MERGED', mergeCommit: { oid: 'abcdef1234567890abcdef1234567890abcdef12' } }))
     await until((x) => stateOf(x) === 'merged', 'the merge GitHub made')
-    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
+    expect(prWrites().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
   })
 
   it('reads the pull request back when gh pr merge fails on the connection: merged at the head it read is a landing, not a refusal (#1958)', async () => {
@@ -2027,7 +1902,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     runtime(ghState({ prs: { '76': ghPr(76, { headRefName: 'feat/low', headRefOid: SHA2 }), '77': ghPr(77) }, mergeLost: EOF }))
     await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge GitHub made')
-    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
+    expect(prWrites().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
     expect(notices().map((e) => e.text).join(' ')).not.toContain('refused')
     expect(notices().at(-1)!.text).toContain('merged #77')
     expect(notices().at(-1)!.text).not.toContain('merged before this poll')
@@ -2036,7 +1911,10 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const q = await until((x) => stateOf(x) === 'attention', 'attention')
     expect(q.queue[0].reason).toMatchObject({ kind: 'refused' })
     expect(q.queue[0].reason.text).toContain('EOF')
-    expect(writes()).toEqual([])
+    await morePolls()
+    expect(prWrites()).toEqual([])
+    expect(notices()).toHaveLength(1)
+    expect(batchesOnDisk()).toHaveLength(1)
     await fresh(ghState({ mergeLost: EOF, mergedAt: SHA2 }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'attention', 'attention for a merge at another head')
@@ -2049,17 +1927,17 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge found on the next poll')
     expect(notices().map((e) => e.text).join(' ')).not.toContain('does not show it merged')
-    expect(writes().map((w) => w[0])).toEqual(['merge', 'delete'])
+    expect(prWrites().map((w) => w[0])).toEqual(['merge', 'delete'])
   })
 
   it('asks again on the same head when GitHub fails the merge call, and lands it with no attention', async () => {
     runtime(ghState({ mergeFails: { n: 1, text: 'GraphQL: Something went wrong while executing your query. Please include `ABCD:1234` when reporting this issue.' } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'merged', 'the merge on the next try')
-    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77'])
+    await until(() => batchesOnDisk()[0]?.state === 'done', 'the merge on the next try')
+    expect(prWrites().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77'])
     expect(notices().map((e) => e.text).join(' ')).not.toContain('refused')
     expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
-    expect([itemsOnDisk()[0]!.outages ?? 0, itemsOnDisk()[0]!.errors ?? 0]).toEqual([0, 0])
+    expect(batchesOnDisk().map((x) => [x.state, x.outages ?? 0, x.errors ?? 0])).toEqual([['done', 0, 0]])
   })
 
   it('keeps a refusal a refusal when the pull request quotes GitHub failing', async () => {
@@ -2081,7 +1959,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     )
     await call('queue_merge', { pr: 77, lowers: [76], owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the stack to land')
-    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['base 77', 'merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
+    expect(prWrites().map((w) => w.slice(0, 2).join(' '))).toEqual(['base 77', 'merge 77', 'delete feat/b77', 'close 76', 'delete feat/low'])
     expect(notices().at(-1)!.text).toContain('Closed #76 as landed in it.')
     expect(notices().at(-1)!.text).not.toContain('could not close')
   })
@@ -2090,7 +1968,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     runtime(ghState({ basedOn: { 'feat/b77': [{ number: 90 }] } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(writes().map((w) => w[0])).toEqual(['merge'])
+    expect(prWrites().map((w) => w[0])).toEqual(['merge'])
     expect(notices().at(-1)!.text).toContain('kept feat/b77: #90 is based on it')
   })
 
@@ -2121,10 +1999,10 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const base = twoRuns()
     runtime({ ...base, checks: { [SHA]: [...base.checks[SHA], { ...ghCheck('lint pr title', 'failure', 31, '2026-10-17T08:02:00Z'), check_suite: { id: 7000 } }] } })
     await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'waiting', 'it to wait')
+    await until(() => batchesOnDisk()[0]?.uncleanSince, 'its batch to wait')
     await morePolls(3)
     expect(writes().filter((w) => w[0] === 'merge')).toEqual([])
-    expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('waiting')
+    expect(batchesOnDisk().map((x) => x.state)).toEqual(['landing'])
   })
 
   it('keeps the queue in the data folder across a restart of the app, and carries on', async () => {
@@ -2266,14 +2144,14 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     expect(stalls(q).filter((e) => e.pr === 9)).toHaveLength(2)
   })
 
-  it('tells a pull request whose run never finishes once, through the queue driver, and keeps it in CI', async () => {
-    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
+  it('tells a batch whose run never finishes once, through the queue driver, and keeps it in CI', async () => {
+    runtime(ghState({ on: { 'dispatch:queue/batch-1': { runs: { [`batch-${SHA}`]: [ghRun(null, 1, `batch-${SHA}`, { id: 950, head_branch: 'queue/batch-1' })] } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until(() => notices().some((e) => e.kind === 'stall'), 'a stall told')
     await polls(6)
     const told = notices().filter((e) => e.kind === 'stall')
     expect(told).toHaveLength(1)
-    expect(told[0]!.text).toMatch(/^Merge queue: #77 has made no progress for \d+ minutes \(in CI at c0ffee0\): it waits on run \d+ \(in_progress\); required checks not finished: "verify", "windows tests"\./)
+    expect(told[0]!.text).toMatch(/^Merge queue: batch queue\/batch-1 \(#77\) has made no progress for \d+ minutes \(in CI at batch-c\): it waits on run \d+ \(in_progress\); required checks not finished: "verify", "windows tests"\./)
     expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('ci')
   })
 })
