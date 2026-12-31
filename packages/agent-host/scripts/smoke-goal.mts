@@ -20,10 +20,9 @@ async function waitFor(events: NormalizedEvent[], pred: (e: NormalizedEvent) => 
 
 async function codexSmoke() {
   const { CodexAdapter } = await import('../src/adapters/codex/index.js')
-  const { runGit } = await import('../src/dev-services/git-exec.js')
   const cwd = mkdtempSync(join(tmpdir(), 'cc-goal-x-'))
   const events: NormalizedEvent[] = []
-  const adapter = new CodexAdapter({ git: runGit })
+  const adapter = new CodexAdapter()
   const h = await adapter.createSession({ sessionId: 'goal-x', cwd }, (e) => {
     events.push(e)
     if (e.type === 'goal') console.log('[codex] goal event:', JSON.stringify(e.goal))

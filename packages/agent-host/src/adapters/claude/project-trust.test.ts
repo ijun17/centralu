@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { SessionToolCalls } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
-import { NO_GIT } from '../codex/no-git.test-helpers.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, served: () => servedTools(role), run: async () => ({ text: '' }) })
@@ -161,10 +160,10 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   it('the adapters a script host makes (createAdapters) carry it, and the default host reads user settings', async () => {
     const { createAdapters } = await import('../registry.js')
     for (const claudeUserSettings of [false, true]) {
-      const claude = createAdapters({ claudeUserSettings, git: NO_GIT }).get('claude')!
+      const claude = createAdapters({ claudeUserSettings }).get('claude')!
       await (await claude.createSession({ sessionId: 'r', cwd: root, projectTrusted: false }, () => {})).dispose()
     }
-    await (await createAdapters({ git: NO_GIT }).get('claude')!.createSession({ sessionId: 'r', cwd: root, projectTrusted: false }, () => {})).dispose()
+    await (await createAdapters().get('claude')!.createSession({ sessionId: 'r', cwd: root, projectTrusted: false }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([[], ['user'], ['user']])
   })
 

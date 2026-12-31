@@ -12,7 +12,6 @@ import { createAdapters } from '../registry.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from './system-prompt.js'
 import { agentTextOf, sessionRole } from './agent-text.js'
 import { servedTools } from '../../tools/runner.js'
-import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 const serverText = (profile: AcpProfile, opts: CreateSessionOpts) =>
   (acpMcpServers(opts, profile.capabilities.instructionChannel) as { env: { name: string; value: string }[] }[])[0]?.env.find((e) => e.name === 'CC_INSTRUCTIONS')?.value
@@ -37,7 +36,7 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
         }) as { systemPrompt?: { append?: string } }
       ).systemPrompt?.append,
   },
-  { name: 'codex', told: (opts) => startThreadParams(opts, {}, {}).developerInstructions as string | undefined },
+  { name: 'codex', told: (opts) => startThreadParams(opts, {}).developerInstructions as string | undefined },
   {
     name: 'antigravity',
     told: (opts) => (antigravityProfile().shape?.sessionMeta?.(opts) as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append,
@@ -70,7 +69,7 @@ describe('the text a session is told', () => {
 
 describe('every tool is told the same text', () => {
   it('covers every tool there is', () => {
-    expect(TOOLS.map((t) => t.name).sort()).toEqual([...createAdapters({ git: NO_GIT }).keys()].sort())
+    expect(TOOLS.map((t) => t.name).sort()).toEqual([...createAdapters().keys()].sort())
   })
 
   it('gives the text through one channel: only OpenCode has no other than the server’s instructions', () => {

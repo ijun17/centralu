@@ -72,7 +72,7 @@ describe('a switch reuses a recent detect that found the tool ready (#2786)', ()
 })
 
 describe('the agent a new session starts with (#3388)', () => {
-  const adapters = createAdapters({ git: {} as never })
+  const adapters = createAdapters()
   const shipped = [...adapters.keys()]
   const world = () => {
     const store = new Store()

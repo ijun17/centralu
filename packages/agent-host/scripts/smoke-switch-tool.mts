@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { CodexAdapter } from '../src/adapters/codex/index.js'
-import { runGit } from '../src/dev-services/git-exec.js'
 import type { NormalizedEvent } from '@cc/protocol'
 
 const cwd = mkdtempSync(join(tmpdir(), 'switch-probe-'))
@@ -39,7 +38,7 @@ console.log('claude externalId:', externalId)
 await a.dispose()
 
 console.log('\n── [reproducing pre-fix] switching to codex while carrying model="sonnet" ──')
-const codex = new CodexAdapter({ git: runGit })
+const codex = new CodexAdapter()
 const bEvents: NormalizedEvent[] = []
 try {
   const b = await codex.createSession(

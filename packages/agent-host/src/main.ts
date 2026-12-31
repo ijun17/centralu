@@ -21,7 +21,7 @@ import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
 import { hostDrain } from './drain.js'
 import { realOs } from './os/real.js'
 import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
-import { runGit, stopGitChildren } from './dev-services/git-exec.js'
+import { stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
 import { Gate } from './lifecycle/gate.js'
 import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
@@ -164,7 +164,7 @@ try {
   process.exit(1)
 }
 start.at('adapters')
-const adapters = createAdapters({ ...terminalModule.personOpener(), claudeUserSettings: !values['without-user-settings'], git: runGit })
+const adapters = createAdapters({ ...terminalModule.personOpener(), claudeUserSettings: !values['without-user-settings'] })
 
 const folderMove = await moveAssistantFolders(assistantFolderMove(store, adapters.values()), { dryRun: realOs().env.get('CC_FOLDER_MOVE') === 'dry-run' }).catch(
   (e: unknown): MoveOutcome => {

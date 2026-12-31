@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { BACKGROUND_SUMMARY_CHARS } from '../background-events.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
@@ -61,7 +60,7 @@ const launched = [status(CHILD, 'idle'), spawned, status(CHILD, 'active'), ['tur
 
 async function session() {
   const events: NormalizedEvent[] = []
-  const handle = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
+  const handle = await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
   const notify = (steps: readonly (readonly [string, unknown])[]) => {
     for (const [method, params] of steps) state.handlers!.onNotification({ method, params })
   }
@@ -72,7 +71,7 @@ const lastTasks = (events: NormalizedEvent[]) =>
 
 describe('a Codex session reports its child agents as background work (#290)', () => {
   it('declares that it reports background work', () => {
-    expect(new CodexAdapter({ git: NO_GIT }).capabilities.backgroundTasks).toBe(true)
+    expect(new CodexAdapter().capabilities.backgroundTasks).toBe(true)
   })
 
   it('a child is listed once its launch call names it, with the prompt, and says the parent\'s interrupt leaves it running', async () => {

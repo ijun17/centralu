@@ -9,7 +9,6 @@ import { killLeftovers, ownPid } from '../fake-agent-cli.test-helpers.js'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { spawnLocalAgent } from '../local-process.js'
 import { CodexAdapter } from './index.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 vi.setConfig({ testTimeout: 30_000 * SLOW })
 
@@ -74,7 +73,6 @@ function codex(fake: Fake) {
   const specs: AgentSpawnSpec[] = []
   const procs: AgentProcess[] = []
   const adapter = new CodexAdapter({
-    git: NO_GIT,
     openUrl: (url) => void opened.push(url),
     spawn: (spec) => {
       specs.push(spec)

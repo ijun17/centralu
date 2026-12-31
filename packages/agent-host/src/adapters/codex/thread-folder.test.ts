@@ -40,7 +40,7 @@ const row = (id: string, cwd: string, updatedAt: number) => ({ id, cwd, preview:
 
 describe('a resumed Codex thread runs in the session’s folder', () => {
   it('sends the session’s folder on thread/resume', () => {
-    const params = resumeThreadParams({ sessionId: 's1', cwd: '/moved/assistant', resumeExternalId: 't1' }, {}, {})
+    const params = resumeThreadParams({ sessionId: 's1', cwd: '/moved/assistant', resumeExternalId: 't1' }, {})
     expect(params).toMatchObject({ threadId: 't1', cwd: '/moved/assistant' })
   })
 })

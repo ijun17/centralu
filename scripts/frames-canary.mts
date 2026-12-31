@@ -361,8 +361,7 @@ async function installedVersion(tool: string): Promise<string | null> {
     return (await new ClaudeAdapter().installedVersion()) ?? null
   }
   const { CodexAdapter } = await import('../packages/agent-host/src/adapters/codex/index.js')
-  const { runGit } = await import('../packages/agent-host/src/dev-services/git-exec.js')
-  const v = await new CodexAdapter({ git: runGit }).installedVersion?.()
+  const v = await new CodexAdapter().installedVersion?.()
   return v ? v.replace(/^codex-cli /, '').split(/[-\s]/)[0]! : null
 }
 

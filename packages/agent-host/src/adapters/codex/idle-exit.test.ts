@@ -3,7 +3,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { codexCodec, loadRecording, recordedFolders, ReplayPeer, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, RECORDED_BEFORE, recordedVersion } from './recorded.test-helpers.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const wire = vi.hoisted(() => ({ spawn: null as null | ((spec: AgentSpawnSpec) => unknown) }))
 
@@ -39,7 +38,7 @@ function open(recording: Recording) {
   const { spawn, state, peers } = replaySpawner(recording, codexCodec(folder.path, { since: RECORDED_BEFORE }))
   wire.spawn = spawn
   const events: NormalizedEvent[] = []
-  const created = new CodexAdapter({ git: NO_GIT }).createSession(
+  const created = new CodexAdapter().createSession(
     { sessionId: 's1', cwd: folder.path, projectTrusted: true, ...CODEX_REPLAY_SESSION },
     (e) => events.push(e),
   )

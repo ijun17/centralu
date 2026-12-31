@@ -48,7 +48,7 @@ describe("each CLI's own update command (#2985)", () => {
     vi.stubGlobal('fetch', asked)
     return asked
   }
-  const codex = () => new CodexAdapter({ git: async () => ({ stdout: '', stderr: '' }) as never })
+  const codex = () => new CodexAdapter()
 
   it('Codex is updated only when the registry has a newer one: its npm update installs again each time', async () => {
     const install = npmInstalled('codex', '@openai/codex', '0.177.0')

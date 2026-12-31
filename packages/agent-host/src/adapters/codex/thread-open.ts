@@ -22,7 +22,7 @@ function autoCompactConfig(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>): 
   return opts.autoCompactTokens ? { model_auto_compact_token_limit: opts.autoCompactTokens } : {}
 }
 
-function threadConfig(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
+function threadConfig(opts: CreateSessionOpts, servers: Record<string, unknown>): Record<string, unknown> {
   return {
     model_reasoning_summary: 'auto',
     ...(opts.verbosity ? { model_verbosity: opts.verbosity } : {}),
@@ -30,11 +30,10 @@ function threadConfig(opts: CreateSessionOpts, servers: Record<string, unknown>,
     ...autoCompactConfig(opts),
     ...servers,
     ...repoFilesConfig(opts),
-    ...workspaceConfig,
   }
 }
 
-export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
+export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>): Record<string, unknown> {
   return {
     threadId: opts.resumeExternalId,
     cwd: opts.cwd,
@@ -42,7 +41,7 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
     ...(opts.model ? { model: opts.model } : {}),
     ...developerInstructions(opts),
     excludeTurns: true,
-    config: threadConfig(opts, servers, workspaceConfig),
+    config: threadConfig(opts, servers),
   }
 }
 
@@ -57,13 +56,13 @@ export function resumeFailure(err: unknown): unknown {
   return err
 }
 
-export function startThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
+export function startThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>): Record<string, unknown> {
   return {
     cwd: opts.cwd,
     ...WORKS_WITHOUT_ASKING,
     model: opts.model,
     ...developerInstructions(opts),
-    config: threadConfig(opts, servers, workspaceConfig),
+    config: threadConfig(opts, servers),
   }
 }
 

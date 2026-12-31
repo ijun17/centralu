@@ -1,12 +1,11 @@
 import { bridgePath } from '../bridge-path.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'
+import { CODEX_TOOL_TIMEOUT_SEC } from './launch-config.js'
 
 export type ServersHost = {
   readonly sessionId: string
   readonly opts: CreateSessionOpts
-  request<T = unknown>(method: string, params?: unknown): Promise<T>
 }
 
 export class CodexServers {
@@ -14,16 +13,6 @@ export class CodexServers {
   private mcpFailed = new Set<string>()
 
   constructor(private readonly host: ServersHost) {}
-
-  async personsConfig(): Promise<Record<string, unknown>> {
-    const projectFiles = Object.keys(repoFilesConfig(this.host.opts)).length === 0
-    try {
-      const res = await this.host.request<{ config?: Record<string, unknown> }>('config/read', projectFiles ? { cwd: this.host.opts.cwd } : {})
-      return res?.config ?? {}
-    } catch {
-      return {}
-    }
-  }
 
   async mcpConfig(): Promise<Record<string, unknown>> {
     const bridge = this.host.opts.centraluBridge

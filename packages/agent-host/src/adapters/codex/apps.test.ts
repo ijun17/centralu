@@ -7,7 +7,6 @@ import type { MiniappSessionKey } from '../../miniapps/port.js'
 import { attachWorld, type AttachWorld } from '../../miniapps/reach/session-miniapps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle, SessionToolCalls } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 type Req = { method: string; params: Record<string, unknown> }
 type Fake = {
@@ -70,7 +69,7 @@ const ORCH: MiniappSessionKey = { id: 'codex-o1', kind: 'orchestrator', projectI
 async function start(key: MiniappSessionKey, over: Partial<CreateSessionOpts> = {}) {
   state.instances.length = 0
   events = []
-  handle = await new CodexAdapter({ git: NO_GIT }).createSession(
+  handle = await new CodexAdapter().createSession(
     { sessionId: key.id, cwd: '/tmp', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
     (e) => events.push(e),
   )

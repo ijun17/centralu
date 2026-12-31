@@ -11,7 +11,6 @@ import { PROTOCOL_VERSION } from '../packages/protocol/src/envelope.js'
 import { CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/codex/centralu-scenarios.test-helpers.js'
 import { ClaudeAdapter } from '../packages/agent-host/src/adapters/claude/index.js'
 import { CodexAdapter } from '../packages/agent-host/src/adapters/codex/index.js'
-import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/claude/centralu-scenarios.test-helpers.js'
 import { keepingPowerShellCacheAtHome } from '../tooling/host-process.test-helpers.js'
 import { SCRIPT_HOST_ARGS, SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
@@ -197,7 +196,7 @@ async function main(): Promise<number> {
         if (window.unexpected.length) throw new Error(`the host raised cards the scenario does not expect (refused): ${window.unexpected.join(', ')}`)
         const files = readdirSync(raw).filter((n) => n.startsWith(`${main}.`)).sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
         const frames = files.flatMap((f) => readFileSync(join(raw, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
-        const adapter = toolName === 'claude' ? new ClaudeAdapter() : new CodexAdapter({ git: runGit })
+        const adapter = toolName === 'claude' ? new ClaudeAdapter() : new CodexAdapter()
         const version = (await adapter.installedVersion()) ?? 'unknown'
         const dir = join(ADAPTERS, toolName, 'recordings', `${tool.prefix}-${version.replace(/^codex-cli /, '').split(/[-\s]/)[0]}`)
         mkdirSync(dir, { recursive: true })

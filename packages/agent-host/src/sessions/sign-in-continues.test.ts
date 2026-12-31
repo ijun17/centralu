@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 import { SIGN_IN_NOTE } from '../adapters/input-receipts.js'
 import { realOs } from '../os/real.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
@@ -86,7 +85,7 @@ afterEach(() => {
 
 it.each<[ToolName, () => AgentAdapter, string, () => void]>([
   ['claude', () => new ClaudeAdapter({ platform: 'linux', executable: () => 'claude', startGapMs: 0, dataRoot: () => dir }), LIMIT, () => (tool.loginExpiresAt = '2027-01-29T00:00:00.000Z')],
-  ['codex', () => new CodexAdapter({ git: NO_GIT }), REVOKED.message, () => files.writeFileSync(tool.authFile, 'signed in again')],
+  ['codex', () => new CodexAdapter(), REVOKED.message, () => files.writeFileSync(tool.authFile, 'signed in again')],
 ])('%s: two sessions its lost sign-in stopped wait with one check a step, and both go on in a new process once it is signed in again (#3484)', async (name, adapter, words, signIn) => {
   const events: NormalizedEvent[] = []
   const mgr = testHost(new Store(), new Map([[name, adapter()]]), (e) => events.push(e), undefined, { worktreeRoot: dir })

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CodexAdapter } from './index.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 describe.skipIf(process.platform !== 'win32')('codex that is not installed', () => {
   let root = ''
@@ -26,7 +25,7 @@ describe.skipIf(process.platform !== 'win32')('codex that is not installed', () 
     writeFileSync(join(project, 'app-server'), "require('node:fs').writeFileSync('planted-ran', 'yes')\n")
     vi.stubEnv('PATH', bin)
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
-    await expect(new CodexAdapter({ git: NO_GIT }).listExternalSessions(project, 5)).rejects.toThrow()
+    await expect(new CodexAdapter().listExternalSessions(project, 5)).rejects.toThrow()
     expect(existsSync(join(project, 'planted-ran'))).toBe(false)
   })
 })

@@ -23,7 +23,6 @@ import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
 import { CODEX_SUBAGENT_TOOL, NO_ROLLOUT } from './thread-open.js'
 import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'
-import type { SandboxGit } from './sandbox.js'
 
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
 
@@ -38,7 +37,7 @@ void _allVerbositiesListed
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
   readonly setup: ToolSignIn
-  constructor(private readonly deps: { git: SandboxGit; spawn?: (spec: AgentSpawnSpec) => AgentProcess; openUrl?: (url: string) => void }) {
+  constructor(private readonly deps: { spawn?: (spec: AgentSpawnSpec) => AgentProcess; openUrl?: (url: string) => void } = {}) {
     this.setup = new ToolSignIn({
       label: CODEX_DESCRIPTOR.label,
       ways: CODEX_SIGN_IN_WAYS,
@@ -137,7 +136,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
-    const session = new CodexSession(opts, emit, this.deps.git)
+    const session = new CodexSession(opts, emit)
     if (opts.resumeExternalId) {
       session.externalId = opts.resumeExternalId
       const outcome = await raceTimeout(

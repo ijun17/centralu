@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
@@ -54,7 +53,7 @@ beforeEach(() => {
 })
 
 async function session(events: NormalizedEvent[] = []) {
-  const adapter = new CodexAdapter({ git: NO_GIT })
+  const adapter = new CodexAdapter()
   return adapter.createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
 }
 

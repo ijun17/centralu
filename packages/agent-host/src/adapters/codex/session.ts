@@ -15,7 +15,6 @@ import { reconcileOpenedThread, threadSettingsChanged, threadSettingsOf, type Co
 import { CodexRequestInputs } from './token-readings.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
-import { sandboxConfig, type SandboxGit } from './sandbox.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { answerCodexRequest } from './server-requests.js'
 import { CodexServers } from './thread-servers.js'
@@ -57,7 +56,6 @@ export class CodexSession implements SessionHandle {
   constructor(
     private opts: CreateSessionOpts,
     private emit: EventSink,
-    private readonly git: SandboxGit,
   ) {
     this.sessionId = opts.sessionId
     const sink = followCentraluCalls(emit, opts.apps)
@@ -77,7 +75,6 @@ export class CodexSession implements SessionHandle {
     this.threadServers = new CodexServers({
       sessionId: opts.sessionId,
       opts,
-      request: (method, params) => this.client.request(method, params),
     })
     this.client = new CodexClient(
       {
@@ -140,11 +137,10 @@ export class CodexSession implements SessionHandle {
   private async start(): Promise<void> {
     await initializeAppServer(this.client, this.sessionId, (e) => this.emit(e))
 
-    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig(), this.git)
     if (this.opts.resumeExternalId) {
       let res: Record<string, unknown>
       try {
-        res = await this.client.request<Record<string, unknown>>('thread/resume', resumeThreadParams(this.opts, await this.threadServers.mcpConfig(), workspaceConfig))
+        res = await this.client.request<Record<string, unknown>>('thread/resume', resumeThreadParams(this.opts, await this.threadServers.mcpConfig()))
       } catch (err) {
         throw resumeFailure(err)
       }
@@ -165,7 +161,7 @@ export class CodexSession implements SessionHandle {
         })
         .catch(() => {})
     } else {
-      const res = await this.client.request<Record<string, unknown>>('thread/start', startThreadParams(this.opts, await this.threadServers.mcpConfig(), workspaceConfig))
+      const res = await this.client.request<Record<string, unknown>>('thread/start', startThreadParams(this.opts, await this.threadServers.mcpConfig()))
       this.threadId = threadIdOf(res)
       this.threadSettings = threadSettingsOf(res)
       return
