@@ -909,7 +909,7 @@ describe('the hub router', () => {
       m1.reachable = true
       m1.answers['trash.list'] = { sessions: [], bytes: 5 }
       m2.answers['trash.list'] = { sessions: [], bytes: 7 }
-      expect(await router.handle('trash.list', {})).toEqual({ sessions: [], bytes: 12 })
+      expect(await router.handle('trash.list', {})).toEqual({ sessions: [], runs: [], bytes: 12, subagentSteps: [] })
     })
 
     it('splits the project order per machine', async () => {
@@ -1065,7 +1065,9 @@ describe('the hub router', () => {
       m2.answers['trash.list'] = new Error('gone')
       expect(await router.handle('trash.list', {})).toEqual({
         sessions: [{ id: 'h1', project: null }, { id: 'm1.a', project: { id: 'm1.p1', name: 'p', path: '/p', exists: true }, machine: 'm1' }],
+        runs: [],
         bytes: 15,
+        subagentSteps: [],
         unreached: [{ machineId: 'm2', name: 'Machine m2' }],
       })
     })
@@ -1081,6 +1083,7 @@ describe('the hub router', () => {
           { runId: 'run_m', app: { id: 'notes', projectId: 'm1.p9' }, bytes: 30, machine: 'm1' },
         ],
         bytes: 42,
+        subagentSteps: [],
       })
 
       m1.answers['trash.readRun'] = { request: 'q', answer: 'a', messages: [{ sessionId: 's9', seq: 1, role: 'user', kind: 'text', payload: { text: 'q' }, ts: 1 }] }
@@ -1103,6 +1106,7 @@ describe('the hub router', () => {
       m2.answers['trash.list'] = { sessions: [], bytes: 0 }
       expect(await router.handle('trash.list', {})).toEqual({
         sessions: [],
+        runs: [],
         bytes: 60,
         subagentSteps: [
           { ...held('h1', null), deletedAt: 2 },

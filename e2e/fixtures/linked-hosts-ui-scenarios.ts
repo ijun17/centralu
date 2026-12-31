@@ -272,7 +272,7 @@ export function linkedHostsUiTests(): void {
         await dragRowToGrid(page, page.getByTestId(`app-row-${board}`), 'padding')
         await expect(page.getByTestId(`grid-panel-app:${board}`)).toBeVisible()
         await expect
-          .poll(() => hubCall(pair.hub.port, 'grid.get', { tagged: true }))
+          .poll(() => hubCall(pair.hub.port, 'grid.get', {}))
           .toEqual([{ kind: 'app', projectId: `${MACHINE}.p-remote`, appId: 'board' }])
         await expect(gridView(board).locator('#count')).toHaveText('0', { timeout: 30_000 })
       })
@@ -295,7 +295,7 @@ export function linkedHostsUiTests(): void {
           { kind: 'app', projectId: `${MACHINE}.p-remote`, appId: 'notes' },
           { kind: 'app', projectId: 'p-hub', appId: 'notes' },
         ]
-        await expect.poll(() => hubCall(pair.hub.port, 'grid.get', { tagged: true })).toEqual(expected)
+        await expect.poll(() => hubCall(pair.hub.port, 'grid.get', {})).toEqual(expected)
         await page.reload()
         await expect(page.getByTestId('grid')).toBeVisible()
         await expect

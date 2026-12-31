@@ -422,15 +422,12 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
     case 'trash.list': {
       const a = isObj(acc) ? acc : { sessions: [], bytes: 0 }
       const b = isObj(r) ? r : { sessions: [], bytes: 0 }
-      const runs = [...list(a.runs), ...list(b.runs).map((t) => q.trashedRun(t))]
       return {
         ...a,
         sessions: [...list(a.sessions), ...list(b.sessions).map((t) => q.trashed(t))],
-        ...(runs.length ? { runs } : {}),
+        runs: [...list(a.runs), ...list(b.runs).map((t) => q.trashedRun(t))],
         bytes: (typeof a.bytes === 'number' ? a.bytes : 0) + (typeof b.bytes === 'number' ? b.bytes : 0),
-        ...('subagentSteps' in a || 'subagentSteps' in b
-          ? { subagentSteps: [...list(a.subagentSteps), ...list(b.subagentSteps).map((t) => q.subagentSteps(t))] }
-          : {}),
+        subagentSteps: [...list(a.subagentSteps), ...list(b.subagentSteps).map((t) => q.subagentSteps(t))],
       }
     }
     case 'subagents.usage': {

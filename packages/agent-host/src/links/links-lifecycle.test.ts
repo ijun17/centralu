@@ -192,7 +192,7 @@ describe('a hub linked to another host (#82)', () => {
     const listed = await u.call('sessions.list')
     expect(listed).toEqual([expect.objectContaining({ id: s.id, live: true, unreachable: true, machine: 'm1' })])
     expect(await u.call('projects.list')).toEqual([expect.objectContaining({ id: `m1.${p.id}`, unreachable: true })])
-    expect(await u.call('grid.get', { tagged: true })).toEqual([{ kind: 'session', sessionId: s.id }])
+    expect(await u.call('grid.get')).toEqual([{ kind: 'session', sessionId: s.id }])
     const err = await u.call('agents.send', { sessionId: s.id, text: 'x' }).catch((e) => e)
     expect(err).toMatchObject({ retryable: true, data: { machine: 'm1', reason: 'unreachable' } })
     expect(u.events().some((e: any) => e.type === 'machine_status' && e.machine.status === 'unreachable')).toBe(true)
@@ -250,7 +250,7 @@ describe('a hub linked to another host (#82)', () => {
     const { heir: hereHeir } = await u.call('agents.handoff', { sessionId: here.id, tool: 'claude', deleteOld: false })
     expect(thereHeir.id).toMatch(/^m1\./)
     const moved = [{ kind: 'session', sessionId: thereHeir.id }, { kind: 'session', sessionId: hereHeir.id }]
-    await eventually(async () => JSON.stringify(await u.call('grid.get', { tagged: true })) === JSON.stringify(moved))
+    await eventually(async () => JSON.stringify(await u.call('grid.get')) === JSON.stringify(moved))
   })
 
   it("counts a start and a handoff over the link as the person's pick there, and not one an agent asked for (#3388)", async () => {
@@ -435,7 +435,7 @@ describe('a hub linked to another host (#82)', () => {
     await u.call('machines.remove', { machineId: 'remote-box' })
     expect(await u.call('machines.list')).toEqual([])
     expect(await u.call('sessions.list')).toEqual([])
-    expect(await u.call('grid.get', { tagged: true })).toEqual([])
+    expect(await u.call('grid.get')).toEqual([])
     expect(u.events().some((e: any) => e.type === 'machine_resync' && e.machineId === 'remote-box')).toBe(true)
   })
 
@@ -455,10 +455,10 @@ describe('a hub linked to another host (#82)', () => {
     ]
     const kept = [panels[0], panels[1], panels[2]]
     expect(await u.call('grid.set', { panels })).toEqual(kept)
-    expect(await u.call('grid.get', { tagged: true })).toEqual(kept)
+    expect(await u.call('grid.get')).toEqual(kept)
 
     await u.call('machines.remove', { machineId: 'remote-box' })
-    expect(await u.call('grid.get', { tagged: true })).toEqual([{ kind: 'app', projectId: null, appId: 'notes' }])
+    expect(await u.call('grid.get')).toEqual([{ kind: 'app', projectId: null, appId: 'notes' }])
   })
 
   it('closes what the tunnel opened when the machine is removed while it was opening', async () => {
