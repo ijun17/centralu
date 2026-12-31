@@ -1083,6 +1083,8 @@
     border: 1px solid var(--color-line-strong);
     padding: 0.3em 0.6em;
     text-align: left;
+    overflow-wrap: break-word;
+    word-break: keep-all;
   }
   .cc-md th {
     color: var(--color-ink);

@@ -79,6 +79,7 @@ A capsule is the shared `Pill`.
 - **Wide code and tables scroll only under the pointer or with focus inside**: in WebKit every box that can scroll is a composited layer that holds GPU memory.
 - **The pinned message** holds the person's question at the top while its answer scrolls, in the bubble's shape.
 - **A numbered list keeps its numbers wherever Markdown is drawn** (`core` `startNumberedLists`).
+- **A table's cell breaks between words, and a short cell stays on one line** (`SHORT_CELL_CHARS`): what then does not fit scrolls sideways inside the table.
 - **In a short grid or project panel the composer folds wholly below the panel's edge** and rises for a hand near it; the space under the conversation stays the card's full height, so nothing moves. It does not fold while a note with a button shows above it; a note without one comes down to the edge. While it is folded the pinned message is out of view and its row is in the stream.
 
 ## 8. Waiting cards: approval and question
