@@ -56,7 +56,7 @@ async function entries(v: FrameLocator, k: string): Promise<any[]> {
 }
 
 const templateThumb = (v: FrameLocator) =>
-  v.locator('html').evaluate((el) => {
+  v.locator('body').evaluate((el) => {
     el.dataset.bar = ''
     return getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor
   })

@@ -190,33 +190,37 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   await expect.poll(() => overflow(table)).toBe('auto')
 })
 
-test("the mini app template's bar: hidden at rest and over the content, shown on its track beside the thumb, and for a moment after a scroll (#2862)", async ({ page }) => {
+async function openTemplate(page: Page, body: string) {
   await page.setViewportSize({ width: 400, height: 400 })
   const template = new URL('../packages/agent-host/app-template/', import.meta.url)
   await page.setContent(appScreenHtml(template, { '{{MINIAPP_ID}}': 'counter', '{{MINIAPP_NAME}}': 'Counter' }))
-  await page.addStyleTag({ content: 'body { min-height: 1600px }' })
-  const atThumb = async () => (await pixel(page, 395, 40)).join()
-  await page.mouse.move(200, 300)
+  await page.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), body)
+}
+
+async function showsOnThumbAndAfterScroll(page: Page, right: number, top: number) {
+  const atThumb = async () => (await pixel(page, right - 5, top + 40)).join()
+  await page.mouse.move(150, 250)
   const hidden = await atThumb()
-  await page.mouse.move(220, 300)
+  await page.mouse.move(160, 250)
   expect(await atThumb()).toBe(hidden)
 
-  await page.mouse.move(395, 350)
+  await page.mouse.move(right - 5, top + 30)
   await expect.poll(atThumb).not.toBe(hidden)
-  await page.mouse.move(200, 300)
+  await page.mouse.move(150, 250)
   await expect.poll(atThumb).toBe(hidden)
 
   await page.mouse.wheel(0, 20)
   await expect.poll(atThumb).not.toBe(hidden)
   await expect.poll(atThumb).toBe(hidden)
+}
 
-  await page.setViewportSize({ width: 400, height: 1700 })
-  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="list" style="position:fixed;inset:100px 100px auto 0;height:200px;overflow:auto"><div style="height:800px"></div></div>'))
-  const atList = async () => (await pixel(page, 295, 110)).join()
-  await page.mouse.move(150, 250)
-  const listHidden = await atList()
-  await page.mouse.move(295, 280)
-  await expect.poll(atList).not.toBe(listHidden)
-  await page.mouse.move(150, 250)
-  await expect.poll(atList).toBe(listHidden)
+test("the mini app template's bar in a scroller: hidden at rest and over the content, shown on its thumb, and for a moment after a scroll (#2862)", async ({ page }) => {
+  await openTemplate(page, '<div style="position:fixed;left:0;top:100px;width:300px;height:250px;overflow:auto"><div style="height:800px"></div></div>')
+  await showsOnThumbAndAfterScroll(page, 300, 100)
+})
+
+test("the mini app template's bar of the page itself does the same (#2862)", async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit' && process.platform === 'linux', 'headless WebKit on Linux draws no bar of the page itself')
+  await openTemplate(page, '<div style="height:1600px"></div>')
+  await showsOnThumbAndAfterScroll(page, 400, 0)
 })
