@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { pixel } from './fixtures/app-theme.js'
+import { appScreenHtml } from './fixtures/app-views.js'
 import { setup as controlSetup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 import { setup } from './fixtures/project-screen.js'
@@ -186,4 +188,35 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   expect(await overflow(table)).toBe('hidden')
   await table.hover()
   await expect.poll(() => overflow(table)).toBe('auto')
+})
+
+test("the mini app template's bar: hidden at rest and over the content, shown on its track beside the thumb, and for a moment after a scroll (#2862)", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 400 })
+  const template = new URL('../packages/agent-host/app-template/', import.meta.url)
+  await page.setContent(appScreenHtml(template, { '{{MINIAPP_ID}}': 'counter', '{{MINIAPP_NAME}}': 'Counter' }))
+  await page.addStyleTag({ content: 'body { min-height: 1600px }' })
+  const atThumb = async () => (await pixel(page, 395, 40)).join()
+  await page.mouse.move(200, 300)
+  const hidden = await atThumb()
+  await page.mouse.move(220, 300)
+  expect(await atThumb()).toBe(hidden)
+
+  await page.mouse.move(395, 350)
+  await expect.poll(atThumb).not.toBe(hidden)
+  await page.mouse.move(200, 300)
+  await expect.poll(atThumb).toBe(hidden)
+
+  await page.mouse.wheel(0, 20)
+  await expect.poll(atThumb).not.toBe(hidden)
+  await expect.poll(atThumb).toBe(hidden)
+
+  await page.setViewportSize({ width: 400, height: 1700 })
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="list" style="position:fixed;inset:100px 100px auto 0;height:200px;overflow:auto"><div style="height:800px"></div></div>'))
+  const atList = async () => (await pixel(page, 295, 110)).join()
+  await page.mouse.move(150, 250)
+  const listHidden = await atList()
+  await page.mouse.move(295, 280)
+  await expect.poll(atList).not.toBe(listHidden)
+  await page.mouse.move(150, 250)
+  await expect.poll(atList).toBe(listHidden)
 })
