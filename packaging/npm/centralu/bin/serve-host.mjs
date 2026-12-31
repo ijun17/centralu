@@ -78,6 +78,7 @@ export function hostEnv(env, { dataDir, version, hostDir, from = null, serveStat
   out.CC_DATA_DIR = dataDir
   out.CC_SERVE = '1'
   out.CC_HOST_TOKEN_ON_STDIN = '1'
+  out.MallocSpaceEfficient = '1'
   out.CC_HOST_SOURCE = JSON.stringify({ version, bundlePath: hostDir })
   return out
 }

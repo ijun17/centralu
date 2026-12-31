@@ -618,6 +618,7 @@ describe('how the host is started', () => {
     const e = hostEnv(env, { dataDir: '/d', version: '1.0.0', hostDir: '/h' })
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'CC_KEEPER', 'CC_DEV']) expect(e[k]).toBeUndefined()
     expect(e.CC_DATA_DIR).toBe('/d')
+    expect(e.MallocSpaceEfficient).toBe('1')
     expect(e.PATH).toBe('/usr/bin')
     expect(JSON.parse(e.CC_HOST_SOURCE)).toEqual({ version: '1.0.0', bundlePath: '/h' })
   })

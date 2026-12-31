@@ -483,6 +483,14 @@ fn path_the_host_gets(node: FoundNode) -> Option<std::ffi::OsString> {
 }
 
 #[test]
+fn the_host_starts_with_the_allocator_that_gives_memory_back() {
+    let launch = HostLaunch { program: "node".into(), args: vec![], env: vec![], token: None, node: None };
+    let cmd = host_command(&launch, &[]);
+    let set = cmd.get_envs().find(|(name, _)| *name == "MallocSpaceEfficient");
+    assert_eq!(set.and_then(|(_, value)| value), Some(std::ffi::OsStr::new("1")));
+}
+
+#[test]
 fn ignores_a_path_that_is_not_there() {
     for out in ["__CC_NODE__:\n__CC_PATH__:\n", "__CC_NODE__:/nope/node\n", "node not found\n"] {
         assert_eq!(read(out), ShellAnswer::default(), "{out}");
