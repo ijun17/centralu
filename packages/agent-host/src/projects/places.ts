@@ -105,7 +105,7 @@ async function removedBeforeStop(folder: string, stopping: AbortSignal): Promise
   }
 }
 
-const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
+export const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
 
 export type MoveAside = { moved: true } | { moved: false; error: unknown }
 
