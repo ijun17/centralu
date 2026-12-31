@@ -55,6 +55,22 @@ describe('projectNamed across machines (#1547)', () => {
     expect(await projectNamed('site', [], reader([place]).r)).toMatchObject({ ok: true, there: { id: 'm2.pl' } })
   })
 
+  it('takes the first of the places left of a project that is gone by its name, as find shows them, and no other by its id (#2825)', async () => {
+    const left = ['m2.a', 'm2.b'].map((id) => ({ ...desk('site'), id, placeOf: 'gone' }))
+    const { r } = reader(left)
+    for (const ref of ['site', 'Desk/site', 'm2.a']) expect(await projectNamed(ref, [], r), ref).toMatchObject({ ok: true, there: { id: 'm2.a' } })
+    expect(await projectNamed('m2.b', [], r)).toEqual({ ok: false, error: 'no project is named "m2.b".', like: [] })
+
+    const twins = [left[0]!, { ...left[1]!, id: 'm3.b', machineId: 'm3' }]
+    expect(await projectNamed('site', [], reader(twins).r)).toMatchObject({ ok: false, error: expect.stringContaining('[m2.a] on Desk; site [m3.b] on Desk') })
+    expect(await projectNamed('m3.b', [], reader(twins).r)).toMatchObject({ ok: true, there: { id: 'm3.b' } })
+
+    const held = ['a', 'b'].map((id) => ({ id, name: 'site', placeOf: 'on-the-hub' }))
+    for (const ref of ['site', 'a']) expect(await projectNamed(ref, held, null), ref).toEqual({ ok: true, here: held[0] })
+    expect(await projectNamed('b', held, null)).toMatchObject({ ok: false, error: 'no project is named "b".' })
+    expect(await projectNamed('site', [...held, SITE], null)).toMatchObject({ ok: false, error: expect.stringContaining('[a] on this computer; site [p1] on this computer') })
+  })
+
   it('still refuses one name that is on this computer and on a machine, in the same case', async () => {
     expect(await projectNamed('site', [SITE], reader([desk('site')]).r)).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
   })

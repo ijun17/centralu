@@ -6,7 +6,7 @@ import { folderBeforeMove, JOURNAL, moveAssistantFolders, stoppedNotice, withdra
 import { PERSON } from '../kernel/address.js'
 import { world } from '../mail/mail.test-helpers.js'
 import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
-import { moveFile } from '../adapters/folder-records.js'
+import { moveFile } from './folder-records.js'
 import { openCodeRecords, openCodeRunning } from '../adapters/opencode/folder-records.js'
 import type { Os } from '../os/port.js'
 

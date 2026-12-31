@@ -1,6 +1,4 @@
 import type { z } from 'zod'
-import { oneLineText } from '@cc/protocol'
-import type { AppToolResult, AppToolSpec, ToolOutput } from '../adapters/contract.js'
 
 export type FlowAnswer = { ok: true; text: string } | { ok: false; error: string }
 
@@ -40,28 +38,6 @@ export function issuesText(error: z.ZodError): string {
 }
 
 export const wrongArguments = (what: string, issues: string): string => `Wrong arguments for ${what}: ${issues}. Nothing ran.`
-
-const authorLine = (text: string | undefined): string => oneLineText((text ?? '').split('\n')[0]?.trim() ?? '', 200)
-
-function argsOf(t: AppToolSpec): string {
-  const props = t.inputSchema.properties
-  const required = new Set(Array.isArray(t.inputSchema.required) ? t.inputSchema.required.filter((r): r is string => typeof r === 'string') : [])
-  const names = props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props).map((k) => (required.has(k) ? k : `${k}?`)) : []
-  return names.length ? ` {${names.join(', ')}}` : ''
-}
-
-export function appToolsText(app: string, tools: readonly AppToolSpec[]): string {
-  if (!tools.length) return `${app} lists no tools yet.`
-  return tools.map((t) => `- ${t.name}${argsOf(t)}: ${authorLine(t.description)}`).join('\n')
-}
-
-export function toolOutputOf(r: AppToolResult): ToolOutput {
-  const text = r.content
-    .map((c) => (typeof c === 'object' && c !== null && 'type' in c && c.type === 'text' && 'text' in c && typeof c.text === 'string' ? c.text : ''))
-    .filter(Boolean)
-    .join('\n')
-  return { text, content: r.content, isError: r.isError === true, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) }
-}
 
 export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
 

@@ -1,7 +1,7 @@
 import type { LinkedProject, LinkedSessions } from '../kernel/linked-sessions.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { find } from '../kernel/find.js'
-import { sidebarProjectOf } from '@cc/protocol'
+import { projectsToName } from '../kernel/session-ref.js'
 import { awayFor, matchProjects } from './project-match.js'
 
 export type ProjectChoice = { name: string; id: string; machine: string | null; away?: AcrossFact }
@@ -15,7 +15,7 @@ export type ProjectLookupTexts = {
   projectAway(one: ProjectChoice & { machine: string; away: AcrossFact }): string
 }
 
-type HereProject = { id: string; name: string }
+type HereProject = { id: string; name: string; placeOf?: string }
 
 export async function projectNamed<P extends HereProject>(
   wanted: string,
@@ -24,21 +24,13 @@ export async function projectNamed<P extends HereProject>(
   texts: ProjectLookupTexts,
 ): Promise<{ ok: true; here: P } | { ok: true; there: LinkedProject } | { ok: false; error: string; like?: string[] }> {
   const exactHere = all.some((p) => p.id === wanted)
-  const found = (machineProjects: readonly LinkedProject[]) =>
-    matchProjects(
-      wanted,
-      [...all.map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null })), ...machineProjects.map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId }))],
-      { everyOne: true },
-    )
-  const own = (lookup: Awaited<ReturnType<LinkedSessions['projects']>>) => ({
-    ...lookup,
-    projects: lookup.projects.filter((p) => sidebarProjectOf(p.id, p.placeOf, (id) => all.some((x) => x.id === id)) === p.id),
-  })
-  let there = reader && wanted && !exactHere ? own(await reader.projects({ ref: wanted })) : null
-  let matched = found(there?.projects ?? [])
+  const here = all.map((p) => ({ ...p, machine: null, machineId: null }))
+  const nameable = (lookup: Awaited<ReturnType<LinkedSessions['projects']>> | null) => projectsToName([...here, ...(lookup?.projects ?? [])])
+  let there = reader && wanted && !exactHere ? await reader.projects({ ref: wanted }) : null
+  let matched = matchProjects(wanted, nameable(there), { everyOne: true })
   if (reader && there && !matched.length) {
-    there = own(await reader.projects({ ref: wanted, anyDown: true, prior: there }))
-    matched = found(there.projects)
+    there = await reader.projects({ ref: wanted, anyDown: true, prior: there })
+    matched = matchProjects(wanted, nameable(there), { everyOne: true })
   }
   const local = matched.flatMap((m) => all.filter((p) => m.machineId === null && p.id === m.id))
   const remote = matched.flatMap((m) => (there?.projects ?? []).filter((p) => m.machineId !== null && p.id === m.id))
@@ -56,7 +48,7 @@ export async function projectNamed<P extends HereProject>(
   const [mine] = local
   if (mine) return { ok: true, here: mine }
   if (!wanted) return { ok: false, error: texts.noProjectGiven }
-  const names = [...all.map((p) => p.name), ...(there?.projects ?? []).map((p) => `${p.machine}/${p.name}`)]
+  const names = nameable(there).map((p) => (p.machine ? `${p.machine}/${p.name}` : p.name))
   const like = find(wanted, names, (n) => [n])
   return { ok: false, error: texts.noProjectNamed(wanted, like), like }
 }

@@ -26,7 +26,7 @@ export type SessionProcessesOwn = {
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
   readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
-  readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
+  readonly tenure: Pick<HostTenure, 'lettingGo' | 'refuseWhileLettingGo'>
   readonly toolRegistry: Pick<ToolRegistry, 'usable'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
@@ -161,7 +161,7 @@ export class SessionProcesses {
 
   async sleepSession(sessionId: string): Promise<boolean> {
     const h = this.host.handles.get(sessionId)
-    if (!h || this.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.processesClosing.has(sessionId) || this.leaving.has(sessionId)) return false
+    if (!h || this.own().tenure.lettingGo() || this.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.processesClosing.has(sessionId) || this.leaving.has(sessionId)) return false
     if (!this.sessionIdle(sessionId).idle || this.inputQueued(sessionId) || this.waitsOn(sessionId).length > 0) return false
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)

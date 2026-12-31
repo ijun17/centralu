@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import { DirectTunnel } from './tunnel.js'
 import { credentialCheck, usedEvent, verifierOf, type FullCredential, type ListedCredential, type CredentialsReport } from '../lifecycle/serve-credentials.js'
@@ -124,6 +124,25 @@ describe('machines.revokeCredential (#1405)', () => {
     await new Promise((r) => setTimeout(r, 120))
     expect(hub.links.list()[0]!.otherCredentials?.map((c) => c.id)).toEqual([])
     expect(store.settings.appSetting('links.revoked.m1')).toContain('aaaa1111')
+  })
+
+  it('lists a credential again at the next withdrawal once its own is 60 days old and the machine still holds it (#2705)', async () => {
+    const remote = await remoteHost(0, new Store(), { full: hubHolds, credentials: () => [own, cred('aaaa1111', 'agent-script'), cred('bbbb2222', 'other')] })
+    const store = new Store()
+    store.settings.setAppSetting('links.revoked.m1', JSON.stringify({ aaaa1111: Date.now() - 20 * DAY_MS }))
+    const exec = async () => ({ code: 0, stderr: '', stdout: `${JSON.stringify({ v: 1, revoked: true, id: 'bbbb2222' })}\n` })
+    const line = () => lineFor(remote.port, { token: HUB_SECRET, credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
+    const hub = await hubHost(line, store, true, { tunnelFor: () => Object.assign(new DirectTunnel(line), { exec }), credentialsMs: 60_000 })
+    const ids = () => hub.links.list()[0]!.otherCredentials?.map((c) => c.id)
+    await eventually(() => ids()?.length === 1)
+    expect(ids()).toEqual(['bbbb2222'])
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 41 * DAY_MS })
+    try {
+      await (await ui(hub.port)).call('machines.revokeCredential', { machineId: 'm1', credentialId: 'bbbb2222' })
+      expect(ids()).toEqual(['aaaa1111'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps the withdrawals per machine in the registry, forgets them with the machine, and ignores what is not a withdrawal', () => {

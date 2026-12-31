@@ -1,4 +1,4 @@
-import { sidebarParentOf, displayName, saidState, type CardFacts } from '@cc/protocol'
+import { sidebarParentOf, sidebarProjectOf, displayName, saidState, type CardFacts } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
 import { call, FILL } from './call-shape.js'
@@ -25,6 +25,29 @@ export type ProjectRow = {
   away?: AcrossFact
   placeOf?: string
 }
+
+type PlacedRow = Pick<ProjectRow, 'id' | 'machine' | 'machineId' | 'placeOf'>
+
+export const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
+
+export function placesInto(projects: readonly PlacedRow[]): Map<string, string> {
+  const listed = new Set(projects.map((p) => projectKey(p.id, p.machine)))
+  const into = new Map<string, string>()
+  const firstPlaces = new Map<string, string>()
+  for (const p of projects) {
+    const own = projectKey(p.id, p.machine)
+    if (p.placeOf === undefined) continue
+    const drawn = sidebarProjectOf(own, projectKey(p.placeOf, null), (k) => listed.has(k))
+    const sameProject = projectKey(p.placeOf, p.machineId)
+    const first = firstPlaces.get(sameProject)
+    if (drawn !== own) into.set(own, drawn)
+    else if (first) into.set(own, first)
+    else firstPlaces.set(sameProject, own)
+  }
+  return into
+}
+
+export const projectsToName = <P extends PlacedRow>(projects: readonly P[], into: ReadonlyMap<string, string> = placesInto(projects)): P[] => projects.filter((p) => !into.has(projectKey(p.id, p.machine)))
 
 export type ListedSession = SessionRow & {
   parent: string | null

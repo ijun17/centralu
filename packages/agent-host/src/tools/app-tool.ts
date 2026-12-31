@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import { oneLineText } from '@cc/protocol'
+import type { AppToolResult, AppToolSpec } from '../adapters/contract/session-apps.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
-import { appToolsText, counted, toolOutputOf } from '../kernel/tool-answers.js'
+import { counted } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
@@ -12,6 +14,28 @@ import type { AppChecked } from '../sessions/port.js'
 import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('miniapp', action, args)
+
+const authorLine = (text: string | undefined): string => oneLineText((text ?? '').split('\n')[0]?.trim() ?? '', 200)
+
+function argsOf(t: AppToolSpec): string {
+  const props = t.inputSchema.properties
+  const required = new Set(Array.isArray(t.inputSchema.required) ? t.inputSchema.required.filter((r): r is string => typeof r === 'string') : [])
+  const names = props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props).map((k) => (required.has(k) ? k : `${k}?`)) : []
+  return names.length ? ` {${names.join(', ')}}` : ''
+}
+
+export function appToolsText(app: string, tools: readonly AppToolSpec[]): string {
+  if (!tools.length) return `${app} lists no tools yet.`
+  return tools.map((t) => `- ${t.name}${argsOf(t)}: ${authorLine(t.description)}`).join('\n')
+}
+
+function toolOutputOf(r: AppToolResult): ToolOutput {
+  const text = r.content
+    .map((c) => (typeof c === 'object' && c !== null && 'type' in c && c.type === 'text' && 'text' in c && typeof c.text === 'string' ? c.text : ''))
+    .filter(Boolean)
+    .join('\n')
+  return { text, content: r.content, isError: r.isError === true, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) }
+}
 
 async function findApps(args: { words?: string | string[]; miniapp?: string }, ctx: ToolContext): Promise<ToolOutput> {
   if (wordsTooLong(args.words)) return wordsRefused('listed')

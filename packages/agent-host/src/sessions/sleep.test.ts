@@ -150,6 +150,7 @@ describe('the sleeper', () => {
 class Handle implements SessionHandle {
   sent: string[] = []
   disposed = false
+  disposals = 0
   private closing = false
   queuedInputs?: () => number
   constructor(
@@ -165,6 +166,7 @@ class Handle implements SessionHandle {
   }
   interrupt() {}
   async dispose() {
+    this.disposals++
     if (this.closing) return
     this.closing = true
     await this.gate()
@@ -334,6 +336,19 @@ describe('a session put to sleep, on the sessions module', () => {
     await Promise.all([restarting, delivered])
     expect(adapter.created[0]!.sent).toHaveLength(before)
     expect(adapter.last.sent).toEqual(['for later'])
+  })
+
+  it('lets go of each session once when the host stops during a sweep, which goes on to its next session (#568)', async () => {
+    await idleSession()
+    await idleSession()
+    adapter.holdDispose()
+    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: () => true, overrideMs: 0 })
+    const sweep = sleeper.sweep()
+    sleeper.stop()
+    const stopped = mgr.tenure.disposeAll()
+    adapter.releaseDispose()
+    await Promise.all([sweep, stopped])
+    expect(adapter.created.map((h) => [h.disposed, h.disposals])).toEqual([[true, 1], [true, 1]])
   })
 
   it('stays asleep on the next host (a restart or a swap) and wakes there on a message', async () => {

@@ -1,7 +1,7 @@
 import { isNewerVersion } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { UpdateRun } from '../adapters/self-update.js'
-import { newerOnNpm } from '../kernel/cli-version.js'
+import { newerOnNpm } from '../adapters/cli-version.js'
 import { execText } from '../os/exec.js'
 import type { Os } from '../os/port.js'
 import { realOs } from '../os/real.js'

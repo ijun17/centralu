@@ -1,8 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
 import type { Os } from '../os/port.js'
-import { writeChecked, type FolderPair, type MoveNotice, type ToolMoveInput, type ToolRecords } from '../adapters/folder-records.js'
-import type { AgentAdapter } from '../adapters/contract.js'
+import { writeChecked, type FolderPair, type MoveNotice, type ToolMoveInput, type ToolRecords } from './folder-records.js'
 import type { Store } from '../dev-services/store.js'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import { dataRoot } from '../data-dir.js'
@@ -187,7 +186,7 @@ function renameFolders(os: Os, pending: readonly FolderPair[]): string | null {
   return null
 }
 
-export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapter>, os: Os = realOs()): FolderMoveDeps {
+export function assistantFolderMove(store: Store, adapters: Iterable<{ folderRecords?(): ToolRecords }>, os: Os = realOs()): FolderMoveDeps {
   return {
     os,
     dataDir: dataRoot(),
