@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { recordedNotifications } from './recorded.test-helpers.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const state = vi.hoisted(() => ({
@@ -57,7 +56,7 @@ beforeEach(() => {
 })
 
 async function session(emit: (e: unknown) => void = () => {}) {
-  const adapter = new CodexAdapter({ git: NO_GIT })
+  const adapter = new CodexAdapter()
   const handle = await hosted(
     adapter.createSession.bind(adapter),
     { sessionId: 's1', cwd: '/tmp' },
@@ -179,7 +178,6 @@ describe('codex /compact — runs as a function', () => {
 
   it('mid-turn input uses the same turn/start steering path as the person\'s messages, without interrupting or completing the turn', async () => {
     const events: unknown[] = []
-    expect(new CodexAdapter({ git: NO_GIT }).capabilities.midTurnInput).toBe(true)
     const h = await session((e) => events.push(e))
     h.send('long job')
     await tick()

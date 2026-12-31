@@ -7,7 +7,6 @@ describe("a conversation's running cost, as the launch hands it to the tool", ()
   let world: ReturnType<typeof managerWorld>
   beforeEach(() => {
     world = managerWorld()
-    Object.assign(world.codexAdapter.capabilities, { backgroundTasks: true })
   })
 
   it('starts a new conversation from nothing kept, and hands a resumed one the total its last process kept', async () => {

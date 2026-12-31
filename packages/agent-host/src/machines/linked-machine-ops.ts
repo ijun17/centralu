@@ -8,7 +8,7 @@ import type { ActivityRead, StopChoice } from './machine-flow.js'
 import { compareVersions } from '../links/versions.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from '../links/node-floor.js'
 import { installVersion, type InstallVersion } from '../links/registry.js'
-import { RemoteClient, linkAuth } from '../links/remote-client.js'
+import { RemoteClient } from '../links/remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from '../links/tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -286,7 +286,7 @@ export class LinkedMachine extends LinkedMachineLife {
   async revokeCredential(credentialId: string): Promise<MachineInfo> {
     const exec = this.tunnel.exec?.bind(this.tunnel)
     if (!exec) throw linkError(`This computer has no shell on ${this.name} to withdraw a credential`)
-    if (this.link.endpoint?.line.credential === credentialId) throw linkError(`That is this computer's own credential on ${this.name}, made again at each link`)
+    if (this.link.endpoint?.line.keyId === credentialId) throw linkError(`That is this computer's own credential on ${this.name}, made again at each link`)
     const r = await exec(revokeCommand(this.link.record.remote, credentialId))
     if (r.code === 255) throw linkError(sshFailure(this.link.record.sshTarget, r.stderr))
     const said = parseRevoke(r.stdout)
@@ -327,8 +327,9 @@ export class LinkedMachine extends LinkedMachineLife {
     const away = (): ActivityRead => ({ activity: null, said: awayFact(this) })
     if (this.link.client?.connected) return this.link.client.call('host.activity', {}, ACTIVITY_READ_MS).then(read, (err: unknown) => ({ activity: null, said: acrossFailure(this, err) }))
     const e = this.link.endpoint
+    const auth = e?.auth
     const otherProtocol = this.versions !== null && this.versions.hub.protocolVersion !== this.versions.remote.protocolVersion
-    if (!e?.url || otherProtocol || this.link.held) return Promise.resolve({ ...away(), cannot: true })
+    if (!auth || otherProtocol || this.link.held) return Promise.resolve({ ...away(), cannot: true })
     return new Promise((resolve) => {
       let settled = false
       const done = (v: ActivityRead) => {
@@ -339,7 +340,7 @@ export class LinkedMachine extends LinkedMachineLife {
         resolve(v)
       }
       const client = new RemoteClient(
-        { ...this.deps.client, ...linkAuth(e), handshakeTimeoutMs: ACTIVITY_READ_MS, callTimeoutMs: ACTIVITY_READ_MS },
+        { ...this.deps.client, url: e.url, auth, handshakeTimeoutMs: ACTIVITY_READ_MS, callTimeoutMs: ACTIVITY_READ_MS },
         { hello: () => void client.call('host.activity', {}).then(read, away).then(done), refused: () => done(away()) },
       )
       const timer = setTimeout(() => done(away()), 8_000)

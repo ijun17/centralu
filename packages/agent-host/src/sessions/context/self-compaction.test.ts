@@ -1238,7 +1238,6 @@ describe('on the sessions module (#1451)', () => {
   beforeEach(() => {
     world = managerWorld()
     world.adapter.compactCommand = (focus) => (focus ? `/compact ${focus}` : '/compact')
-    ;(world.adapter.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
   })
   afterEach(async () => {
     vi.useRealTimers()

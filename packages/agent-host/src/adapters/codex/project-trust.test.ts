@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { SessionToolCalls } from '../contract.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
@@ -36,7 +35,7 @@ beforeEach(() => {
 afterEach(() => removeTree(cwd))
 
 const start = (projectTrusted: boolean | undefined, extra: Record<string, unknown> = {}) =>
-  new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd, projectTrusted, ...extra }, () => {})
+  new CodexAdapter().createSession({ sessionId: 's1', cwd, projectTrusted, ...extra }, () => {})
 
 const WITHOUT_ASKING = { approvalPolicy: 'never', sandbox: 'danger-full-access' }
 
@@ -77,6 +76,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
     state.requests.length = 0
     await start(true, { resumeExternalId: 'ext-1' })
     expect(configOf('thread/resume').projects).toBeUndefined()
+    expect(paramsOf('thread/resume')).toMatchObject(WITHOUT_ASKING)
   })
 
   it('unknown trust means untrusted — even an Assistant with no project starts that folder as "untrusted"', async () => {

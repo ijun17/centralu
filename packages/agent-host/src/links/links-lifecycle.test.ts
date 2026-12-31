@@ -3,9 +3,9 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { MIN_SUPPORTED_VERSION, newInputId, PROTOCOL_VERSION, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { DirectTunnel, type Tunnel } from './tunnel.js'
+import type { Tunnel } from './tunnel.js'
 import { storeRegistry } from './stored.js'
-import { TOKEN, cleanups, folder, proofFrame, runCleanups } from './links-world.test-helpers.js'
+import { TOKEN, cleanups, folder, hostKeyLine, proofFrame, runCleanups, directTunnel, tunnelThrough } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { RELEASE, linksOf, remoteHost, hubHost, withMachine, ui, lineFor, status, seeded } from './linked-pair.test-helpers.js'
@@ -379,15 +379,33 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(() => status(hub) === 'not_running')
     expect(hub.links.list()[0]!.error).toMatch(/no `centralu\.cmd serve` is running there/)
     const remote = await remoteHost()
-    const rotated = await hubHost(() => lineFor(remote.port, { token: 'rotated-but-serve-keeps-the-old-one' }), store, false, { client: { maxBackoffMs: 20 } })
+    const rotated = await hubHost(() => lineFor(remote.port, hostKeyLine('rotated-but-serve-keeps-the-old-one')), store, false, { client: { maxBackoffMs: 20 } })
     await eventually(() => /did not prove/.test(rotated.links.list()[0]!.error ?? ''))
     expect(rotated.links.list()[0]!.error).toBe("Remote box's host did not prove it holds this computer's key: if its token was rotated, restart `centralu.cmd serve` there; asking the machine again")
     const dev = await hubHost(() => lineFor(1), store, false, {
       installer: { runtime: () => ({ node: { version: '24.21.0', archives: {} } }), script: () => '', registry: {} },
-      tunnelFor: () => Object.assign(new DirectTunnel(() => lineFor(1)), { exec: async () => ({ code: 0, stderr: '', stdout: '' }) }),
+      tunnelFor: () => Object.assign(directTunnel(() => lineFor(1)), { exec: async () => ({ code: 0, stderr: '', stdout: '' }) }),
       hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: true },
     })
     await expect((await ui(dev.port)).call('machines.install', { machineId: 'm1' })).rejects.toThrow(/\(npm\.cmd i -g centralu\)/)
+  })
+
+  it('does not talk to a host whose line names no key, says why and asks again', async () => {
+    const remote = await remoteHost()
+    let asks = 0
+    const hub = await hubHost(
+      () => {
+        asks++
+        return lineFor(remote.port, asks < 3 ? { hostKey: undefined, keyId: undefined } : {})
+      },
+      new Store(),
+      true,
+      { client: { maxBackoffMs: 20 } },
+    )
+    await eventually(() => status(hub) === 'unreachable')
+    expect(hub.links.list()[0]!.error).toBe("Remote box's host did not prove it holds this computer's key: if its token was rotated, restart `centralu serve` there; asking the machine again")
+    await eventually(() => status(hub) === 'connected')
+    expect(asks).toBe(3)
   })
 
   it("a token rotated there reads as the host not proving it holds this computer's key, and the hub backs off instead of looping (#2980)", async () => {
@@ -397,7 +415,7 @@ describe('a hub linked to another host (#82)', () => {
     const hub = await hubHost(
       () => {
         asks.push(performance.now())
-        return lineFor(remote.port, { token: 'rotated-but-serve-keeps-the-old-one' })
+        return lineFor(remote.port, hostKeyLine('rotated-but-serve-keeps-the-old-one'))
       },
       new Store(),
       true,
@@ -470,7 +488,7 @@ describe('a hub linked to another host (#82)', () => {
         seen.push('open')
         await gate
         seen.push('opened')
-        return { url: 'ws://127.0.0.1:1', token: TOKEN, line: lineFor(1), localPort: 1 }
+        return directTunnel(() => lineFor(1)).open()
       },
       onDown() {},
       close: async () => void seen.push('close'),
@@ -486,7 +504,7 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   it("gives a new machine an id that is never the label this hub's own sessions go under on its machines", async () => {
-    const links = linksOf(new Store(), { tunnelFor: () => new DirectTunnel(() => lineFor(1)), hubSelf: () => ({ id: 'hub-0000000a', name: 'Desk' }) }, RELEASE)
+    const links = linksOf(new Store(), { tunnelFor: () => directTunnel(() => lineFor(1)), hubSelf: () => ({ id: 'hub-0000000a', name: 'Desk' }) }, RELEASE)
     cleanups.push(() => links.stop())
     expect((await links.add({ name: 'Desk', sshTarget: 'desk' })).id).toBe('desk-2')
   })
@@ -506,6 +524,7 @@ describe('a link to a host that can prove it holds the token', () => {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+    const { port } = wss.address() as { port: number }
     const timeline: string[] = []
     const asks: number[] = []
     const refusals: number[] = []
@@ -513,7 +532,7 @@ describe('a link to a host that can prove it holds the token', () => {
       timeline.push('socket')
       ws.on('message', (d: unknown) => {
         const f = JSON.parse(String(d)) as { kind: string; nonce?: string }
-        if (f.kind !== at) return void ws.send(proofFrame(f.nonce))
+        if (f.kind !== at) return void ws.send(proofFrame(f.nonce, port))
         refusals.push(performance.now())
         ws.close(4001, reason)
       })
@@ -522,7 +541,7 @@ describe('a link to a host that can prove it holds the token', () => {
       () => {
         timeline.push('ask')
         asks.push(performance.now())
-        return lineFor((wss.address() as { port: number }).port)
+        return lineFor(port)
       },
       new Store(),
       true,
@@ -586,7 +605,8 @@ describe('a secret for a linked computer (#3014, #3104)', () => {
         else early.push(text)
       })
     })
-    const hub = await hubHost(() => lineFor((wss.address() as { port: number }).port))
+    const line = () => lineFor(remote.port)
+    const hub = await hubHost(line, new Store(), true, { tunnelFor: () => tunnelThrough((wss.address() as { port: number }).port, line) })
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
     const [project] = await u.call('projects.list')

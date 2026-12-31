@@ -31,7 +31,6 @@ afterEach(async () => {
 function host() {
   const claude = new FakeAdapter()
   claude.compactCommand = (focus) => (focus ? `/compact ${focus}` : '/compact')
-  ;(claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
   const codex = new FakeAdapter()
   codex.tool = 'codex'
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])

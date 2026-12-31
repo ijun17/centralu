@@ -112,7 +112,7 @@ class Adapter implements AgentAdapter {
 
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+    verbosities: [], exclusiveWriter: false,
   }
   handles = new Map<string, Handle>()
   constructor(readonly tool: ToolName = 'claude') {}
@@ -765,7 +765,6 @@ describe('a message the process closed on (#3111)', () => {
     ['it goes to sleep', (a: ReturnType<typeof host>, id: string) => a.mgr.processes.sleepSession(id)],
   ])('a session deleted while %s starts no tool again, not for a message that waits for the close either (#3198)', async (_, close) => {
     const { a, id, h } = await opening(true)
-    a.claude.capabilities.backgroundTasks = true
     h.answer('done')
     const { exit } = stoppable(h)
     const started = vi.spyOn(a.claude, 'createSession')
@@ -998,8 +997,6 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const b = host({ updateResume: f })
     wireHostMail(b.mgr, store)
     expect(b.mgr.tenure.updateContinued().map((c) => c.sessionId)).toEqual([child])
-    await eventually(() => sentTo(b, child).length === 1)
-    b.claude.handles.get(child)!.answer('Sidebar indent fixed.')
     await eventually(() => sentTo(b, child).some((text) => text.includes(sent.id)))
     await eventually(() => lines(child).filter((l) => l.includes(sent.id)).length === 1)
     expect(lines(child).filter((l) => l.includes(before.id))).toHaveLength(1)

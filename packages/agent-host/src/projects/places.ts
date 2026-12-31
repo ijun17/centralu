@@ -46,12 +46,14 @@ export async function makePlace(
     makeProjectFolder(target)
     console.error(`[projects] cloning ${shownRepository(spec.git)} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
     await clone(spec.git, target.path, parent)
-    const cloned = (await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()
+    const cloned = (await runGit(target.path, ['rev-parse', '--symbolic-full-name', 'HEAD'])).trim().replace(/^refs\/heads\//, '')
     from = await startBranch(target.path, spec.branch, [spec.callerBranch, spec.trunk])
     forkedAt = (await runGit(target.path, ['rev-parse', 'HEAD'])).trim()
     base = `${from ?? cloned} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
-    host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
-    keepSettings(host, id, spec)
+    host.store.together(() => {
+      host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
+      keepSettings(host, id, spec)
+    })
     await registry.setWorktreeTrunk(id, spec.trunk ?? cloned).catch((e: unknown) => console.error(`[projects] ${id} keeps no trunk: ${errorMessage(e)}`))
   } catch (e) {
     await removeData(parent)

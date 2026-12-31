@@ -2,14 +2,14 @@ import { setupOfDetection, toolUsable, type AdapterCapabilities, type ToolName, 
 import type { Emit } from './event-bus.js'
 import type { HostCalls, MachineRef } from '../ports/index.js'
 
-const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'processModel' | 'builtInSubagents' | 'peerMessaging'> = { verbosities: [], exclusiveWriter: false, toolDeferral: false, processModel: 'per-session', builtInSubagents: false, peerMessaging: false }
+const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter'> = { verbosities: [], exclusiveWriter: false }
 
 export class ToolsMock {
   constructor(private readonly emit: Emit) {}
   setupCalls: { action: string; tool: ToolName; machine?: MachineRef; way?: string }[] = []
   signInCode = { url: 'https://auth.example.com/device', code: 'ABCD-EFGHI' }
 
-  detected: ToolStatus[] = [
+  detected: (Omit<ToolStatus, 'setup'> & { setup?: ToolSetup })[] = [
     {
       name: 'claude',
       label: 'Claude Code',
@@ -37,7 +37,7 @@ export class ToolsMock {
 
   private readonly mockToolProfiles = new Map<ToolName, {
     models: { id: string; label: string; efforts: string[]; defaultEffort: string | null; tiers: { id: string; name: string; description: string }[] }[]
-    capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'instructionChannel' | 'processModel' | 'builtInSubagents' | 'peerMessaging'>
+    capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'instructionChannel'>
   }>([
     ['claude', {
       models: [
@@ -46,14 +46,14 @@ export class ToolsMock {
         { id: 'fable', label: 'Fable', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: null, tiers: [] },
         { id: 'haiku', label: 'Haiku', efforts: [], defaultEffort: null, tiers: [] },
       ],
-      capabilities: { verbosities: [], exclusiveWriter: false, toolDeferral: true, instructionChannel: 'server', processModel: 'per-session', builtInSubagents: true, peerMessaging: true },
+      capabilities: { verbosities: [], exclusiveWriter: false, instructionChannel: 'server' },
     }],
     ['codex', {
       models: [
         { id: 'gpt-5.6-terra', label: 'gpt-5.6-terra', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium', tiers: [{ id: 'priority', name: 'Fast', description: '1.5x speed, increased usage' }] },
         { id: 'gpt-5.6-terra-mini', label: 'gpt-5.6-terra-mini', efforts: [], defaultEffort: null, tiers: [] },
       ],
-      capabilities: { verbosities: ['low', 'medium', 'high'], exclusiveWriter: true, toolDeferral: false, instructionChannel: 'developer', processModel: 'per-session', builtInSubagents: true, peerMessaging: false },
+      capabilities: { verbosities: ['low', 'medium', 'high'], exclusiveWriter: true, instructionChannel: 'developer' },
     }],
     ['antigravity', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
     ['grok', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
@@ -113,17 +113,11 @@ export class ToolsMock {
       return { ...this.commandState }
     },
     capabilities: async ({ tool }) => ({
-      approvals: true,
-      contextUsage: 'exact',
-      resume: true,
-      autoTitle: true,
-      attachments: ['image', 'file'],
       verbosities: [],
       exclusiveWriter: false,
-      backgroundTasks: true,
       ...this.mockToolProfiles.get(tool)?.capabilities,
     }),
     known: async () => this.detected,
-    detect: async ({ tool, machine } = {}) => ((machine && this.machineDetected[machine]) || this.detected).filter((t) => !tool || t.name === tool),
+    detect: async ({ tool, machine } = {}) => ((machine && this.machineDetected[machine]) || this.detected).filter((t) => !tool || t.name === tool).map((t) => ({ ...t, setup: this.setupOf(t.name, machine) })),
   }
 }

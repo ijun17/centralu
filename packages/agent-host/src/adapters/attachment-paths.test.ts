@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Attachment } from '@cc/protocol'
 import { fakeClaudeSdkWire } from './claude/claude-sdk-fake.test-helpers.js'
 import { withAttachmentPaths } from './contract.js'
-import { NO_GIT } from './codex/no-git.test-helpers.js'
 import { CLAUDE_CLI } from './claude/recorded.test-helpers.js'
 
 const wire = vi.hoisted(() => ({ claude: [] as Record<string, unknown>[], codex: [] as { method: string; params: Record<string, unknown> | undefined }[] }))
@@ -51,7 +50,7 @@ describe('attachments named by path', () => {
 
   it('are what Codex reads in its turn', async () => {
     const turns = () => wire.codex.filter((r) => r.method === 'turn/start')
-    const handle = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 'att-codex', cwd: '/tmp' }, () => {})
+    const handle = await new CodexAdapter().createSession({ sessionId: 'att-codex', cwd: '/tmp' }, () => {})
     handle.send('Look at these', { attachments: FILES })
     await until(() => turns().length === 1)
     expect(turns().map((r) => r.params?.input)).toEqual([[{ type: 'text', text: SENT }]])

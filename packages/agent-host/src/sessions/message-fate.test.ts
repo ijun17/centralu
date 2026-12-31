@@ -14,7 +14,6 @@ vi.mock('../adapters/codex/client.js', async () => ({ CodexClient: (await import
 const { ClaudeAdapter } = await import('../adapters/claude/index.js')
 const { CLAUDE_CLI } = await import('../adapters/claude/recorded.test-helpers.js')
 const { CodexAdapter } = await import('../adapters/codex/index.js')
-const { NO_GIT } = await import('../adapters/codex/no-git.test-helpers.js')
 const { grokProfile } = await import('../adapters/grok/index.js')
 const { antigravityProfile } = await import('../adapters/antigravity/index.js')
 const { openCodeProfile } = await import('../adapters/opencode/index.js')
@@ -303,7 +302,7 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   const store = new Store()
   const folder = memoryUpdateFolder()
   const sessions = new Map<string, Session>()
-  const adapters: AgentAdapter[] = [new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter({ git: NO_GIT }), ...[grokProfile(), antigravityProfile(), openCodeProfile()].map(acpAdapter)].map(standing)
+  const adapters: AgentAdapter[] = [new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter(), ...[grokProfile(), antigravityProfile(), openCodeProfile()].map(acpAdapter)].map(standing)
   const host = testHost(store, new Map(adapters.map((a) => [a.tool, a])), (e) => sessions.get(e.sessionId ?? '')?.hears(e), undefined, { updateResume: folder })
   const closing = new Map<string, Promise<void>>()
   const starting = new Map<string, Promise<void>>()
@@ -361,7 +360,7 @@ it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while 
   const closing = new Map<string, Promise<void>>()
   tellsTo({ took: () => {}, lost: () => {}, closing })
   const start = () => {
-    const adapter = standing(new CodexAdapter({ git: NO_GIT }))
+    const adapter = standing(new CodexAdapter())
     const host = testHost(store, new Map([[adapter.tool, adapter]]), () => {})
     return { host, mail: wireHostMail(host, store) }
   }

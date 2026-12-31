@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto'
 import { errorMessage, type MachineInfo } from '@cc/protocol'
 import { asObj } from '../kernel/json-value.js'
 import { DAY_MS } from '../kernel/time-constants.js'
-import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import type { LinkDeps } from '../links/link-deps.js'
 import type { LinkedMachineConnection } from '../links/linked-machine-connection.js'
 import type { RemoteClient, RemoteRefusal } from '../links/remote-client.js'
@@ -20,7 +19,7 @@ export class CredentialsThere {
   private ownTaken = false
   private readonly revokedAt: Map<string, number>
   private listed: RemoteCredential[] | null = null
-  private pairedHere = new Map<string, string | null>()
+  private readonly pairedHere = new Set<string>()
   private usedUnderHubLabels: RemoteCredential[] = []
   private reportedUsed: { key: string; seq: number; settled: boolean; answered: boolean; credential: RemoteCredential }[] = []
   private reportSeq = 0
@@ -38,13 +37,13 @@ export class CredentialsThere {
     this.revokedAt = new Map(Object.entries(link.record.revoked ?? {}).filter(([, at]) => Date.now() - at < REVOKED_KEPT_MS))
   }
 
-  opensWith({ line, token }: Endpoint): void {
-    if (line.credential) this.pairedHere.set(line.credential, token ? verifierOf(token) : null)
+  opensWith({ auth }: Endpoint): void {
+    if (auth) this.pairedHere.add(auth.key.publicKey.text)
   }
 
   refusedHere({ reason }: RemoteRefusal & { code: 4001 }, client: RemoteClient): string | null {
     if (reason === 'credential withdrawn') {
-      if (client.credential !== undefined && client.credential === this.link.endpoint?.line.credential) {
+      if (client.keyId === this.link.endpoint?.line.keyId) {
         this.ownTaken = true
         this.deps.log?.(`[links] ${this.link.name}: its host closed the link, this computer's credential there was withdrawn; pairing again`)
       }
@@ -74,14 +73,14 @@ export class CredentialsThere {
     const credentialFileUnreadable = this.fileUnreadable
     const connected = this.link.status === 'connected'
     const told = this.reportedUsed.filter((r) => (r.settled || !connected) && !this.revokedAt.has(r.credential.id)).map((r) => (r.answered ? r.credential : withoutGone(r.credential)))
-    const rows = (list: RemoteCredential[]) => list.slice(0, OTHER_CREDENTIALS_SHOWN).map(({ check: _check, own: _own, ...c }) => ({ ...c, hubsName: !!line?.pairedAs && c.label === line.pairedAs }))
+    const rows = (list: RemoteCredential[]) => list.slice(0, OTHER_CREDENTIALS_SHOWN).map(({ check: _check, publicKey: _publicKey, ...c }) => ({ ...c, hubsName: !!line?.pairedAs && c.label === line.pairedAs }))
     if (!connected || !line || !all) {
       const gone = rows(told)
       return { otherCredentials: gone.length ? gone : null, otherCredentialsMore: 0, ownCredentialGone: this.ownTaken, credentialFileUnreadable }
     }
-    const named = new Set(all.filter((c) => c.own !== true).map((c) => c.id))
-    const others = [...all, ...this.notPairedHere(line, all), ...told.filter((c) => !named.has(c.id))].filter((c) => !this.isCurrent(c, line) && !this.revokedAt.has(c.id))
-    const ownGone = this.listed !== null && !!line.credential && !this.listed.some((c) => this.isCurrent(c, line) && !c.gone)
+    const named = new Set(all.filter((c) => !this.isPairedHere(c)).map((c) => c.id))
+    const others = [...all, ...this.notPairedHere(line, all), ...told.filter((c) => !named.has(c.id))].filter((c) => !this.isPairedHere(c) && !this.revokedAt.has(c.id))
+    const ownGone = this.listed !== null && !!line.keyId && !this.listed.some((c) => this.isCurrent(c, line) && !c.gone)
     const more = others.slice(OTHER_CREDENTIALS_SHOWN).filter((c) => !c.gone).length
     return { otherCredentials: rows(others), otherCredentialsMore: more, ownCredentialGone: ownGone || this.ownTaken, credentialFileUnreadable }
   }
@@ -94,24 +93,15 @@ export class CredentialsThere {
   }
 
   private keyOf(c: RemoteCredential): string {
-    return `${c.id}:${c.check ?? ''}`
+    return `${c.id}:${c.publicKey ?? c.check ?? ''}`
   }
 
   private isPairedHere(c: RemoteCredential): boolean {
-    return this.pairedHere.has(c.id) && (c.own ?? true)
+    return c.publicKey !== undefined && this.pairedHere.has(c.publicKey)
   }
 
   private isCurrent(c: RemoteCredential, line: ConnectionLine): boolean {
-    return !!line.credential && c.id === line.credential && this.isPairedHere(c)
-  }
-
-  private ownOf(list: RemoteCredential[] | null, nonce: string): RemoteCredential[] | null {
-    return (
-      list?.map((c) => {
-        const verifier = this.pairedHere.get(c.id)
-        return c.check === undefined || !verifier ? c : { ...c, own: c.check === credentialCheck(verifier, nonce) }
-      }) ?? null
-    )
+    return c.id === line.keyId && this.isPairedHere(c)
   }
 
   private notPairedHere(line: ConnectionLine, listed: readonly RemoteCredential[]): RemoteCredential[] {
@@ -128,12 +118,13 @@ export class CredentialsThere {
   private used(raw: unknown): void {
     const o = asObj(raw)
     const nonce = typeof o.nonce === 'string' && o.nonce.length >= 8 && o.nonce.length <= 64 ? o.nonce : null
-    const c = nonce && this.ownOf(credentialsOf([{ ...o, gone: true }]), nonce)?.[0]
-    if (!c || !c.check || c.own || this.link.stopped || this.revokedAt.has(c.id)) return
-    const key = `${c.id}:${nonce}`
+    const c = credentialsOf([{ ...o, gone: true }])?.[0]
+    const proof = c?.publicKey ?? (c?.check && nonce)
+    if (!c || !proof || this.isPairedHere(c) || this.link.stopped || this.revokedAt.has(c.id)) return
+    const key = `${c.id}:${proof}`
     if (this.reportedUsed.some((r) => r.key === key)) return
     const seq = ++this.reportSeq
-    this.reportedUsed = [...this.reportedUsed, { key, seq, settled: false, answered: false, credential: { ...c, own: false } }].slice(-REPORTED_USED_KEPT)
+    this.reportedUsed = [...this.reportedUsed, { key, seq, settled: false, answered: false, credential: c }].slice(-REPORTED_USED_KEPT)
     const read = this.read
     const settle = () => {
       const entry = this.reportedUsed.find((r) => r.seq === seq)
@@ -178,7 +169,7 @@ export class CredentialsThere {
         const nonce = randomBytes(16).toString('base64url')
         const r = asObj(await client.call('host.credentials', { nonce }))
         if (this.link.client !== client) return
-        const listed = this.ownOf(credentialsOf(r.credentials), nonce)
+        const listed = credentialsOf(r.credentials)
         const unreadable = typeof r.unreadable === 'string'
         if (listed === null && !unreadable) {
           if (this.fileUnreadable) {
@@ -196,7 +187,7 @@ export class CredentialsThere {
           this.listed = listed
         }
         this.fileUnreadable = unreadable
-        this.usedUnderHubLabels = this.ownOf(credentialsOf(r.usedUnderHubLabels), nonce) ?? []
+        this.usedUnderHubLabels = credentialsOf(r.usedUnderHubLabels) ?? []
         if (JSON.stringify(this.info()) !== before) this.changed()
       } catch (err) {
         this.deps.log?.(`[links] ${this.link.name}: could not read its full credentials: ${errorMessage(err)}`)

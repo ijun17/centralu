@@ -69,11 +69,6 @@ export function hostAccessEnv(access: CreateSessionOpts['hostAccess']): Record<s
   return access ? { CC_HOST_URL: access.url, CC_HOST_CREDENTIAL: access.credential } : {}
 }
 
-export type LaunchSettings = Pick<
-  CreateSessionOpts,
-  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'projectTrusted' | 'noSettingFiles' | 'noCodeIntelligence'
->
-
 export type ExternalSessionSummary = {
   externalId: string
   title: string
@@ -167,8 +162,6 @@ export interface AgentAdapter {
   compactCommand?(focus: string | null): string
   apiUrl?(): string | Promise<string>
   readonly descriptor: ToolDescriptor
-
-  launchSettingsFingerprint?(settings: LaunchSettings): string
 
   readonly surface?: AdapterSurface
 

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { Store } from '../dev-services/store.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
-import { DirectTunnel, HostWorksOnStore, StartedNotServing, type ConnectionLine, type HostStart } from './tunnel.js'
-import { cleanups, runCleanups } from './links-world.test-helpers.js'
+import { HostWorksOnStore, StartedNotServing, type ConnectionLine, type HostStart } from './tunnel.js'
+import { cleanups, runCleanups, directTunnel, tunnelThrough } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { QUICK_RETRY, RELEASE, linksOf, remoteHost, hubHost, withMachine, ui, lineFor, status } from './linked-pair.test-helpers.js'
 
@@ -15,7 +15,7 @@ describe('a hub linked to another host (#82)', () => {
       const remote = await remoteHost()
       let running = false
       let starts = 0
-      const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { hostRunning: running, ...over })), {
+      const tunnel = Object.assign(directTunnel(() => lineFor(remote.port, { hostRunning: running, ...over })), {
         startHost: async () => {
           starts++
           const r = await start()
@@ -65,7 +65,7 @@ describe('a hub linked to another host (#82)', () => {
       const gaveUp: number[] = []
       const statuses: string[] = []
       const tunnel = Object.assign(
-        new DirectTunnel(() => {
+        directTunnel(() => {
           if (o.asleep?.()) throw new Error('ssh could not reach box: ssh: connect to host box port 22: Operation timed out')
           asks++
           const port = host?.port ?? o.running?.() ?? null
@@ -228,7 +228,8 @@ describe('a hub linked to another host (#82)', () => {
       })
       await new Promise<void>((r) => forward.listen(0, '127.0.0.1', () => r()))
       cleanups.push(() => new Promise<void>((r) => forward.close(() => r())))
-      const hub = await hubHost(() => lineFor((forward.address() as AddressInfo).port))
+      const line = () => lineFor(remote.port)
+      const hub = await hubHost(line, new Store(), true, { tunnelFor: () => tunnelThrough((forward.address() as AddressInfo).port, line) })
       await eventually(() => status(hub) === 'connected')
       const u = await ui(hub.port)
       blocked = true
@@ -330,7 +331,7 @@ describe('a hub linked to another host (#82)', () => {
       let host = await remoteHost()
       let starts = 0
       let alive = true
-      const tunnel = Object.assign(new DirectTunnel(() => lineFor(host.port, { hostRunning: alive })), {
+      const tunnel = Object.assign(directTunnel(() => lineFor(host.port, { hostRunning: alive })), {
         startHost: async (): Promise<HostStart> => {
           starts++
           host = await remoteHost()

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
 import { grokProfile } from '../grok/index.js'
@@ -33,7 +32,7 @@ const LISTS = { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabil
 
 const profile = (over: Partial<AcpProfile> = {}): AcpProfile => ({
   descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: 'install it', login: 'fake login' },
-  capabilities: { approvals: true, contextUsage: 'none', resume: true, autoTitle: true } as AdapterCapabilities,
+  capabilities: { verbosities: [], exclusiveWriter: false },
   surface: undefined as never,
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),

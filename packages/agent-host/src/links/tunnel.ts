@@ -11,13 +11,15 @@ import { endChild, runSsh, SshRunFailure, type SshExpectedLine, type SshRunResul
 import { isHostCrash, NodeTooOld } from './node-floor.js'
 import { CONNECT_FAILED } from './away.js'
 import { systemTool } from '../os.js'
+import { newLinkKey, parseLinkPublicKey, type LinkKeyPair } from '../transport/link-keys.js'
+import type { LinkAuth } from '../transport/link-proof.js'
 import { durationText, sleep } from '../timing.js'
 
 export type ConnectionLine = {
   v: number
   port: number
-  token?: string
-  credential?: string
+  hostKey?: string
+  keyId?: string
   others?: RemoteCredential[]
   pairedAs?: string
   version: string
@@ -31,7 +33,7 @@ export type ConnectionLine = {
   starting?: StoreWork
 }
 
-export type RemoteCredential = { id: string; label: string; created: number; replaced: boolean; gone?: boolean; check?: string; own?: boolean }
+export type RemoteCredential = { id: string; label: string; created: number; replaced: boolean; gone?: boolean; check?: string; publicKey?: string }
 
 export type RemoteStop = { by: 'stop' | 'quit'; at: number | null }
 
@@ -51,10 +53,12 @@ export type RemoteRun = { code: number | null; stdout: string; stderr: string }
 
 export type Endpoint = {
   url: string
-  token: string
+  auth: LinkAuth | null
   line: ConnectionLine
   localPort: number
 }
+
+const linkAuthOf = ({ hostKey, keyId }: ConnectionLine, key: LinkKeyPair, port: number): LinkAuth | null => (hostKey && keyId ? { key, keyId, hostKey, port } : null)
 
 export type MarkCheck = { known: boolean; claim(mark: string): void }
 
@@ -75,9 +79,7 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
     const o = raw as Partial<ConnectionLine>
     if (o && typeof o === 'object' && typeof o.v === 'number') {
       if (o.v !== 1) throw new Error(`The remote's Centralu speaks connection format ${o.v}; update Centralu on this computer`)
-      const takes: unknown = asObj(raw).takes
-      const pairs = Array.isArray(takes) && takes.includes('pair')
-      if (typeof o.port !== 'number' || (typeof o.token !== 'string' && !pairs) || typeof o.protocolVersion !== 'number') {
+      if (typeof o.port !== 'number' || typeof o.protocolVersion !== 'number') {
         throw new Error('The remote answered with an incomplete connection line')
       }
       const install = parseInstall((o as { install?: unknown }).install)
@@ -85,8 +87,7 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
       return {
         v: 1,
         port: o.port,
-        ...(typeof o.token === 'string' ? { token: o.token } : {}),
-        ...(typeof o.credential === 'string' && /^[0-9a-f]{8}$/.test(o.credential) ? { credential: o.credential } : {}),
+        ...(parseLinkPublicKey(o.hostKey) && typeof o.keyId === 'string' && /^[0-9a-f]{8}$/.test(o.keyId) ? { hostKey: o.hostKey, keyId: o.keyId } : {}),
         ...othersOf((o as { others?: unknown }).others),
         version: typeof o.version === 'string' ? o.version : 'unknown',
         protocolVersion: o.protocolVersion,
@@ -114,8 +115,7 @@ export function credentialsOf(raw: unknown): RemoteCredential[] | null {
     const o = asObj(e)
     if (typeof o.id !== 'string' || !/^[0-9a-f]{8}$/.test(o.id) || typeof o.label !== 'string') return []
     const created = typeof o.created === 'number' && Number.isFinite(o.created) && o.created > 0 && o.created < 8.64e15 ? o.created : 0
-    const keyed = typeof o.publicKey === 'string'
-    return [{ id: o.id, label: oneLineText(o.label, 80), created, replaced: o.replaced === true, ...(o.gone === true ? { gone: true } : {}), ...(keyed ? { own: false } : typeof o.check === 'string' && o.check.length <= 64 ? { check: o.check } : {}) }]
+    return [{ id: o.id, label: oneLineText(o.label, 80), created, replaced: o.replaced === true, ...(o.gone === true ? { gone: true } : {}), ...(typeof o.publicKey === 'string' ? { publicKey: o.publicKey } : typeof o.check === 'string' && o.check.length <= 64 ? { check: o.check } : {}) }]
   })
 }
 
@@ -222,10 +222,13 @@ export function parseDetachLine(stdout: string): DetachAnswer {
 }
 
 export class DirectTunnel implements Tunnel {
-  constructor(private readonly line: () => ConnectionLine | Promise<ConnectionLine>) {}
+  constructor(
+    private readonly line: () => ConnectionLine | Promise<ConnectionLine>,
+    private readonly key: LinkKeyPair,
+  ) {}
   async open(): Promise<Endpoint> {
     const line = await this.line()
-    return { url: `ws://127.0.0.1:${line.port}`, token: line.token ?? '', line, localPort: line.port }
+    return { url: `ws://127.0.0.1:${line.port}`, auth: linkAuthOf(line, this.key, line.port), line, localPort: line.port }
   }
   onDown(): void {}
   async close(): Promise<void> {}
@@ -346,8 +349,8 @@ function noAnswer(err: Error, r: RemoteRun, remote: RemoteSpec): string {
   return `${err.message}${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`
 }
 
-export function connectionCommand(spec: RemoteSpec, pair: string | null = null): string {
-  return remoteCommand(spec, pair ? `serve --connection --pair ${pair}` : 'serve --connection')
+export function connectionCommand(spec: RemoteSpec, pair: { label: string; publicKey: string } | null = null): string {
+  return remoteCommand(spec, pair ? `serve --connection --pair-key ${pair.label} ${pair.publicKey} --key-paired` : 'serve --connection')
 }
 
 export function hubKeyOf(hubSelfId: string): string {
@@ -395,7 +398,7 @@ function remoteCommand(
     | 'serve --connection'
     | 'serve --detach'
     | `serve --detach --from ${string}`
-    | `serve --connection --pair ${string}`
+    | `serve --connection --pair-key ${string}`
     | `serve --revoke ${string}`
     | 'serve --stop'
     | 'serve'
@@ -457,6 +460,8 @@ export type SshTunnelOptions = {
   log?: (line: string) => void
 }
 
+type PairedLine = { line: ConnectionLine; key: LinkKeyPair }
+
 export class SshTunnel implements Tunnel {
   private child: OsChild | null = null
   private readonly asking = new Set<OsChild>()
@@ -474,13 +479,14 @@ export class SshTunnel implements Tunnel {
     this.closing = false
     await this.stopChild()
     this.ifClosed()
-    const line = await this.markedLine(marks).catch((err: unknown) => {
+    const paired = await this.markedLine(marks).catch((err: unknown) => {
       this.ifClosed()
       throw err
     })
     this.ifClosed()
+    const { line } = paired
     if (!line.hostRunning && !this.linkBound) {
-      return { url: '', token: line.token ?? '', line, localPort: 0 }
+      return { url: '', auth: null, line, localPort: 0 }
     }
     const hosting = !line.hostRunning
     let localPort = (await portFree(line.port)) ? line.port : await freePort()
@@ -496,8 +502,8 @@ export class SshTunnel implements Tunnel {
       await this.stopChild()
       this.ifClosed()
     }
-    const served = hosting ? await this.untilServing() : line
-    return { url: `ws://127.0.0.1:${localPort}`, token: served.token ?? '', line: served, localPort }
+    const served = hosting ? await this.untilServing() : paired
+    return { url: `ws://127.0.0.1:${localPort}`, auth: linkAuthOf(served.line, served.key, line.port), line: served.line, localPort }
   }
 
   private get where(): string {
@@ -576,13 +582,13 @@ export class SshTunnel implements Tunnel {
     return markers.length ? { ...r, stdout: r.stdout.split(/\r?\n/).filter((l) => !markers.includes(l.trim())).join('\n') } : r
   }
 
-  private async untilServing(): Promise<ConnectionLine> {
+  private async untilServing(): Promise<PairedLine> {
     const deadline = Date.now() + (this.opts.startTimeoutMs ?? 30_000)
     for (;;) {
       this.ifClosed()
       if (!this.child) throw new Error(`The ssh session that runs Centralu on ${this.opts.target} ended before it served`)
-      const line = await this.connectionLine()
-      if (line.hostRunning) return line
+      const paired = await this.pairedLine()
+      if (paired.line.hostRunning) return paired
       if (Date.now() > deadline) {
         await this.stopChild()
         throw new Error(`Centralu on ${this.opts.target} did not start serving in time`)
@@ -616,8 +622,6 @@ export class SshTunnel implements Tunnel {
     return this.opts.configFile ? ['-F', this.opts.configFile] : []
   }
 
-  private pairs = true
-
   get pairsAs(): string {
     return pairLabel(this.opts.hubName ?? hostname(), this.opts.hubKey)
   }
@@ -626,34 +630,32 @@ export class SshTunnel implements Tunnel {
     return (await this.connectionLine(null, withinMs)).mark ?? null
   }
 
-  private async markedLine(marks: MarkCheck | undefined): Promise<ConnectionLine> {
+  private async markedLine(marks: MarkCheck | undefined): Promise<PairedLine> {
     if (marks && !marks.known && !this.markless) {
-      const { mark } = await this.connectionLine(null)
+      const { mark } = await this.connectionLine()
       if (mark) marks.claim(mark)
       else this.markless = true
     }
-    const line = await this.connectionLine()
-    if (line.mark) marks?.claim(line.mark)
-    return line
+    const paired = await this.pairedLine()
+    if (paired.line.mark) marks?.claim(paired.line.mark)
+    return paired
   }
 
-  private async connectionLine(pair = this.pairs ? this.pairsAs : null, timeoutMs = this.opts.commandTimeoutMs ?? SSH_COMMAND_TIMEOUT_MS): Promise<ConnectionLine> {
+  private async pairedLine(): Promise<PairedLine> {
+    const key = newLinkKey()
+    return { key, line: await this.connectionLine({ label: this.pairsAs, publicKey: key.publicKey.text }) }
+  }
+
+  private async connectionLine(pair: { label: string; publicKey: string } | null = null, timeoutMs = this.opts.commandTimeoutMs ?? SSH_COMMAND_TIMEOUT_MS): Promise<ConnectionLine> {
     const remote = this.opts.remote ?? { shell: 'posix' }
     const base = [...this.config(), '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', this.opts.target]
-    let r = await this.run([...base, connectionCommand(remote, pair)], undefined, timeoutMs)
-    if (pair && r.code !== 0 && r.code !== 255 && /unknown option for serve: --pair/.test(r.stderr + r.stdout)) {
-      this.pairs = false
-      r = await this.run([...base, connectionCommand(remote)], undefined, timeoutMs)
-    }
-    if (!this.pairs && r.code === 0 && /"takes":\[[^\]]*"pair"/.test(r.stdout) && !/"token":/.test(r.stdout)) {
-      this.pairs = true
-      return this.connectionLine()
-    }
+    const r = await this.run([...base, connectionCommand(remote, pair)], undefined, timeoutMs)
+    if (pair && r.code !== 0 && r.code !== 255 && /unknown option for serve: --pair-key/.test(r.stderr + r.stdout)) return this.connectionLine(null, timeoutMs)
     if (r.code === 255) throw new Error(sshFailure(this.opts.target, r.stderr))
     if (r.stdout.includes(NOT_FOUND)) throw notInstalled(this.where, remote)
     try {
       const line = parseConnectionLine(r.stdout, remote)
-      return pair && this.pairs && line.credential ? { ...line, pairedAs: oneLineText(pair, 80) } : line
+      return pair && line.keyId ? { ...line, pairedAs: oneLineText(pair.label, 80) } : line
     } catch (err) {
       const why = lastLine(r.stderr)
       if (r.code !== 0 && /cannot be read by this user \((EACCES|EPERM)\)/.test(why)) throw new Error(why.replace(/^centralu serve: /, ''))

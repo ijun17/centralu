@@ -9,7 +9,7 @@ import { DAY_MS } from '../kernel/time-constants.js'
 
 const c = (id: string, label: string, o: Partial<FullCredential> = {}): FullCredential => ({ id, label, verifier: verifierOf(id), created: 1, replaced: false, ...o })
 const hubKey = (): string => linkPublicKeyOf(generateKeyPairSync('ed25519').privateKey)!.text
-const k = (id: string, label: string, publicKey: string, o: Partial<KeyCredential> = {}): KeyCredential => ({ id, label, publicKey, created: 1, replaced: false, ...o })
+const k = (id: string, label: string, publicKey: string, o: Partial<KeyCredential> = {}): KeyCredential => ({ id, label, publicKey, created: 1, ...o })
 const idOf = (n: number): string => n.toString(16).padStart(8, '0')
 const recordOf = (n: number, o: Partial<UsedRecord> = {}): UsedRecord => ({ id: idOf(n), verifier: verifierOf(idOf(n)), label: 'x', created: n, replaced: false, ...o })
 
@@ -448,6 +448,19 @@ describe.each(['posix', 'windows'] as const)('the record of used full credential
     expect(report.usedIds).toEqual(['aaaaaaaa'])
   })
 
+  it('reports no earlier key of a label once it has a newer one, though a build up to 0.1.0-beta.137 marked each as replacing the last', () => {
+    const f = folder()
+    const keys = [hubKey(), hubKey(), hubKey()]
+    const marked = keys.map((publicKey, i) => ({ v: 1, id: idOf(i + 1), publicKey, label: 'hub:a', created: i, replaced: i > 0 }))
+    f.os.files.writeFileSync(f.file, marked.map((r) => `${JSON.stringify(r)}\n`).join(''))
+    const h = f.host()
+    const [last] = marked.slice(-1)
+    const serve = () => JSON.stringify({ v: 2, key: 'k', full: [], keys: [{ ...last, via: 'pair-key' }] })
+    const report = credentialsReport(f.serveState, serve, h.used)
+    expect(report.credentials).toEqual([{ id: last!.id, label: 'hub:a', created: 2, replaced: false, publicKey: last!.publicKey }])
+    expect(h.used.gone([]).map((g) => g.id)).toEqual([last!.id])
+  })
+
   it('keeps an id reused under another key apart, and a verifier entry of the same id apart from a key entry', () => {
     const f = folder()
     const [one, two] = [hubKey(), hubKey()]
@@ -523,7 +536,7 @@ describe('a key record in the file (#1711)', () => {
   it('round-trips both shapes, a verifier record and a key record, and skips a line with both secrets, with neither, or with a refused key', () => {
     const records: UsedRecord[] = [
       { id: 'aaaaaaaa', verifier, label: 'x', created: 1, replaced: false },
-      { id: 'bbbbbbbb', publicKey: key, label: 'hub:y', created: 2, replaced: true, goneAt: 9 },
+      { id: 'bbbbbbbb', publicKey: key, label: 'hub:y', created: 2, replaced: false, goneAt: 9 },
     ]
     expect(parseUsedRecords(records.map(encodeUsedRecord).join(''))).toEqual(records)
     expect(encodeUsedRecord(records[1]!)).not.toContain('verifier')

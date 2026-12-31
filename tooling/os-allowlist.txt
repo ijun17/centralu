@@ -33,8 +33,6 @@ packages/agent-host/src/adapters/codex/not-installed.test.ts
 packages/agent-host/src/adapters/codex/notices.test.ts
 packages/agent-host/src/adapters/codex/notices.ts
 packages/agent-host/src/adapters/codex/project-trust.test.ts
-packages/agent-host/src/adapters/codex/sandbox.test.ts
-packages/agent-host/src/adapters/codex/sandbox.ts
 packages/agent-host/src/adapters/codex/surface.test.ts
 packages/agent-host/src/adapters/codex/surface.ts
 packages/agent-host/src/adapters/codex/thread-servers.ts

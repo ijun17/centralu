@@ -16,7 +16,6 @@ vi.mock('../packages/agent-host/src/adapters/codex/client.js', async () => ({ Co
 const { ClaudeAdapter } = await import('../packages/agent-host/src/adapters/claude/index.js')
 const { CLAUDE_CLI } = await import('../packages/agent-host/src/adapters/claude/recorded.test-helpers.js')
 const { CodexAdapter } = await import('../packages/agent-host/src/adapters/codex/index.js')
-const { NO_GIT } = await import('../packages/agent-host/src/adapters/codex/no-git.test-helpers.js')
 const { Store } = await import('../packages/agent-host/src/dev-services/store.js')
 const { createRpcHandler } = await import('../packages/agent-host/src/rpc.js')
 const { testHost } = await import('../packages/agent-host/src/test-host.js')
@@ -130,7 +129,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
   tellsTo({ took: (_, id) => void taken.push(id), lost: () => {}, closing })
 
   const start = () => {
-    const adapters = new Map([new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter({ git: NO_GIT })].map(standing).map((a) => [a.tool, a] as const))
+    const adapters = new Map([new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter()].map(standing).map((a) => [a.tool, a] as const))
     const running = { gone: false }
     const host = testHost(store, adapters, (e) => {
       if (!running.gone) wire.event(e)

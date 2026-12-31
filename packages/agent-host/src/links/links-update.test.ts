@@ -6,10 +6,9 @@ import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { RemoteClient } from './remote-client.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { DirectTunnel, type HostStart } from './tunnel.js'
-import { verifierOf } from '../lifecycle/serve-credentials.js'
+import { type HostStart } from './tunnel.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
-import { cleanups, folder, runCleanups } from './links-world.test-helpers.js'
+import { cleanups, folder, runCleanups, directTunnel } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { RELEASE, remoteHost, type Hub, hubHost, ui, lineFor, status } from './linked-pair.test-helpers.js'
@@ -116,7 +115,7 @@ describe('machines.update through the link (#82)', () => {
       return { how: 'detached', note: null }
     }
     const tunnel = Object.assign(
-      new DirectTunnel(() => {
+      directTunnel(() => {
         runs.push('open')
         return line
       }),
@@ -266,12 +265,9 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       installGate?: Promise<void>
       protocol?: number
       installFails?: boolean
-      credential?: true
     } = {},
   ) {
     const was = o.old ?? MIN_SUPPORTED_VERSION
-    const secret = 'c'.repeat(43)
-    const paired = o.credential ? { full: () => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(secret) }] } : {}
     const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const activity: HostActivity = { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 }
@@ -285,8 +281,8 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       return step ? { ...activity, working: 0, approvals: 0, questions: 0, background: 0, ...step } : activity
     }
     const resumes = memoryUpdateFolder()
-    let running = await remoteHost(0, new Store(), { version: was, updateResume: resumes, ...paired, ...(o.noActivity ? {} : { activity: asked }) })
-    let line = lineFor(running.port, { version: was, ...(o.credential ? { token: secret, credential: 'cccc3333' } : {}), ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
+    let running = await remoteHost(0, new Store(), { version: was, updateResume: resumes, ...(o.noActivity ? {} : { activity: asked }) })
+    let line = lineFor(running.port, { version: was, ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
     const runs: string[] = []
     const stops: boolean[] = []
     const old = { version: was, node: NODE }
@@ -340,7 +336,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       line = { ...lineFor(running.port, { version: RELEASE }), install: { managed: true, current: next, previous: old, node: NODE } }
       return { how: 'detached', note: null }
     }
-    const tunnel = Object.assign(new DirectTunnel(() => line), { exec, startHost })
+    const tunnel = Object.assign(directTunnel(() => line), { exec, startHost })
     const installer = { runtime: () => ({ node: { version: NODE, archives: { 'linux-x64': { file: `node-v${NODE}-linux-x64.tar.gz`, sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     const hub = await hubHost(() => line, new Store(), true, { tunnelFor: () => tunnel, installer, switchPollMs: 20, activityPollMs: 40, ...o.deps })
     const u = await ui(hub.port)
@@ -383,7 +379,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
   })
 
   it('waits for a host too old to link, paired under a credential, reading it with its own connection under that credential (#2981)', async () => {
-    const { u, ran, idle, stepsSeen } = await waiting({ credential: true, old: '0.1.0-beta.80' })
+    const { u, ran, idle, stepsSeen } = await waiting({ old: '0.1.0-beta.80' })
     const call = u.call('machines.update', { machineId: 'm1' })
     await eventually(() => stepsSeen().includes('wait_idle'))
     expect(ran()).not.toContain('stop')
@@ -598,7 +594,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       let on = false
       const remote = await remoteHost(0, new Store(), { version: computer })
       const line = lineFor(remote.port, { version: computer })
-      const tunnel = Object.assign(new DirectTunnel(() => line), { exec: async () => ({ code: 0, stdout: '', stderr: '' }) })
+      const tunnel = Object.assign(directTunnel(() => line), { exec: async () => ({ code: 0, stdout: '', stderr: '' }) })
       const installer = { runtime: () => ({ node: { version: NODE, archives: {} } }), script: () => '' }
       const hub = await hubHost(() => line, new Store(), true, { hub: { version, protocolVersion: PROTOCOL_VERSION, dev: false }, tunnelFor: () => tunnel, installer, autoUpdate: () => on })
       await eventually(() => status(hub) === 'connected')

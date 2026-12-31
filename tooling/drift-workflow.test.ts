@@ -144,6 +144,6 @@ describe('the surface job watches what became possible (#270)', () => {
   })
 
   it('reads every registered adapter, so a new one is watched without editing the job', () => {
-    expect(script).toContain('adapters: createAdapters({ git: runGit })')
+    expect(script).toContain('adapters: createAdapters()')
   })
 })

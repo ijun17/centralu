@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   handlers: [] as { onNotification: (n: { method: string; params?: unknown }) => void }[],
@@ -23,7 +22,7 @@ vi.mock('./client.js', () => ({
 const { CodexAdapter } = await import('./index.js')
 
 async function session(sessionId: string) {
-  await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId, cwd: '/tmp' }, () => {})
+  await new CodexAdapter().createSession({ sessionId, cwd: '/tmp' }, () => {})
   return state.handlers.at(-1)!
 }
 

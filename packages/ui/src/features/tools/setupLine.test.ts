@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { ToolSetup, ToolStatus } from '@cc/protocol/client'
+import { setupOfDetection, type ToolSetup, type ToolStatus } from '@cc/protocol/client'
 import { changedSetupTools, offersMore, setsUpHere, setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
 
 const managed = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'centralu', signIn: 'centralu', ...over })
-const status = (name: string, installed: boolean, loggedIn: boolean, setup?: ToolSetup): ToolStatus => ({
+const status = (name: string, installed: boolean, loggedIn: boolean, setup = setupOfDetection(installed, loggedIn)): ToolStatus => ({
   name,
   label: name,
   mark: name.slice(0, 1).toUpperCase(),
@@ -13,7 +13,7 @@ const status = (name: string, installed: boolean, loggedIn: boolean, setup?: Too
   installed,
   loggedIn,
   detail: '',
-  ...(setup ? { setup } : {}),
+  setup,
 })
 
 describe('setupView: what a tool\'s line says', () => {
@@ -142,10 +142,6 @@ describe('setupOf: which setup counts', () => {
   })
   it('a linked machine ignores this computer\'s live setup', () => {
     expect(setupOf(s, managed({ state: 'ready' }), true).state).toBe('signed_out')
-  })
-  it('a host that predates the setup is read from the two booleans', () => {
-    expect(setupOf(status('claude', true, false), undefined, false).state).toBe('signed_out')
-    expect(setupOf(status('claude', false, false), undefined, false).state).toBe('not_installed')
   })
 })
 

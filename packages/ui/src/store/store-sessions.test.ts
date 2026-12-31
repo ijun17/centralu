@@ -857,7 +857,8 @@ describe('the one-click start (#2786)', () => {
     mock.lastPicked = own
     await useStore.getState().attach(mock)
     const p = await trustedProject(useStore, '/tmp/own-only')
-    const detect = vi.fn(async () => mock.detected.filter((t) => answered.includes(t.name)).map((t) => ({ ...t, loggedIn: t.name !== own })))
+    const found = await mock.agents.detect({})
+    const detect = vi.fn(async () => found.filter((t) => answered.includes(t.name)).map((t) => ({ ...t, loggedIn: t.name !== own })))
     mock.agents.detect = detect
     await useStore.getState().startSessionNow(p.id)
     expect(detect.mock.calls).toEqual([[{ tool: own, machine: null }]])

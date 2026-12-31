@@ -4,7 +4,7 @@ import { eventually } from '../../../../../tooling/test-timing.js'
 import { linkedHost } from '../../assembly.test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { machineServer, ui, withMachine } from '../../links/linked-pair.test-helpers.js'
-import { cleanups, folder, lineFor, runCleanups, TOKEN } from '../../links/links-world.test-helpers.js'
+import { authTo, cleanups, folder, lineFor, runCleanups, TOKEN } from '../../links/links-world.test-helpers.js'
 import { SshTunnel } from '../../links/tunnel.js'
 import { FakeAdapter } from '../../sessions/manager.test-helpers.js'
 import type { HostServer } from '../../transport/server.js'
@@ -88,7 +88,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(SshTunnel.prototype, 'open').mockImplementation(async () => {
     const line = lineFor(remotePort, { version: APP_VERSION })
-    return { url: `ws://127.0.0.1:${remotePort}`, token: TOKEN, line, localPort: remotePort }
+    return { url: `ws://127.0.0.1:${remotePort}`, auth: authTo(remotePort), line, localPort: remotePort }
   })
   store = withMachine(new Store())
   there = new ViewHost({ allowedOrigins: [], source: null, ports: null as never, hostPort: () => null, log: () => {} })

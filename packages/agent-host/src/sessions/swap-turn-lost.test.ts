@@ -33,7 +33,7 @@ class Adapter implements AgentAdapter {
   readonly tool: ToolName = 'claude'
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true, sleep: true,
+    verbosities: [], exclusiveWriter: false,
   }
   created: Handle[] = []
   constructor(private readonly failSend = false) {}
@@ -42,9 +42,6 @@ class Adapter implements AgentAdapter {
   }
   async listExternalSessions(): Promise<ExternalSessionSummary[]> {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
-  }
-  launchSettingsFingerprint() {
-    return 'v1'
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     const h = new Handle(opts.sessionId, opts, emit, this.failSend)

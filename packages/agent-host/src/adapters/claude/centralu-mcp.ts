@@ -14,8 +14,6 @@ type ContentBlock = ToolAnswer['content'][number]
 const CONTENT_KINDS: ReadonlySet<unknown> = new Set(['text', 'image', 'audio', 'resource_link', 'resource'])
 const isContentBlock = (c: unknown): c is ContentBlock => typeof c === 'object' && c !== null && 'type' in c && CONTENT_KINDS.has(c.type)
 
-export const CLAUDE_SUBAGENT_TOOL = 'Agent'
-
 export function centraluMcp(tools: SessionToolCalls) {
   const server = createSdkMcpServer({
     name: CENTRALU_MCP_NAME,

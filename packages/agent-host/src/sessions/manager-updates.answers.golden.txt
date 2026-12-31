@@ -6,6 +6,14 @@
 
 ## the launch settings a session runs with, when its project is given trust (#589, #663) > leave the session running when they are the same
 
+## the launch settings a session runs with, when its project is given trust (#589, #663) > as 0.1.0-beta.137 stored them for ACP restart nothing and say nothing, with a process or without
+
+## the launch settings a session runs with, when its project is given trust (#589, #663) > as 0.1.0-beta.137 stored them for Codex restart nothing and say nothing, with a process or without
+
+## the launch settings a session runs with, when its project is given trust (#589, #663) > as 0.1.0-beta.137 stored them for Claude Code restart nothing and say nothing, with a process or without
+
+## the launch settings a session runs with, when its project is given trust (#589, #663) > as 0.1.0-beta.137 stored them for Claude Code without code intelligence restart nothing and say nothing, with a process or without
+
 ## the launch settings a session runs with, when its project is given trust (#589, #663) > wait for a working turn and its card before they restart it, and the conversation goes on
 
 ## update_centralu: check and install (#581) > reach the update service for the Assistant without a card or changing update preferences; an ordinary session is not shown the command

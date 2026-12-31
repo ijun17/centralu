@@ -37,7 +37,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but a
    machine reaches this computer only through the reverse allowlist (mail and its mini apps). The link names the machine,
    never the call. Left open: the machine names which of its own sessions sent a mail, so a compromised machine can mail
-   as any of its sessions, never as the person; a hub holds each machine's full credential, so it can send as the person
+   as any of its sessions, never as the person; a hub has full access to each machine, so it can send as the person
    there. Guard:
    `links/reverse-asks.test.ts`, `links/reverse-app-calls.test.ts`.
 
@@ -91,9 +91,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    A bridge credential reaches only its own session's tool channel. Guard: `transport/session-token.test.ts`,
    `transport/server.test.ts`, `adapters/codex/bridge-apps.test.ts`.
 3. **No secret goes into a start environment or a file unless it has to.** A token is handed on stdin; the limited,
-   session and bridge credentials are derived from it; a remote host's file holds verifiers, never a full credential.
+   session and bridge credentials are derived from it; a remote host's file holds verifiers and public keys, never a
+   full credential. The key a hub links with is new for each connection line and only in its memory.
    Guard: keeper test `a_host_gets_the_token_on_stdin`, `lifecycle/start.test.ts`,
-   `lifecycle/serve-credentials.test.ts`.
+   `lifecycle/serve-credentials.test.ts`, `links/tunnel.test.ts`.
 4. **A pairing that cannot be prevented is listed.** Every full credential a remote host holds shows on the hub's
    machine row with Revoke. Guard: `lifecycle/serve-credentials.test.ts`, `tooling/launcher-keys.test.ts`.
 5. **Another program's credential goes only where its program sends it.** It is sent to one fixed address, never
@@ -125,9 +126,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 ### Local transport
 
-- **The host listens on loopback, behind a token, and proves itself before a hub sends one.** A browser also needs an
-  allowed `Origin`, and `Origin: null` is refused. A hub always asks a linked host for the proof, and sends its
-  credential only to a host that proved it holds the key. Guard: `transport/server.test.ts`,
+- **The host listens on loopback, behind a token; a hub and a linked host prove themselves to each other by signature.**
+  A browser also needs an allowed `Origin`, and `Origin: null` is refused. The two public keys cross over ssh with the
+  connection line. A hub says hello only to a host that signed under the line's key, and its own signature is good for
+  that one socket. Guard: `transport/server.test.ts`,
   `transport/link-proof.test.ts`, `links/remote-client.test.ts`.
 - **A socket cannot hold the host's memory or a slot without end.** Before its hello it may send one small frame, in
   limited time, with a limited number waiting at once. Guard: `transport/server.test.ts`.

@@ -8,11 +8,10 @@ import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { miniappsBackNotice, miniappsBackOn, miniappsPeers, hubMiniappCalls, linkedNotices, machineMiniappCalls } from '../miniapps/miniapps.test-helpers.js'
 import { mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
-import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
 import { hubSide, machineServer, reverseTable, withMachine, withMail } from './linked-pair.test-helpers.js'
 import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers.js'
-import { cleanups, folder, lineFor, seedSession } from './links-world.test-helpers.js'
+import { cleanups, folder, lineFor, seedSession, directTunnel } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { fixtureGit, namedFolder } from '../temp-dir.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
@@ -211,7 +210,7 @@ export async function hubHost(
               : {}),
         }
   const { links, router, port, stop } = await link(
-    { tunnelFor: (record) => new DirectTunnel(() => lineFor(record.id === 'm2' && o.second !== undefined ? o.second : machinePort)), ...reverse, ...o.deps },
+    { tunnelFor: (record) => directTunnel(() => lineFor(record.id === 'm2' && o.second !== undefined ? o.second : machinePort)), ...reverse, ...o.deps },
     { services: mail ? { mailPerson: personOf(mgr, mail) } : {} },
   )
   apps?.linked.peers.set(miniappsPeers({ machines: links }))

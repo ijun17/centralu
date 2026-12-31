@@ -42,10 +42,11 @@ an item is added only with the owner's decision.
 
 ## 3. Credentials and linked machines
 
-1. **Any program of the user on a remote host can pair with `--pair`.** It gets a full credential of its own, which
-   the hub's machine row lists with Revoke; it is not prevented. 2026-10-21, #1405.
-2. **A reader of a remote host's `serve.json` can take the hub's full credential.** It answers the hub's proof from the
-   stored verifier while the host is down. Held until key pairing lands: 2026-10-29, #1711 (open).
+1. **Any program of the user on a remote host can pair with `--pair` or `--pair-key`.** It gets full access of its
+   own, which the hub's machine row lists with Revoke; it is not prevented. 2026-10-21, #1405.
+2. **A reader of a remote host's `serve.json` can answer in that host's place while the host is down.** It then hears
+   what a hub sends there. It gets nothing that opens the host: a hub signs and sends no credential. 2026-10-29, #1711;
+   restated 2027-01-01, #2960.
 3. **A socket holding the limited credential gets the event stream.** It reads every conversation as it happens, to
    be revisited once the Assistant's tooling no longer needs it. 2026-10-21, #1405.
 4. **A script with the limited credential can start a session, which works without asking.** The same credential can

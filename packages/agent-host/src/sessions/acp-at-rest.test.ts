@@ -58,7 +58,7 @@ async function rested(tool: 'opencode' | 'grok', profile: AcpProfile, left = () 
   const { id } = await host.starts.createSession({ projectId: project.id, cwd: project.path, tool })
   await host.inputs.send(id, 'go')
   await settle()
-  const sleeper = new SessionSleeper({ sessions: host.table, processes: host.processes, canSleep: () => adapter.capabilities.sleep === true })
+  const sleeper = new SessionSleeper({ sessions: host.table, processes: host.processes })
   host.context.start()
   const compactions = () => peers.flatMap(textOf).filter((text) => text === '/compact').length
   const compacts = async (minutes: number) => {

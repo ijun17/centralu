@@ -23,9 +23,6 @@ import { agyUsageSnapshot } from './usage.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
-  subagentTool: 'invoke_subagent',
-  midTurnInput: true,
-  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -79,7 +76,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
       picturesOf: (call) => agyPictures(call, os.paths),
       joinedPromptTakesOver: true,
       clientCapabilities: { elicitation: { form: {} } },
-      supportsModelOption: true,
       reportsFolder: deps.reportsFolder ?? REPORTS_FOLDER,
       onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {

@@ -49,7 +49,7 @@ export class Adapter implements AgentAdapter {
   apiUrl?: () => string
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true, sleep: true,
+    verbosities: [], exclusiveWriter: false,
   }
   created: Handle[] = []
   failCreate = false
@@ -58,9 +58,6 @@ export class Adapter implements AgentAdapter {
   }
   async listExternalSessions(): Promise<ExternalSessionSummary[]> {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
-  }
-  launchSettingsFingerprint() {
-    return 'v1'
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     if (this.failCreate) throw new Error('the tool will not start')

@@ -69,7 +69,7 @@ describe('a copied store', () => {
 
 describe('the fence', () => {
   it('stubs every program a shipped adapter starts', () => {
-    const tools = [...createAdapters({ git: async () => '' }).keys()]
+    const tools = [...createAdapters().keys()]
     expect(STUBBED).toEqual(expect.arrayContaining(tools.map((t) => (t === 'antigravity' ? 'agy' : t))))
   })
 

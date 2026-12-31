@@ -147,7 +147,7 @@ export class SessionProcesses {
   sessionIdle(sessionId: string): SessionIdle {
     if (this.own().worktree.worktrees.worktreeCleanupBlocks(sessionId)) return { idle: false, reason: 'turn' }
     const m = this.host.sessionOf(sessionId)
-    return sessionIdle(m, this.host.handles.get(sessionId), this.host.adapters.get(m.tool)?.capabilities)
+    return sessionIdle(m, this.host.handles.get(sessionId))
   }
 
   inputQueued(sessionId: string): boolean {

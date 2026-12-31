@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { normalizeNotification } from './normalize.js'
 import { threadSettingsChanged, threadSettingsOf } from './thread-settings.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   handlers: [] as { onNotification: (n: { method: string; params?: unknown }) => void }[],
@@ -48,7 +47,7 @@ const CONFIG_WORDS = {
 
 async function session(opts: { model?: string; effort?: string } = {}) {
   const events: NormalizedEvent[] = []
-  await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: S, cwd: '/tmp', ...opts }, (e) => events.push(e))
+  await new CodexAdapter().createSession({ sessionId: S, cwd: '/tmp', ...opts }, (e) => events.push(e))
   return { events, notify: state.handlers.at(-1)!.onNotification }
 }
 
@@ -184,22 +183,6 @@ describe('readable codex notices (#342)', () => {
       summary: 'Codex ignored 2 settings in 2 config files',
       items: ['a.b (~/.codex/config.toml)', 'c (/work/app/.codex/config.toml)'],
     })
-  })
-
-  it('the full-history deprecation is for Centralu, with nothing for the person to do, in both wordings', () => {
-    for (const summary of [
-      'Full-history hydration is deprecated for paginated threads; use `excludeTurns: true`, then page with `thread/turns/list` and `thread/items/list`.',
-      'Full-history hydration is deprecated for paginated threads; omit `includeTurns` or set it to `false`, then page with `thread/turns/list` and `thread/items/list`.',
-    ]) {
-      expect(only('deprecationNotice', { summary, details: null })).toEqual({
-        from: 'Codex',
-        label: 'deprecation',
-        audience: 'centralu',
-        summary: 'Codex says Centralu loads thread history in an outdated way',
-        items: undefined,
-        hint: 'Nothing to do on your side; Centralu will switch to the paginated API (#342).',
-      })
-    }
   })
 
   it("an unknown deprecation keeps Codex's words; it is for Centralu when it names an API method, for you when it names config", () => {

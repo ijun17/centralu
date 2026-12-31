@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket, type RawData } from 'ws'
 import { PROTOCOL_VERSION, SHOWS_HOST_REQUESTS, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, type RpcContext } from './server.js'
-import { CREDENTIAL_FILE_UNREADABLE, credentialProof, hostProof, proofNonce, provesCredential } from './host-proof.js'
+import { CREDENTIAL_FILE_UNREADABLE, credentialProof, hostProof, proofNonce } from './host-proof.js'
 import { LAST_READ_KEPT_MS, readCredentialFile, UsedCredentials, usedEvent, verifierOf, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { isLimitedToken, limitedToken } from './limited-token.js'
 import { bridgeToken } from './bridge-token.js'
@@ -422,8 +422,6 @@ describe('a centralu serve host takes as full only the credentials serve.json na
     const nonce = proofNonce()
     const named = (await serveExchange(port, { kind: 'prove', nonce, credential: 'aaaaaaaa' })).frames[0] as { mac: string }
     expect(named.mac).toBe(credentialProof(verifierOf(SERVE_HUB), nonce))
-    expect(provesCredential(verifierOf(SERVE_HUB), nonce, named.mac)).toBe(true)
-    expect(provesCredential(verifierOf(SERVE_WINDOW), nonce, named.mac)).toBe(false)
     const plain = (await serveExchange(port, { kind: 'prove', nonce })).frames[0] as { mac: string }
     expect(plain.mac).toBe(hostProof(SERVE_KEY, nonce))
     const unknown = (await serveExchange(port, { kind: 'prove', nonce, credential: 'cccccccc' })).frames[0] as { mac: string }

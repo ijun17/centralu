@@ -28,15 +28,17 @@ describe('the launch settings a session runs with, when its project is given tru
     return { id: session.id, old: adapter.handleOf(session.id)!, giveTrust: () => mgr.projects.registry.setProjectTrusted(project.id, true) }
   }
 
+  const otherSettings = (id: string) => store.settings.setAppSetting(`launch_settings:${id}`, 'other settings')
+
   it('restart an idle session when they changed, and are kept as they are now', async () => {
     const { id, old, giveTrust } = await started()
-    adapter.launchFingerprint = 'v2'
+    otherSettings(id)
 
     await giveTrust()
 
     expect(old.disposed).toBe(true)
     expect(adapter.handleOf(id)).not.toBe(old)
-    expect(store.settings.appSetting(`launch_settings:${id}`)).toContain('v2')
+    expect(store.settings.appSetting(`launch_settings:${id}`)).toContain('"trusted":true')
   })
 
   it.each(['idle', 'working'] as const)('restart a session whose own were never recorded once, and report their own cause (%s)', async (state) => {
@@ -56,7 +58,7 @@ describe('the launch settings a session runs with, when its project is given tru
     expect(old.disposed).toBe(true)
     expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
     expect(log).toHaveBeenCalledWith(expect.stringContaining('launch settings changed or previously unrecorded'))
-    expect(store.settings.appSetting(`launch_settings:${id}`)).toContain('v1')
+    expect(store.settings.appSetting(`launch_settings:${id}`)).toContain('"trusted":true')
     const current = adapter.handleOf(id)!
     current.emitEvent({ type: 'usage_update', sessionId: id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 30_000 }, request: { inputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 30_000 } })
     const usage = await rpc('agents.usage', { tool: 'claude' }) as { cache: { windows: { rebuildCauses: Record<string, number> }[] } }
@@ -78,11 +80,39 @@ describe('the launch settings a session runs with, when its project is given tru
     expect(adapter.handleOf(id)).toBe(old)
   })
 
+  it.each([
+    ['ACP', { v: 1 }],
+    ['Codex', { v: 2 }],
+    ['Claude Code', { v: 3 }],
+    ['Claude Code without code intelligence', { v: 3, noLsp: true }],
+  ])('as 0.1.0-beta.137 stored them for %s restart nothing and say nothing, with a process or without', async (_tool, { v, ...more }) => {
+    const { id, giveTrust } = await started()
+    const history = () => store.messages.loadMessages(id, 200)
+    const cwd = mgr.table.sessionOf(id).folder
+    const before = history()
+    const old = JSON.stringify({ v, cwd, trusted: true, noSettings: false, ...more })
+
+    expect(await mgr.processes.sleepSession(id)).toBe(true)
+    const starts = vi.spyOn(adapter, 'createSession')
+    store.settings.setAppSetting(`launch_settings:${id}`, old)
+    await giveTrust()
+    expect(starts).not.toHaveBeenCalled()
+
+    store.settings.setAppSetting(`launch_settings:${id}`, old)
+    await mgr.processes.resumeSession(id)
+    const running = adapter.handleOf(id)!
+    await giveTrust()
+    expect(adapter.handleOf(id)).toBe(running)
+    expect(starts).toHaveBeenCalledTimes(1)
+    expect(history()).toEqual(before)
+    expect(store.settings.appSetting(`launch_settings:${id}`)).toBe(JSON.stringify({ cwd, trusted: true }))
+  })
+
   it('wait for a working turn and its card before they restart it, and the conversation goes on', async () => {
     const { id, old, giveTrust } = await started()
     await rpc('agents.send', { sessionId: id, text: 'work' })
     void mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'held-card' })
-    adapter.launchFingerprint = 'v2'
+    otherSettings(id)
 
     await giveTrust()
     expect(old.disposed).toBe(false)

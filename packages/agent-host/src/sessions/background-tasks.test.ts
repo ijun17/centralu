@@ -8,13 +8,12 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 type Fake = SessionHandle & { emit: EventSink; stopped: string[] }
 
-function fakeAdapter(handles: Fake[], opts: { reports?: boolean; stoppable?: boolean } = {}): AgentAdapter {
+function fakeAdapter(handles: Fake[], opts: { stoppable?: boolean } = {}): AgentAdapter {
   return {
     tool: 'claude',
     descriptor: { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' },
     capabilities: {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false,
-      backgroundTasks: opts.reports ?? true,
+      verbosities: [], exclusiveWriter: false,
     },
     detect: async () => ({ tool: 'claude', installed: true, loggedIn: true, detail: 'fake' }),
     createSession: async (o, emit): Promise<SessionHandle> => {
@@ -38,7 +37,7 @@ const agent = (id: string, extra: Partial<BackgroundTask> = {}): BackgroundTask 
   id, kind: 'agent', description: `task ${id}`, parentCallId: `toolu_${id}`, stopsWithTurn: true, stoppable: true, status: 'running', ...extra,
 })
 
-async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
+async function setup(opts: { stoppable?: boolean } = {}) {
   const handles: Fake[] = []
   const events: NormalizedEvent[] = []
   const mgr = testHost(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
@@ -152,10 +151,5 @@ describe('whether a session is idle (#290, for #297)', () => {
     expect(busy()).toBe(false)
     tasks([agent('a')])
     expect(busy()).toBe(true)
-  })
-
-  it('a tool that cannot report its background work is never called idle while its process lives', async () => {
-    const { mgr, session } = await setup({ reports: false })
-    expect(mgr.processes.sessionIdle(session.id)).toEqual({ idle: false, reason: 'background_unknown' })
   })
 })
