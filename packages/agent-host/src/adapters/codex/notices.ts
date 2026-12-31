@@ -27,8 +27,6 @@ export type NoticeKind = keyof typeof LABELS
 const IGNORED_LINE = /^\s*[\w-]+ \((.+?)\): `([^`]+)` is ignored\.?\s*$/
 const IGNORED_HEAD = /^Codex is ignoring \d+ unrecognized configuration settings?\b/
 
-const HYDRATION = /^Full-history hydration is deprecated\b/
-
 const API_METHOD = /`?\b(thread|turn|review)\/[a-z]/
 
 function ignoredSettings(text: string): Pick<NoticeWords, 'summary' | 'items' | 'hint'> | null {
@@ -63,14 +61,6 @@ export function noticeWords(kind: NoticeKind, text: string, mcpServer?: string):
     case 'configWarning':
       return { ...words, audience: 'you' }
     case 'deprecationNotice':
-      if (HYDRATION.test(text)) {
-        return {
-          ...words,
-          audience: 'centralu',
-          summary: 'Codex says Centralu loads thread history in an outdated way',
-          hint: 'Nothing to do on your side; Centralu will switch to the paginated API (#342).',
-        }
-      }
       if (API_METHOD.test(text)) return { ...words, audience: 'centralu' }
       if (/config\.toml|\[features/.test(text)) return { ...words, audience: 'you' }
       return words

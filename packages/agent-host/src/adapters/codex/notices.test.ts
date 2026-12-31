@@ -185,22 +185,6 @@ describe('readable codex notices (#342)', () => {
     })
   })
 
-  it('the full-history deprecation is for Centralu, with nothing for the person to do, in both wordings', () => {
-    for (const summary of [
-      'Full-history hydration is deprecated for paginated threads; use `excludeTurns: true`, then page with `thread/turns/list` and `thread/items/list`.',
-      'Full-history hydration is deprecated for paginated threads; omit `includeTurns` or set it to `false`, then page with `thread/turns/list` and `thread/items/list`.',
-    ]) {
-      expect(only('deprecationNotice', { summary, details: null })).toEqual({
-        from: 'Codex',
-        label: 'deprecation',
-        audience: 'centralu',
-        summary: 'Codex says Centralu loads thread history in an outdated way',
-        items: undefined,
-        hint: 'Nothing to do on your side; Centralu will switch to the paginated API (#342).',
-      })
-    }
-  })
-
   it("an unknown deprecation keeps Codex's words; it is for Centralu when it names an API method, for you when it names config", () => {
     const api = only('deprecationNotice', {
       summary: 'review/start with delivery "detached" is deprecated and will be removed in a future release.',
