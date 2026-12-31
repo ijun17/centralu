@@ -3,6 +3,8 @@ import { errnoCode } from './errors.js'
 
 export const HELD_WAITS_MS: readonly number[] = [25, 50, 100, 200, 400, 800]
 
+export const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
+
 const HELD_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'])
 
 export const isHeld = (e: unknown): boolean => HELD_CODES.has(errnoCode(e) ?? '')

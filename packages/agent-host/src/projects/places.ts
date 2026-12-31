@@ -10,7 +10,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
 import { isMissing } from '../os/errors.js'
-import { isHeld } from '../os/held.js'
+import { isHeld, PLACE_MOVE_WAITS_MS } from '../os/held.js'
 import { sleep } from '../timing.js'
 import { shownRepository, startBranch } from './project-clone.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
@@ -104,8 +104,6 @@ async function removedBeforeStop(folder: string, stopping: AbortSignal): Promise
     stopping.removeEventListener('abort', stop)
   }
 }
-
-export const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
 
 export type MoveAside = { moved: true } | { moved: false; error: unknown }
 
