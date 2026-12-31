@@ -48,7 +48,7 @@ export type FolderAdded = { ok: true; projectId: string; name: string; path: str
 export class ProjectCreation {
   constructor(
     private readonly host: ProjectCreationHost,
-    private readonly registry: Pick<ProjectRegistry, 'projectInfo' | 'requireProject'>,
+    private readonly registry: Pick<ProjectRegistry, 'projectInfo' | 'requireProject' | 'setWorktreeTrunk'>,
   ) {}
 
   async addProject(path: string, opts: { trusted?: boolean } = {}): Promise<ProjectInfo> {
