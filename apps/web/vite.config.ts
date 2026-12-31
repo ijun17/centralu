@@ -4,7 +4,7 @@ import tailwind from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 import { aliases } from '../../tooling/aliases.js'
 import { APP_BUILD } from '../../tooling/app-build.js'
-import { MAIN_URL, checkoutMarker } from '../../tooling/dev-server-checkout.js'
+import { MAIN_URL, liveMarker } from '../../tooling/dev-server.js'
 import { servedPolicy } from '../../tooling/served-policy.js'
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
@@ -13,7 +13,7 @@ const LIVE = process.env.CC_DEV_LIVE === '1'
 
 export default defineConfig({
   root: r('.'),
-  plugins: [react(), tailwind(), checkoutMarker(LIVE)],
+  plugins: [react(), tailwind(), LIVE && liveMarker()],
   resolve: {
     alias: aliases({ '@cc/platform/mock/demo': 'packages/platform/src/mock/demo.ts' }),
   },

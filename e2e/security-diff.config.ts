@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { ownServer } from '../tooling/dev-server-checkout.js'
+import { ownServer } from '../tooling/dev-server.js'
 import { assertBrowserSandbox } from './browser-sandbox.js'
 
 const port = Number(process.env.SECURITY_DIFF_E2E_PORT ?? '5197')
