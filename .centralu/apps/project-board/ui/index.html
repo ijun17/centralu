@@ -1479,7 +1479,7 @@
       function renderQueue() {
         const box = $('queue')
         const items = queue?.queue ?? []
-        if (!items.length && !queue?.unacked?.length) {
+        if (!items.length) {
           box.hidden = true
           box.replaceChildren()
           return
@@ -1497,8 +1497,6 @@
         toggle?.addEventListener('click', () => ((mergedOpen = !mergedOpen), renderQueue()))
         box.replaceChildren(
           el('div', { class: 'q-head' }, el('span', { id: 'queue-title' }, 'Merge queue'), el('span', { class: 'quiet' }, queue.summary.replace(/^Merge queue: /, '')), toggle),
-          // Messages their sessions have not acknowledged (#1351): one line, the sessions ack them with the ack tool
-          ...(queue.unacked?.length ? [el('div', { class: 'q-unacked quiet', id: 'queue-unacked' }, `${queue.unacked.length} message${queue.unacked.length === 1 ? '' : 's'} not acknowledged by ${[...new Set(queue.unacked.map((e) => e.owner))].join(', ')}`)] : []),
           shown.length ? el(
             'div',
             { class: 'q-groups' },

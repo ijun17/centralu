@@ -2,14 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { gitWrapper, removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
-import { fakeBrokerHost } from '../packages/agent-host/src/miniapps/runtime/test-helpers.js'
-import { acknowledge, dueReposts, markReposted, noticeText, unacked, watchStart } from '../.centralu/apps/project-board/notice-acks.mjs'
 import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
-import { emptyQueue, pushEvent, quickLanded, normalize, watchState } from '../.centralu/apps/project-board/queue.mjs'
+import { quickLanded } from '../.centralu/apps/project-board/queue.mjs'
 import { ranNoJob } from '../.centralu/apps/project-board/batch.mjs'
 import { evaluateChecks } from '../.centralu/apps/project-board/ci.mjs'
-import { R, SHA, SHA2, A, B, C, type Row, check, NOW, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, IDLE_SERVER, TIERS, NO_BATCH, FAST_LAND, REAL_QUICK, runtime, call, gh, patchGh, writes, ghCalls, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, batchesOnDisk, batchEvents, short2, watch, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { R, SHA, SHA2, A, B, C, type Row, check, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, TIERS, NO_BATCH, FAST_LAND, REAL_QUICK, runtime, call, gh, patchGh, writes, ghCalls, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, batchesOnDisk, batchEvents, short2, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('the merge queue batches pull requests waiting for CI into one run (#962)', { timeout: 240_000 * SLOW }, () => {
   it('builds queue/batch-1 from main, runs CI on it once, cancels their own waiting runs, and lands each in order on the tested tree', async () => {
@@ -329,6 +327,35 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       ['queue/batch-2', expect.stringMatching(/landing|done/)],
     ])
     expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-2'])
+  })
+
+  it('goes on with a queue file an older board wrote, drops the fields nobody reads any more, and says nothing twice', async () => {
+    const base = batchState()
+    runtime(batchState({ on: { ...base.on, 'dispatch:queue/batch-1': { runs: { [BATCH_HEAD]: [batchRun(null)] }, checks: { [BATCH_HEAD]: [] } } } }))
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await call('queue_merge', { pr: 78, owner: 'tester' })
+    await until(() => batchesOnDisk()[0]?.state === 'ci', 'the batch running')
+    await rt!.dispose({ awaitTree: true })
+    forgetApp()
+    const at = new Date().toISOString()
+    const later = new Date(Date.now() + 3_600_000).toISOString()
+    const q = queueOnDisk()
+    q.batchOff = { until: later, reason: 'EOF' }
+    q.acksFrom = 0
+    q.guard = { green: SHA, unfinished: 9, nextAt: later, hunt: { red: SHA2, run: 990, commits: [], good: -1, bad: 0, probe: null }, known: [{ sha: C, pr: 76 }], hunted: [C] }
+    q.batches[0].redispatched = at
+    q.events.push({ seq: ++q.seq, at, repo: R, pr: 70, owner: 'tester', kind: 'attention', notify: true, text: 'an old one', to: 'addr-old', told: true, toldAt: at }, { seq: ++q.seq, at, repo: R, pr: 71, owner: 'tester', kind: 'attention', notify: true, text: 'an acknowledged one', to: 'addr-old', told: true, toldAt: at, ackedAt: at })
+    const { hunt, known } = q.guard
+    writeFileSync(queueFile(), JSON.stringify(q))
+    patchGh((st) => Object.assign(st, { runs: { ...st.runs, [BATCH_HEAD]: [batchRun('success')] }, checks: { ...st.checks, [BATCH_HEAD]: batchChecks('success') } }))
+    runtime()
+    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+    expect(batchesOnDisk()).toHaveLength(1)
+    expect(writes().filter((w) => w[0] === 'merge').map(short2)).toEqual(['merge 77', 'merge 78'])
+    const now = queueOnDisk()
+    for (const k of ['batchOff', 'acksFrom']) expect(now, k).not.toHaveProperty(k)
+    expect(now.guard).toEqual({ green: SHA, nextAt: later, hunt, known, hunted: [C] })
+    expect(now.events.filter((e: { text: string }) => e.text.startsWith('an '))).toHaveLength(2)
   })
 
   it("does not batch a fork's pull request", async () => {
@@ -1180,154 +1207,6 @@ describe('a batch that ran no job lands from the full run its note names, and fr
     expect(seen(listed.filter((r) => r.name !== 'changes'))).toBe(false)
     expect(seen(listed, [{ status: 'in_progress', conclusion: null as unknown as string }])).toBe(false)
     expect(seen(listed, [])).toBe(false)
-  })
-})
-
-describe("the merge queue keeps its messages until their owner acknowledges them (#1351)", { timeout: 90_000 * SLOW }, () => {
-  function mailbox() {
-    const q = emptyQueue()
-    const at = (m: number) => new Date(NOW + m * 60_000).toISOString()
-    pushEvent(q, { repo: R, pr: 77, owner: 'tester' }, { kind: 'attention', text: '#77 needs attention: dirty.', notify: true, at: at(0) })
-    pushEvent(q, { repo: R, pr: 78, owner: 'tester' }, { kind: 'merged', text: 'merged #78.', notify: true, at: at(1) })
-    pushEvent(q, { repo: R, pr: 79, owner: 'other' }, { kind: 'attention', text: '#79 needs attention: failed.', notify: true, at: at(2) })
-    pushEvent(q, { repo: R, pr: 80, owner: 'tester' }, { kind: 'queued', text: '#80 queued.', at: at(3) })
-    return q
-  }
-  const seqs = (list: { seq: number }[]) => list.map((e) => e.seq)
-
-  it('keeps a message that needs attention unacknowledged for its owner, however far a watch has read, until it is acknowledged', () => {
-    const q = mailbox()
-    pushEvent(q, { repo: R, pr: 81, owner: 'tester' }, { kind: 'attention', text: '#81 needs attention: dirty.', notify: true, at: new Date(NOW).toISOString() })
-    expect(seqs(unacked(q, 'tester'))).toEqual([1, 5])
-    expect(watchState(q, { owner: 'tester', after: 5 }).news).toEqual([])
-    expect(seqs(unacked(q, 'tester'))).toEqual([1, 5])
-    expect(watchStart(q, 'tester')).toBe(0)
-    expect(seqs(watchState(q, { owner: 'tester', after: watchStart(q, 'tester') }).news)).toEqual([1, 2, 5])
-    expect(acknowledge(q, 'tester', { seqs: [1], at: 'x' })).toBe(1)
-    expect(seqs(unacked(q, 'tester'))).toEqual([5])
-    expect(acknowledge(q, 'tester', { upTo: 9, at: 'x' })).toBe(1)
-    expect(unacked(q, 'tester')).toEqual([])
-    expect(seqs(unacked(q, 'other'))).toEqual([3])
-    expect(seqs(watchState(q, { owner: 'tester', after: 0 }).news)).toEqual([2])
-    expect(watchStart(q, 'tester')).toBe(q.seq)
-  })
-
-  it('counts a landing or another message for information as acknowledged once posted, and never lists it', () => {
-    const q = mailbox()
-    expect(seqs(unacked(q))).toEqual([1, 3])
-    expect(seqs(watchState(q, { owner: 'tester', after: 0 }).news)).toEqual([1, 2])
-    for (const e of q.events) Object.assign(e, { told: true, toldAt: new Date(NOW).toISOString() })
-    expect(seqs(watchState(q, { owner: 'tester', after: 0 }).news)).toEqual([1])
-    expect(seqs(unacked(q))).toEqual([1, 3])
-    expect(noticeText(q.events[0])).toBe(`#77 needs attention: dirty.\nAck it with the board app's ack tool once handled: ack({ owner: "tester", seqs: [1] }) (merge_queue lists what is unacknowledged).`)
-    expect(noticeText(q.events[1])).toBe('merged #78.')
-  })
-
-  it('acknowledges nothing for an empty or blank owner, rather than every owner\'s', () => {
-    const q = mailbox()
-    for (const owner of ['', ' ', '\t']) expect(acknowledge(q, owner, { upTo: 99, at: 'x' })).toBe(0)
-    expect(seqs(unacked(q))).toEqual([1, 3])
-  })
-
-  it('posts a message that needs attention again once, when it is still unacknowledged 30 minutes after it was posted', () => {
-    const q = mailbox()
-    const told = (seq: number, m: number) => Object.assign(q.events.find((e: { seq: number }) => e.seq === seq), { told: true, toldAt: new Date(NOW + m * 60_000).toISOString() })
-    expect(dueReposts(q, NOW + 120 * 60_000)).toEqual([])
-    told(1, 0)
-    told(3, 60)
-    expect(dueReposts(q, NOW + 29 * 60_000)).toEqual([])
-    expect(seqs(dueReposts(q, NOW + 61 * 60_000))).toEqual([1])
-    markReposted(q, 1, 'x')
-    expect(dueReposts(q, NOW + 89 * 60_000)).toEqual([])
-    expect(seqs(dueReposts(q, NOW + 91 * 60_000))).toEqual([3])
-    acknowledge(q, 'other', { seqs: [3], at: 'x' })
-    expect(dueReposts(q, NOW + 120 * 60_000)).toEqual([])
-  })
-
-  it('counts what a queue file from before acknowledging already said as acknowledged, and keeps new ones', () => {
-    const old = mailbox() as Record<string, unknown> & { events: Record<string, unknown>[] }
-    delete old.acksFrom
-    Object.assign(old.events[0]!, { told: true, toldAt: new Date(NOW).toISOString() })
-    const q = normalize(JSON.parse(JSON.stringify(old)))
-    expect(unacked(q)).toEqual([])
-    expect(dueReposts(q, NOW + 120 * 60_000)).toEqual([])
-    expect(watchStart(q, 'tester')).toBe(q.seq)
-    pushEvent(q, { repo: R, pr: 81, owner: 'tester' }, { kind: 'attention', text: '#81 needs attention.', notify: true, at: new Date(NOW).toISOString() })
-    expect(seqs(unacked(normalize(JSON.parse(JSON.stringify(q))), 'tester'))).toEqual([5])
-  })
-
-  it('keeps no message that has no owner to acknowledge it', () => {
-    const q = mailbox()
-    pushEvent(q, { repo: R, pr: 81, owner: null }, { kind: 'attention', text: '#81 needs attention.', notify: true, at: new Date(NOW).toISOString() })
-    expect(seqs(unacked(q))).toEqual([1, 3])
-    expect(watchStart(q)).toBe(0)
-  })
-
-  it('lists them first in merge_queue for their owner, acks them with ack, and posts one again into its session once', async () => {
-    runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY' }) } }), { PROJECT_BOARD_QUEUE_REPOST_MS: '400', PROJECT_BOARD_QUEUE_TELL_RETRY_MS: '1' })
-    const told: string[] = []
-    rt!.attachBrokerHost(fakeBrokerHost({ appNotice: async (_sessionId, text) => void told.push(text) }))
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'attention', 'attention')
-    await until(() => told.length >= 2, 'the repost')
-    await polls(11)
-    expect(told).toHaveLength(2)
-    expect(told[0]).toMatch(/needs attention: conflict\.[\s\S]*Ack it with the board app's ack tool once handled: ack\(\{ owner: "tester", seqs: \[\d+\] \}\)/)
-    expect(told[1]).toMatch(/^Merge queue: still not acknowledged after \d+ minutes: Merge queue: #77/)
-    const listed = await call('merge_queue', { owner: 'tester' })
-    expect(listed.text.split('\n')[1]).toMatch(/^1 message not acknowledged by tester; act on each, then ack\(\{ owner, seqs \}\)/)
-    expect(listed.data.unacked).toHaveLength(1)
-    const seq = listed.data.unacked[0].seq
-    expect((await call('merge_queue', { owner: 'someone else' })).data.unacked).toEqual([])
-    expect((await call('merge_queue', {})).text.split('\n')[1]).toBe('1 message not acknowledged, for tester (1); merge_queue({ owner }) lists them.')
-    const blank = await call('ack', { owner: ' ', upTo: 999 })
-    expect(blank.isError).toBe(true)
-    expect(blank.text).toBe('Nothing acknowledged: give the owner you queued with.')
-    expect((await call('merge_queue', { owner: 'tester' })).data.unacked).toHaveLength(1)
-    const acked = await call('ack', { owner: 'tester', seqs: [seq] })
-    expect(acked.text).toBe('Acknowledged 1 message for tester; 0 still not acknowledged.')
-    expect((await call('merge_queue', { owner: 'tester' })).data.unacked).toEqual([])
-  })
-
-  it('tries a repost Centralu did not take again, as a first post, and records it posted only once it is', async () => {
-    runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY' }) } }), { PROJECT_BOARD_QUEUE_REPOST_MS: '400', PROJECT_BOARD_QUEUE_TELL_RETRY_MS: '1' })
-    const told: string[] = []
-    let refused = 0
-    rt!.attachBrokerHost(
-      fakeBrokerHost({
-        appNotice: async (_sessionId, text) => {
-          if (text.startsWith('Merge queue: still not acknowledged') && refused < 2) {
-            refused += 1
-            throw new Error('Centralu is restarting')
-          }
-          told.push(text)
-        },
-      }),
-    )
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until(() => told.length >= 2, 'the repost, taken on the third try')
-    expect(refused).toBe(2)
-    expect(told[1]).toMatch(/^Merge queue: still not acknowledged after \d+ minutes: /)
-    await until(() => Boolean(notices().find((e) => e.kind === 'attention')?.repostedAt), 'the repost recorded')
-    expect(notices().find((e) => e.kind === 'attention')?.reposted).toBeUndefined()
-  })
-
-  it('replays what was not acknowledged to a watch restarted with no --after, and not once acknowledged', async () => {
-    runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY' }) } }), IDLE_SERVER)
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    const dir = queueFile().replace(/[\\/]merge-queue\.json$/, '')
-    const first = await watch(['watch', '--data', dir, '--owner', 'tester'])
-    expect(first.code).toBe(3)
-    const again = await watch(['watch', '--data', dir, '--owner', 'tester', '--minutes', '0.05'])
-    expect(again.code).toBe(3)
-    expect(again.out).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: conflict\./)
-    const seq = (await call('merge_queue', { owner: 'tester' })).data.unacked[0].seq
-    await call('ack', { owner: 'tester', seqs: [seq] })
-    await rt!.dispose()
-    forgetApp()
-    const quiet = await watch(['watch', '--data', dir, '--owner', 'tester', '--minutes', '0.02'])
-    expect(quiet.code).toBe(6)
-    expect(quiet.out).not.toContain('needs attention')
   })
 })
 

@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { addedWords } from './added-words.mjs'
-import { join } from 'node:path'
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
-import { now as clock, systemNow } from './clock.mjs'
+import { now as clock } from './clock.mjs'
 import { itemOf, itemRef, REF_HELP } from './board.mjs'
 import { canMerge, NO_PERMISSION } from './ci.mjs'
-import { APP_DIR, CI, config, QUEUE } from './config.mjs'
+import { CI, config, QUEUE } from './config.mjs'
 import { itemsLeftProblems } from './close-tools.mjs'
 import { asksCloses, asksFor, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
 import { GitHubError, markDraft, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
@@ -18,18 +17,11 @@ import { backFromReview, closedOnBoard, intoDone, intoReview } from './statuses.
 import { sweepWhenDue } from './sweep-tools.mjs'
 import { becauseLines, judgeBranch, labelTier, notAutoText, recordVerified } from './queue-integrate.mjs'
 import { codeAge, staleWarning } from './code-age.mjs'
-import { guardStatus, onBoardMoves, STEP_ON_READ, WORKING, queueBusy, queueRef, readLease, readQueue, startDriver, updateQueue } from './queue-driver.mjs'
+import { guardStatus, onBoardMoves, STEP_ON_READ, WORKING, queueBusy, queueRef, readQueue, startDriver, updateQueue } from './queue-driver.mjs'
 import { answer, asError, linesAnswer } from './reply.mjs'
-import { plural, shellQuote, short } from './util.mjs'
-import { acknowledge, dueReposts, markReposted, noticeText, unacked } from './notice-acks.mjs'
+import { plural, short } from './util.mjs'
 
 const dataDir = () => centralu.dataDir
-const WATCH = join(APP_DIR, 'bin', 'merge-queue.mjs')
-const quote = shellQuote
-
-export function watchCommand({ owner, after }) {
-  return ['node', quote(WATCH), 'watch', '--data', quote(dataDir()), ...(owner ? ['--owner', quote(owner)] : []), '--after', String(after)].join(' ')
-}
 
 function holdWhileWork() {
   let q
@@ -44,18 +36,17 @@ function holdWhileWork() {
 const TELL_TRIES = 6
 const TELL_RETRY_MS = Number(process.env.PROJECT_BOARD_QUEUE_TELL_RETRY_MS) || 30_000
 const tellTries = new Map()
-const repostTries = new Map()
 
-async function post(tries, e, text, now) {
-  const tried = tries.get(e.seq)
+async function post(e, now) {
+  const tried = tellTries.get(e.seq)
   if (tried && now < tried.at + TELL_RETRY_MS) return null
-  const ok = await centralu.notify(e.to, text)
+  const ok = await centralu.notify(e.to, e.text)
   const n = (tried?.n ?? 0) + 1
   if (!ok && n < TELL_TRIES) {
-    tries.set(e.seq, { n, at: now })
+    tellTries.set(e.seq, { n, at: now })
     return null
   }
-  tries.delete(e.seq)
+  tellTries.delete(e.seq)
   return ok
 }
 let telling = false
@@ -66,19 +57,12 @@ async function tellSessions(now = clock()) {
   try {
     const q = readQueue(dataDir())
     for (const e of q.events.filter((x) => x.notify && x.to && !x.told)) {
-      const ok = await post(tellTries, e, noticeText(e), now)
+      const ok = await post(e, now)
       if (ok === null) continue
       updateQueue(dataDir(), (fresh) => {
         const ev = fresh.events.find((x) => x.seq === e.seq)
-        if (!ev) return
-        ev.told = ok ? true : 'failed'
-        if (ok) ev.toldAt = new Date(now).toISOString()
+        if (ev) ev.told = ok ? true : 'failed'
       })
-    }
-    for (const e of dueReposts(readQueue(dataDir()), now).filter((x) => x.to)) {
-      const ok = await post(repostTries, e, `Merge queue: still not acknowledged after ${Math.round((now - Date.parse(e.toldAt)) / 60_000)} minutes: ${noticeText(e)}`, now)
-      if (ok === null) continue
-      updateQueue(dataDir(), (fresh) => markReposted(fresh, e.seq, new Date(now).toISOString(), ok))
     }
   } catch (err) {
     console.error(`[project-board] merge queue: telling a session failed: ${err?.message ?? err}`)
@@ -109,12 +93,10 @@ export function startQueue() {
 }
 
 function driverLine(q, now = clock()) {
-  const lease = readLease(dataDir())
   const active = q.items.some((i) => ACTIVE.has(i.state))
   const pause = q.pause && Date.parse(q.pause.until) > now ? ` Paused until ${q.pause.until.slice(11, 19)} UTC: ${q.pause.reason}` : ''
   if (!active) return `Nothing queued.${pause}`
-  if (lease && Date.parse(lease.until) > systemNow()) return `Driven by ${String(lease.holder).startsWith('server:') ? 'the board app' : 'a watch command'}.${pause}`
-  return `Driven by the board app, which keeps running while the queue has work, and by a watch command while one runs.${pause}`
+  return `Driven by the board app, which keeps running while the queue has work.${pause}`
 }
 
 const COUNTS = [
@@ -275,23 +257,16 @@ function enqueueFor({ repo, number, lowers = [], owner, author, deleteBranch = t
       delete out.item.tierAt
       out.item.prePrHead = prePrHead
     }
-    return { ...out, seq: q.seq, active: q.items.filter((i) => ACTIVE.has(i.state)).length, notice }
+    return { ...out, active: q.items.filter((i) => ACTIVE.has(i.state)).length, notice }
   })
   if (!r.error) holdWhileWork()
   return r
 }
 
 function queuedAnswer(summary, r, extra = {}) {
-  const watch = watchCommand({ owner: r.item.owner, after: r.seq })
   const told = r.notice !== null && r.item.notice === r.notice
-  const text = told
-    ? [
-        summary,
-        'This session hears here when it lands or needs you: the queue posts its news into it as a message, so no watch command is needed. The watch command still works:',
-        watch,
-      ].join('\n')
-    : [summary, `To hear in this session when it needs you or lands, run in the background (it exits with the message; run it again after):`, watch].join('\n')
-  return answer(text, { queued: true, owner: r.item.owner, author: r.item.author ?? null, watch, seq: r.seq, told, ...extra })
+  const how = told ? 'This session hears here when it lands or needs you: the queue posts its news into it as a message.' : 'This Centralu cannot post messages into this session: follow it with merge_queue.'
+  return answer(`${summary}\n${how}`, { queued: true, owner: r.item.owner, author: r.item.author ?? null, told, ...extra })
 }
 
 const refused = (text, extra = {}, lines = []) => asError(linesAnswer(`Not integrated: ${text}`, [['because', 'The files that put it there:', lines]], { integrated: false, ...extra }))
@@ -360,22 +335,10 @@ async function integrateWrites({ repo, name, defaultBranch, title, sections, ver
   return queuedAnswer(moved ? `${summary}\n${moved}` : summary, r, { integrated: true, pr: number, url, opened, tier: j.tier, line: j.line })
 }
 
-function unackedView(owner = null) {
-  return unacked(readQueue(dataDir()), owner).map(({ seq, at, owner: o, kind, pr, text }) => ({ seq, at, owner: o, kind, pr, text }))
-}
-
-async function mergeQueue({ all = false, owner }) {
+async function mergeQueue({ all = false }) {
   if (STEP_ON_READ) await serverDriver?.step()
   const q = readQueue(dataDir())
   const v = queueView(q, { all })
-  const who = owner?.trim() || null
-  const waiting = unackedView(who)
-  const owners = [...new Set(waiting.map((e) => e.owner))]
-  const head = !waiting.length
-    ? []
-    : who
-      ? [`${plural(waiting.length, 'message')} not acknowledged by ${who}; act on each, then ack({ owner, seqs }) (or upTo: ${waiting.at(-1).seq}):`, ...waiting.map((e) => `#${e.seq} ${e.text}`)]
-      : [`${plural(waiting.length, 'message')} not acknowledged, for ${owners.map((o) => `${o} (${waiting.filter((e) => e.owner === o).length})`).join(', ')}; merge_queue({ owner }) lists them.`]
   const hold = q.runnerHold ?? null
   const holdLines = hold ? [`New batches are held: ${hold.why}${hold.expired ? ' (held longer than the limit, so they are formed anyway)' : ''}, since ${hold.since.slice(11, 16)} UTC.`] : []
   const guard = guardStatus(dataDir())
@@ -394,17 +357,7 @@ async function mergeQueue({ all = false, owner }) {
     ...(guard ? { guard: { state: guard.state, why: guard.why, drive: guard.role } } : {}),
     ...(hold ? { runnerHold: hold } : {}),
   }
-  return linesAnswer(v.summary, [['unacked', '', head], ['items', '', v.lines], ['guard', '', guard ? [guard.text] : []], ['code', '', codeLines], ['hold', '', holdLines]], { unacked: waiting, ...(all ? full : {}) })
-}
-
-async function ack({ owner, seqs = [], upTo }) {
-  const who = owner.trim()
-  if (!who) return asError(answer('Nothing acknowledged: give the owner you queued with.', { acked: 0 }))
-  if (!seqs.length && upTo === undefined) return asError(answer('Nothing acknowledged: give seqs, or upTo.', { acked: 0 }))
-  const at = new Date(clock()).toISOString()
-  const n = updateQueue(dataDir(), (q) => acknowledge(q, who, { seqs, upTo: upTo ?? null, at }))
-  const left = unackedView(who).length
-  return answer(`Acknowledged ${plural(n, 'message')} for ${who}; ${left} still not acknowledged.`, { acked: n, left })
+  return linesAnswer(v.summary, [['items', '', v.lines], ['guard', '', guard ? [guard.text] : []], ['code', '', codeLines], ['hold', '', holdLines]], all ? full : {})
 }
 
 async function unqueue({ pr }) {
@@ -427,7 +380,7 @@ export const tools = {
       inputSchema: z.object({
         pr: itemRef.describe(`The pull request to land (a stack's top): ${REF_HELP}`),
         lowers: z.array(itemRef).max(20).optional().describe('The PRs under it in a stack, landing with it; they are closed as landed and their branches deleted'),
-        owner: z.string().max(80).optional().describe("Your session's name, so messages and the watch command are yours; default a new id"),
+        owner: z.string().max(80).optional().describe("Your session's name, shown on the item; default a new id"),
         author: z
           .string()
           .max(80)
@@ -470,27 +423,10 @@ export const tools = {
         'The merge queue (queue_merge) in short: the running batch, each item waiting, in CI or needing attention (and why), who drives it, the main guard, and how far its own code is behind main. Instead of gh pr list / gh run list to follow merges.',
       inputSchema: z.object({
         all: z.boolean().optional().describe('Everything: also what finished in the last day, the batches, the latest messages and every field'),
-        owner: z.string().max(80).optional().describe("Yours: list first the messages needing attention to you that you have not acknowledged (ack them with ack)"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     handler: answering(mergeQueue),
-  },
-
-  ack: {
-    config: {
-      title: 'Acknowledge merge queue messages',
-      description:
-        "Acknowledge the merge queue's messages that need attention, to you, once handled: by seq, or every one up to a seq. Until then merge_queue lists them first, the watch command without --after replays them, and each is posted into your session again once, 30 minutes after it was. Landings and other news need no ack.",
-      inputSchema: z.object({
-        owner: z.string().max(80).describe('The owner the messages are for: the name you queued with (not blank)'),
-        seqs: z.array(z.number().int()).max(200).optional().describe('The messages to acknowledge, by seq'),
-        upTo: z.number().int().optional().describe('Acknowledge every one of your messages up to this seq'),
-      }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      _meta: { ui: { visibility: ['model'] } },
-    },
-    handler: answering(serially(ack)),
   },
 
   unqueue: {

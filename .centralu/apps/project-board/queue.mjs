@@ -1,6 +1,5 @@
 import { canMerge, endedUnpassed, unpassedRow, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
 import { CAUSE_TEXT, onFlakyList, RERUN_STUCK_MS } from './run-failure.mjs'
-import { isAcked } from './notice-acks.mjs'
 import { namesRepo, numberKey, sameRepo, short } from './util.mjs'
 
 export const ACTIVE = new Set(['waiting', 'ci', 'attention'])
@@ -29,7 +28,7 @@ const MAX_DONE = 40
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
 const MERGEABLE_STATES = new Set(['CLEAN'])
 
-export const emptyQueue = () => ({ version: 1, seq: 0, acksFrom: 0, pause: null, items: [], events: [], batches: [], batchSeq: 0 })
+export const emptyQueue = () => ({ version: 1, seq: 0, pause: null, items: [], events: [], batches: [], batchSeq: 0 })
 export const BATCH_ACTIVE = new Set(['building', 'ci', 'landing'])
 
 export function normalize(q) {
@@ -37,13 +36,12 @@ export function normalize(q) {
   if (!q || typeof q !== 'object') return base
   const batches = Array.isArray(q.batches) ? q.batches.filter((b) => b && Number.isInteger(b.id) && namesRepo(b.repo) && Array.isArray(b.members)).map((b) => ({ steps: [], cancelled: [], reruns: {}, landed: 0, ...b })) : []
   const running = new Set(batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => b.id))
-  const { batchOff: _batchOff, ...kept } = q
+  const { batchOff: _batchOff, acksFrom: _acksFrom, ...kept } = q
   if (kept.guard) delete kept.guard.unfinished
   return {
     ...base,
     ...kept,
     seq: Number.isFinite(q.seq) ? q.seq : 0,
-    acksFrom: Number.isInteger(q.acksFrom) ? q.acksFrom : Number.isFinite(q.seq) ? q.seq : 0,
     batchSeq: Number.isInteger(q.batchSeq) ? q.batchSeq : Math.max(0, ...batches.map((b) => b.id)),
     batches,
     items: Array.isArray(q.items)
@@ -474,16 +472,6 @@ export function errorReason(n, count, message) {
 }
 
 export const noticeKey = (reason, head) => `${reason.kind}:${head ?? ''}:${reason.job?.id ?? reason.job?.name ?? ''}`
-
-export function watchState(q, { owner = null, after }) {
-  const mine = (x) => !owner || x.owner === owner
-  const news = q.events.filter((e) => e.seq > after && e.notify && !isAcked(e) && mine(e))
-  const left = q.items.filter((i) => ACTIVE.has(i.state) && mine(i))
-  const owned = new Set(q.items.filter(mine).map((i) => i.pr))
-  const batchPending = (q.batches ?? []).some((b) => BATCH_ACTIVE.has(b.state) && b.members.some((m) => !owner || owned.has(m.pr)))
-  const done = left.length ? news.length > 0 : !batchPending
-  return { news, left, batchPending, done }
-}
 
 export function attentionText(item, reason, ref = refIn(item.repo)) {
   const title = item.title ? ` (${item.title})` : ''

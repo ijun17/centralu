@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { fakeBrokerHost } from '../packages/agent-host/src/miniapps/runtime/test-helpers.js'
 import { SLOW } from './test-timing.js'
-import { decideBefore, decideBehind, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideBehind, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 import { evaluateChecks, failureText } from '../.centralu/apps/project-board/ci.mjs'
 import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
@@ -667,20 +667,6 @@ describe('what the merge queue decides for a batch (#962)', () => {
       [901, 902],
       [903, 904],
     ])
-  })
-
-  it('lets the watch command say "Nothing left queued" only once a batch with its pull requests has finished', () => {
-    const q = queueOf(waitingItem(1, A, 'queued', { owner: 'me', state: 'merged' }), waitingItem(2, B, 'queued', { owner: 'other' }))
-    q.events = [{ seq: 5, notify: true, owner: 'me', kind: 'merged', text: 'merged #1' }]
-    q.seq = 5
-    const b = formBatch(q, [q.items[0]], { at: 'x', ref })
-    b.state = 'landing'
-    expect(watchState(q, { owner: 'me', after: 0 })).toMatchObject({ batchPending: true, done: false })
-    b.state = 'done'
-    expect(watchState(q, { owner: 'me', after: 0 })).toMatchObject({ batchPending: false, done: true, news: [{ text: 'merged #1' }] })
-    b.state = 'landing'
-    expect(watchState(q, { owner: null, after: 0 })).toMatchObject({ done: true })
-    expect(watchState(q, { owner: 'other', after: 0 })).toMatchObject({ news: [], done: false })
   })
 
   it('lands a member only while main has the tree the batch had before it, in order, and on its own head', () => {
@@ -1357,13 +1343,12 @@ describe('the merge queue posts its news into the session that queued (#1161 ite
     return told
   }
 
-  it('a landing reaches the queuing session as a message, once, with no watch command; the answer says so', async () => {
+  it('a landing reaches the queuing session as a message, once; the answer says so', async () => {
     runtime(ghState())
     const told = telling()
     const q = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(q.data.told).toBe(true)
     expect(q.text).toContain('the queue posts its news into it as a message')
-    expect(q.data.watch).toContain('merge-queue.mjs')
     await until((x) => stateOf(x) === 'merged', 'the merge')
     await until(() => told.length > 0, 'the notice')
     await polls(6)
@@ -1382,10 +1367,10 @@ describe('the merge queue posts its news into the session that queued (#1161 ite
     await morePolls()
     expect(told).toHaveLength(1)
     expect(told[0]!.sessionId).toBe('s1')
-    expect(told[0]!.text).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: cancelled\. .* Or take it out with unqueue\.\nAck it with the board app's ack tool once handled/)
+    expect(told[0]!.text).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: cancelled\. .* Or take it out with unqueue\.$/)
   })
 
-  it('a session that is gone is given up on after a few tries, not tried forever; the event stays for a watch command', async () => {
+  it('a session that is gone is given up on after a few tries, not tried forever', async () => {
     runtime(ghState(), { PROJECT_BOARD_QUEUE_TELL_RETRY_MS: '1' })
     const told = telling(() => 'that session is gone')
     await call('queue_merge', { pr: 77, owner: 'tester' })
@@ -1433,8 +1418,6 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const q = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(q.isError).toBe(false)
     expect(q.data.owner).toBe('tester')
-    expect(q.data.watch).toContain('merge-queue.mjs')
-    expect(q.data.watch).toContain('--owner tester')
     await until((x) => stateOf(x) === 'merged', 'the merge')
     const merges = writes().filter((w) => w[0] === 'merge')
     expect(merges).toHaveLength(1)
@@ -1761,7 +1744,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(all.data.items).toHaveLength(3)
   })
 
-  it('keeps the first owner when the PR is queued again without one, so its watch command still hears about it', async () => {
+  it('keeps the first owner when the PR is queued again without one', async () => {
     runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' }) } }))
     const first = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(first.data.owner).toBe('tester')

@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +14,6 @@ import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table
 useWarmProcessTable()
 
 export const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
-export const WATCH = join(REPO_ROOT, '.centralu/apps/project-board/bin/merge-queue.mjs')
 export const R = 'ijun17/centralu'
 export const SHA = 'c0ffee0000000000000000000000000000000000'
 export const SHA2 = 'beef000000000000000000000000000000000000'
@@ -429,7 +428,7 @@ export function filesNamed(dir: string, name: string): string[] {
 }
 export const queueFile = () => filesNamed(join(root, 'data'), 'merge-queue.json')[0]!
 export const queueOnDisk = () => JSON.parse(readFileSync(queueFile(), 'utf8'))
-export const notices = () => (queueOnDisk().events as { kind: string; notify: boolean; text: string; told?: boolean | 'failed'; repostedAt?: string; reposted?: 'failed' }[]).filter((e) => e.notify)
+export const notices = () => (queueOnDisk().events as { kind: string; notify: boolean; text: string; told?: boolean | 'failed' }[]).filter((e) => e.notify)
 
 export async function pollUntil<T>(step: () => Promise<T>, ok: (q: T) => boolean, what: string, most = 400, testEnds = Infinity): Promise<T> {
   for (let n = 0; ; n++) {
@@ -479,20 +478,6 @@ export const batchState = (patch: Gh = {}) =>
 export const batchesOnDisk = () => (queueOnDisk().batches ?? []) as any[]
 export const batchEvents = () => (queueOnDisk().events as { kind: string; text: string }[]).filter((e) => e.kind === 'batch').map((e) => e.text)
 export const short2 = (w: any[]) => w.slice(0, 2).join(' ')
-
-export function watch(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [WATCH, ...args], {
-      env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_STATUSES }),
-    })
-    let out = ''
-    let err = ''
-    child.stdout.on('data', (d) => (out += d))
-    child.stderr.on('data', (d) => (err += d))
-    const t = setTimeout(() => (child.kill(), reject(new Error(`watch did not end: ${out} ${err}`))), 30_000 * SLOW)
-    child.on('close', (code) => (clearTimeout(t), resolve({ code, out, err })))
-  })
-}
 
 export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>) {
   const dir = join(root, 'data', 'app-data', 'p1', 'project-board')

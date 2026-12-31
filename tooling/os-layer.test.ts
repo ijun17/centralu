@@ -209,7 +209,7 @@ describe('the allowlist', () => {
       expect.stringContaining("the app's clock"),
       expect.stringContaining("the app's clock"),
     ])
-    expect(await lint('.centralu/apps/project-board/bin/merge-queue.mjs', code)).toHaveLength(3)
+    expect(await lint('.centralu/apps/project-board/bin/wait-checks.mjs', code)).toHaveLength(3)
     for (const alias of ['const D = Date\nexport const a = D.now()\n', 'const { now } = Date\nexport const a = now()\n', 'export const a = globalThis.Date.now()\n', 'let D\nD = Date\nexport const a = D.now()\n']) {
       expect((await lint('.centralu/apps/project-board/queue.mjs', alias)).length, alias).toBeGreaterThan(0)
     }

@@ -67,6 +67,3 @@ export const short = (sha) => (sha ? String(sha).slice(0, 7) : '?')
 export const span = (ms) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 export const listSome = (xs, max) => `${xs.slice(0, max).join(', ')}${xs.length > max ? ` and ${xs.length - max} more` : ''}`
-
-export const shellQuote = (s) =>
-  /^[\w./:@-]+$/.test(String(s)) ? String(s) : process.platform === 'win32' ? `"${s}"` : `"${String(s).replace(/(["\\$`])/g, '\\$1')}"`

@@ -8,7 +8,7 @@ import { g, GIT_ENV, gitAsT, githubStandIn } from './git-fixture.test-helpers.js
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
 import { actOnRed } from '../.centralu/apps/project-board/main-report.mjs'
-import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, short2, watch, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, R, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, short2, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('agents find the board tool for the gh command they would type', { timeout: 60_000 * SLOW }, () => {
   it('names the gh command each tool replaces in its description, and help lists only tools that exist, the same text every time', async () => {
@@ -36,52 +36,6 @@ describe('agents find the board tool for the gh command they would type', { time
     expect([...named].filter((n) => !names.has(n))).toEqual([])
     for (const n of ['queue_merge', 'rebase_stack', 'ci_status', 'read_failed_job', 'open_pr', 'comment', 'file_issue', 'release']) expect(named.has(n), n).toBe(true)
     expect(first.text).toContain('hand it over with integrate')
-  })
-})
-
-describe('the watch command: the queuing session hears about its items', { timeout: 60_000 * SLOW }, () => {
-  it('drives the queue while the app is stopped, and exits 3 with the attention message for its owner only', async () => {
-    runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY' }), '78': ghPr(78, { mergeStateStatus: 'DIRTY' }) } }), IDLE_SERVER)
-    const mine = await call('queue_merge', { pr: 77, owner: 'tester' })
-    await call('queue_merge', { pr: 78, owner: 'someone else' })
-    await rt!.dispose({ awaitTree: true })
-    forgetApp()
-    const dir = queueFile().replace(/[\\/]merge-queue\.json$/, '')
-    expect(mine.data.watch).toContain(dir.includes(' ') ? `"${dir}"` : dir)
-    const r = await watch(['watch', '--data', dir, '--owner', 'tester', '--after', String(mine.data.seq)])
-    expect(r.code).toBe(3)
-    const lines = r.out.trim().split('\n')
-    expect(lines[0]).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: conflict\./)
-    expect(r.out).not.toContain('#78')
-    expect(lines[1]).toMatch(/^Ack it with the board app's ack tool once handled: ack\(\{ owner: "tester", seqs: \[\d+\] \}\)/)
-    expect(lines[2]).toBe('1 still queued for tester. To hear about them, run again in the background:')
-    expect(lines[3]).toMatch(/merge-queue\.mjs"? watch --data "?.+"? --owner tester --after \d+$/)
-    expect(filesNamed(dir, 'merge-queue.lease.json')).toEqual([])
-  })
-
-  it('exits 0 with the merge, and 6 when nothing happens before its deadline', async () => {
-    runtime(ghState(), IDLE_SERVER)
-    const q = await call('queue_merge', { pr: 77, owner: 'tester' })
-    await rt!.dispose({ awaitTree: true })
-    forgetApp()
-    const dir = queueFile().replace(/[\\/]merge-queue\.json$/, '')
-    const r = await watch(['watch', '--data', dir, '--owner', 'tester', '--after', String(q.data.seq)])
-    expect(r.code).toBe(0)
-    expect(r.out).toContain('Merge queue: merged #77')
-    expect(r.out).toContain('Nothing left queued.')
-    expect(writes().filter((w) => w[0] === 'merge')).toHaveLength(1)
-    expect(writes().filter((w) => w[0] === 'merge')[0]![2]).toEqual(expect.arrayContaining(['--match-head-commit', SHA]))
-
-    patchGh((s) => (s.prs['78'] = ghPr(78)))
-    patchGh((s) => (s.checks[SHA] = [ghCheck('verify', null, 11)]))
-    runtime(undefined, IDLE_SERVER)
-    const p = await call('queue_merge', { pr: 78, owner: 'tester' })
-    await rt!.dispose({ awaitTree: true })
-    forgetApp()
-    const quiet = await watch(['watch', '--data', dir, '--owner', 'tester', '--after', String(p.data.seq), '--minutes', '0.01'])
-    expect(quiet.code).toBe(6)
-    expect(quiet.out).toContain('No news in 0.01 minutes.')
-    expect((await watch(['watch'])).code).toBe(2)
   })
 })
 
