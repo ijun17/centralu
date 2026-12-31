@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { chainRoot } from '@cc/protocol/client'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { INBOX_HOLDS } from '../../store/names.js'
@@ -61,7 +60,7 @@ export function InboxRows({
       {feed.length > 0 && (
         <FoldedGroup label="All mail" count={chains.length} unread={chains.filter((c) => c.unread).length} open={everythingOpen} onToggle={onToggleEverything} testId="inbox-everything">
           {chains.map((c) => (
-            <MailRow key={chainRoot(c.latest)} chain={c} />
+            <MailRow key={c.latest.rootId} chain={c} />
           ))}
           {mail?.older && (
             <li className="text-center">

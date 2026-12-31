@@ -76,17 +76,11 @@ export class MailPerson {
 
   read(id: string): MailOpened {
     const m = this.kept(id)
-    const answered = m.replyTo === null ? undefined : this.records.messages.message(m.replyTo)
     const chainOf = this.chains()
     const item = this.items(chainOf)
     const chain = chainOf(m)
     this.readBy(...chain.map((c) => c.id))
-    return {
-      mail: item(m),
-      answers: answered ? item(answered) : null,
-      replies: this.records.messages.repliesTo(m.id).map(item),
-      chain: chain.map(item),
-    }
+    return { mail: item(m), chain: chain.map(item) }
   }
 
   async answer(id: string, text: string, choice?: number): Promise<{ id: string }> {

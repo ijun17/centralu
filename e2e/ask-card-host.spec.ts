@@ -54,9 +54,8 @@ test('a written answer in the reply box reaches the session as the answer to tha
     await expect(page.getByTestId(`mail-waiting-${QUESTION}`)).toHaveCount(0)
 
     const { result } = await hostCall(port, 'mail.read', { id: QUESTION })
-    const view = result as { mail: { needsReply: boolean; answered: boolean }; replies: { body: string; replyTo: string | null; sender: { kind: string }; choice: { n: number } | null }[] }
-    expect(view.replies).toMatchObject([{ body: 'Both, in one line each', replyTo: QUESTION, sender: { kind: 'person' } }])
-    expect(view.replies[0]?.choice).toBeNull()
+    const view = result as { mail: { needsReply: boolean; answered: boolean }; chain: { body: string; replyTo: string | null; sender: { kind: string }; choice: { n: number } | null }[] }
+    expect(view.chain).toMatchObject([{ replyTo: null }, { body: 'Both, in one line each', replyTo: QUESTION, sender: { kind: 'person' }, choice: null }])
     expect(view.mail).toMatchObject({ needsReply: false, answered: true })
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)
   } finally {

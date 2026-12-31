@@ -1,4 +1,4 @@
-import { chainRoot, closingFiles, plainLine } from '@cc/protocol/client'
+import { closingFiles, plainLine } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
@@ -20,7 +20,7 @@ type WaitingRowProps = { row: InboxRow; active: boolean; leaving: boolean; onSho
 export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
   const m = chain.latest
-  const id = chainRoot(m)
+  const id = m.rootId
   const byPerson = m.sender.kind === 'person'
   const latest = plainLine(byPerson ? closingFiles(m).text : m.body, MAIL_ROW_MAX)
   const saysLatest = m.chainFirst !== undefined && chain.size > 1

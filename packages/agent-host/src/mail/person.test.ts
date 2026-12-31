@@ -98,7 +98,7 @@ describe('the Inbox', () => {
 })
 
 describe('a mail opened', () => {
-  it('shows the mail it answers and its replies, oldest first, and its whole chain, which is read for the person, as every window hears once (#2817)', () => {
+  it('shows its whole chain, oldest first, which is read for the person, as every window hears once (#2817)', () => {
     const w = ready()
     const asked = w.send(PERSON, A, 'Port the lexer.')
     w.clock.t += 10
@@ -107,9 +107,8 @@ describe('a mail opened', () => {
     const later = w.mail.reply(A, { mailId: asked, kind: 'note', text: 'Tests pass too.' }).message.id
     w.news.length = 0
     const opened = w.person.read(report)
-    expect(opened.answers?.id).toBe(asked)
     expect(opened.mail).toMatchObject({ id: report, unread: false })
-    expect(w.person.read(asked).replies.map((r) => r.id)).toEqual([report, later])
+    expect(w.person.read(asked).chain.map((r) => r.id)).toEqual([asked, report, later])
     expect(w.news).toEqual([{ type: 'mail_changed', toPerson: true }])
     expect(opened.chain.map((m) => m.id)).toEqual([asked, report, later])
     expect(w.person.inbox().feed.find((m) => m.id === later)).toMatchObject({ unread: false, rootId: asked, chainSize: 3 })
@@ -252,7 +251,7 @@ describe("the person's reply", () => {
     expect(w.store.mailbox.messages.repliesTo(asked)).toEqual([])
     expect(w.person.inbox().waiting.map((m) => m.id)).toEqual([asked])
     const { id } = await w.person.answer(asked, 'dev', 2)
-    expect(w.person.read(asked).replies).toMatchObject([{ id, choice: { n: 2, text: 'dev' } }])
+    expect(w.person.read(asked).chain.at(-1)).toMatchObject({ id, choice: { n: 2, text: 'dev' } })
   })
 
   it('a choice picked in a second window after the mail was answered or closed says so to the person, in no word meant for agents (#3021)', async () => {

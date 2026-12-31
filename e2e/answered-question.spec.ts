@@ -7,7 +7,7 @@ const answered = async (page: Page, sid: string): Promise<{ ask: string; answer:
   const answer = await page.evaluate(async (id) => {
     const { mail } = (window as any).__mock
     await mail.answer({ id, text: 'a hotfix' })
-    return (await mail.read({ id })).replies[0].id as string
+    return (await mail.read({ id })).chain.at(-1).id as string
   }, ask)
   return { ask, answer }
 }

@@ -1,5 +1,5 @@
 import { takesDone, type InboxItem } from '@cc/core'
-import { chainRoot, needsAnswer, type MailItem, type MailOpened } from '@cc/protocol/client'
+import { needsAnswer, type MailItem, type MailOpened } from '@cc/protocol/client'
 import { inFlightKey } from '../../store/sessions/answers.js'
 import { inboxLine } from '../../store/inboxLine.js'
 
@@ -18,6 +18,7 @@ const mailAbout = (it: InboxItem, now: number): MailItem => ({
   unread: true,
   needsReply: false,
   answered: false,
+  rootId: it.id,
   chainSize: 1,
 })
 
@@ -60,16 +61,15 @@ export type ChainRow = { latest: MailItem; size: number; unread: boolean; waits:
 
 export function mailChains(feed: readonly MailItem[], waiting: readonly MailItem[] = []): ChainRow[] {
   const waits = new Map<string, MailItem>()
-  for (const w of waiting) if (!waits.has(chainRoot(w))) waits.set(chainRoot(w), w)
+  for (const w of waiting) if (!waits.has(w.rootId)) waits.set(w.rootId, w)
   const rows = new Map<string, ChainRow & { loaded: number }>()
   for (const m of feed) {
-    const root = chainRoot(m)
-    const row = rows.get(root) ?? { latest: m, size: 0, unread: false, waits: waits.get(root) ?? null, loaded: 0 }
+    const row = rows.get(m.rootId) ?? { latest: m, size: 0, unread: false, waits: waits.get(m.rootId) ?? null, loaded: 0 }
     row.loaded += 1
     row.size = Math.max(row.size, m.chainSize, row.loaded)
     row.unread ||= m.unread
     if (row.waits === null && m.needsReply && m.to.kind === 'person') row.waits = m
-    rows.set(root, row)
+    rows.set(m.rootId, row)
   }
   return [...rows.values()].map(({ loaded: _loaded, ...row }) => row)
 }
@@ -80,7 +80,7 @@ export const openedLeft = (openedId: string | undefined, fromList: string | null
   openedId !== undefined && openedId === fromList && rowOfMail(rows, openedId) < 0
 
 export function paneShows(opened: MailOpened | null, row: InboxRow | undefined): PaneShows | null {
-  if (opened) return { mail: opened.mail, thread: opened.chain.length > 0 ? opened.chain : [opened.mail, ...opened.replies] }
+  if (opened) return { mail: opened.mail, thread: opened.chain }
   return row ? { ...row, thread: [row.mail] } : null
 }
 

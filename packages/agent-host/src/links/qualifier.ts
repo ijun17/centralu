@@ -227,8 +227,7 @@ export class Qualifier {
 
   mailOpened(v: unknown): unknown {
     if (!isObj(v)) return v
-    const list = (x: unknown) => (Array.isArray(x) ? x.map((m) => this.mailItem(m)) : x)
-    return { ...v, mail: this.mailItem(v.mail), answers: this.mailItem(v.answers), replies: list(v.replies), chain: list(v.chain) }
+    return { ...v, mail: this.mailItem(v.mail), chain: Array.isArray(v.chain) ? v.chain.map((m) => this.mailItem(m)) : v.chain }
   }
 
   mailPeeked(v: unknown): unknown {

@@ -1,10 +1,9 @@
-import { chainRoot } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { mailRefused } from './mailPeeks.js'
 import type { AppState, StoreGet } from './state.js'
 
 const showsChain = ({ mail, mailOpen }: AppState, chain: string) =>
-  [...(mail?.feed ?? []), ...(mail?.waiting ?? []), ...(mailOpen ? [mailOpen.mail] : [])].some((m) => chainRoot(m) === chain)
+  [...(mail?.feed ?? []), ...(mail?.waiting ?? []), ...(mailOpen ? [mailOpen.mail] : [])].some((m) => m.rootId === chain)
 
 async function readShown(platform: Platform, shown: number): Promise<NonNullable<AppState['mail']>> {
   let read = await platform.mail.inbox()
