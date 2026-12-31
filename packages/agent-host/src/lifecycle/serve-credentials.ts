@@ -31,7 +31,6 @@ export type KeyCredential = {
   label: string
   publicKey: string
   created?: number
-  replaced?: boolean
 }
 
 export type FullCredential = {
@@ -113,7 +112,7 @@ function readKeyEntries(raw: unknown, full: readonly { id: string }[]): KeyCrede
     const f = asObj(e)
     if (!isKeyEntry(f) || verifierIds.has(f.id)) return []
     const created = typeof f.created === 'number' && Number.isFinite(f.created) ? f.created : 0
-    return [{ id: f.id, label: f.label, publicKey: f.publicKey, created, replaced: f.replaced === true }]
+    return [{ id: f.id, label: f.label, publicKey: f.publicKey, created }]
   })
 }
 
@@ -128,7 +127,7 @@ export class UsedCredentials {
 
   saw(c: FullCredential | KeyCredential): UsedRecord | null {
     if ('verifier' in c && c.via === 'handover') return null
-    const rec: UsedRecord = { id: c.id, ...secretOf(c), label: c.label, created: c.created ?? 0, replaced: c.replaced === true }
+    const rec: UsedRecord = { id: c.id, ...secretOf(c), label: c.label, created: c.created ?? 0, replaced: 'verifier' in c && c.replaced === true }
     const key = keyOf(rec)
     if (this.used.has(key)) return null
     this.used.set(key, { ...rec, seq: ++this.seq, rank: ++this.rank })
@@ -255,7 +254,7 @@ export function parseUsedRecords(text: string): UsedRecord[] {
     if (f.v !== 1) return []
     const created = typeof f.created === 'number' && Number.isFinite(f.created) ? f.created : 0
     const goneAt = typeof f.goneAt === 'number' && Number.isFinite(f.goneAt) && f.goneAt > 0 ? f.goneAt : undefined
-    const rest = { created, replaced: f.replaced === true, ...(goneAt !== undefined ? { goneAt } : {}) }
+    const rest = { created, replaced: f.verifier !== undefined && f.replaced === true, ...(goneAt !== undefined ? { goneAt } : {}) }
     if (f.verifier !== undefined && f.publicKey === undefined) return isListedEntry(f) ? [{ id: f.id, verifier: f.verifier, label: f.label, ...rest }] : []
     if (f.publicKey !== undefined && f.verifier === undefined) return isKeyEntry(f) ? [{ id: f.id, publicKey: f.publicKey, label: f.label, ...rest }] : []
     return []
@@ -305,7 +304,7 @@ function readListing(path: string, read: (p: string) => string): (ListedCredenti
     const created = typeof f.created === 'number' && Number.isFinite(f.created) ? f.created : 0
     return [{ id: f.id, label: f.label, created, replaced: f.replaced === true, verifier: f.verifier }]
   })
-  const keys = readKeyEntries(o.keys, full).map((k) => ({ id: k.id, label: k.label, created: k.created ?? 0, replaced: k.replaced === true, publicKey: k.publicKey }))
+  const keys = readKeyEntries(o.keys, full).map((k) => ({ id: k.id, label: k.label, created: k.created ?? 0, replaced: false, publicKey: k.publicKey }))
   return [...full, ...keys]
 }
 

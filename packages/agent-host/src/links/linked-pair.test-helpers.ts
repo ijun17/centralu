@@ -7,12 +7,12 @@ import { Links } from '../machines/machines.test-helpers.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Router } from './router.js'
-import { DirectTunnel, type ConnectionLine } from './tunnel.js'
+import type { ConnectionLine } from './tunnel.js'
 import { type FullCredential, type ListedCredential, type CredentialsReport, type CredentialsRead } from '../lifecycle/serve-credentials.js'
 import { storeMirror, storeProjectDeletes, storeRegistry, storeSessionMarks } from './stored.js'
 import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
-import { TOKEN, cleanups, folder, lineFor as worldLine, seedSession } from './links-world.test-helpers.js'
+import { TOKEN, cleanups, directTunnel, folder, takesHubKey, lineFor as worldLine, seedSession } from './links-world.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
 import { mailPeers, mailReverse } from '../mail/mail.test-helpers.js'
@@ -29,7 +29,7 @@ type OnRpc = HostServerOptions['onRpc']
 
 export function machineServer(onRpc: OnRpc, o: { port?: number; version?: string } & Partial<HostServerOptions> = {}): HostServer {
   const { version = APP_VERSION, port = 0, ...rest } = o
-  return new HostServer({ rights: METHOD_RIGHTS, port, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version }, ...rest })
+  return new HostServer({ rights: METHOD_RIGHTS, port, token: TOKEN, fullCredentials: () => takesHubKey(), onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version }, ...rest })
 }
 
 export function withMachine(store: Store, over: Partial<Omit<MachineRecord, 'slot'>> = {}): Store {
@@ -216,7 +216,7 @@ export async function hubHost(line: () => ConnectionLine, store = new Store(), a
         onOfferAnswered: () => across.changed(),
       }
     : {}
-  const { links, port } = await link({ tunnelFor: () => new DirectTunnel(line), ...reverse, ...extra }, { version: RELEASE })
+  const { links, port } = await link({ tunnelFor: () => directTunnel(line), ...reverse, ...extra }, { version: RELEASE })
   across?.linkUp(mailPeers({ selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   links.start()
   return { server, mgr, links, store, port, mail, adapters }

@@ -1,7 +1,8 @@
 import WebSocket from 'ws'
 import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, callBudgetMs, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
-import { CREDENTIAL_FILE_UNREADABLE, proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
-import { verifierOf } from '../lifecycle/serve-credentials.js'
+import { CREDENTIAL_FILE_UNREADABLE, proofNonce } from '../transport/host-proof.js'
+import { LINK_AUTH_MARKER } from '../transport/link-keys.js'
+import { answerHostProof, type LinkAuth } from '../transport/link-proof.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { asObj, str, tryParseJson } from '../kernel/json-value.js'
 import { EventCursor, PendingRequests } from '@cc/common'
@@ -23,7 +24,7 @@ export type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: Protoco
 
 export type RemoteClientOptions = {
   url: string
-  token: string
+  auth: LinkAuth
   WebSocketImpl?: typeof WebSocket
   handshakeTimeoutMs?: number
   callTimeoutMs?: number
@@ -31,7 +32,6 @@ export type RemoteClientOptions = {
   redials?: number
   stableMs?: number
   protocolVersion?: number
-  credential?: string
 }
 
 export type RemoteClientEvents = {
@@ -45,12 +45,6 @@ export type RemoteClientEvents = {
 }
 
 export const MAX_INCOMING_CALLS = 16
-
-export const linkAuth = (e: { url: string; token: string; line: { credential?: string } }): Pick<RemoteClientOptions, 'url' | 'token' | 'credential'> => ({
-  url: e.url,
-  token: e.token,
-  ...(e.line.credential ? { credential: e.line.credential } : {}),
-})
 
 const DEFAULT_CALL_TIMEOUT_MS = 200_000
 
@@ -95,7 +89,7 @@ export class RemoteClient {
     ws.on('open', () => {
       if (this.ws !== ws) return
       this.proving = proofNonce()
-      ws.send(JSON.stringify({ kind: 'prove', nonce: this.proving, ...(this.opts.credential ? { credential: this.opts.credential } : {}) }))
+      ws.send(JSON.stringify({ kind: 'prove', nonce: this.proving, key: this.opts.auth.keyId }))
     })
     ws.on('message', (data) => {
       if (this.ws !== ws) return
@@ -106,7 +100,7 @@ export class RemoteClient {
       if (this.ws !== ws) return
       const proving = this.proving !== null
       this.proving = null
-      if (proving && (code !== 4001 || String(reason) !== CREDENTIAL_FILE_UNREADABLE)) return this.lost(ws, `the forward's port closed before the host proved it holds the token (${code})`)
+      if (proving && (code !== 4001 || String(reason) !== CREDENTIAL_FILE_UNREADABLE)) return this.lost(ws, `the forward's port closed before the host proved itself (${code})`)
       this.onClose(ws, code, reason)
     })
     ws.on('error', () => {})
@@ -120,17 +114,18 @@ export class RemoteClient {
     const nonce = this.proving!
     this.proving = null
     const f = asObj(tryParseJson(raw))
-    const proven = this.opts.credential ? provesCredential(verifierOf(this.opts.token), nonce, f.mac) : provesToken(this.opts.token, nonce, f.mac)
-    if (f?.kind === 'proof' && f.nonce === nonce && proven) return this.sendHello(ws)
+    const auth = f.kind === 'proof' && f.nonce === nonce ? answerHostProof(this.opts.auth, nonce, f) : null
+    if (auth) return this.sendHello(ws, auth)
     const reason = "the forward's port answered without proving it is the machine's host"
     this.lost(ws, reason, reason, 'unproven')
   }
 
-  private sendHello(ws: WebSocket): void {
+  private sendHello(ws: WebSocket, auth: { key: string; sig: string }): void {
     ws.send(
       JSON.stringify({
         kind: 'hello',
-        token: this.opts.token,
+        token: LINK_AUTH_MARKER,
+        auth,
         protocolVersion: this.opts.protocolVersion ?? PROTOCOL_VERSION,
         shows: [SHOWS_MINIAPP_NAMES],
         ...this.cursor.resumeFrom(),
@@ -152,9 +147,9 @@ export class RemoteClient {
     this.lost(ws, `closed (${code})`, code === 1006 ? 'closed (1006) with no close frame: this side noticed first, the connection was lost' : `the machine's host closed it first: ${code}${text ? ` ${text}` : ''}`)
   }
 
-  updateEndpoint(auth: Pick<RemoteClientOptions, 'url' | 'token' | 'credential'>): void {
-    const sameHost = this.opts.url === auth.url
-    this.opts = { ...this.opts, url: auth.url, token: auth.token, credential: auth.credential }
+  updateEndpoint(url: string, auth: LinkAuth): void {
+    const sameHost = this.opts.url === url
+    this.opts = { ...this.opts, url, auth }
     if (!sameHost) {
       this.cursor.forget()
     }
@@ -171,8 +166,8 @@ export class RemoteClient {
     this.connect()
   }
 
-  get credential(): string | undefined {
-    return this.opts.credential
+  get keyId(): string {
+    return this.opts.auth.keyId
   }
 
   call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {

@@ -3,18 +3,19 @@ import WebSocket, { WebSocketServer } from 'ws'
 import { PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES } from '@cc/protocol'
 import { HostServer } from '../transport/server.js'
 import { credentialProof, hostProof } from '../transport/host-proof.js'
+import { LINK_AUTH_MARKER, newLinkKey } from '../transport/link-keys.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
+import { authTo, hubEntry, proofFrame, takesHubKey, TOKEN } from './links-world.test-helpers.js'
 import { MAX_INCOMING_CALLS, RemoteClient, type RemoteHello } from './remote-client.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-const TOKEN = 'remote-token'
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   for (const c of cleanups.splice(0).reverse()) await c()
 })
 
 async function host(port = 0, build = { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: '0.1.0-beta.11' }) {
-  const server = new HostServer({ rights: new Map(), port, token: TOKEN, onRpc: async (method, params) => ({ method, params }), build })
+  const server = new HostServer({ rights: new Map(), port, token: TOKEN, fullCredentials: () => takesHubKey(), onRpc: async (method, params) => ({ method, params }), build })
   const p = await server.listen()
   cleanups.push(() => server.close())
   return { server, port: p }
@@ -23,7 +24,7 @@ async function host(port = 0, build = { commit: 'abc1234', protocolVersion: PROT
 function client(port: number, extra: Partial<ConstructorParameters<typeof RemoteClient>[0]> = {}) {
   const seen = { hellos: [] as RemoteHello[], events: [] as unknown[], terms: [] as unknown[], downs: [] as string[], downDetails: [] as string[], refusals: [] as unknown[], gaveUps: [] as string[] }
   const c = new RemoteClient(
-    { url: `ws://127.0.0.1:${port}`, token: TOKEN, maxBackoffMs: 100, ...extra },
+    { url: `ws://127.0.0.1:${port}`, auth: authTo(port), maxBackoffMs: 100, ...extra },
     {
       hello: (h) => seen.hellos.push(h),
       event: (e) => seen.events.push(e),
@@ -37,10 +38,10 @@ function client(port: number, extra: Partial<ConstructorParameters<typeof Remote
   return { c, seen }
 }
 
-const proves = (ws: WebSocket, raw: unknown): boolean => {
+const proves = (ws: WebSocket, raw: unknown, port: number): boolean => {
   const f = JSON.parse(String(raw)) as { kind?: string; nonce?: string }
   if (f.kind !== 'prove') return false
-  ws.send(JSON.stringify({ kind: 'proof', nonce: f.nonce, mac: hostProof(TOKEN, String(f.nonce)) }))
+  ws.send(proofFrame(f.nonce, port))
   return true
 }
 
@@ -131,7 +132,7 @@ describe('the link client (#82)', () => {
     const first = await host()
     const { opened, Counted } = counted()
     const gaveUp: string[] = []
-    const c = new RemoteClient({ url: `ws://127.0.0.1:${first.port}`, token: TOKEN, maxBackoffMs: 20, redials: 2, WebSocketImpl: Counted }, { gaveUp: (r) => gaveUp.push(r) })
+    const c = new RemoteClient({ url: `ws://127.0.0.1:${first.port}`, auth: authTo(first.port), maxBackoffMs: 20, redials: 2, WebSocketImpl: Counted }, { gaveUp: (r) => gaveUp.push(r) })
     cleanups.push(() => c.close())
     c.connect()
     await eventually(() => c.connected)
@@ -148,7 +149,7 @@ describe('the link client (#82)', () => {
     const hellos: number[] = []
     const swapGaveUp: string[] = []
     const swapped = new RemoteClient(
-      { url: `ws://127.0.0.1:${first.port}`, token: TOKEN, maxBackoffMs: 20, redials: 4, stableMs: 60_000 },
+      { url: `ws://127.0.0.1:${first.port}`, auth: authTo(first.port), maxBackoffMs: 20, redials: 4, stableMs: 60_000 },
       { hello: () => hellos.push(Date.now()), gaveUp: (r) => swapGaveUp.push(r) },
     )
     cleanups.push(() => swapped.close())
@@ -165,9 +166,10 @@ describe('the link client (#82)', () => {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+    const { port } = wss.address() as { port: number }
     wss.on('connection', (ws) => {
       ws.on('message', (d) => {
-        if (proves(ws, d)) return
+        if (proves(ws, d, port)) return
         ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0, streamEpoch: 'e' }))
         ws.close(1011)
       })
@@ -175,7 +177,7 @@ describe('the link client (#82)', () => {
     const { opened, Counted } = counted()
     const gaveUp: string[] = []
     const c = new RemoteClient(
-      { url: `ws://127.0.0.1:${(wss.address() as { port: number }).port}`, token: TOKEN, maxBackoffMs: 20, redials: 2, stableMs: 60_000, WebSocketImpl: Counted },
+      { url: `ws://127.0.0.1:${port}`, auth: authTo(port), maxBackoffMs: 20, redials: 2, stableMs: 60_000, WebSocketImpl: Counted },
       { gaveUp: (r) => gaveUp.push(r) },
     )
     cleanups.push(() => c.close())
@@ -190,7 +192,7 @@ describe('the link client (#82)', () => {
     const gone = await host()
     const { opened, Counted } = counted()
     const gaveUp: string[] = []
-    const c = new RemoteClient({ url: `ws://127.0.0.1:${gone.port}`, token: TOKEN, maxBackoffMs: 20, redials: 3, WebSocketImpl: Counted }, { gaveUp: (r) => gaveUp.push(r) })
+    const c = new RemoteClient({ url: `ws://127.0.0.1:${gone.port}`, auth: authTo(gone.port), maxBackoffMs: 20, redials: 3, WebSocketImpl: Counted }, { gaveUp: (r) => gaveUp.push(r) })
     cleanups.push(() => c.close())
     c.connect()
     await eventually(() => c.connected)
@@ -212,7 +214,7 @@ describe('the link client (#82)', () => {
   })
 
   it('waits for a call as long as the caller says, and for one that says nothing 200 s, or its own longer time (#2170)', async () => {
-    const server = new HostServer({ rights: new Map(), port: 0, token: TOKEN, onRpc: () => new Promise(() => {}) })
+    const server = new HostServer({ rights: new Map(), port: 0, token: TOKEN, fullCredentials: () => takesHubKey(), onRpc: () => new Promise(() => {}) })
     const port = await server.listen()
     cleanups.push(() => server.close())
     const { c } = client(port)
@@ -246,6 +248,7 @@ describe('the link client (#82)', () => {
       rights: new Map(),
       port: 0,
       token: TOKEN,
+      fullCredentials: () => takesHubKey(),
       onRpc: async (method) => {
         if (method === 'fail') throw Object.assign(new Error('nope'), { code: 'session_not_found', data: { x: 1 } })
         return { ok: method }
@@ -263,7 +266,7 @@ describe('the link client (#82)', () => {
   it('reports a refused protocol, and a credential the host cannot read, and retries neither; a stale token, or any other close before the proof, is redialed (#2980)', async () => {
     const { port } = await host()
     const stale = counted()
-    const wrong = client(port, { token: 'stale', redials: 2, maxBackoffMs: 20, WebSocketImpl: stale.Counted })
+    const wrong = client(port, { auth: authTo(port, 'stale'), redials: 2, maxBackoffMs: 20, WebSocketImpl: stale.Counted })
     wrong.c.connect()
     await eventually(() => wrong.seen.gaveUps.length === 1)
     expect(wrong.seen.gaveUps).toEqual(['unproven'])
@@ -281,7 +284,7 @@ describe('the link client (#82)', () => {
     const locked = new HostServer({ rights: new Map(), port: 0, token: TOKEN, onRpc: async () => null, fullCredentials: () => ({ full: [], open: [], unreadable: { code: 'EACCES', since: 1 } }) })
     const lockedPort = await locked.listen()
     cleanups.push(() => locked.close())
-    const paired = client(lockedPort, { token: 'c'.repeat(43), credential: 'cccc3333', WebSocketImpl: sockets.Counted })
+    const paired = client(lockedPort, { WebSocketImpl: sockets.Counted })
     paired.c.connect()
     await eventually(() => paired.seen.refusals.length === 1)
     expect(paired.seen.refusals[0]).toMatchObject({ code: 4001, reason: 'credential file unreadable' })
@@ -297,7 +300,7 @@ describe('the link client (#82)', () => {
     cleanups.push(() => new Promise<void>((r) => squatter.close(() => r())))
     squatter.on('connection', (ws) => ws.on('message', () => ws.close(4001, 'credential withdrawn')))
     const fooled = counted()
-    const unfooled = client((squatter.address() as { port: number }).port, { credential: 'cccc3333', WebSocketImpl: fooled.Counted })
+    const unfooled = client((squatter.address() as { port: number }).port, { WebSocketImpl: fooled.Counted })
     unfooled.c.connect()
     await eventually(() => fooled.opened.n >= 2)
     expect(unfooled.seen.refusals).toEqual([])
@@ -308,10 +311,12 @@ describe('the link client (#82)', () => {
   it('without a handler, never answers a request from the remote: the reverse direction is off', async () => {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+    await new Promise((r) => wss.once('listening', r))
+    const { port } = wss.address() as { port: number }
     const fromHub: unknown[] = []
     wss.on('connection', (ws) => {
       ws.on('message', (d) => {
-        if (proves(ws, d)) return
+        if (proves(ws, d, port)) return
         const f = JSON.parse(String(d)) as { kind: string }
         fromHub.push(f)
         if (f.kind === 'hello') {
@@ -323,8 +328,6 @@ describe('the link client (#82)', () => {
         if (f.kind === 'rpc') ws.send(JSON.stringify({ kind: 'res', id: (f as { id?: string }).id, ok: true, result: null }))
       })
     })
-    await new Promise((r) => wss.once('listening', r))
-    const { port } = wss.address() as { port: number }
     const { c, seen } = client(port)
     c.connect()
     await eventually(() => c.connected)
@@ -353,6 +356,7 @@ describe('calls from the remote host: the reverse direction (#550)', () => {
       rights: new Map(),
       port: 0,
       token: TOKEN,
+      fullCredentials: () => takesHubKey(),
       onRpc: async (_m, _p, ctx) => {
         hubClient = ctx!.client
         return {}
@@ -360,7 +364,7 @@ describe('calls from the remote host: the reverse direction (#550)', () => {
     })
     const port = await server.listen()
     cleanups.push(() => server.close())
-    const c = new RemoteClient({ url: `ws://127.0.0.1:${port}`, token: TOKEN, maxBackoffMs: 100 }, { call: handler })
+    const c = new RemoteClient({ url: `ws://127.0.0.1:${port}`, auth: authTo(port), maxBackoffMs: 100 }, { call: handler })
     cleanups.push(() => c.close())
     c.connect()
     await eventually(() => c.connected)
@@ -417,7 +421,7 @@ describe('calls from the remote host: the reverse direction (#550)', () => {
   })
 })
 
-describe('a host asked to prove it holds the token (#838)', () => {
+describe('a host asked to prove it holds its key (#838)', () => {
   async function squatter(answer: (frame: Record<string, unknown>) => unknown) {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
@@ -445,7 +449,7 @@ describe('a host asked to prove it holds the token (#838)', () => {
     expect(seen.hellos).toHaveLength(1)
   })
 
-  it('a program on the port that cannot prove it never receives the token', async () => {
+  it('a program on the port that cannot prove it receives a nonce and the id of the key, never a hello', async () => {
     for (const answer of [
       () => undefined,
       (f: Record<string, unknown>) => ({ kind: 'proof', nonce: f.nonce, mac: 'x'.repeat(43) }),
@@ -456,45 +460,77 @@ describe('a host asked to prove it holds the token (#838)', () => {
       c.connect()
       await eventually(() => s.conns[0]?.closed && s.got.length >= 2)
       expect(c.connected).toBe(false)
-      expect(s.got.join('\n')).not.toContain(TOKEN)
-      for (const frame of s.got) expect(JSON.parse(frame)).toMatchObject({ kind: 'prove' })
+      for (const frame of s.got) expect(JSON.parse(frame)).toEqual({ kind: 'prove', nonce: expect.any(String), key: hubEntry().id })
       c.close()
     }
   })
 })
 
-describe('a host the hub paired with proves under its credential (#1405)', () => {
-  it('names the credential in its prove, checks the proof under its verifier, and only then sends the token', async () => {
-    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
-    await new Promise<void>((r) => wss.once('listening', () => r()))
-    cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
-    const got: Record<string, unknown>[] = []
-    let right = true
-    wss.on('connection', (ws) => {
-      ws.on('message', (d) => {
-        const f = JSON.parse((Buffer.isBuffer(d) ? d : Array.isArray(d) ? Buffer.concat(d) : Buffer.from(d)).toString('utf8')) as Record<string, unknown>
-        got.push(f)
-        if (f.kind === 'prove') {
-          const mac = right ? credentialProof(verifierOf(TOKEN), String(f.nonce)) : hostProof(TOKEN, String(f.nonce))
-          ws.send(JSON.stringify({ kind: 'proof', nonce: f.nonce, mac }))
-        }
-        if (f.kind === 'hello') ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0, streamEpoch: 'e' }))
-      })
-    })
-    const port = (wss.address() as { port: number }).port
-    const { c } = client(port, { credential: 'abcd1234' })
+describe('the key a link proves itself with', () => {
+  it('a hello carries a signature good for this socket alone, and nothing that opens another', async () => {
+    const { port, server } = await host()
+    const said: string[] = []
+    class Heard extends WebSocket {
+      override send(data: string): void {
+        said.push(data)
+        super.send(data)
+      }
+    }
+    const { c } = client(port, { WebSocketImpl: Heard })
     c.connect()
     await eventually(() => c.connected)
-    expect(got[0]).toMatchObject({ kind: 'prove', credential: 'abcd1234' })
-    expect(got[1]).toMatchObject({ kind: 'hello', token: TOKEN })
-    c.close()
-    right = false
-    got.length = 0
-    const { c: d } = client(port, { credential: 'abcd1234', handshakeTimeoutMs: 300 })
-    d.connect()
-    await eventually(() => got.length >= 2)
-    expect(d.connected).toBe(false)
-    expect(got.every((f) => f.kind === 'prove')).toBe(true)
-    d.close()
+    for (const ws of (server as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
+    await eventually(() => said.length >= 4 && c.connected)
+    const [ask, hello, askAgain, helloAgain] = said.map((f) => JSON.parse(f) as { kind: string; key?: string; nonce?: string; token?: string; auth?: { key: string; sig: string } })
+    expect(ask).toEqual({ kind: 'prove', nonce: expect.any(String), key: hubEntry().id })
+    expect(hello).toMatchObject({ kind: 'hello', token: LINK_AUTH_MARKER, auth: { key: hubEntry().id, sig: expect.any(String) } })
+    expect([askAgain!.kind, helloAgain!.kind]).toEqual(['prove', 'hello'])
+    expect(askAgain!.nonce).not.toBe(ask!.nonce)
+    expect(helloAgain!.auth!.sig).not.toBe(hello!.auth!.sig)
+
+    const replayed = new WebSocket(`ws://127.0.0.1:${port}`)
+    cleanups.push(() => replayed.terminate())
+    const closed = new Promise<string>((r) => replayed.on('close', (code, reason) => r(`${code} ${String(reason)}`)))
+    replayed.on('open', () => replayed.send(said[0]!))
+    replayed.on('message', () => replayed.send(said[1]!))
+    expect(await closed).toBe('4001 bad token')
+  })
+
+  it('a key other than the one the host lists under that id does not link', async () => {
+    const { port } = await host()
+    const { c, seen } = client(port, { auth: { ...authTo(port), key: newLinkKey() }, redials: 1, maxBackoffMs: 20 })
+    c.connect()
+    await eventually(() => seen.gaveUps.length === 1)
+    expect(seen.gaveUps).toEqual(['unproven'])
+  })
+
+  it('an answer that is not the host’s own signature over this socket gets no hello', async () => {
+    const answers: ((f: { nonce: string }, port: number) => object)[] = [
+      (f) => ({ kind: 'proof', nonce: f.nonce, mac: credentialProof(verifierOf(TOKEN), f.nonce) }),
+      (f) => ({ kind: 'proof', nonce: f.nonce, mac: hostProof(TOKEN, f.nonce) }),
+      (f, port) => ({ ...(JSON.parse(proofFrame(f.nonce, port + 1)) as object) }),
+      (_f, port) => ({ ...(JSON.parse(proofFrame(Buffer.alloc(24, 7).toString('base64url'), port)) as object) }),
+      (f, port) => ({ ...(JSON.parse(proofFrame(f.nonce, port)) as object), hostKey: newLinkKey().publicKey.text }),
+      (f, port) => ({ ...(JSON.parse(proofFrame(f.nonce, port)) as object), sig: undefined }),
+    ]
+    for (const [n, answer] of answers.entries()) {
+      const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+      await new Promise<void>((r) => wss.once('listening', () => r()))
+      cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+      const { port } = wss.address() as { port: number }
+      const got: string[] = []
+      wss.on('connection', (ws) =>
+        ws.on('message', (d: Buffer) => {
+          const f = JSON.parse(d.toString()) as { kind: string; nonce: string }
+          got.push(f.kind)
+          if (f.kind === 'prove') ws.send(JSON.stringify(answer(f, port)))
+        }),
+      )
+      const { c, seen } = client(port, { redials: 1, maxBackoffMs: 20 })
+      c.connect()
+      await eventually(() => seen.gaveUps.length === 1)
+      expect(seen.gaveUps, String(n)).toEqual(['unproven'])
+      expect(got, String(n)).toEqual(['prove', 'prove'])
+    }
   })
 })

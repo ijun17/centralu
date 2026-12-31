@@ -13,7 +13,7 @@ import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
 import { storeRegistry } from './stored.js'
 import { hubSide, machineServer, remoteHost as pairRemoteHost, withMachine } from './linked-pair.test-helpers.js'
-import { cleanups, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
+import { cleanups, directTunnel, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
@@ -40,8 +40,7 @@ class ControlledTunnel implements Tunnel {
     this.opens++
     if (this.openMs) await new Promise((r) => setTimeout(r, this.openMs))
     if (this.unreachable) throw new Error(this.failure ?? 'ssh could not reach laptop: ssh: connect to host laptop port 22: Operation timed out')
-    const line = this.line()
-    return { url: `ws://127.0.0.1:${line.port}`, token: line.token ?? '', line, localPort: line.port }
+    return directTunnel(this.line).open()
   }
   onDown(listener: (reason: string) => void): void {
     this.downListener = listener

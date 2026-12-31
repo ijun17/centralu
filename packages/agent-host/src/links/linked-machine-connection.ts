@@ -6,7 +6,8 @@ import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
 import { PendingSessionMarks } from './pending-session-marks.js'
 import { Qualifier, type MailTerms } from './qualifier.js'
-import { RemoteClient, linkAuth, type RemoteHello, type RemoteRefusal } from './remote-client.js'
+import { RemoteClient, type RemoteHello, type RemoteRefusal } from './remote-client.js'
+import type { LinkAuth } from '../transport/link-proof.js'
 import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js'
 import { isNoAnswer } from './away.js'
 import { AlreadyLinked, claimComputer } from './same-computer.js'
@@ -339,7 +340,8 @@ export class LinkedMachineConnection {
       this.setStatus('unreachable', `The versions on ${this.name} agree now; Auto reconnect is off, so ${WAITS_FOR_PERSON}`)
       return
     }
-    this.connectClient(endpoint)
+    if (!endpoint.auth) return this.unreached(this.unproven)
+    this.connectClient(endpoint.url, endpoint.auth)
   }
 
   cannotStart(why: string): void {
@@ -407,11 +409,21 @@ export class LinkedMachineConnection {
     this.entry = { ...this.entry, mark }
   }
 
-  private connectClient(endpoint: Endpoint): void {
+  private get unproven(): string {
+    return `did not prove it holds this computer's key: if its token was rotated, restart \`${this.serveCommand}\` there`
+  }
+
+  private unreached(what: string): void {
+    if (!this.autoReconnect) void this.tunnel.close().catch(() => {})
+    this.setStatus('unreachable', `${this.name}'s host ${what}; ${this.autoReconnect ? 'asking the machine again' : WAITS_FOR_PERSON}`)
+    this.retryLater()
+  }
+
+  private connectClient(url: string, auth: LinkAuth): void {
     const idle = this.socket !== null && this.socket === this.gaveUp ? this.socket : null
     this.gaveUp = null
     if (idle) {
-      idle.updateEndpoint(linkAuth(endpoint))
+      idle.updateEndpoint(url, auth)
       return
     }
     this.socket?.close()
@@ -421,7 +433,8 @@ export class LinkedMachineConnection {
         redials: LINK_REDIALS,
         stableMs: this.deps.stableMs ?? STABLE_MS,
         ...this.deps.client,
-        ...linkAuth(endpoint),
+        url,
+        auth,
       },
       {
         hello: (h) => void this.onHello(client, h),
@@ -441,10 +454,7 @@ export class LinkedMachineConnection {
             return
           }
           this.gaveUp = client
-          if (!this.autoReconnect) void this.tunnel.close().catch(() => {})
-          const what = cause === 'unproven' ? `did not prove it holds this computer's key: if its token was rotated, restart \`${this.serveCommand}\` there` : `did not answer on the link (${reason})`
-          this.setStatus('unreachable', `${this.name}'s host ${what}; ${this.autoReconnect ? 'asking the machine again' : WAITS_FOR_PERSON}`)
-          this.retryLater()
+          this.unreached(cause === 'unproven' ? this.unproven : `did not answer on the link (${reason})`)
         },
         refused: (r) => {
           if (this.socket !== client) return

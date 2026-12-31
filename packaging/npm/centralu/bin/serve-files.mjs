@@ -144,7 +144,7 @@ function parseServeState(raw) {
     }
     if (typeof v.key !== 'string' || v.key.length < 32) return null
     const full = (Array.isArray(v.full) ? v.full : []).filter((e) => isListedEntry(e)).map((e) => ({ id: e.id, label: e.label, verifier: e.verifier, created: Number.isFinite(e.created) ? e.created : 0, ...(PAIRED_VIA.includes(e.via) ? { via: e.via } : {}), ...(e.replaced === true ? { replaced: true } : {}) }))
-    const keys = (Array.isArray(v.keys) ? v.keys : []).filter((e) => isKeyEntry(e)).map((e) => ({ id: e.id, label: e.label, publicKey: e.publicKey, created: Number.isFinite(e.created) ? e.created : 0, via: 'pair-key', ...(e.replaced === true ? { replaced: true } : {}) }))
+    const keys = (Array.isArray(v.keys) ? v.keys : []).filter((e) => isKeyEntry(e)).map((e) => ({ id: e.id, label: e.label, publicKey: e.publicKey, created: Number.isFinite(e.created) ? e.created : 0, via: 'pair-key' }))
     return { v: 2, key: v.key, port, full, keys, token: limitedOf(v.key), proofKey: v.key }
   } catch {
     return null
@@ -299,11 +299,15 @@ export function pairServe(dataDir, label, platform = process.platform, now = Dat
   const state = changeServeState(dataDir, (s) => ({
     ...s,
     full: [
-      ...s.full.filter((e) => e.label !== label && !(takesLegacyPlace(label) && e.label === LEGACY_LABEL)),
+      ...withoutVerifierUnder(s.full, label),
       { id, label, verifier: verifierOf(token), created: now, via, ...(s.full.some((e) => e.label === label && e.via !== via) ? { replaced: true } : {}) },
     ],
   }), platform)
   return { token, id, state }
+}
+
+function withoutVerifierUnder(full, label) {
+  return full.filter((e) => e.label !== label && !(takesLegacyPlace(label) && e.label === LEGACY_LABEL))
 }
 
 function takesLegacyPlace(label) {
@@ -315,13 +319,7 @@ export function pairKeyServe(dataDir, label, publicKey, platform = process.platf
   ensureServeState(dataDir, platform)
   let entry = null
   const state = changeServeState(dataDir, (s) => {
-    const before = s.keys.find((k) => k.label === label)
-    const shared = before !== undefined && (s.keys.some((k) => k !== before && k.id === before.id) || s.full.some((e) => e.id === before.id))
-    if (before && before.publicKey === publicKey && !shared) {
-      entry = before
-      return s
-    }
-    entry = { id: freshId(s), label, publicKey, created: now, via: 'pair-key', ...(before ? { replaced: true } : {}) }
+    entry = { id: freshId(s), label, publicKey, created: now, via: 'pair-key' }
     return { ...s, keys: [...s.keys.filter((k) => k.label !== label), entry] }
   }, platform)
   return { entry, state }
@@ -335,7 +333,10 @@ function freshId(state) {
 }
 
 export function dropVerifierUnder(dataDir, label, platform = process.platform) {
-  return changeServeState(dataDir, (s) => (s.full.some((e) => e.label === label) ? { ...s, full: s.full.filter((e) => e.label !== label) } : s), platform)
+  return changeServeState(dataDir, (s) => {
+    const full = withoutVerifierUnder(s.full, label)
+    return full.length < s.full.length ? { ...s, full } : s
+  }, platform)
 }
 
 export function revokeServe(dataDir, id, platform = process.platform) {

@@ -161,16 +161,15 @@ describe('serve --connection --pair-key', () => {
     expect(readFileSync(join(d, SERVE_STATE_FILE), 'utf8')).toBe(before)
   })
 
-  it('keeps one key entry per label: the same key keeps its id, another gets a new id marked replaced, and the verifier entry stays', () => {
+  it('keeps one key entry per label, new at each pairing and not marked as replacing another, and the verifier entry stays', () => {
     const d = tempDir()
     const verifier = pairServe(d, 'hub:a')
     const k1 = hubKey()
     const first = pairKeyServe(d, 'hub:a', k1, process.platform, 1)
     expect(first.entry).toEqual({ id: expect.stringMatching(/^[0-9a-f]{8}$/), label: 'hub:a', publicKey: k1, created: 1, via: 'pair-key' })
-    expect(pairKeyServe(d, 'hub:a', k1, process.platform, 2).entry).toEqual(first.entry)
     const k2 = hubKey()
     const second = pairKeyServe(d, 'hub:a', k2, process.platform, 3)
-    expect(second.entry).toMatchObject({ label: 'hub:a', publicKey: k2, replaced: true })
+    expect(second.entry).toEqual({ id: expect.stringMatching(/^[0-9a-f]{8}$/), label: 'hub:a', publicKey: k2, created: 3, via: 'pair-key' })
     expect(second.entry.id).not.toBe(first.entry.id)
     pairKeyServe(d, 'hub:b', k1)
     const file = fileOf(d)
@@ -183,34 +182,23 @@ describe('serve --connection --pair-key', () => {
     expect(fileOf(d).keys).toHaveLength(2)
   })
 
-  it('gives the hub’s entry a new id when another key entry shares its id, and keeps the id when none does', () => {
+  it('ends with a hub’s verifier entry the one it had before labels, and no other label’s', () => {
     const d = tempDir()
-    const k1 = hubKey()
-    const mine = pairKeyServe(d, 'hub:a', k1, process.platform, 1).entry
-    const f = fileOf(d)
-    const squatter = { id: mine.id, label: 'hub:x', publicKey: hubKey(), created: 1, via: 'pair-key' }
-    writeFileSync(join(d, SERVE_STATE_FILE), JSON.stringify({ ...f, keys: [squatter, ...f.keys] }))
-    const again = pairKeyServe(d, 'hub:a', k1, process.platform, 2).entry
-    expect(again).toMatchObject({ label: 'hub:a', publicKey: k1 })
-    expect(again.id).not.toBe(mine.id)
-    const ids = fileOf(d).keys.map((k: { id: string }) => k.id)
-    expect(new Set(ids).size).toBe(ids.length)
-    expect(fileOf(d).keys).toContainEqual(expect.objectContaining({ label: 'hub:x', id: mine.id }))
-    expect(pairKeyServe(d, 'hub:a', k1, process.platform, 3).entry).toEqual(again)
+    ensureServeState(d)
+    const earlier = { id: 'aaaaaaaa', label: 'legacy', verifier: 'a'.repeat(64), created: 1 }
+    writeFileSync(join(d, SERVE_STATE_FILE), JSON.stringify({ ...fileOf(d), full: [earlier] }))
+    dropVerifierUnder(d, 'agent-script')
+    expect(fileOf(d).full).toEqual([earlier])
+    dropVerifierUnder(d, 'hub:a')
+    expect(fileOf(d).full).toEqual([])
   })
 
-  it('gives the hub’s entry a new id when a verifier entry has its id, and leaves the verifier entry as it is', () => {
+  it('reads no key as replacing another, though a launcher up to 0.1.0-beta.137 wrote that it did', async () => {
     const d = tempDir()
-    const k1 = hubKey()
-    const mine = pairKeyServe(d, 'hub:a', k1, process.platform, 1).entry
-    const f = fileOf(d)
-    const verifier = { id: mine.id, label: 'hub:x', verifier: 'a'.repeat(64), created: 1 }
-    writeFileSync(join(d, SERVE_STATE_FILE), JSON.stringify({ ...f, full: [verifier, ...f.full] }))
-    const again = pairKeyServe(d, 'hub:a', k1, process.platform, 2).entry
-    expect(again).toMatchObject({ label: 'hub:a', publicKey: k1 })
-    expect(again.id).not.toBe(mine.id)
-    expect(fileOf(d).full).toEqual([expect.objectContaining({ id: mine.id, label: 'hub:x' })])
-    expect(pairKeyServe(d, 'hub:a', k1, process.platform, 3).entry).toEqual(again)
+    const { entry } = pairKeyServe(d, 'hub:a', hubKey())
+    writeFileSync(join(d, SERVE_STATE_FILE), JSON.stringify({ ...fileOf(d), keys: [{ ...entry, replaced: true }] }))
+    expect(readServeState(d).keys).toEqual([entry])
+    expect((await cli(d, ['--connection'])).line!.others).toEqual([{ id: entry.id, label: 'hub:a', created: entry.created, publicKey: entry.publicKey }])
   })
 
   it('withdraws a key entry by id, and every one at --rotate-token; a hand-written refused key is dropped at the next write', () => {
@@ -296,6 +284,12 @@ describe('what --pair-key reports for the host on the port', () => {
     )
   }
 
+  const expectNoPairing = (d: string, line: Record<string, any> | null) => {
+    for (const field of ['token', 'credential', 'hostKey', 'keyId']) expect(line).not.toHaveProperty(field)
+    expect(line!.takes).not.toContain('pairKey')
+    expect(fileOf(d).full).toEqual([])
+  }
+
   it('a host that signs: a key line with the key it signs with and the entry, pairKey in takes, and no credential', async () => {
     const { d, port, hub } = await folder()
     await newHost(d, port)
@@ -326,14 +320,13 @@ describe('what --pair-key reports for the host on the port', () => {
     }
   })
 
-  it('nothing listening, nothing holding the folder, and an installed host from before key pairing: a verifier pairing', async () => {
+  it('nothing listening, nothing holding the folder, and an installed host from before key pairing: no pairing', async () => {
     const { d, hub } = await folder()
     const bundle = tempDir()
     writeFileSync(join(bundle, 'bundle-info.json'), JSON.stringify({ protocolVersion: PROTOCOL_VERSION, verifiers: 1, hostProof: 1 }))
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub], { CENTRALU_HOST_ENTRY: join(bundle, 'main.mjs') })
-    expect(line).toMatchObject({ token: expect.any(String), credential: expect.any(String), hostRunning: false })
-    expect(line!.hostKey).toBeUndefined()
-    expect(line!.takes).not.toContain('pairKey')
+    expect(line).toMatchObject({ hostRunning: false })
+    expectNoPairing(d, line)
   })
 
   it('--key-paired removes the label’s verifier entry on a key line, and only on one', async () => {
@@ -342,9 +335,7 @@ describe('what --pair-key reports for the host on the port', () => {
     pairServe(d, 'window', process.platform, Date.now(), 'window')
     await oldHost(d, port)
     const old = await cli(d, ['--connection', '--pair-key', 'hub:a', hub, '--key-paired'])
-    expect(old.line).toMatchObject({ token: expect.any(String), credential: expect.any(String) })
-    expect(old.line!.takes).not.toContain('pairKey')
-    expect(old.line!.hostKey).toBeUndefined()
+    for (const field of ['token', 'credential', 'hostKey', 'keyId']) expect(old.line).not.toHaveProperty(field)
     expect(fileOf(d).full.map((e: { label: string }) => e.label).sort()).toEqual(['hub:a', 'window'])
     expect(fileOf(d).keys).toEqual([expect.objectContaining({ label: 'hub:a', publicKey: hub })])
     await closers.pop()!()
@@ -358,27 +349,25 @@ describe('what --pair-key reports for the host on the port', () => {
     expect(keyed.line!.others).toEqual([expect.objectContaining({ label: 'window' })])
   })
 
-  it('a host that answers without a signature: a verifier pairing as --pair, no pairKey and no hostKey', async () => {
+  it('a host that answers without a signature: no pairing', async () => {
     const { d, port, hub } = await folder()
     await oldHost(d, port)
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
-    expect(line).toMatchObject({ token: expect.any(String), credential: fileOf(d).full[0].id, hostRunning: true })
-    expect(line!.takes).not.toContain('pairKey')
-    expect(line!.hostKey).toBeUndefined()
+    expect(line).toMatchObject({ hostRunning: true })
+    expectNoPairing(d, line)
   })
 
-  it('a port that takes the connection and says nothing: unknown, a verifier pairing', async () => {
+  it('a port that takes the connection and says nothing: unknown, no pairing', async () => {
     const { d, port, hub } = await folder()
     const sockets: Socket[] = []
     const silent: Server = createServer((s) => void sockets.push(s))
     await new Promise<void>((r) => silent.listen(port, '127.0.0.1', () => r()))
     closers.push(() => new Promise<void>((r) => (sockets.forEach((s) => s.destroy()), silent.close(() => r()))))
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
-    expect(line).toMatchObject({ token: expect.any(String), credential: expect.any(String) })
-    expect(line!.takes).not.toContain('pairKey')
+    expectNoPairing(d, line)
   }, 30_000 * SLOW)
 
-  it('a port that accepts the connection and closes it before a proof: unknown, a verifier pairing, never the derived key', async () => {
+  it('a port that accepts the connection and closes it before a proof: unknown, no pairing, never the derived key', async () => {
     const { d, port, hub } = await folder()
     const wss = new WebSocketServer({ port, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
@@ -386,9 +375,7 @@ describe('what --pair-key reports for the host on the port', () => {
     wss.on('connection', (ws: any) => ws.close())
     expect(await probeKeyProof({ port, keyId: 'a1b2c3d4', hubKey: hub })).toEqual({ outcome: 'unknown' })
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
-    expect(line).toMatchObject({ token: expect.any(String), credential: expect.any(String) })
-    expect(line!.takes).not.toContain('pairKey')
-    expect(line!.hostKey).toBeUndefined()
+    expectNoPairing(d, line)
   }, 30_000 * SLOW)
 
   it('nothing listening and nothing holding the folder: the key derived from the file, which the host started next signs with', async () => {
@@ -398,15 +385,14 @@ describe('what --pair-key reports for the host on the port', () => {
     expect(line!.takes).toContain('pairKey')
   })
 
-  it('nothing listening while something holds the folder (a keeper’s host, one starting): unknown, a verifier pairing', async () => {
+  it('nothing listening while something holds the folder (a keeper’s host, one starting): unknown, no pairing', async () => {
     const { d, hub } = await folder()
     writeFileSync(join(d, 'host.lock'), JSON.stringify({ pid: process.pid, started: null, by: 'keeper' }))
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
-    expect(line).toMatchObject({ token: expect.any(String), credential: expect.any(String) })
-    expect(line!.hostKey).toBeUndefined()
+    expectNoPairing(d, line)
   })
 
-  it('after --rotate-token with a host running, reports the key that host signs with, and the hub links with it at once', async () => {
+  it('after --rotate-token with a host running, names no key until that host restarts, and then the new one', async () => {
     const { d, port } = await folder()
     const oldKey = String(readServeState(d).key)
     await newHost(d, port, oldKey)
@@ -415,9 +401,12 @@ describe('what --pair-key reports for the host on the port', () => {
     expect((await cli(d, ['--connection', '--pair-key', 'hub:a', hub])).line!.hostKey).toBe(hostLinkKey(oldKey).publicKey.text)
     expect((await cli(d, ['--rotate-token'])).code).toBe(0)
     expect(String(readServeState(d).key)).not.toBe(oldKey)
+    const between = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
+    expectNoPairing(d, between.line)
+    await closers.pop()!()
+    await newHost(d, port)
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
-    expect(line!.hostKey).toBe(hostLinkKey(oldKey).publicKey.text)
-    expect(line!.hostKey).not.toBe(hostLinkPublicKey(String(readServeState(d).key)))
+    expect(line!.hostKey).toBe(hostLinkPublicKey(String(readServeState(d).key)))
     expect(await keyHello(port, hubPair.privateKey, hub, line!.keyId, line!.hostKey)).toBe('hello_ok')
   })
 })

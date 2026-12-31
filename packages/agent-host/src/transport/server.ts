@@ -444,7 +444,7 @@ export class HostServer {
             entry: (read.openKeys ?? []).find((k) => k.id === ask.key),
             address: linkAddressOfSocket(req.socket.localAddress, req.socket.localPort),
           })
-          if ('refused' in answer) return this.refuse(ws, CLOSE_AUTH, answer.refused === 'withdrawn' ? 'credential withdrawn' : 'not a hello')
+          if ('refused' in answer) return this.refuse(ws, CLOSE_AUTH, answer.refused === 'malformed' ? 'not a hello' : read.unreadable ? CREDENTIAL_FILE_UNREADABLE : 'credential withdrawn')
           keyProve = answer.pending
           this.sendTo(ws, JSON.stringify({ kind: 'proof', nonce: ask.nonce, mac: hostProof(this.opts.token, ask.nonce), ...answer.fields }))
           return

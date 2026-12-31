@@ -6,8 +6,7 @@ import { join, sep } from 'node:path'
 import { fakeExe } from '../fake-exe.test-helpers.js'
 import { type MachineInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { DirectTunnel } from './tunnel.js'
-import { folder, runCleanups } from './links-world.test-helpers.js'
+import { folder, runCleanups, directTunnel } from './links-world.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { remoteHost, type Hub, hubHost, ui, lineFor, status } from './linked-pair.test-helpers.js'
@@ -28,7 +27,7 @@ describe('machines.autostart (#82)', () => {
       if (action === 'on' || action === 'off') on = action === 'on' && how !== null
       return { code: 0, stderr: '', stdout: `${JSON.stringify({ v: 1, autostart: { ok: true, on, how, linger: on ? false : null } })}\n` }
     }
-    const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { autostart: { on, how, linger: on ? false : null } })), { exec })
+    const tunnel = Object.assign(directTunnel(() => lineFor(remote.port, { autostart: { on, how, linger: on ? false : null } })), { exec })
     const hub = await hubHost(() => lineFor(remote.port), new Store(), true, { tunnelFor: () => tunnel })
     await eventually(() => status(hub) === 'connected')
     return { hub, u: await ui(hub.port), runs, isOn: () => on }

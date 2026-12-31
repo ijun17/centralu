@@ -81,9 +81,14 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 - **What [programs.md](programs.md) names is kept for the person's own programs**, which no release updates: those methods
   and events, the fields its example uses, the `prove` and `hello` frames with `protocolVersion` 2, `port` in `host.lock` and the key's form.
   `MIN_SUPPORTED_VERSION` does not end this. Guard: `assembly.test.ts` runs the example and looks for the names.
+- **A hub up to 0.1.0-beta.137 pairs with `--pair` and sends the credential it got.** The launcher and the host take
+  that from a hub; this build's hub pairs with `--pair-key` only and never falls back. Taking it from a hub goes once
+  `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `tooling/launcher-serve-run.test.ts`, `transport/limited-token.test.ts`, `links/tunnel.test.ts`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
-  needs: the launcher reading an older `serve.json`, the hub pairing with a launcher that has no `--pair`, and the hub
+  needs: the launcher reading an older `serve.json`, the hub reading the version from a launcher that has no
+  `--pair-key`, and the hub
   asking how the last switch ended where the launcher does not say it (no `lastSwitch`). Guard: `links/tunnel.test.ts`,
   `tooling/launcher-serve.test.ts`, `links/links-update.test.ts`.
 
