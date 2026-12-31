@@ -6,14 +6,14 @@ import { HANDED_OFF_FROM } from './migrations/v93.js'
 export class HandoffMarkers {
   constructor(private readonly db: Database.Database) {}
 
-  handoffPredecessors(): Set<unknown> {
+  handoffPredecessors(): Set<string> {
     const rows = this.db
       .prepare<unknown[], { from: unknown }>(
         `/* includes the archive: an archived successor keeps its note */
          SELECT DISTINCT ${HANDED_OFF_FROM} as "from" FROM messages WHERE kind = 'marker' AND ${HANDED_OFF_FROM} IS NOT NULL`,
       )
       .all()
-    return new Set(rows.map((r) => r.from))
+    return new Set(rows.flatMap(({ from }) => (typeof from === 'string' && from ? [from] : [])))
   }
 
   handoffHeirs(fromSessionId: string): { sessionId: string; trashed: boolean }[] {
@@ -22,7 +22,7 @@ export class HandoffMarkers {
         `SELECT m.session_id as sessionId, MAX(m.ts) as ts, s.deleted_at IS NOT NULL as trashed
            FROM messages m JOIN sessions s ON s.id = m.session_id
           WHERE m.kind = 'marker' AND ${HANDED_OFF_FROM} = ?
-          GROUP BY m.session_id ORDER BY ts DESC`,
+          GROUP BY m.session_id ORDER BY ts DESC, m.session_id`,
       )
       .all(fromSessionId)
     return rows.map((r) => ({ sessionId: r.sessionId, trashed: !!r.trashed }))

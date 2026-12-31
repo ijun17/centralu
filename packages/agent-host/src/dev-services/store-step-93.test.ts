@@ -9,15 +9,18 @@ const wrote = (sessionId: string, seq: number, payload: object): StoredMessage =
 function filled(file: string): Build {
   const s = open(92, file)
   s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
-  for (const id of ['old', 'heir', 'other']) session(s, id, null)
+  for (const id of ['old', 'heir', 'other', 'c', 'b', 'a']) session(s, id, null)
   s.messages.appendMessages([
     wrote('heir', 1, { byPerson: true }),
     wrote('heir', 2, { byPerson: true, from: 'session:h1/old' }),
     { ...wrote('heir', 3, { byPerson: true }), role: 'assistant' },
     marker('heir', 4, { type: 'handoff', fromSessionId: 'old' }),
     marker('heir', 5, { type: 'notice', fromSessionId: 'other' }),
+    marker('heir', 6, { type: 'handoff', fromSessionId: '' }),
+    marker('heir', 7, { type: 'handoff', fromSessionId: 5 }),
     marker('other', 4, { type: 'handoff' }),
     marker('other', 5, {}),
+    ...['b', 'a', 'c'].map((id) => marker(id, 9, { type: 'handoff', fromSessionId: 'other' })),
   ])
   s.raw.exec(`UPDATE messages SET payload = '{cut' WHERE session_id = 'other' AND seq = 5`)
   return s
@@ -25,8 +28,9 @@ function filled(file: string): Build {
 
 const READS: [string, (s: Build) => unknown, unknown, string][] = [
   ['who took over from a session', (s) => s.handoffs.handoffHeirs('old'), [{ sessionId: 'heir', trashed: false }], 'messages_handoffs'],
-  ['who took over from a session nobody took over from', (s) => s.handoffs.handoffHeirs('other'), [], 'messages_handoffs'],
-  ['every session that was handed off', (s) => s.handoffs.handoffPredecessors(), new Set(['old']), 'messages_handoffs'],
+  ['who took over from a session nobody took over from', (s) => s.handoffs.handoffHeirs('heir'), [], 'messages_handoffs'],
+  ['who took over at the same moment', (s) => s.handoffs.handoffHeirs('other').map((h) => h.sessionId), ['a', 'b', 'c'], 'messages_handoffs'],
+  ['every session that was handed off', (s) => s.handoffs.handoffPredecessors(), new Set(['old', 'other']), 'messages_handoffs'],
   ['that the person wrote since', (s) => s.messages.personWroteSince('heir', 0), true, 'messages_by_person'],
   ['that the person wrote nothing since', (s) => s.messages.personWroteSince('heir', 1), false, 'messages_by_person'],
 ]

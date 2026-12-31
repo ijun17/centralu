@@ -41,9 +41,9 @@ const message = (db: Database.Database, sessionId: string, payload: string) =>
 const askers = (file: string) => {
   const store = new Store(file)
   const out = Object.fromEntries(store.sessions.listSessions().map((s) => [s.id, s.askedBy ?? null]))
-  const ran = store.migrationsRun
+  const from = store.latestKnownVersion - store.migrationsRun
   store.close()
-  return { out, ran }
+  return { out, from }
 }
 
 describe('store step v55: old cross-project askers are cleared (#844)', () => {
@@ -56,8 +56,8 @@ describe('store step v55: old cross-project askers are cleared (#844)', () => {
       session(db, 'asked-by-trashed', 'api', 'gone-caller')
       session(db, 'started', 'api', 'sibling')
     })
-    const { out, ran } = askers(file)
-    expect(ran).toBe(39)
+    const { out, from } = askers(file)
+    expect(from).toBe(54)
     expect(out).toMatchObject({ asked: null, 'asked-by-trashed': null, started: 'sibling' })
   })
 
