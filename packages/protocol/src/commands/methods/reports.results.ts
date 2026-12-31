@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { mergedList } from '../../machines.js'
 import { ReportEntry } from '../../entities/reports.js'
 
 const ReportRefusal = z.enum(['gone', 'too_large']).nullable().default(null)
 
 export const reportsResults = {
-  'reports.list': z.array(ReportEntry),
+  'reports.list': mergedList(ReportEntry),
   'reports.resolve': ReportEntry.nullable(),
   'reports.frame': z.object({
     url: z.string().nullable().default(null),

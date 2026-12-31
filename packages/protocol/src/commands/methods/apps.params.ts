@@ -46,7 +46,7 @@ export const appsParams = {
     projectId: ProjectId.nullable().optional(),
     instanceId: z.string().optional(),
   }),
-  'miniapps.list': z.object({ ...machineParam }),
+  'miniapps.list': z.object({ ...machineParam, unreached: z.literal(true).optional() }),
   'miniapps.runs': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),

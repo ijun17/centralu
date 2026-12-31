@@ -69,6 +69,11 @@ export function windowCalls(rpc: WindowRpc): WindowCalls<WindowMethod> {
   return (method, params) => callWindow(rpc, method, params)
 }
 
+export async function mergedRows<T>(answer: Promise<T[] | { list: T[]; unreached?: { name: string }[] }>): Promise<{ list: T[]; away: string[] }> {
+  const r = await answer
+  return Array.isArray(r) ? { list: r, away: [] } : { list: r.list, away: (r.unreached ?? []).map((m) => m.name) }
+}
+
 export async function withWindow<C, A>(calls: C | null, noWindow: string, run: (calls: C) => Promise<A>): Promise<A | { ok: false; error: string }> {
   if (!calls) return { ok: false, error: noWindow }
   try {

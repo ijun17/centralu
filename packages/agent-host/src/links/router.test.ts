@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_CALL_BUDGET_MS } from '@cc/protocol'
+import { DEFAULT_CALL_BUDGET_MS, RpcMethods } from '@cc/protocol'
 import { Qualifier } from './qualifier.js'
 import { ROUTES } from '../rpc.js'
 import { Router, keepUnseen } from './router.js'
@@ -686,6 +686,7 @@ describe('the hub router', () => {
       m2.answers['miniapps.list'] = [{ appId: 'other', projectId: 'p9' }]
       expect(await router.handle('miniapps.list', { machine: 'm1' })).toEqual([expect.objectContaining({ appId: 'notes', projectId: 'm1.p1', machine: 'm1' })])
       expect(m1.calls).toEqual([{ method: 'miniapps.list', params: {} }])
+      expect(await router.handle('miniapps.list', { machine: 'm1', unreached: true })).toEqual([expect.objectContaining({ projectId: 'm1.p1' })])
       expect(m2.calls).toEqual([])
       expect(local).toEqual([])
       m1.answers['miniapps.list'] = new Error('dropped')
@@ -908,6 +909,21 @@ describe('the hub router', () => {
       m1.answers['trash.list'] = { sessions: [], bytes: 5 }
       m2.answers['trash.list'] = { sessions: [], bytes: 7 }
       expect(await router.handle('trash.list', {})).toEqual({ sessions: [], runs: [], bytes: 12, subagentSteps: [] })
+    })
+
+    it.each(['messages.search', 'reports.list', 'miniapps.list'])('answers %s with its rows and each machine it could not read when asked to, else with the rows alone (#3514)', async (method) => {
+      const { router, local, localAnswers, m1, m2 } = rig()
+      localAnswers[method] = []
+      m1.reachable = false
+      m2.answers[method] = new Error('dropped')
+      const missed = { list: [], unreached: [{ machineId: 'm1', name: 'Machine m1' }, { machineId: 'm2', name: 'Machine m2' }] }
+      expect(RpcMethods[method as 'reports.list'].result.parse(await router.handle(method, { unreached: true }))).toEqual(missed)
+      expect(await router.handle(method, {})).toEqual([])
+      expect([...local, ...m2.calls].map((c) => c.params)).toEqual([{}, {}, {}, {}])
+      m1.reachable = true
+      m1.answers[method] = []
+      m2.answers[method] = []
+      expect(await router.handle(method, { unreached: true })).toEqual({ list: [] })
     })
 
     it('splits the project order per machine', async () => {

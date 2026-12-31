@@ -43,6 +43,9 @@ type CalledByAppViewsAndDesktopFiles =
 
 export type ScreenMethod = Exclude<RpcMethodName, NeverCalledByScreens | CalledByAppViewsAndDesktopFiles>
 
+type ReadsMergedRowsAlone = 'miniapps.list' | 'reports.list'
+type WindowAnswer<M extends RpcMethodName> = M extends ReadsMergedRowsAlone ? Extract<RpcResult<M>, readonly unknown[]> : RpcResult<M>
+
 type Params<P> = string extends keyof P ? object : 'machine' extends keyof P ? Omit<P, 'machine'> & { machine?: MachineRef } : P
 type Answer<R> = [R] extends [{ ok: true }] ? (keyof R extends 'ok' ? void : R) : R
 type Call<P, R> = Partial<P> extends P ? (params?: P) => Promise<R> : (params: P) => Promise<R>
@@ -50,6 +53,6 @@ type GroupOf<M> = M extends `${infer G}.${string}` ? G : never
 
 export type HostCalls = {
   [G in GroupOf<ScreenMethod>]: {
-    [M in ScreenMethod as M extends `${G}.${infer Name}` ? Name : never]: Call<Params<RpcParams<M>>, Answer<RpcResult<M>>>
+    [M in ScreenMethod as M extends `${G}.${infer Name}` ? Name : never]: Call<Params<RpcParams<M>>, Answer<WindowAnswer<M>>>
   }
 }

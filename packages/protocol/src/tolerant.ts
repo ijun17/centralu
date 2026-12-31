@@ -90,7 +90,11 @@ function salvage(schema: z.ZodType, raw: unknown): unknown {
     }
     case 'union': {
       const tagName = def.discriminator
-      if (!tagName || !isRecord(raw)) return raw
+      if (!tagName) {
+        const alike = def.options?.filter((o) => defOf(o).type === (Array.isArray(raw) ? 'array' : 'object')) ?? []
+        return alike.length === 1 && alike[0] ? salvage(alike[0], raw) : raw
+      }
+      if (!isRecord(raw)) return raw
       const tag = raw[tagName]
       const branch = def.options?.find((o) => defOf(o).shape?.[tagName]?.safeParse(tag).success)
       return branch ? salvage(branch, raw) : raw

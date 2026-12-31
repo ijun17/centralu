@@ -144,13 +144,16 @@ describe('set_project_trust', () => {
 
   describe("a linked machine's project, through the window's answers as the hub merges them", () => {
     let tweak: { path?: string; unreachable?: boolean } = {}
-    function onMachine(p: ProjectInfo, status = 'connected'): WindowRpc {
+    function onMachine(p: ProjectInfo, status = 'connected', missing: { machineId: string; name: string }[] = []): WindowRpc {
       tweak = {}
       const routed: WindowRpc = async (method, params) => {
         if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status }]
         const r = await rpc(method, params)
         if (method === 'projects.list') return (r as ProjectInfo[]).map((x) => (x.id === p.id ? { ...x, machine: 'm1', ...(tweak.path ? { path: tweak.path } : {}), ...(tweak.unreachable ? { unreachable: true } : {}) } : x))
-        if (method === 'miniapps.list') return (r as Record<string, unknown>[]).map((a) => (a.projectId === p.id ? { ...a, machine: 'm1' } : a))
+        if (method === 'miniapps.list') {
+          const list = (r as Record<string, unknown>[]).map((a) => (a.projectId === p.id ? { ...a, machine: 'm1' } : a))
+          return (params as { unreached?: true }).unreached ? { list, unreached: missing } : list
+        }
         return r
       }
       mgr.late.window.set(routed)
@@ -192,12 +195,14 @@ describe('set_project_trust', () => {
       expect(await trusted(p.id)).toBe(false)
     })
 
-    it('the lists say which machines are not connected, so they do not read as complete', async () => {
+    it('the lists say which machines are missing, a connected one that did not answer too, so they do not read as complete (#3514)', async () => {
       const p = await project('Seen')
-      onMachine(p, 'unreachable')
+      onMachine(p, 'unreachable', [{ machineId: 'm1', name: 'Laptop' }, { machineId: 'm2', name: 'Box' }])
       const orc = await mgr.assistantSlot.assistant()
-      expect((await run(orc.id, 'list_miniapp_grants')).text).toContain('Not listed: the mini apps on "Laptop", which is not connected just now.')
-      expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which is not connected just now.')
+      const missed = 'Not listed: the mini apps on "Laptop", "Box", which could not be reached just now.'
+      expect((await run(orc.id, 'list_miniapp_grants')).text).toContain(missed)
+      expect((await run(orc.id, 'list_miniapp_grants', { miniapp: 'ghost' })).text).toContain(`list_miniapp_grants names them. ${missed}`)
+      expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which could not be reached just now.')
     })
 
     it('a list says when the linked machines could not be read at all, rather than reading as complete', async () => {

@@ -2,7 +2,7 @@ import type { MiniappInfo, RpcResult } from '@cc/protocol'
 import { onMachine, type FindMiniapp, type LookupTexts } from './miniapp-lookup.js'
 import type { Projects, SessionProjects } from '../../projects/port.js'
 import { appPlaceLabel } from '../../kernel/place-labels.js'
-import { type WindowCalls, type WindowPort, withWindow } from '../../sessions/window-rpc.js'
+import { type WindowCalls, type WindowPort, mergedRows, withWindow } from '../../sessions/window-rpc.js'
 import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
 type Snapshot = Extract<RpcResult<'miniapps.versions'>, { kind: 'snapshots' }>['snapshots'][number]
@@ -58,7 +58,8 @@ export class MiniappUpkeepFlow {
 
   private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, async (call) => {
-      const [apps, all] = await Promise.all([call('miniapps.list', {}), this.projects.readProjects(call)])
+      const [{ list: apps, away }, projects] = await Promise.all([mergedRows(call('miniapps.list', { unreached: true })), this.projects.readProjects(call)])
+      const all = { ...projects, away }
       const found = this.findApp(apps, all, named, project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
