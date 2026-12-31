@@ -59,9 +59,6 @@ export class Adapter implements AgentAdapter {
   async listExternalSessions(): Promise<ExternalSessionSummary[]> {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
   }
-  launchSettingsFingerprint() {
-    return 'v1'
-  }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     if (this.failCreate) throw new Error('the tool will not start')
     const h = new Handle(opts.sessionId, emit, opts.inputs)

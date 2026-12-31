@@ -124,10 +124,6 @@ export class ClaudeAdapter implements AgentAdapter {
     instructionChannel: 'server',
   }
 
-  launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {
-    return JSON.stringify({ v: 3, cwd: settings.cwd, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles, ...(settings.noCodeIntelligence ? { noLsp: true } : {}) })
-  }
-
   detect(): Promise<DetectResult> {
     return this.signedIn.detect()
   }

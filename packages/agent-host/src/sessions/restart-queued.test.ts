@@ -131,7 +131,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   const ends = (input = run().read.at(-1)!) =>
     run().say({ type: 'result', subtype: 'success', is_error: false, result: '', user_message_uuids: [input.uuid], modelUsage: {}, total_cost_usd: 0 })
   const trustGiven = () => {
-    adapter.launchSettingsFingerprint = () => 'changed'
+    store.settings.setAppSetting(`launch_settings:${id}`, 'other settings')
     return host.projects.registry.setProjectTrusted(projectId, true)
   }
   const said = () => events.filter((e) => e.sessionId === id).flatMap((e) => (e.type === 'error' ? [e.error.message] : e.type === 'notice' ? [e.text] : [])).filter((t) => HELD.test(t))

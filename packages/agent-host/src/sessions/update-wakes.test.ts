@@ -61,9 +61,6 @@ class Adapter implements AgentAdapter {
   readExternalHistory() {
     return this.history()
   }
-  launchSettingsFingerprint() {
-    return 'v1'
-  }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     const h = new Handle(opts.sessionId, opts, emit)
     if (h.externalId) known.add(h.externalId)

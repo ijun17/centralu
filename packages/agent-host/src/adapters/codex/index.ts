@@ -60,10 +60,6 @@ export class CodexAdapter implements AgentAdapter {
     instructionChannel: 'developer',
   }
 
-  launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {
-    return JSON.stringify({ v: 2, cwd: settings.cwd, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
-  }
-
   readonly npm = { package: CODEX_PACKAGE, path: () => whichTool('codex') }
 
   installedVersion(): Promise<string | null> {

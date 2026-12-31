@@ -34,16 +34,12 @@ class Adapter implements AgentAdapter {
     verbosities: [], exclusiveWriter: false,
   }
   created: Handle[] = []
-  fingerprint = 'v1'
   failCreate: Error | null = null
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
   async listExternalSessions(): Promise<ExternalSessionSummary[]> {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
-  }
-  launchSettingsFingerprint() {
-    return this.fingerprint
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     if (this.failCreate) throw this.failCreate
@@ -81,7 +77,7 @@ async function sessionWithShell(a: ReturnType<typeof host>, withShell = true) {
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
   if (withShell) a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
   const trustGiven = () => {
-    a.claude.fingerprint = 'v2'
+    store.settings.setAppSetting(`launch_settings:${s.id}`, 'other settings')
     return a.mgr.projects.registry.setProjectTrusted(p.id, true)
   }
   return { id: s.id, old: a.claude.last, trustGiven }

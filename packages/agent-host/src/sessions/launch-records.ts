@@ -3,14 +3,14 @@ import type { RestartPolicy, SessionProcesses } from './port.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { SessionCore } from './session-core.js'
 import { cardOrTurn, type SessionInfo } from '@cc/protocol'
-import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
+import type { CreateSessionOpts } from '../adapters/contract.js'
 import { tryParseJson } from '../kernel/json-value.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
 const KeptOpening = z.object({ conversation: z.string(), model: z.string(), effort: z.string().nullable() })
 
-export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'rowOf' | 'store'>
+export type LaunchRecordsHost = Pick<SessionCore, 'handles' | 'meta' | 'rowOf' | 'store'>
 
 export type LaunchRecordsOwn = {
   readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
@@ -46,18 +46,6 @@ export class LaunchRecords {
     }
   }
 
-  launchSettingsFor(session: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'model' | 'effort' | 'verbosity' | 'serviceTier'>, cwd: string): LaunchSettings {
-    return {
-      cwd,
-      model: session.model ?? undefined,
-      effort: session.effort ?? undefined,
-      verbosity: session.verbosity ?? undefined,
-      serviceTier: session.serviceTier ?? undefined,
-      ...this.own().launchInputs.settingFilesFor(session),
-      ...(this.codeIntelligenceOffFor(session.id) ? { noCodeIntelligence: true } : {}),
-    }
-  }
-
   codeIntelligenceOffFor(sessionId: string): boolean {
     return this.host.store.settings.appSetting(codeIntelligenceKey(sessionId)) === 'off'
   }
@@ -66,14 +54,12 @@ export class LaunchRecords {
     return `launch_settings:${sessionId}`
   }
 
-  launchSettingsFingerprint(session: SessionInfo, cwd: string): string | null {
-    const adapter = this.host.adapters.get(session.tool)
-    return adapter?.launchSettingsFingerprint?.(this.launchSettingsFor(session, cwd)) ?? null
+  private launchSettingsOf(session: SessionInfo, cwd: string): string {
+    return JSON.stringify({ cwd, trusted: !!this.own().launchInputs.settingFilesFor(session).projectTrusted })
   }
 
   rememberLaunchSettings(session: SessionInfo, cwd: string): void {
-    const fingerprint = this.launchSettingsFingerprint(session, cwd)
-    if (fingerprint) this.host.store.settings.setAppSetting(this.launchSettingsKey(session.id), fingerprint)
+    this.host.store.settings.setAppSetting(this.launchSettingsKey(session.id), this.launchSettingsOf(session, cwd))
   }
 
   async refreshLaunchSettings(projectId: string): Promise<void> {
@@ -82,7 +68,7 @@ export class LaunchRecords {
 
   private async applyLaunchSettings(session: SessionInfo): Promise<void> {
     const cwd = session.folder
-    const next = cwd && this.launchSettingsFingerprint(session, cwd)
+    const next = cwd && this.launchSettingsOf(session, cwd)
     if (!next) return
     const key = this.launchSettingsKey(session.id)
     if (this.modules().projects.registry.projectTrusted(session.projectId) && this.host.store.settings.appSetting(key) === next) return

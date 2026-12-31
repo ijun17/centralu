@@ -71,12 +71,8 @@ export class FakeAdapter implements AgentAdapter {
   readonly capabilities: AdapterCapabilities = {
     verbosities: [], exclusiveWriter: false,
   }
-  launchFingerprint = 'v1'
   contextAtRequest = false
   compactCommand: AgentAdapter['compactCommand']
-  launchSettingsFingerprint(settings: import('../adapters/contract.js').LaunchSettings) {
-    return `${this.launchFingerprint}:${settings.cwd}:${settings.projectTrusted ? 'trusted' : 'untrusted'}`
-  }
   last: FakeHandle | null = null
   lastCentraluTools: SessionToolCalls | undefined
   private handles = new Map<string, FakeHandle>()

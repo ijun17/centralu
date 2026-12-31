@@ -43,9 +43,6 @@ class Adapter implements AgentAdapter {
   async listExternalSessions(): Promise<ExternalSessionSummary[]> {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
   }
-  launchSettingsFingerprint() {
-    return 'v1'
-  }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     const h = new Handle(opts.sessionId, opts, emit, this.failSend)
     this.created.push(h)

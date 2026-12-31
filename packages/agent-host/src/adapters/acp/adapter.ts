@@ -7,7 +7,6 @@ import type {
   EventSink,
   ExternalSessionSummary,
   HistoryMessage,
-  LaunchSettings,
   LocalUsage,
   SessionHandle,
   ToolSetupControl,
@@ -43,10 +42,6 @@ export abstract class AcpAdapter implements AgentAdapter {
   }
 
   readonly readCostsAProcess = true
-
-  launchSettingsFingerprint(settings: LaunchSettings): string {
-    return JSON.stringify({ v: 1, cwd: settings.cwd, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
-  }
 
   listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionSummary[]> {
     return once(this.listing, `${cwd}:${limit}`, () => this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, cwd, limit)))
