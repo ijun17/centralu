@@ -57,13 +57,15 @@ describe('what a probe that told nothing says', () => {
   it('not reached: the link’s own words for ssh’s failure, with a step that fits a dialog', () => {
     expect(probeProblem(probe({ reachable: false, error: 'win-pc: Permission denied (publickey).' }))).toEqual({
       title: 'win-pc did not accept your ssh key',
-      fix: 'Your key is probably not loaded: run `ssh-add` in a terminal (or add the key to ~/.ssh/config), then pick it again',
+      fix: 'Run `ssh-add` in a terminal, then pick it again',
+      more: 'Your key is probably not loaded. You can also add it to ~/.ssh/config.',
     })
     expect(probeProblem(probe({ reachable: false, error: 'ssh: connect to host x port 22: Operation timed out' }))).toEqual({
       title: 'win-pc does not answer',
-      fix: 'It may be asleep, off or on another network',
+      fix: null,
+      more: 'It may be asleep, off or on another network.',
     })
-    expect(probeProblem(probe({ reachable: false, error: 'Host key verification failed.' }))?.fix).toBe('Run `ssh win-pc` once in a terminal and answer yes, then pick it again')
+    expect(probeProblem(probe({ reachable: false, error: 'Host key verification failed.' }))?.fix).toBe('Run `ssh win-pc` in a terminal and answer yes, then pick it again')
   })
 
   it('reached but not recognised: says so, and leaves the choice to the person', () => {

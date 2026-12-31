@@ -1,4 +1,5 @@
 import { releaseOf, versionHold, turnsRunning, type HostActivity, type MachineInfo, type MachineStatus, type StoppingChange } from '@cc/protocol/client'
+import type { NamedMark, Why } from './machine-marks.js'
 
 type Placed = { machine?: string | null; unreachable?: boolean }
 
@@ -32,9 +33,12 @@ export const MACHINE_STATUS_LABEL: Record<MachineStatus, string> = {
   stopped: 'stopped',
 }
 
+export type ExplainedLine = { text: string; why: Why | null }
+
 export type MachineProblem = {
   title: string
   fix: string | null
+  more?: string
 }
 
 export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' | 'sshTarget' | 'reach'> & Partial<Pick<MachineInfo, 'shell' | 'autoReconnect'>>): MachineProblem | null {
@@ -42,12 +46,13 @@ export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' 
   const e = m.error ?? ''
   if ((m.status === 'connecting' || m.status === 'starting') && !e) return null
   if (m.status === 'versions_differ') return { title: e || `${m.name} runs another version of Centralu`, fix: null }
-  if (m.status === 'away') return { title: `${m.name} is not reachable: asleep, off or off the network`, fix: waitsForPerson(m) ? tries(m) : null }
-  if (m.status === 'stopped') return { title: e || `Centralu is stopped on ${m.name}`, fix: 'Press Start to start it there' }
+  if (m.status === 'away') return { title: `${m.name} is asleep, off or off the network`, fix: waitsForPerson(m) ? tries(m) : null }
+  if (m.status === 'stopped') return { title: `Centralu is stopped on ${m.name}`, fix: 'Press Start to start it there', ...(e ? { more: sentence(e) } : {}) }
   if (m.status === 'not_running') {
     return {
-      title: e || `Centralu is installed on ${m.name}, but it is not serving`,
-      fix: `Run \`${shims(m).centralu} serve --detach\` on ${m.name} (it keeps running after you log out), then reconnect`,
+      title: `Centralu on ${m.name} is not running`,
+      fix: `Run \`${shims(m).centralu} serve --detach\` there, then reconnect`,
+      more: `${sentence(e || `Centralu is installed on ${m.name}`)} Started with that command, it keeps running after you log out.`,
     }
   }
   if (/not installed on/i.test(e)) {
@@ -56,37 +61,41 @@ export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' 
   if (/Permission denied/i.test(e)) {
     return {
       title: `${m.name} did not accept your ssh key`,
-      fix: `Your key is probably not loaded: run \`ssh-add\` in a terminal (or add the key to ~/.ssh/config), then reconnect`,
+      fix: 'Run `ssh-add` in a terminal, then reconnect',
+      more: 'Your key is probably not loaded. You can also add it to ~/.ssh/config.',
     }
   }
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED/i.test(e)) {
     return {
-      title: `${m.name}'s host key changed since you last connected`,
-      fix: `If you expected that, remove the old key with \`ssh-keygen -R <host>\`, then run \`ssh ${m.sshTarget}\` once in a terminal`,
+      title: `${m.name}'s host key changed`,
+      fix: `If you expected that, run \`ssh-keygen -R <host>\`, then \`ssh ${m.sshTarget}\` once`,
+      more: 'It is not the key of your last connection. The first command removes that one, the second asks you about the new one.',
     }
   }
   if (/Host key verification failed|host key for .* is not known|No .*host key is known/i.test(e)) {
     return {
-      title: `This computer does not know ${m.name}'s host key yet`,
-      fix: `Run \`ssh ${m.sshTarget}\` once in a terminal and answer yes, then reconnect`,
+      title: `${m.name}'s host key is not known here yet`,
+      fix: `Run \`ssh ${m.sshTarget}\` in a terminal and answer yes, then reconnect`,
     }
   }
   if (/Could not resolve hostname|Name or service not known|nodename nor servname/i.test(e)) {
     return { title: `The name ${m.sshTarget} does not resolve to a machine`, fix: 'Check the ssh target: a host alias from ~/.ssh/config, or user@host' }
   }
   if (/Connection refused/i.test(e)) {
-    return { title: `${m.name} refused the ssh connection`, fix: 'Its ssh server may be off: turn on Remote Login (macOS) or the OpenSSH server there' }
+    return { title: `${m.name} refused the ssh connection`, fix: 'Turn on its ssh server', more: 'On macOS that is Remote Login, elsewhere the OpenSSH server.' }
   }
   if (/timed out|No route to host|Network is unreachable|Host is down/i.test(e)) {
-    return { title: `${m.name} does not answer`, fix: `It may be asleep, off or on another network. ${tries(m)}` }
+    return { title: `${m.name} does not answer`, fix: tries(m), more: 'It may be asleep, off or on another network.' }
   }
-  if (m.status === 'refused') return { title: e || `${m.name} refused the link`, fix: `Restart \`${shims(m).centralu} serve\` there, then reconnect` }
+  if (m.status === 'refused') return { title: `${m.name} refused the link`, fix: `Restart \`${shims(m).centralu} serve\` there, then reconnect`, ...(e ? { more: sentence(e) } : {}) }
   return e ? { title: e, fix: null } : { title: `${m.name} is away`, fix: tries(m) }
 }
 
 function tries(m: Partial<Pick<MachineInfo, 'autoReconnect'>>): string {
-  return m.autoReconnect === false ? 'Auto reconnect is off: press Connect to try again' : 'Centralu keeps trying'
+  return m.autoReconnect === false ? 'Auto reconnect is off: press Connect' : 'Centralu keeps trying'
 }
+
+const sentence = (said: string): string => `${said.replace(/[.\s]+$/, '')}.`
 
 export function formatAgo(when: number, now: number): string {
   const min = Math.floor((now - when) / 60_000)
@@ -109,39 +118,13 @@ export function awayNote(m: Reached & Pick<MachineInfo, 'lastConnectedAt' | 'nex
   }
 }
 
-export function hostStartNote(m: Pick<MachineInfo, 'hostStarted' | 'status'>): string | null {
-  const s = m.hostStarted
-  if (!s) return null
-  if (s.how === 'detached') return `This computer started Centralu there. It keeps running when this computer disconnects.${s.note ? ` ${s.note}` : ''}`
-  return `Centralu runs there only while this computer is linked, and stops with the link.${s.note ? ` ${s.note}` : ''}`
-}
-
-export function elevatedNote(m: Pick<MachineInfo, 'elevated' | 'name' | 'shell'>): { title: string; fix: string } | null {
-  if (m.elevated !== true) return null
-  const windows = m.shell === 'powershell' || m.shell === 'wsl'
-  return {
-    title: `Agents on ${m.name} run with administrator rights: ${windows ? 'Windows gives an administrator who signs in over ssh a full, elevated token' : 'its host runs as root'}.`,
-    fix: `To run them as an ordinary user, link ${m.name} through a standard account with its own ssh key.`,
-  }
-}
-
-export function logonNote(m: Pick<MachineInfo, 'logon' | 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } | null {
-  if (m.logon !== 'network') return null
-  const title = `Centralu runs on ${m.name} without your Windows sign-in, so Git there cannot use the credentials saved in Windows.`
-  const ssh = 'A repository with an SSH remote works either way.'
-  if (m.handover?.state === 'waiting') return { title, fix: `It moves into your sign-in on ${m.name} once its agents, terminals and commands there are idle. ${ssh}` }
-  if (m.handover?.state === 'gave_up') {
-    return { title, fix: `It could not move into your sign-in on ${m.name}: its agents, terminals or commands stayed busy for 30 minutes. It tries again at your next sign-in there. ${ssh}` }
-  }
-  return { title, fix: `Sign in on ${m.name}: Centralu moves into your sign-in once its agents are idle. ${ssh}` }
-}
-
 export type VersionPrompt = {
   older: 'hub' | 'remote' | null
   target: string | null
   remoteCommand: string | null
   updateHere: boolean
   text: string
+  why: Why | null
   centralu: string
 }
 
@@ -156,18 +139,26 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
   const remoteCommand = v.older === 'remote' ? `${shims(m).npm} i -g centralu@${hubRelease}` : null
   const updateHere = v.older === 'remote' && !v.hub.dev && !m.command
   const old = v.compatible ? null : versionHold(v)
-  let text: string
+  const behind = old?.side === 'hub' ? 'this computer' : m.name
+  const runs = old?.side === 'hub' ? hub : remote
+  let line: ExplainedLine
   if (old?.minimum) {
-    const [behind, runs, other] = old.side === 'hub' ? ['This computer', hub, m.name] : [m.name, remote, 'this computer']
-    text = `${behind} runs Centralu ${runs}, older than ${old.minimum}, the oldest ${other} works with. They cannot connect until ${other === m.name ? 'this computer' : m.name} is updated.`
+    line = {
+      text: `Update ${behind} to connect: it runs Centralu ${runs}, older than ${old.minimum}`,
+      why: { title: `${old.minimum} is the oldest version ${old.side === 'hub' ? m.name : 'this computer'} works with.`, more: null },
+    }
   } else if (old) {
-    text = `${m.name} runs Centralu ${remote} (protocol ${v.remote.protocolVersion}) and this computer runs ${hub} (protocol ${v.hub.protocolVersion}). They cannot talk to each other until ${old.side === 'hub' ? 'this computer' : m.name} is updated.`
-  } else if (v.older === 'hub') {
-    text = `${m.name} runs Centralu ${remote}, newer than this computer's ${hub}. Update this computer, or keep it as it is.`
+    line = {
+      text: `Update ${behind} to connect: it runs Centralu ${runs}, ${old.side === 'hub' ? m.name : 'this computer'} runs ${old.side === 'hub' ? remote : hub}`,
+      why: { title: `The two cannot talk to each other: protocol ${v.remote.protocolVersion} there, ${v.hub.protocolVersion} here.`, more: null },
+    }
   } else {
-    text = `${m.name} runs Centralu ${remote}, older than this computer's ${hub}${hubRelease === hub ? '' : ` (a local build; ${hubRelease} is what gets installed there)`}. Update it${updateHere ? '' : ' there'}, or keep it as it is.`
+    line = {
+      text: `${m.name} runs Centralu ${remote}, ${v.older === 'hub' ? 'newer' : 'older'} than this computer's ${hub}. Updating is optional.`,
+      why: v.older === 'remote' && hubRelease !== hub ? { title: `This computer runs a local build; ${hubRelease} is what gets installed there.`, more: null } : null,
+    }
   }
-  return { older: v.older, target, remoteCommand, updateHere, text, centralu: shims(m).centralu }
+  return { older: v.older, target, remoteCommand, updateHere, ...line, centralu: shims(m).centralu }
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -242,52 +233,61 @@ export function operationNote(m: Pick<MachineInfo, 'operation'>): string | null 
           ? `Rolling back to ${o.target ?? 'the earlier version'}`
           : 'Removing Centralu'
   if (o.step === 'wait_idle' && o.count !== undefined) return `${what}: waiting for ${count(o.count, 'session', 'sessions')} in a turn…`
-  if (o.step === 'wait_open' && o.count !== undefined) return `${what}: waiting for ${o.count === 1 ? '1 open terminal or command there (Cancel, then Update, closes it)' : `${o.count} open terminals or commands there (Cancel, then Update, closes them)`}…`
+  if (o.step === 'wait_open' && o.count !== undefined) return `${what}: waiting for ${count(o.count, 'open terminal or command', 'open terminals or commands')} there…`
   return `${what}: ${STEP_TEXT[o.step] ?? o.step}…`
 }
 
-export function followHubLead(autoApply: boolean): string | null {
+export function followHubLead(autoApply: boolean): { text: string; more: string } | null {
   return autoApply
-    ? "While automatic updates are on, linked machines follow this computer's version: each one on an older release is updated once no session there is in a turn."
+    ? {
+        text: "Automatic updates keep linked machines on this computer's version.",
+        more: 'Each one on an older release is updated once no session there is in a turn.',
+      }
     : null
 }
 
-export function followHubNote(m: Pick<MachineInfo, 'followHub'>): string | null {
+export function followHubNote(m: Pick<MachineInfo, 'followHub'>): ExplainedLine | null {
   const f = m.followHub
   if (!f) return null
-  const next = f.retryAt !== null ? 'This computer tries once more in a few minutes.' : 'This computer does not try again for this version; Update it here.'
-  return `Updating it to ${f.version} by itself did not go through: ${f.failed.replace(/[.\s]+$/, '')}. ${next}`
+  const again = f.retryAt !== null
+  return {
+    text: `The automatic update to ${f.version} failed: ${again ? 'one more try in a few minutes' : 'update it here'}`,
+    why: { title: sentence(f.failed), more: again ? null : 'This computer does not try again for this version.' },
+  }
 }
 
 function shims(m: Partial<Pick<MachineInfo, 'shell'>>): { npm: string; centralu: string } {
   return m.shell === 'powershell' ? { npm: 'npm.cmd', centralu: 'centralu.cmd' } : { npm: 'npm', centralu: 'centralu' }
 }
 
-export function installNote(m: Pick<MachineInfo, 'install' | 'rollbackRefused'>): string | null {
+export function installNote(m: Pick<MachineInfo, 'install'>): { text: string; dev: NamedMark | null } | null {
   const i = m.install
   if (!i?.current) return null
-  const dev = i.current.source?.kind === 'dev' ? `, a dev build of ${i.current.source.commit.slice(0, 10)}${i.current.source.dirty ? ' with uncommitted changes' : ''}` : ''
-  return `Installed from this computer: Centralu ${i.current.version}${dev}${i.previous && !m.rollbackRefused ? ` (${i.previous.version} kept to roll back to)` : ''}`
+  const source = i.current.source
+  return {
+    text: `Centralu ${i.current.version}`,
+    dev: source?.kind === 'dev' ? { label: 'Dev build', quiet: true, title: `Built from commit ${source.commit.slice(0, 10)}${source.dirty ? ', with uncommitted changes' : ''}.`, more: null } : null,
+  }
 }
 
-export type AutostartRow = { label: string; on: boolean; note: string | null }
+export type AutostartRow = { label: string; on: boolean; note: string | null; why: Why | null }
 
 export function autostartRow(m: Pick<MachineInfo, 'autostart' | 'name'>): AutostartRow | null {
   const a = m.autostart
   if (!a?.how) return null
   if (a.how === 'systemd') {
+    const atLogin = a.on && a.linger === false
     return {
       label: `Start Centralu when ${m.name} starts`,
       on: a.on,
-      note:
-        a.on && a.linger === false
-          ? `Until an administrator there runs \`sudo loginctl enable-linger $USER\` for your account, it starts when you log in to ${m.name}, not at boot.`
-          : null,
+      note: atLogin ? 'Starts at login, not at boot, until `sudo loginctl enable-linger $USER` is run' : null,
+      why: atLogin ? { title: `An administrator of ${m.name} runs it for your account.`, more: null } : null,
     }
   }
   return {
     label: `Start Centralu when you sign in to ${m.name}`,
     on: a.on,
-    note: a.on ? 'Windows starts it at sign-in; with automatic sign-in, that is at boot.' : null,
+    note: a.on ? 'Windows starts it at sign-in; with automatic sign-in, that is at boot' : null,
+    why: null,
   }
 }

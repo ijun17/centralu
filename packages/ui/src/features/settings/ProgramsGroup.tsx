@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { errorMessage, type AllowedProgram } from '@cc/protocol/client'
+import { formatDay } from '../../app/format.js'
 import { useCopied } from '../../app/useCopied.js'
 import { useLoad } from '../../app/useLoad.js'
 import { Button } from '../../components/Button.jsx'
@@ -34,7 +35,7 @@ export function ProgramsGroup() {
           key={p.id}
           testId={`program-${p.id}`}
           label={p.name}
-          hint={`${p.connected ? 'Connected now' : 'Not connected'} · allowed ${new Date(p.created).toLocaleDateString()}`}
+          hint={`${p.connected ? 'Connected now' : 'Not connected'} · allowed ${formatDay(p.created)}`}
           control={
             <Button variant="danger-quiet" size="sm" onClick={() => void revoke(p)} data-testid={`program-revoke-${p.id}`} title="Its connection is closed, and its key no longer works">
               Revoke
