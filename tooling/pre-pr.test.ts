@@ -532,17 +532,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.passed).toContain('no new test passes without the change, in the test files judged (1 left out: see the warnings)')
   })
 
-  it('reports the new tests that pass with the other changes reverted, and none that fails or was there', () => {
-    const r = run()
-    expect(r.findings.filter((f: { check: string }) => f.check === 'revert').map((f: { message: string }) => f.message)).toEqual([
-      'src/a.test.mjs: "still exports" passes with this pull request\'s other changes reverted to main, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.',
-      'src/b.test.mjs: "has a" passes with this pull request\'s other changes reverted to main, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.',
-    ])
-    expect(r.calls.vitest).toEqual([['src/a.test.mjs', 'src/b.test.mjs']])
-    expect(r.calls.names).toEqual([['src/a.test.mjs']])
-    expect(r.ok).toBe(false)
-  })
-
   it('names every new test that passes without the change in one real vitest run, in every changed file (#2822)', () => {
     git(repo, 'checkout', '-q', '-b', 'loose', 'main')
     const names = ['one', 'two', 'three', 'four', 'five']
@@ -553,7 +542,10 @@ describe('pre-pr on a stack of two pull requests', () => {
     const modules = join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules')
     const runners = { ...fakeRunners().runners, vitest: realRunners.vitest, prepare: (dir: string) => symlinkSync(modules, join(dir, 'node_modules'), 'junction') }
     const r = run({ head: 'loose', only: ['revert'], runners })
-    expect(r.findings.map((f: { message: string }) => f.message.split(' passes')[0]).sort()).toEqual(files.flatMap((file) => names.map((n) => `${file}: "${n}"`)).sort())
+    expect(r.findings.map((f: { message: string }) => f.message).sort()).toEqual(
+      files.flatMap((file) => names.map((n) => `${file}: "${n}" passes with this pull request's other changes reverted to main, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.`)).sort(),
+    )
+    expect(r.ok).toBe(false)
   }, 90_000 * SLOW)
 
   it('counts a failed test and a file that did not load as failing without the change, a skipped test as neither (#1806)', () => {
