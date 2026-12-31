@@ -152,18 +152,32 @@ const stepList = (): Step[] =>
     .migrationSteps()
     .map(({ to, breaksOlderReaders, minReader, heavy, ownTransaction }) => ({ to, breaksOlderReaders, minReader, heavy, ownTransaction }))
 
-describe('the whole migration list, from v1 to the newest', () => {
-  it('turns a v1 store into exactly the store the list produced before it was split into modules', async () => {
-    const file = v1Store()
+describe('the whole migration list, from v27 to the newest', () => {
+  it('turns a v27 store into exactly the store the list always made of it', async () => {
+    const file = join(dir(), 'store.db')
+    raw(file, (db) => db.exec(readFileSync(new URL('./store-fixtures/v27.sql', import.meta.url), 'utf8')))
     const store = new Store(file)
     const ran = store.migrationsRun
     const version = store.schemaVersion
     store.close()
-    expect(ran).toBe(version - 1)
+    expect(ran).toBe(version - 27)
 
     await expect(JSON.stringify({ steps: stepList(), version, ran, store: dump(file) }, null, 1) + '\n').toMatchFileSnapshot(
       './store-migrations.golden.json',
     )
+  })
+})
+
+describe('a new store (#2812)', () => {
+  it('is exactly the store steps 2 to the newest made one by one: every object in its order and page, every row', async () => {
+    const file = join(dir(), 'store.db')
+    new Store(file).close()
+    const lines = raw(file, (db) => {
+      const objects = db.prepare(`SELECT type, name, tbl_name, rootpage, sql FROM sqlite_master ORDER BY rowid`).all() as { type: string; name: string }[]
+      const rows = objects.filter((o) => o.type === 'table').flatMap((t) => (db.prepare(`SELECT * FROM "${t.name}"`).all() as Row[]).map((row) => ({ in: t.name, row })))
+      return [db.pragma('user_version'), ...objects, ...rows].map((x) => JSON.stringify(x)).join(',\n')
+    })
+    await expect(`[\n${lines}\n]\n`).toMatchFileSnapshot('./store-new.golden.json')
   })
 })
 
