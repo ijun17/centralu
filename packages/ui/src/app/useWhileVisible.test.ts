@@ -3,9 +3,9 @@ import { createVisibleTicker } from './useWhileVisible.js'
 
 function setup(onReturn: 'late' | 'always') {
   const env = { hidden: false, at: 0 }
-  let runs = 0
-  const t = createVisibleTicker({ hidden: () => env.hidden, now: () => env.at }, 1000, onReturn, () => runs++)
-  return { env, t, runs: () => runs }
+  const asks: ('tick' | 'person')[] = []
+  const t = createVisibleTicker({ hidden: () => env.hidden, now: () => env.at }, 1000, onReturn, (tick) => asks.push(tick ? 'tick' : 'person'))
+  return { env, t, asks, runs: () => asks.length }
 }
 
 describe('createVisibleTicker (#1143)', () => {
@@ -20,7 +20,7 @@ describe('createVisibleTicker (#1143)', () => {
     expect(h.runs()).toBe(1)
   })
 
-  it('late: coming back asks at once only when a tick was skipped', () => {
+  it('late: coming back asks at once only when the last return is a whole interval ago, whatever ticked since (#2907)', () => {
     const h = setup('late')
     h.env.hidden = true
     h.env.at = 1500
@@ -32,6 +32,10 @@ describe('createVisibleTicker (#1143)', () => {
     h.env.at = 1700
     h.t.back()
     expect(h.runs()).toBe(1)
+    h.env.at = 2600
+    h.t.tick()
+    h.t.back()
+    expect(h.asks).toEqual(['person', 'tick', 'person'])
   })
 
   it('late: never asks on a return while still hidden', () => {

@@ -189,9 +189,8 @@ export interface AgentAdapter {
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
   listUsage?(): Promise<UsageSnapshot>
-  readonly usageReadStartsAProcess?: true
 
-  localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
+  localUsage?(ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
 
   account?(): Promise<{ loggedIn: boolean | null; fingerprint: string | null }>
 

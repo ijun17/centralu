@@ -448,6 +448,18 @@ describe('the agent version service (#297)', () => {
     })
   })
 
+  it('reads the versions by the clock only while a session has a live process, not for one asleep (#2907)', async () => {
+    sessions.sessions.set('a', session('a', { live: false }))
+    const svc = make()
+    svc.start()
+    await advance(60 * 60_000)
+    expect(published).toHaveLength(1)
+    sessions.sessions.set('a', session('a', { agentVersion: '2.1.290' }))
+    await advance(10 * 60_000)
+    expect(published).toHaveLength(2)
+    svc.stop()
+  })
+
   it('a focus soon after a reading answers with it; a process reporting a newer CLI than the reading reads again', async () => {
     installed = '2.1.282'
     sessions.sessions.set('a', session('a'))

@@ -88,8 +88,9 @@ export class ToolQueries {
     const label = adapter?.descriptor.label ?? tool
     if (!adapter) return { supported: false, reason: `${tool} does not support usage queries`, usage: null, cache }
     const none = { supported: false, reason: noLimitsReason(label), notReported: true, usage: null, cache }
+    const quiet = opts.poll === true && !liveTools(this.host).includes(tool)
     const withLocal = async <A extends object>(answer: A) => {
-      const local = await this.localAnswer(tool, adapter, opts.settle)
+      const local = await this.localAnswer(tool, adapter, opts.settle, quiet)
       return local ? { ...answer, ...local } : answer
     }
     if (!adapter.listUsage) return opts.limits === false ? none : withLocal(none)
@@ -102,7 +103,7 @@ export class ToolQueries {
       return hit ? { ...failed, readAgeMs: ageOf(hit.at) } : withLocal(failed)
     }
     if (hit && withinAMinute(hit.at)) return answered(hit)
-    const kept = opts.poll && adapter.usageReadStartsAProcess && !liveTools(this.host).includes(tool) ? this.limits.forPoll(tool) : null
+    const kept = quiet ? this.limits.forPoll(tool) : null
     if (kept) return 'failure' in kept ? failedAnswer(kept.failure) : answered(kept.read)
 
     try {
@@ -119,10 +120,11 @@ export class ToolQueries {
     tool: ToolName,
     adapter: AgentAdapter,
     settle: boolean | undefined,
+    quiet: boolean,
   ): Promise<{ usage: UsageSnapshot; provisional?: true } | null> {
     if (!adapter.localUsage) return null
     try {
-      const local = await adapter.localUsage({ settle, seed: this.localTotalsSeed(tool) })
+      const local = await adapter.localUsage({ settle, quiet, seed: this.localTotalsSeed(tool) })
       this.keepLocalTotals(tool, local)
       const usage: UsageSnapshot = { plan: null, windows: [], daily: [], ...(local.totals ? { totals: local.totals } : {}) }
       return { usage, ...(local.provisional ? { provisional: true as const } : {}) }

@@ -88,7 +88,8 @@ export class AgentVersionService {
     this.stopped = false
     void this.check(true)
     void this.rounds.run()
-    this.timers = [setInterval(() => void this.check(true), CHECK_INTERVAL_MS), setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
+    const oneRuns = () => this.deps.sessions.listSessions().some((s) => s.live)
+    this.timers = [setInterval(() => void (oneRuns() && this.check(true)), CHECK_INTERVAL_MS), setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
     for (const t of this.timers) t.unref?.()
   }
 

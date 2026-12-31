@@ -32,7 +32,6 @@ export abstract class AcpAdapter implements AgentAdapter {
   ) {
     const listUsage = profile.listUsage?.bind(profile)
     if (listUsage) this.listUsage = listUsage
-    if (profile.usageReadStartsAProcess) this.usageReadStartsAProcess = true
     const localUsage = profile.localUsage?.bind(profile)
     if (localUsage) this.localUsage = localUsage
     const listModels = profile.listModels?.bind(profile)
@@ -74,9 +73,7 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   readonly listUsage?: () => Promise<UsageSnapshot>
 
-  readonly usageReadStartsAProcess?: true
-
-  readonly localUsage?: (ask?: { settle?: boolean; seed?: LocalUsage }) => Promise<LocalUsage>
+  readonly localUsage?: (ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }) => Promise<LocalUsage>
 
   readonly listModels?: () => Promise<ModelOption[]>
 

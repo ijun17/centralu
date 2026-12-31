@@ -1,6 +1,5 @@
 import { errorMessage, type ToolName, type UsageSnapshot } from '@cc/protocol'
 import { withTimeout } from '../timing.js'
-import { isFromTheFuture } from '../kernel/usage-clock.js'
 
 export type LimitsRead = { answer: UsageSnapshot; at: number }
 
@@ -8,11 +7,12 @@ export type KeptForPoll = { read: LimitsRead } | { failure: string } | null
 
 const LIMITS_READ_MS = 15_000
 
-const FAILED_READ_KEPT_MS = 30 * 60_000
+const resetSince = ({ answer, at }: LimitsRead): boolean =>
+  answer.windows.some((w) => w.resetsAt !== null && Date.parse(w.resetsAt) > at && Date.parse(w.resetsAt) <= Date.now())
 
 export class LimitReads {
   private readonly kept = new Map<ToolName, LimitsRead>()
-  private readonly failures = new Map<ToolName, { reason: string; at: number }>()
+  private readonly failures = new Map<ToolName, string>()
   private readonly running = new Map<ToolName, Promise<LimitsRead>>()
 
   constructor(private readonly recorded: (tool: ToolName, own: UsageSnapshot) => void) {}
@@ -22,29 +22,27 @@ export class LimitReads {
   }
 
   forPoll(tool: ToolName): KeptForPoll {
-    const failed = this.failures.get(tool)
-    if (failed) return !isFromTheFuture(failed.at, Date.now()) && Date.now() - failed.at < FAILED_READ_KEPT_MS ? { failure: failed.reason } : null
+    const failure = this.failures.get(tool)
+    if (failure !== undefined) return { failure }
     const read = this.kept.get(tool)
-    return read ? { read } : null
+    return read && !resetSince(read) ? { read } : null
   }
 
   read(tool: ToolName, listUsage: () => Promise<UsageSnapshot>): Promise<LimitsRead> {
     const running = this.running.get(tool)
     if (running) return running
-    const read = withTimeout(listUsage(), LIMITS_READ_MS)
-      .then(
-        (answer) => {
-          const fresh = { answer, at: Date.now() }
-          this.kept.set(tool, fresh)
-          this.failures.delete(tool)
-          this.recorded(tool, answer)
-          return fresh
-        },
-        (err: unknown) => {
-          this.failures.set(tool, { reason: errorMessage(err), at: Date.now() })
-          throw err
-        },
-      )
+    const answered = listUsage().then((answer) => {
+      const fresh = { answer, at: Date.now() }
+      this.kept.set(tool, fresh)
+      this.failures.delete(tool)
+      this.recorded(tool, answer)
+      return fresh
+    })
+    const read = withTimeout(answered, LIMITS_READ_MS)
+      .catch((err: unknown) => {
+        this.failures.set(tool, errorMessage(err))
+        throw err
+      })
       .finally(() => this.running.delete(tool))
     this.running.set(tool, read)
     return read
