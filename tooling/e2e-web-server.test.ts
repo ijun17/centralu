@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -144,17 +144,19 @@ describe('the report of dev servers that died, after the run (#651)', () => {
     expect(deathLines([{ ...death, restarted: false }], false)[0]).toMatch(/^\[e2e\] the dev server .* was not started again;/)
   })
 
-  it('prints each recorded death once, from the runner, and says nothing when there was none', async () => {
+  it('prints each recorded death once, from the runner, says nothing when there was none, and leaves no file of the run', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-e2e-web-'))
     const file = join(dir, 'events.jsonl')
     writeFileSync(file, `${JSON.stringify(death)}\n`)
     vi.stubEnv('E2E_WEB_SERVER_EVENTS', file)
+    vi.stubEnv('E2E_WEB_BUILDS', dir)
     vi.stubEnv('GITHUB_ACTIONS', 'true')
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       await reportServerDeaths()
       await reportServerDeaths()
       expect(log.mock.calls.map(([l]) => String(l))).toEqual([expect.stringMatching(/^::warning title=e2e dev server died::/)])
+      expect(existsSync(dir)).toBe(false)
     } finally {
       log.mockRestore()
     }

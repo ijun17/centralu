@@ -25,8 +25,8 @@ const BROWSER = ENGINE === 'webkit' ? 'webkit' : 'chromium'
 const WEBKIT_TWIN = /-webkit\.spec\.ts/
 const WEBKIT_ONLY = /grid-ring\.spec\.ts/
 const SERVE = (url: string) => `node ../scripts/e2e-web-server.mjs --url ${url} --`
-process.env.E2E_WEB_SERVER_EVENTS ??= join(tmpdir(), `centralu-e2e-web-server-${process.pid}-${Date.now()}.jsonl`)
 process.env.E2E_WEB_BUILDS ??= join(tmpdir(), `centralu-e2e-web-${process.pid}-${Date.now()}`)
+process.env.E2E_WEB_SERVER_EVENTS ??= join(process.env.E2E_WEB_BUILDS, 'server-deaths.jsonl')
 const BUILT = (project: string, url: string, env: Record<string, string> = {}) => {
   const vite = 'pnpm --filter @cc/web exec vite'
   const config = '--config vite.e2e.config.ts'
