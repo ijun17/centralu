@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gitBranches, gitCommitDetail, gitDiff, gitIgnoredEntries, gitLog, gitLogPath, gitRevParse, gitStatusFiles, gitSummary } from './git.js'
 import { gitCheckout } from './git-write.js'
-import { gitBranchDelete, gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, UNTRUSTED_NO_FETCH } from './git-worktree.js'
-import { boundGit, gitArgv, runGit, type GitIn } from './git-exec.js'
+import { gitBranchDelete, gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeRemove, UNTRUSTED_NO_FETCH } from './git-worktree.js'
+import { boundGit, gitArgv, runGit, WITHOUT_FILTER_OR_HOOK, type GitIn } from './git-exec.js'
 import { listDir } from './fs.js'
 import { invalidateFileIndex, searchFiles } from './file-search.js'
 import { plantedRepo, type PlantedRepo } from './planted-repo.test-helpers.js'
@@ -202,6 +202,63 @@ describe('filter drivers git cannot be told to turn off (#407)', () => {
         writeFileSync(config, Buffer.concat([own, Buffer.from(`[${kind} "`), name, Buffer.from('"]\n\tclean = cat\n')]))
         await expect(gitArgv(d, ['status'])).rejects.toThrow(/^git (filter|hook) "a.b" cannot be turned off/)
       }
+    }
+  })
+
+  it('says so instead of an empty answer, and before it deletes a worktree', async () => {
+    const { dir, root } = repo()
+    const path = join(root, 'wt')
+    fixtureGit(dir, ['worktree', 'add', '-q', path])
+    writeFileSync(join(path, 'work.txt'), 'not committed\n')
+    appendFileSync(join(dir, '.git', 'config'), '[filter "a=b"]\n\tclean = cat\n')
+    for (const call of [() => gitDiff(dir, 'a.txt'), () => gitIgnoredEntries(dir), () => gitWorktreeRemove(dir, path, { resumable: true })]) {
+      await expect(call()).rejects.toThrow('cannot be turned off')
+    }
+    expect(readFileSync(join(path, 'work.txt'), 'utf8')).toBe('not committed\n')
+  })
+})
+
+describe('the calls made without the names of the filters and hooks', () => {
+  const TAILS = [
+    'HEAD', 'main', 'main.remote', 'main.remote other', '--count HEAD', '--output=made HEAD', 'user.name', 'user.name other', '-m', '-p', '-p HEAD', '-D signed', 'made', '-m made',
+    'refs/heads/made refs/heads/main', 'add made', 'add made ../made', 'list',
+  ]
+  const callsOf = (form: string) => (form.endsWith('*') ? TAILS.map((tail) => form.replace('*', tail)) : [form]).map((call) => call.split(' '))
+  const filesOf = (dir: string) =>
+    readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort().map((name) => {
+      const file = statSync(join(dir, name))
+      return file.isFile() ? `${name} ${file.mtimeMs} ${readFileSync(join(dir, name), 'base64')}` : name
+    })
+
+  it('start none of the repository’s programs and write nothing', async () => {
+    const r = repo({ processFilter: true })
+    const origin = join(r.dir, '.git', 'refs', 'remotes', 'origin')
+    mkdirSync(origin, { recursive: true })
+    writeFileSync(join(origin, 'main'), `${r.signed}\n`)
+    writeFileSync(join(origin, 'HEAD'), 'ref: refs/remotes/origin/main\n')
+    for (const [key, value] of [['branch.main.remote', 'planted'], ['remote.origin.url', 'planted'], ['core.sshCommand', 'ssh']] as const) fixtureGit(r.dir, ['config', key, value])
+    const before = filesOf(r.dir)
+    for (const form of WITHOUT_FILTER_OR_HOOK) {
+      let answered = 0
+      for (const args of callsOf(form)) {
+        expect((await gitArgv(r.dir, args)).join(' '), args.join(' ')).not.toContain('planted')
+        await runGit(r.dir, args).then(() => answered++, () => {})
+        expect(r.ran(), args.join(' ')).toEqual([])
+        expect(filesOf(r.dir), args.join(' ')).toEqual(before)
+      }
+      expect(answered, form).toBeGreaterThan(0)
+    }
+  })
+
+  const OTHERS = [
+    'status', 'status --porcelain=v2', 'diff', 'show HEAD', 'log', 'ls-files', 'check-ignore a.txt', 'remote prune planted', 'symbolic-ref refs/heads/made refs/heads/main',
+    'symbolic-ref --quiet --short refs/remotes/origin/HEAD refs/heads/main', 'branch -D signed', 'branch --force signed main', 'branch --all -m made',
+    'worktree', 'worktree prune', 'worktree remove made', 'worktree repair', 'config user.name other', 'rev-parse --git-dir', 'rev-list --output=made HEAD',
+  ]
+  it('are no other calls: each of those gets the names', async () => {
+    const { dir } = repo()
+    for (const call of OTHERS) {
+      expect(await gitArgv(dir, call.split(' ')), call).toEqual(expect.arrayContaining(['filter.planted.clean=', 'hook.planted.enabled=false']))
     }
   })
 })

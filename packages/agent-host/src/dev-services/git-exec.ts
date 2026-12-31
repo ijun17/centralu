@@ -72,6 +72,23 @@ const TURNED_OFF: Record<string, string[]> = {
   hook: ['enabled=false'],
 }
 
+export const WITHOUT_FILTER_OR_HOOK = [
+  'rev-parse HEAD',
+  'rev-parse --verify *',
+  'check-ref-format --branch *',
+  'config --get branch.*',
+  'config --get core.sshCommand',
+  'config --get remote.origin.url',
+  'remote',
+  'symbolic-ref --quiet --short refs/remotes/origin/HEAD',
+  'worktree list --porcelain',
+]
+
+function startsFilterOrHook(args: string[]): boolean {
+  const call = args.join(' ')
+  return !WITHOUT_FILTER_OR_HOOK.some((form) => (form.endsWith('*') ? call.startsWith(form.slice(0, -1)) : call === form))
+}
+
 async function namedOverrides(cwd: string): Promise<string[]> {
   const { stdout } = await execText(programPath('git'), [...BASE, ...LOCKED, 'config', '-z', '--name-only', '--list'], {
     cwd,
@@ -89,7 +106,7 @@ async function namedOverrides(cwd: string): Promise<string[]> {
 export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false): Promise<string[]> {
   if (allowRepoPrograms) return [...BASE, ...args]
   const [sub = '', ...rest] = args
-  const overrides = await namedOverrides(cwd)
+  const overrides = startsFilterOrHook(args) ? await namedOverrides(cwd) : []
   return [...BASE, ...LOCKED, ...overrides, sub, ...(LOCKED_SUBCOMMAND[sub] ?? []), ...rest]
 }
 
