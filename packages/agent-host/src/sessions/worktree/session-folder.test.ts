@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, TrashedSession } from '@cc/protocol'
+import { HELD_WAITS_MS, PLACE_MOVE_WAITS_MS } from '../../os/held.js'
 import { realOs } from '../../os/real.js'
 import { processIn } from '../../process.test-helpers.js'
 import { fixtureGit } from '../../temp-dir.test-helpers.js'
@@ -115,8 +116,13 @@ describe('the worktree of a session that is archived (#3468)', () => {
     const below = join(path, 'below')
     mkdirSync(below)
     const endIt = await processIn(below)
+    const moves = vi.spyOn(realOs().files.promises, 'rename')
+    const waits = new Set([...PLACE_MOVE_WAITS_MS, ...HELD_WAITS_MS])
+    const setTimer = globalThis.setTimeout
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation((run, ms = 0) => setTimer(run, moves.mock.calls.length && waits.has(ms) ? 0 : ms))
     try {
       expect(await archive(s, { worktree: 'delete' })).toEqual(stayed('a program or an open file there still holds it'))
+      expect(moves).toHaveBeenCalledTimes(PLACE_MOVE_WAITS_MS.length)
       expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('not committed\n')
       expect(git(path, 'status', '--porcelain')).toBe('M a.txt')
     } finally {

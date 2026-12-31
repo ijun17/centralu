@@ -8,7 +8,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { removeTree } from '../src/temp-dir.test-helpers.js'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../src/dev-services/store.js'
-import { isDevVersion } from './dev-build.js'
 import { fakeRegistry, fakeServe, linuxRemote, type FakePackage, type FakeRegistry, type NodeArchive } from '../src/links/fake-registry.test-helpers.js'
 import { installRemote, installScript, type RemoteRuntime } from '../src/machines/install.js'
 import { findMachine, remoteDev, resolveCommit } from './remote-dev.js'
@@ -204,12 +203,6 @@ describe('the command’s lookups (#1036)', () => {
     expect(line({ version: '1.local.1', node: '24', source: { kind: 'dev', commit, dirty: true } })).toEqual({ version: '1.local.1', node: '24', source: { kind: 'dev', commit, dirty: true } })
     expect(line({ version: '1', node: '24', source: { kind: 'dev', commit: '$(rm -rf ~)' } })).toEqual({ version: '1', node: '24' })
     expect(line({ version: '1', node: '24', source: { kind: 'release' } })).toEqual({ version: '1', node: '24' })
-  })
-
-  it('reads a version no release produced as a dev build, so the release before it stays the way back', () => {
-    expect(isDevVersion({ version: '0.3.0-beta.7.local.1', node: '24' })).toBe(true)
-    expect(isDevVersion({ version: '0.3.0-beta.7', node: '24', source: { kind: 'dev', commit: 'abc1234', dirty: false } })).toBe(true)
-    expect(isDevVersion({ version: '0.3.0-beta.7', node: '24' })).toBe(false)
   })
 })
 

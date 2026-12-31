@@ -7,6 +7,7 @@ import { testHost } from '../test-host.js'
 import type { StartOpts } from '../sessions/port.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { folder, runCleanups, seedSession } from './links-world.test-helpers.js'
+import { sharedRepo } from '../shared-repo.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { hubSelfId } from './self-id.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -16,19 +17,20 @@ import { remoteHost, hubHost, ui, lineFor, status } from './linked-pair.test-hel
 afterEach(runCleanups)
 
 describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30_000 * SLOW }, () => {
-  function checkout(url: string | null): string {
-    const dir = folder()
+  function checkout(url: string, dir = folder()): string {
     const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' })
     git('init', '-q')
     git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'first')
-    if (url) git('remote', 'add', 'origin', url)
+    git('remote', 'add', 'origin', url)
     return dir
   }
+  const otherThere = sharedRepo((dir) => void checkout('git@github.com:me/other.git', dir))
+  const appThere = sharedRepo((dir) => void checkout('git@GitHub.com:me/app.git', dir))
 
   async function rig(o: { remote?: { immediate?: boolean; queueBehind?: boolean; holdNext?: boolean; without?: readonly string[]; onCall?: (method: string) => void } } = {}) {
     const remoteStore = new Store()
-    remoteStore.projects.addProject({ id: 'p-other', path: checkout('git@github.com:me/other.git'), name: 'other' })
-    remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@GitHub.com:me/app.git'), name: 'app-checkout', trusted: true })
+    remoteStore.projects.addProject({ id: 'p-other', path: otherThere(), name: 'other' })
+    remoteStore.projects.addProject({ id: 'p-app', path: appThere(), name: 'app-checkout', trusted: true })
     const remote = await remoteHost(0, remoteStore, { mail: true, ...o.remote })
     const hubStore = new Store()
     const hubFolder = checkout('https://github.com/me/app')

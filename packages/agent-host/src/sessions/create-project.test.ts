@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -10,6 +10,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
+import { sharedRepo } from '../shared-repo.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
 import { realOs } from '../os/real.js'
@@ -318,19 +319,20 @@ describe('places.make', () => {
   type Made = { id: string; name: string; path: string; trusted: boolean; placeOf?: unknown; base: string }
   const git = (cwd: string, args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe', encoding: 'utf8' })
 
+  const source = sharedRepo((dir) => {
+    git(dir, ['init', '-q', '-b', 'main'])
+    writeFileSync(join(dir, 'README.md'), 'shop\n')
+    git(dir, ['add', 'README.md'])
+    git(dir, ['commit', '-q', '-m', 'one'])
+  })
+
   beforeEach(() => {
     worktrees = join(root, 'worktrees')
-    const source = join(root, 'source')
-    mkdirSync(source)
-    git(source, ['init', '-q', '-b', 'main'])
-    writeFileSync(join(source, 'README.md'), 'shop\n')
-    git(source, ['add', 'README.md'])
-    git(source, ['commit', '-q', '-m', 'one'])
     placeStore = new Store()
     placeClaude = new CrossAdapter('claude')
     const adapters = new Map<ToolName, AgentAdapter>([['claude', placeClaude]])
     host = testHost(placeStore, adapters, () => {}, undefined, { worktreeRoot: worktrees })
-    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', source, into])
+    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', source(), into])
     call = createRpcHandler(host, adapters, { hubs: { offer: () => {}, on: (client) => (client === LINK ? HUB : undefined) } })
   })
   afterEach(async () => {
@@ -365,9 +367,11 @@ describe('places.make', () => {
     }
     expect((await make()).trunk).toBe('main')
     expect((await make({ trunk: '-n0' })).trunk).toBeNull()
-    const source = join(root, 'source')
-    git(source, ['update-ref', 'refs/heads/-n0', 'main'])
-    git(source, ['symbolic-ref', 'HEAD', 'refs/heads/-n0'])
+    const own = join(root, 'source')
+    cpSync(source(), own, { recursive: true })
+    git(own, ['update-ref', 'refs/heads/-n0', 'main'])
+    git(own, ['symbolic-ref', 'HEAD', 'refs/heads/-n0'])
+    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', own, into])
     const odd = await make()
     expect(odd.trunk).toBeNull()
     const started = (await call('agents.createSession', { projectId: odd.id, cwd: odd.path, tool: 'claude', worktree: true })) as { worktree: { path: string } }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants as fsConstants, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { wireHostMail } from '../host-mail.test-helpers.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
@@ -8,7 +8,8 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { testHost } from '../../test-host.js'
 import { CwdFiledAdapter } from '../manager.test-helpers.js'
 import { itSymlink } from '../../link.test-helpers.js'
-import { createRpcHandler, adapter, create, events, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
+import { sharedRepo } from '../../shared-repo.test-helpers.js'
+import { createRpcHandler, adapter, create, events, project, repo, root, store, template, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
@@ -267,15 +268,20 @@ describe('worktree sessions', () => {
       git(cwd, 'commit', '-qm', file)
       return git(cwd, 'rev-parse', 'HEAD')
     }
-    let other = ''
+    const pushedOnce = sharedRepo((dir) => {
+      git(dir, 'init', '-q', '--bare', '-b', 'main')
+      git(template, 'push', '-q', dir, 'main')
+    })
     beforeEach(() => {
-      git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
+      cpSync(pushedOnce(), join(root, 'origin.git'), { recursive: true })
       git(repo, 'remote', 'add', 'origin', join(root, 'origin.git'))
-      git(repo, 'push', '-q', 'origin', 'main')
-      git(root, 'clone', '-q', join(root, 'origin.git'), 'other')
-      other = join(root, 'other')
+      git(repo, 'update-ref', 'refs/remotes/origin/main', 'main')
       writeFileSync(join(repo, '.git', 'info', 'exclude'), 'node_modules\n')
     })
+    const cloneOfOrigin = () => {
+      git(root, 'clone', '-q', join(root, 'origin.git'), 'other')
+      return join(root, 'other')
+    }
     const start = (branch: string) =>
       wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: branch }) as Promise<SessionInfo>
     const headOf = (s: SessionInfo) => git(s.worktree!.path, 'rev-parse', 'HEAD')
@@ -289,6 +295,7 @@ describe('worktree sessions', () => {
     }
 
     it('a branch only the remote has: the worktree starts on its head and tracks it', async () => {
+      const other = cloneOfOrigin()
       git(other, 'checkout', '-q', '-b', 'pr/remote')
       const tip = commit(other, 'remote.txt')
       git(other, 'push', '-q', 'origin', 'pr/remote')
@@ -307,7 +314,7 @@ describe('worktree sessions', () => {
       mkdirSync(join(root, 'outside'))
       writeFileSync(join(root, 'outside', 'keep.txt'), 'kept')
       symlinkSync(join(root, 'outside'), join(old.worktree!.path, 'node_modules', 'away'), 'junction')
-      git(other, 'fetch', '-q', 'origin')
+      const other = cloneOfOrigin()
       git(other, 'checkout', '-q', 'pr/behind')
       const tip = commit(other, 'review-fix.txt')
       git(other, 'push', '-q', 'origin', 'pr/behind')
@@ -320,7 +327,7 @@ describe('worktree sessions', () => {
 
     it('a remote rebased since: the commits it replaced were pushed, so the old worktree and branch give way to its head', async () => {
       const old = await archived('pr/rebased')
-      git(other, 'fetch', '-q', 'origin')
+      const other = cloneOfOrigin()
       git(other, 'checkout', '-q', 'pr/rebased')
       git(other, 'commit', '-q', '--amend', '-m', 'rebased')
       git(other, 'push', '-q', '--force', 'origin', 'pr/rebased')

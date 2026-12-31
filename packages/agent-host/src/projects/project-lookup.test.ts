@@ -71,6 +71,14 @@ describe('projectNamed across machines (#1547)', () => {
     expect(await projectNamed('site', [...held, SITE], null)).toMatchObject({ ok: false, error: expect.stringContaining('[a] on this computer; site [p1] on this computer') })
   })
 
+  it('knows a folded place by its short id as by its id, and speaks of no computer that is down', async () => {
+    const id = 'aaaabbbb-0000-4000-8000-000000000000'
+    const { r, lookups } = reader([{ ...desk('site'), id: `m2.${id}`, placeOf: SITE.id }], [laptopDown])
+    expect(await projectNamed('p_aaaabbbb', [SITE], r)).toEqual({ ok: false, error: 'no project is named "p_aaaabbbb".', like: [] })
+    expect(await projectNamed('p_aaaabbbb', [SITE, { id, name: 'site', placeOf: SITE.id }], r)).toEqual({ ok: false, error: 'no project is named "p_aaaabbbb".', like: [] })
+    expect(lookups).toEqual([{ ref: 'p_aaaabbbb' }])
+  })
+
   it('still refuses one name that is on this computer and on a machine, in the same case', async () => {
     expect(await projectNamed('site', [SITE], reader([desk('site')]).r)).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
   })
