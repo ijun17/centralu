@@ -30,6 +30,7 @@ import {
   GitHubError,
   countsTowardLimit,
   isOutage,
+  ownFailure,
   mergeInto,
   postStatus,
   QUEUE_PR_FIELDS,
@@ -50,8 +51,6 @@ import { short } from './util.mjs'
 import { ciSeen } from './stall.mjs'
 import { systemNow } from './clock.mjs'
 
-const BATCH_OFF_MS = 60 * 60_000
-export const LOST_OFF_MS = 5 * 60_000
 const RED = new Set(['failed', 'failing'])
 const TIERS = CI.fullTier !== null
 const KEEP_MIN = TIERS ? 1 : 2
@@ -62,7 +61,6 @@ export function batchWork(q, now) {
   if (!QUEUE.batch) return null
   const b = activeBatch(q)
   if (b) return Date.parse(b.nextAt ?? 0) <= now ? { batch: b } : null
-  if (q.batchOff && Date.parse(q.batchOff.until) > now) return null
   const items = batchCandidates(q, { max: QUEUE.batch.max, tiers: TIERS })
   if (items.length < QUEUE.batch.min) return null
   if (gathering(q, { repo: items[0].repo, now, size: items.length, max: QUEUE.batch.max })) return null
@@ -169,7 +167,7 @@ async function build(b, ctx) {
   try {
     await createBranch(repo, b.branch, main.sha)
   } catch (e) {
-    if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
+    if (!ownFailure(e)) throw e
     return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go on with their own CI.`, { batchless: false, made: false })
   }
   save((fq, fb) => (fb.branchMade = true))
@@ -189,10 +187,10 @@ async function build(b, ctx) {
           steps.push({ pr: m.pr, head: m.head, sha: seen.sha, tree: seen.tree })
           continue
         }
-        return drop(b, ctx, `GitHub's answer to merging #${m.pr} into it was lost (${e.message}), and ${seen ? 'the branch did not show it afterwards' : 'the branch could not be read afterwards'}; its pull requests go back to their own CI, and no batch is made for ${Math.round(LOST_OFF_MS / 60_000)} minutes.`, {
-          batchless: false,
-          then: (fq) => (fq.batchOff = { until: new Date(now + LOST_OFF_MS).toISOString(), reason: e.message }),
-        })
+        const outage = isOutage(e)
+        const dropped = await drop(b, ctx, `GitHub's answer to merging #${m.pr} into it was lost (${e.message}), and ${seen ? 'the branch did not show it afterwards' : 'the branch could not be read afterwards'}; its pull requests go back to their own CI.`, { batchless: !outage })
+        if (outage && !dropped.yielded) throw e
+        return dropped
       }
       refused.push(m.pr)
       continue
@@ -216,11 +214,8 @@ async function build(b, ctx) {
   try {
     await startCi(repo, b.branch, steps.at(-1).sha)
   } catch (e) {
-    if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-    return drop(b, ctx, `CI could not be started on it (${e.message}); no batches for ${Math.round(BATCH_OFF_MS / 60_000)} minutes.`, {
-      batchless: false,
-      then: (fq) => (fq.batchOff = { until: new Date(now + BATCH_OFF_MS).toISOString(), reason: e.message }),
-    })
+    if (!ownFailure(e)) throw e
+    return drop(b, ctx, `CI could not be started on it (${e.message}).`)
   }
   const cancelled = [...(b.cancelled ?? [])]
   const needless = (x) => (TIERS ? x.status !== 'completed' : NOT_STARTED.has(x.status))

@@ -31,7 +31,7 @@ const MAX_DONE = 40
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
 const MERGEABLE_STATES = new Set(['CLEAN'])
 
-export const emptyQueue = () => ({ version: 1, seq: 0, acksFrom: 0, pause: null, items: [], events: [], batches: [], batchSeq: 0, batchOff: null })
+export const emptyQueue = () => ({ version: 1, seq: 0, acksFrom: 0, pause: null, items: [], events: [], batches: [], batchSeq: 0 })
 export const BATCH_ACTIVE = new Set(['building', 'ci', 'landing'])
 
 export function normalize(q) {

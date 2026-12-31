@@ -503,7 +503,7 @@ export function watch(args: string[]): Promise<{ code: number | null; out: strin
 export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>) {
   const dir = join(root, 'data', 'app-data', 'p1', 'project-board')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, batchOff: null, ...(guard ? { guard } : {}) }))
+  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, ...(guard ? { guard } : {}) }))
 }
 
 export const landed = (commit: string, guard?: Record<string, unknown>) =>

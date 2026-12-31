@@ -459,7 +459,7 @@ the batch as `failures`), and `decideRun` decides from it, for an item's head an
   no network, no login, a rate limit and no gh are the machine's and pause for as long as they last)
   is counted apart (`outages`) and goes to attention after `OUTAGE_LIMIT` (6) of them, about 45 minutes of pauses, so one
   item's broken read cannot hold the whole queue for ever. A batch counts the same. The inner places that read a refusal (a
-  refused rerun, a refused dispatch) are unchanged.
+  refused rerun, a refused start of a full run) are unchanged; a batch's branch and its CI start read an outage as one.
 - **The contract with CI** (two sessions built the two sides at once): in a full-tier run, when the
   `verify` job fails, CI cancels the rest of that run at once (fail fast). The queue therefore never
   reads a run's conclusion alone: a `cancelled` run with a failed job is a failure.
@@ -654,17 +654,17 @@ default 4: the owner's, 2026-10-19, this repository's too).
   (`GitHubError.lost`) may have been done, and a member left in the branch unseen would have the later ones tested
   with it and landed from a tree no run saw without it. The branch's head is read back (`readBack`, the one
   helper the squash uses too): moved, the merge is done and the member is a step; unmoved or unreadable, the
-  batch is dropped (not `batchless`: nobody is blamed for a dropped connection), since GitHub may still be doing
-  it and the branch is unknown, and no batch is made for 5 minutes (`LOST_OFF_MS`, in `batchOff`), so a GitHub that keeps failing
-  is not built against in a loop. A rate limit, no network or no login still pauses and builds the batch again from
-  the start.
+  batch is dropped, since GitHub may still be doing it and the branch is unknown, and the next one gets a new branch. An
+  outage (`isOutage`) then pauses the queue as anywhere and blames nobody; anything else keeps its members out of a batch with
+  others (`batchless`). A rate limit, no network, no login or a 5xx before that pauses and builds the same batch again from the start.
   With two or more merged, the branch is read until it shows the last step's commit (`branchShows`, dispatch.mjs: six reads a second apart),
   since a `workflow_dispatch` names a branch and GitHub resolved it to the commit before the merges in run 43113309704 (#2201: the batch
   waited 15 minutes for a run that could not come). A run found on the branch on another commit, with none on the batch's, is cancelled (it holds a full run's runners) and CI is started
   once more, and the batch's line says so (`strayRuns`, `cancelStray`; `redispatched`). The main guard's probes and the full tier of a pull request the queue cannot batch start the same way
   (`dispatchOn` is the one way the queue starts CI); a probe counts its stray restart (`strays`) apart from its restart for a cancelled run (`tries`). The CI
-  workflows are started on the branch (`workflow_dispatch`); GitHub refusing that (no trigger, no
-  permission) ends the batch and makes none for an hour (`batchOff`), before anything is cancelled.
+  workflows are started on the branch (`workflow_dispatch`); an outage there pauses the queue
+  and the batch is built again; GitHub refusing it (no trigger, no permission) ends the batch before anything is cancelled, and
+  each member is tried alone once, then its session is told in GitHub's words (`alone`).
   Then the members' own runs that have not started are cancelled (with two tiers, every one not
   finished: the batch's full run tests what a quick run does, and the runners are the batch's), each
   written down before it is cancelled (`cancelled`, which a batch split or re-formed from this one

@@ -145,15 +145,15 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(batchesOnDisk()[0].why).toContain('"windows tests" (job 62) hit its time limit again')
   })
 
-  it('makes no batch for an hour when CI cannot be started on it, cancels none of their own runs, and lists the queue in the order it was made', async () => {
+  it('cancels none of their own runs when GitHub refuses to start CI on their batch, does not batch them again on that head, and lists the queue in the order it was made', async () => {
     runtime(batchState({ dispatchError: "Workflow does not have 'workflow_dispatch' trigger (HTTP 422)" }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'tester' })
     await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
     await morePolls(4)
     expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'delete queue/batch-1'])
-    expect(queueOnDisk().batchOff.reason).toContain("does not have 'workflow_dispatch' trigger")
     expect(batchesOnDisk()).toHaveLength(1)
+    expect(batchesOnDisk()[0].why).toContain("does not have 'workflow_dispatch' trigger")
     const q = await call('merge_queue')
     expect(q.data.queue.map((i: any) => [i.pr, i.state, i.batch])).toEqual([
       [77, 'ci', null],
@@ -167,6 +167,50 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       const v = await until((x) => readAt(x, last) > readAt(x, first), `#${last} to be read after #${first}`)
       expect(v.queue.map((i: any) => i.pr)).toEqual([77, 78])
     }
+  })
+
+  describe('when GitHub does not start CI on a batch, with two tiers of CI', () => {
+    const quick = [ghCheck('full tier', 'skipped', 10), ghCheck('verify', 'success', 11), ghCheck('windows tests', 'success', 12)]
+    const full = [suiteCheck('full tier', 'success', 60, 6000), ...batchChecks('success')]
+    const ready = (patch: Gh = {}) =>
+      batchState({
+        runs: { [A]: [ownRun(77, A, 901, 5001, 'success')], [B]: [ownRun(78, B, 902, 5002, 'success')] },
+        checks: { [A]: quick, [B]: quick },
+        on: { 'dispatch:queue/batch-1': { runs: { [BATCH_HEAD]: [batchRun('success')] }, checks: { [BATCH_HEAD]: full } } },
+        ...patch,
+      })
+    const queueBoth = async () => {
+      await call('queue_merge', { pr: 77, owner: 'tester' })
+      await call('queue_merge', { pr: 78, owner: 'tester' })
+    }
+
+    it("tries each pull request alone once after a refusal, then tells its session in GitHub's words", async () => {
+      runtime(ready({ dispatchError: "Workflow does not have 'workflow_dispatch' trigger (HTTP 422)" }), TIERS)
+      await queueBoth()
+      await until((x) => stateOf(x, 77) === 'attention' && stateOf(x, 78) === 'attention', 'both to need attention')
+      await morePolls(4)
+      expect(batchesOnDisk().map((b) => [b.members.map((m: any) => m.pr), b.state])).toEqual([
+        [[77, 78], 'dropped'],
+        [[77], 'dropped'],
+        [[78], 'dropped'],
+      ])
+      const told = notices().filter((e) => e.kind === 'attention')
+      expect(told).toHaveLength(2)
+      for (const e of told) expect(e.text).toContain("does not have 'workflow_dispatch' trigger")
+      expect(writes().filter((w) => ['cancel', 'merge'].includes(w[0]))).toEqual([])
+    })
+
+    it('pauses on a 5xx, keeps the batch, and builds and lands it once GitHub answers', async () => {
+      runtime(ready({ dispatchError: 'HTTP 500: Internal Server Error' }), { ...TIERS, PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
+      await queueBoth()
+      await until((x) => x.pause?.kind === 'outage', 'the pause')
+      expect(batchesOnDisk().map((b) => b.state)).toEqual(['building'])
+      patchGh((st) => delete st.dispatchError)
+      await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+      expect(batchesOnDisk()).toHaveLength(1)
+      expect(gh().dispatched).toHaveLength(1)
+      expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
+    })
   })
 
   it('makes no batch again with one that conflicts, when too few are left to batch', async () => {
@@ -255,8 +299,8 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(writes().map(short2).slice(0, 3)).toEqual(['branch queue/batch-1', `merge-into ${A}`, 'delete queue/batch-1'])
       expect(batchEvents().find((t) => t.includes('was lost'))).toMatch(/GitHub's answer to merging #77 into it was lost .*, and the branch could not be read afterwards/)
       expect(queueOnDisk().items.some((i: any) => i.batchless)).toBe(false)
-      expect(queueOnDisk().batchOff.reason).toContain('EOF')
-      await morePolls(6)
+      expect(queueOnDisk().pause).toMatchObject({ kind: 'outage', reason: expect.stringContaining('EOF') })
+      await polls(6)
       expect(batchesOnDisk()).toHaveLength(1)
     })
 
@@ -269,10 +313,10 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(queueOnDisk().items.some((i: any) => i.batchless)).toBe(false)
       expect(batchEvents().find((t) => t.includes('was lost'))).toContain("GitHub's answer to merging #78 into it was lost")
       expect(gh().headReads).toBe(1)
-      await morePolls(6)
+      await polls(6)
       expect(batchesOnDisk()).toHaveLength(1)
       expect(writes().filter((w) => w[0] === 'branch')).toHaveLength(1)
-      expect(queueOnDisk().batchOff.until > new Date().toISOString()).toBe(true)
+      expect(queueOnDisk().pause.kind).toBe('outage')
       await fresh(batchState({ mergeErrors: [B] }))
       await call('queue_merge', { pr: 77, owner: 'tester' })
       await call('queue_merge', { pr: 78, owner: 'tester' })
@@ -280,6 +324,22 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(queueOnDisk().items.find((i: any) => i.pr === 78).batchless).toBe(B)
       expect(gh().headReads ?? 0).toBe(0)
     })
+  })
+
+  it('builds the next batch on a branch of its own once the pause after a lost answer is over, and lands it', async () => {
+    const base = batchState()
+    const second = { ...batchRun('success'), id: 951, head_branch: 'queue/batch-2' }
+    runtime(batchState({ intoDropped: [B], on: { ...base.on, 'dispatch:queue/batch-2': { runs: { [BATCH_HEAD]: [second] }, checks: { [BATCH_HEAD]: batchChecks('success') } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await call('queue_merge', { pr: 78, owner: 'tester' })
+    await until((x) => x.pause?.kind === 'outage', 'the pause')
+    patchGh((st) => delete st.intoDropped)
+    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+    expect(batchesOnDisk().map((b) => [b.branch, b.state])).toEqual([
+      ['queue/batch-1', 'dropped'],
+      ['queue/batch-2', expect.stringMatching(/landing|done/)],
+    ])
+    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-2'])
   })
 
   it("does not batch a fork's pull request", async () => {
