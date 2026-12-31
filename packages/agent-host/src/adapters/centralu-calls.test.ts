@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { centraluCallOf, mcpNameParts, toolCallLine, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
+import { centraluCallOf, mcpNameParts, titleHoldsInput, toolCallLine, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
 import { toolSummary } from './claude/normalize.js'
 import { normalizeNotification } from './codex/normalize.js'
 import type { SessionApps } from './contract/session-apps.js'
@@ -135,6 +135,10 @@ describe.each([
     expect(other.title).not.toBe('x')
   })
 
+  it("another server's call with more arguments than its title shows asks for its input (#1129)", () => {
+    expect(titleHoldsInput(summary('tracker', 'sessions', { title: 'Search is slow', body: 'It takes two seconds. '.repeat(10) }))).toBe(false)
+  })
+
   it.skipIf(name === 'opencode')('a call of a tool before #2633 is still marked, by its name alone', () => {
     expect(summary('centralu', 'start_agent', { task: 'write the parser' }).centralu).toEqual({ tool: 'start_agent' })
     expect(summary('centralu', 'agent_session', { sessionId: 'c1', action: 'delete' }).centralu).toEqual({ tool: 'agent_session', sessionId: 'c1' })
@@ -216,4 +220,10 @@ describe('review follow-ups (#730)', () => {
     const own = { ...call, summary: toolSummary('mcp__centralu__sessions', { action: 'start', args: { task: 'x' } }) }
     expect(keepAttachedAppMarks(own, () => [])).toBe(own)
   })
+})
+
+it('a title that is the main argument, or holds every argument, asks for nothing more (#1129)', () => {
+  expect(titleHoldsInput(codex('tracker', 'close', { number: 4 }))).toBe(true)
+  expect(titleHoldsInput(toolSummary('Bash', { command: 'echo {…}' }))).toBe(true)
+  expect(titleHoldsInput(toolSummary('Read', { file_path: '/a.ts' }))).toBe(true)
 })

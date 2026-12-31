@@ -68,6 +68,10 @@ describe('the method classification (#1405)', () => {
     expect(limitedRight(METHOD_RIGHTS, 'projects.setFolder', { projectId: 'p1', path: '/tmp/other' })).toBe('window')
   })
 
+  it("never lets the limited credential choose the tool of the person's Assistant or read what a session gave a tool (#2807, #1129)", () => {
+    for (const m of ['assistant.configure', 'messages.toolInput']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
+  })
+
   it('never lets the limited credential allow, list or revoke the programs of the person (#3385)', () => {
     for (const m of ['programs.list', 'programs.allow', 'programs.revoke']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
   })

@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { centraluCallOf, centraluCallTitle } from '@cc/protocol/client'
+import { centraluCallOf, centraluCallTitle, titleHoldsInput } from '@cc/protocol/client'
 import { pathText } from '../../../app/format.js'
+import { usePlatform } from '../../../app/PlatformProvider.jsx'
+import { useLoad } from '../../../app/useLoad.js'
 import { isOpenCall, useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon } from '../../../components/icons.jsx'
+import { Fold } from '../../../components/Fold.jsx'
 import { growFrom } from '../../../components/grow.js'
 import { FileLink } from '../Markdown.jsx'
 import { titlePieces } from '../filePath.js'
 import { CentraluCallHeader } from './CentraluCall.jsx'
-import { CentraluCallBody, answerRepeats } from './CentraluCallBody.jsx'
+import { CentraluCallBody, InputFields, answerRepeats, inputRepeats } from './CentraluCallBody.jsx'
 import { shownCall } from './callName.js'
 import { useKeptOpen } from './keptOpen.js'
 import { Badge } from '../../../components/Badge.jsx'
@@ -45,8 +48,8 @@ export function ToolCard({
   const output = (item.result ?? item.live ?? '').trimEnd()
   const ownTitle = item.title === item.tool ? '' : item.title
   const title = call ? centraluCallTitle(item, call) : ownTitle
-  const showInput =
-    open && (title.includes('\n') || title.length > 60) && !(call && answerRepeats(output, title))
+  const longTitle =
+    (title.includes('\n') || title.length > 60) && !(call && answerRepeats(output, title))
   const running = isOpenCall(item)
   const toggle = () => {
     const target = useStore.getState().searchTargets[sessionId]
@@ -65,6 +68,44 @@ export function ToolCard({
       <span className="shrink-0 text-ink-faint">
         <ChevronIcon open={open} />
       </span>
+    </>
+  )
+
+  const titleInput = longTitle ? (
+    <>
+      {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
+      {pathText(title)}
+    </>
+  ) : null
+  const inAndOut = (input: ReactNode) => (
+    <>
+      <Fold open={input !== null}>
+        <div className="border-t border-line px-3 py-2" data-testid="tool-card-input">
+          <Badge className="mb-1 block">
+            Input
+          </Badge>
+          <div className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
+            {input}
+          </div>
+        </div>
+      </Fold>
+
+      {call && item.result && item.result.trim() && (
+        <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
+          <CentraluCallBody result={item.result} open={open} onOpen={() => keep(true)} />
+        </div>
+      )}
+
+      {!call && output && (
+        <div className="border-t border-line px-2.5 py-1.5">
+          {input !== null && (
+            <Badge className="mb-1 block px-0.5">
+              Output
+            </Badge>
+          )}
+          <ToolOutput text={output} live={running} />
+        </div>
+      )}
     </>
   )
 
@@ -132,38 +173,42 @@ export function ToolCard({
         </button>
       )}
 
-      {showInput && (
-        <div className="border-t border-line px-3 py-2" data-testid="tool-card-input">
-          <Badge className="mb-1 block">
-            Input
-          </Badge>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
-            {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {pathText(title)}
-          </pre>
-        </div>
-      )}
-
-      {call && open && item.result && item.result.trim() && (
-        <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
-          <CentraluCallBody result={item.result} open={open} onOpen={() => keep(true)} />
-        </div>
-      )}
-
-      {!call && open && output && (
-        <div className="border-t border-line px-2.5 py-1.5">
-          {showInput && (
-            <Badge className="mb-1 block px-0.5">
-              Output
-            </Badge>
-          )}
-          <ToolOutput text={output} live={running} />
-        </div>
-      )}
+      {open &&
+        (call || titleHoldsInput(item) || !item.callId ? (
+          inAndOut(titleInput)
+        ) : (
+          <GivenInput sessionId={sessionId} callId={item.callId} parentCallId={insideCall} output={output} otherwise={titleInput}>
+            {inAndOut}
+          </GivenInput>
+        ))}
 
       {children}
     </div>
   )
+}
+
+function GivenInput({
+  sessionId,
+  callId,
+  parentCallId,
+  output,
+  otherwise,
+  children,
+}: {
+  sessionId: string
+  callId: string
+  parentCallId: string | undefined
+  output: string
+  otherwise: ReactNode
+  children: (input: ReactNode) => ReactNode
+}) {
+  const { messages } = usePlatform()
+  const { data: input, loading } = useLoad(async () => {
+    const { input } = await messages.toolInput({ sessionId, callId, parentCallId })
+    return input && !inputRepeats(input, output) ? input : null
+  }, [messages, sessionId, callId, parentCallId])
+  if (loading) return children(null)
+  return children(input ? <InputFields input={input} /> : otherwise)
 }
 
 function ToolOutput({ text, live }: { text: string; live: boolean }) {

@@ -11,6 +11,7 @@ import { PROJECT_MINIAPPS, plantMiniapp, until } from './miniapps/runtime/test-h
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
+import { seedSession } from './links/links-world.test-helpers.js'
 
 const APP = fileURLToPath(new URL('./miniapps/runtime/test-fixtures/env-app.mjs', import.meta.url))
 const VALUE = 'sk-live-6f1d2c9a8b7e'
@@ -284,5 +285,43 @@ describe('the value is left nowhere inside the host', () => {
     )
     expect(text).not.toContain(VALUE.slice(0, half))
     expect(text).not.toContain(VALUE.slice(half))
+  })
+})
+
+describe('messages.toolInput (#1129)', () => {
+  const SESSION = '00000000-0000-4000-8000-000000000001'
+  const inputOf = async (input: unknown) => {
+    store.messages.appendMessages([{ sessionId: SESSION, seq: 1, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId: 'c1', input }, ts: 1 }])
+    return ((await rpc('messages.toolInput', { sessionId: SESSION, callId: 'c1' })) as { input: string | null }).input
+  }
+
+  beforeEach(async () => {
+    plant([])
+    make()
+    store.projects.addProject({ id: 'p1', path: projRoot, name: 'p1', trusted: true })
+    seedSession(store, 'p1', SESSION, 'worker', 'ext-1', { name: 'worker' })
+    await setSecret('API_KEY', VALUE)
+  })
+
+  it('answers the whole input with every saved value masked, and nothing for a call without one', async () => {
+    expect(JSON.parse((await inputOf({ title: 'Fix it', auth: { header: `Bearer ${VALUE}` } }))!)).toEqual({ title: 'Fix it', auth: { header: 'Bearer [redacted:API_KEY]' } })
+    expect(await inputOf({})).toBeNull()
+    expect(await inputOf(undefined)).toBeNull()
+  })
+
+  it("answers a sub-agent's step from its own run, masked too", async () => {
+    const step = (run: string, key: string) => store.messages.appendSubagentMessage(SESSION, run, { role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId: 'c1', input: { run, key } }, ts: 1 })
+    step('run-1', VALUE)
+    step('run-2', 'none')
+    expect(await rpc('messages.toolInput', { sessionId: SESSION, callId: 'c1', parentCallId: 'run-1' })).toEqual({ input: '{"run":"run-1","key":"[redacted:API_KEY]"}' })
+    expect(await rpc('messages.toolInput', { sessionId: SESSION, callId: 'c1' })).toEqual({ input: null })
+  })
+
+  it('cuts a long input after masking, so no part of a value across the cut is left', async () => {
+    const before = 8192 - '{"body":"'.length - VALUE.length / 2
+    const shown = (await inputOf({ body: `${'x'.repeat(before)}${VALUE}${'y'.repeat(500)}` }))!
+    expect(shown.length).toBeLessThan(8300)
+    expect(shown).toContain('more characters cut')
+    expect(shown).not.toContain(VALUE.slice(0, 6))
   })
 })

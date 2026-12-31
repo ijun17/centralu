@@ -202,4 +202,15 @@ describe('the call a background task came from (#1902)', () => {
     expect(s.messages.toolCallInput('other', 'call-1')).toBeUndefined()
     s.close()
   })
+
+  it('a step of a sub-agent is read from the steps of its own run (#1129)', () => {
+    const s = seeded()
+    const step = (parent: string, input: unknown) => s.messages.appendSubagentMessage('s1', parent, { role: 'system', kind: 'tool_call', payload: { type: 'tool_call', sessionId: 's1', callId: 'step-1', summary: { tool: 'Bash', title: 't', paths: [] }, input }, ts: 1 })
+    step('run-1', { command: 'one' })
+    step('run-2', { command: 'two' })
+    expect(s.messages.toolCallInput('s1', 'step-1', 'run-1')).toEqual({ command: 'one' })
+    expect(s.messages.toolCallInput('s1', 'step-1', 'run-2')).toEqual({ command: 'two' })
+    expect(s.messages.toolCallInput('s1', 'step-1')).toBeUndefined()
+    s.close()
+  })
 })

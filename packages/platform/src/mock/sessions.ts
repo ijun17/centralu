@@ -343,7 +343,7 @@ export class SessionsMock {
     list: async () => [...this.store.sessions.values()].map((s) => ({ ...s })),
   }
 
-  readonly messages: Pick<HostCalls['messages'], 'load' | 'image' | 'mailRow' | 'subagent' | 'subagentTrashed'> = {
+  readonly messages: Pick<HostCalls['messages'], 'load' | 'image' | 'mailRow' | 'toolInput' | 'subagent' | 'subagentTrashed'> = {
     load: async ({ sessionId, limit = 200, beforeSeq, role }) => {
       const all = this.store.messages.get(sessionId) ?? []
       const filtered = all.filter((m) => (!beforeSeq || m.seq < beforeSeq) && (!role || m.role === role))
@@ -358,6 +358,11 @@ export class SessionsMock {
     mailRow: async ({ sessionId, mailId }) => {
       const row = this.store.messages.get(sessionId)?.find((m) => m.kind === 'marker' && JSON.stringify(m.payload).includes(`"messageId":${JSON.stringify(mailId)}`))
       return { seq: row?.seq ?? null }
+    },
+    toolInput: async ({ sessionId, callId, parentCallId }) => {
+      const rows = parentCallId === undefined ? this.store.messages.get(sessionId) : this.store.subagentMessages.get(`${sessionId} ${parentCallId}`)
+      const input = rows?.map((m) => m.payload).filter(isRecord).find((p) => p.callId === callId)?.input
+      return { input: input === undefined ? null : JSON.stringify(input) }
     },
     subagent: async ({ sessionId, parentCallId, afterSeq = 0, limit = SUBAGENT_STEPS_PAGE }) => {
       this.store.subagentReads += 1

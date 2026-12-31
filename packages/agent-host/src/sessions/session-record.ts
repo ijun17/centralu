@@ -34,7 +34,10 @@ import type { SessionCore, SessionTable } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
 import type { SessionsModules } from './other-modules.js'
+import { textHead } from '../kernel/quoting.js'
 import { later } from '../kernel/later.js'
+
+const TOOL_INPUT_CHARS = 8192
 
 export const STREAM_FLUSH_CHARS = 2000
 
@@ -268,6 +271,11 @@ export class SessionRecord {
     const open = this.streams.get(sessionId)
     if (open?.kind === 'text' && mentions(open.text, written)) return true
     return writtenForms(written).some((form) => this.host.store.messages.replyTextsContaining(sessionId, form).some((text) => mentions(text, written)))
+  }
+
+  toolInput(call: { sessionId: string; callId: string; parentCallId?: string | undefined }, secrets: { maskedInput(input: unknown): string }): string | null {
+    const input = secrets.maskedInput(this.host.store.messages.toolCallInput(call.sessionId, call.callId, call.parentCallId) ?? {})
+    return input === '{}' ? null : textHead(input, TOOL_INPUT_CHARS)
   }
 
   mailRow(sessionId: string, mailId: string): { seq: number | null } {

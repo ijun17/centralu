@@ -57,6 +57,10 @@ export class SecretStore {
     return { ...(this.read()[appKey] ?? {}) }
   }
 
+  redactAll(): Redact {
+    return redactorOf(Object.values(this.read()).flatMap((secrets) => Object.entries(secrets)))
+  }
+
   names(appKey: string): Set<string> {
     return new Set(Object.keys(this.read()[appKey] ?? {}))
   }
@@ -103,8 +107,10 @@ const SECRET_LINE_MIN_CHARS = 16
 
 export type Redact = ((text: string) => string) & { reach?: number }
 
-export function redactor(secrets: Record<string, string>): Redact {
-  const pairs = Object.entries(secrets)
+export const redactor = (secrets: Record<string, string>): Redact => redactorOf(Object.entries(secrets))
+
+function redactorOf(secrets: [string, string][]): Redact {
+  const pairs = secrets
     .filter(([, v]) => v.length >= SECRET_VALUE_MIN_CHARS)
     .flatMap(([name, v]): [string, string][] => {
       const escaped = JSON.stringify(v).slice(1, -1)

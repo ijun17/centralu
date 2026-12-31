@@ -10,7 +10,7 @@ import type { RpcServices } from '../rpc/whole-host.js'
 import { createAbove, settingsAbove, SETTINGS_NOT_BELOW, SWITCH_TOOL_RIGHTS } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
-import { requireService } from '../kernel/rpc-error.js'
+import { NO_EXTERNAL_APPS, requireService } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
 import type { SessionProjects } from '../projects/port.js'
@@ -25,7 +25,7 @@ import type { SessionStarts } from './session-start.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { SessionRemote } from './remote/port.js'
-type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
+type SessionsContext = Pick<RpcServices, 'externalApps' | 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
   readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sent'>
@@ -33,7 +33,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'cwdOf'> }
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
-  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'mailRow' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages'>
+  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'mailRow' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages' | 'toolInput'>
   readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
   readonly starts: Pick<SessionStarts, 'createSession'>
   readonly table: Pick<SessionTable, 'listSessions' | 'sessionOf'>
@@ -170,6 +170,11 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: session(messages),
     handler: async (p, { record }) => record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role),
+  }),
+  declare('messages.toolInput', {
+    rights: 'window',
+    route: session(),
+    handler: async (p, { externalApps, record }) => ({ input: record.toolInput(p, requireService(externalApps, NO_EXTERNAL_APPS)) }),
   }),
   declare('messages.mailRow', {
     rights: 'everyday',

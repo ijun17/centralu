@@ -231,6 +231,15 @@ test('a search hit inside a folded run opens it, and closing it again is allowed
   await expect(page.getByTestId('tool-card')).toHaveCount(0)
 })
 
+test('a card a search hit opens shows its input too (#1129)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha')
+  await page.evaluate(() => ((window as any).__mock.messages.toolInput = async () => ({ input: '{"query":"the needle"}' })))
+  await seed(page, sid, [user(1), said(2), tool(3), tool(4, { tool: 'mcp__docs__find', title: 'mcp__docs__find' }), said(5)])
+  await page.evaluate((s) => (window as any).__store.getState().openSearchHit(s, 4), sid)
+  await expect(page.locator('[data-search-hit="true"]').getByTestId('tool-card-input')).toContainText('the needle')
+})
+
 test('an opened run stays open when the list detaches it on a scroll away and back, and when the session is left', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
