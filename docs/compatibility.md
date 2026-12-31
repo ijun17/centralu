@@ -179,8 +179,8 @@ processes):
 - **A linked machine's install lives in `<data>/remote/`**, one folder per version, beside the store it serves. The
   launcher (`<data>/remote/bin/`, never `<data>/bin/`, which an npm install rewrites) never changes: it runs the version
   `current` names. `current` is replaced only by a rename, after `previous` was written; one installer runs at a time
-  (`install.lock`). `previous`, the rollback target, is the last release before the new version, never a dev build, and
-  is missing when there was none. Guard: `machines/install.test.ts`, `machines/update-switch.test.ts`,
+  (`install.lock`). An update leaves the last release before it in `previous`, the rollback target, never a dev build,
+  and leaves none when there was none. Guard: `machines/install.test.ts`, `machines/update-switch.test.ts`,
   `links/tunnel.test.ts`.
 
 ## Mini app manifests
