@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
-import { DirectTunnel, type ConnectionLine, type HostStart } from './tunnel.js'
+import type { ConnectionLine, HostStart } from './tunnel.js'
 import { NodeTooOld } from './node-floor.js'
 import { switchStatusCommand } from '../machines/machines.test-helpers.js'
-import { cleanups, runCleanups } from './links-world.test-helpers.js'
+import { cleanups, runCleanups, directTunnel } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { QUICK_RETRY, RELEASE, linksOf, remoteHost, hubHost, withMachine, ui, lineFor, status } from './linked-pair.test-helpers.js'
 
@@ -33,7 +33,7 @@ describe('machines.install (#82)', () => {
       'CENTRALU-INSTALL node ok\n',
       `CENTRALU-INSTALL done ${JSON.stringify({ current: { version: RELEASE, node: '24.21.0' }, previous: { version: '0.0.1', node: '24.21.0' }, removed: ['0.0.0'], left: [] })}\n`,
     ]
-    const tunnel = Object.assign(new DirectTunnel(() => lineFor(1)), { exec: async (cmd: string) => ({ code: 0, stderr: '', stdout: answers[runs.push(cmd) - 1] ?? '' }) })
+    const tunnel = Object.assign(directTunnel(() => lineFor(1)), { exec: async (cmd: string) => ({ code: 0, stderr: '', stdout: answers[runs.push(cmd) - 1] ?? '' }) })
     const installer = { runtime: () => ({ node: { version: '24.21.0', archives: { 'linux-x64': { file: 'node-v24.21.0-linux-x64.tar.gz', sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     const hub = await hubHost(() => lineFor(1), new Store(), true, { tunnelFor: () => tunnel, installer })
     const u = await ui(hub.port)
@@ -77,7 +77,7 @@ describe('a machine whose Node is below the floor (#699)', () => {
       'CENTRALU-INSTALL node ok\n',
       `CENTRALU-INSTALL done ${JSON.stringify({ current: { version: RELEASE, node: PINNED }, previous: null, removed: [], left: [] })}\n`,
     ]
-    const tunnel = Object.assign(new DirectTunnel(() => (opens++, lineFor(remote.port, { hostRunning: running, install: installed ? MANAGED : OLD, ...o.line }))), {
+    const tunnel = Object.assign(directTunnel(() => (opens++, lineFor(remote.port, { hostRunning: running, install: installed ? MANAGED : OLD, ...o.line }))), {
       exec: async (cmd: string) => {
         if (cmd === switchStatusCommand(o.remote ?? { shell: 'posix' })) return { code: 0, stderr: '', stdout: '{"v":1,"switchStatus":null}\n' }
         runs.push(cmd)
@@ -238,7 +238,7 @@ describe('machines.install from a hub running a local build (#689)', () => {
       'CENTRALU-INSTALL node ok\n',
       `CENTRALU-INSTALL done ${JSON.stringify({ current: { version: RELEASE, node: '24.21.0' }, previous: null, removed: [], left: [] })}\n`,
     ]
-    const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port)), { exec: async (cmd: string) => ({ code: 0, stderr: '', stdout: answers[runs.push(cmd) - 1] ?? '' }) })
+    const tunnel = Object.assign(directTunnel(() => lineFor(remote.port)), { exec: async (cmd: string) => ({ code: 0, stderr: '', stdout: answers[runs.push(cmd) - 1] ?? '' }) })
     const installer = { runtime: () => ({ node: { version: '24.21.0', archives: { 'linux-x64': { file: 'node-v24.21.0-linux-x64.tar.gz', sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     const local = `${RELEASE}.local.2`
     const logs: string[] = []
@@ -259,7 +259,7 @@ describe('machines.update never installs an older release than the remote runs (
   it('refuses with the two versions named, and touches nothing there', async () => {
     const remote = await remoteHost(0, new Store(), { version: '9.0.0' })
     const ran: string[] = []
-    const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { version: '9.0.0' })), { exec: async (cmd: string) => (ran.push(cmd), { code: 0, stderr: '', stdout: '' }) })
+    const tunnel = Object.assign(directTunnel(() => lineFor(remote.port, { version: '9.0.0' })), { exec: async (cmd: string) => (ran.push(cmd), { code: 0, stderr: '', stdout: '' }) })
     const installer = { runtime: () => ({ node: { version: '24.21.0', archives: {} } }), script: () => '// the installer', registry: {} }
     const hub = await hubHost(() => lineFor(remote.port, { version: '9.0.0' }), new Store(), true, { tunnelFor: () => tunnel, installer })
     await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.versions?.remote.version === '9.0.0')
@@ -273,7 +273,7 @@ describe('machines.update never installs an older release than the remote runs (
     const dev = `${RELEASE}.local.3`
     const remote = await remoteHost(0, new Store(), { version: dev })
     const ran: string[] = []
-    const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { version: dev })), { exec: async (cmd: string) => (ran.push(cmd), { code: 0, stderr: '', stdout: '' }) })
+    const tunnel = Object.assign(directTunnel(() => lineFor(remote.port, { version: dev })), { exec: async (cmd: string) => (ran.push(cmd), { code: 0, stderr: '', stdout: '' }) })
     const installer = { runtime: () => ({ node: { version: '24.21.0', archives: {} } }), script: () => '// the installer', registry: {} }
     const hub = await hubHost(() => lineFor(remote.port, { version: dev }), new Store(), true, { tunnelFor: () => tunnel, installer })
     await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.versions?.remote.version === dev)

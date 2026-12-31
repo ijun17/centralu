@@ -14,8 +14,11 @@ export const SERVE_HELP = `centralu serve: run the Centralu host on this machine
                                   limited credential (everyday calls) and lists the full ones
   centralu serve --connection --pair <label>
                                   ... and a new full credential for <label>, printed once and kept
-                                  here only as its hash; it replaces <label>'s earlier one. What the
-                                  app on another computer runs at each link
+                                  here only as its hash; it replaces <label>'s earlier one
+  centralu serve --connection --pair-key <label> <public key> --key-paired
+                                  ... and what the app on another computer runs at each link: the
+                                  holder of that key has full access until <label>'s next --pair-key;
+                                  --key-paired ends <label>'s credential from --pair too
   centralu serve --revoke <id>    Withdraw one full credential (--connection lists their ids)
   centralu serve --rotate-token   A new key, and every full credential withdrawn (a running serve
                                   keeps its old key until restarted)

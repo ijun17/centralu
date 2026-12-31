@@ -11,6 +11,8 @@ import { Links } from '../../packages/agent-host/src/machines/links-registry.js'
 import { Router } from '../../packages/agent-host/src/links/router.js'
 import { DirectTunnel, SshTunnel, type RemoteSpec } from '../../packages/agent-host/src/links/tunnel.js'
 import { storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, storeSessionMarks } from '../../packages/agent-host/src/links/stored.js'
+import { hostLinkKey } from '../../packages/agent-host/src/transport/link-keys.js'
+import { verifierOf } from '../../packages/agent-host/src/lifecycle/serve-credentials.js'
 import { scriptedAdapters } from '../../packages/agent-host/src/links/scripted-agent.test-helpers.js'
 import { replayAdapters } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
 import { projectsHome } from '../../packages/agent-host/src/projects/project-folder.js'
@@ -38,6 +40,9 @@ const { values } = parseArgs({
 })
 
 const token = values.token!
+const HUB_KEY = hostLinkKey('the key of a test hub')
+const HUB_ENTRY = { id: 'cccc3333', label: 'hub:e2e', publicKey: HUB_KEY.publicKey.text, created: 1 }
+const WINDOW = [{ id: 'bbbb0000', label: 'window', verifier: verifierOf(token), created: 1 }]
 const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
 const mgr = testHost(store, adapters, (e) => server.broadcast(e), () => null)
@@ -81,12 +86,12 @@ const links = new Links({
     if (ssh) return new SshTunnel({ target: ssh.target, remote: record.remote, configFile: ssh.configFile, log: (line) => console.error(line) })
     const direct = directEndpoint(record.sshTarget)
     if (direct) {
-      return new DirectTunnel(() => ({ v: 1, port: direct.port, token, version: MIN_SUPPORTED_VERSION, protocolVersion: direct.protocolVersion, dataDir: '', hostRunning: true }))
+      return new DirectTunnel(() => ({ v: 1, port: direct.port, hostKey: hostLinkKey(token).publicKey.text, keyId: HUB_ENTRY.id, version: MIN_SUPPORTED_VERSION, protocolVersion: direct.protocolVersion, dataDir: '', hostRunning: true }), HUB_KEY)
     }
     if (!link || record.id !== link.id) {
       return new SshTunnel({ target: record.sshTarget, remote: record.remote, configFile: process.env.CC_LINKED_SSH_CONFIG, log: (line) => console.error(line) })
     }
-    return new DirectTunnel(() => ({ v: 1, port: link!.port, token: link!.token, version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dataDir: '', hostRunning: true }))
+    return new DirectTunnel(() => ({ v: 1, port: link!.port, hostKey: hostLinkKey(link!.token).publicKey.text, keyId: HUB_ENTRY.id, version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dataDir: '', hostRunning: true }), HUB_KEY)
   },
   log: (line) => console.error(line),
   retryMs: [300, 2000],
@@ -130,6 +135,7 @@ const server: HostServer = new HostServer({
   rights: METHOD_RIGHTS,
   port: Number(values.port),
   token,
+  fullCredentials: () => ({ full: WINDOW, open: WINDOW, unreadable: null, keys: [HUB_ENTRY], openKeys: [HUB_ENTRY] }),
   allowedOrigins,
   onRpc: router.handle,
   http: views,

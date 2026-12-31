@@ -5,10 +5,9 @@ import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import type { HostServer } from '../transport/server.js'
-import { DirectTunnel } from './tunnel.js'
 import { hubSide, machineServer, withMachine } from './linked-pair.test-helpers.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
-import { cleanups, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
+import { cleanups, folder, lineFor, runCleanups, seedSession, directTunnel } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 afterEach(runCleanups)
@@ -37,7 +36,7 @@ async function machineHost(o: { older?: boolean } = {}) {
 
 async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
   const { mgr, link } = hubSide(withMachine(new Store()))
-  const { links, router } = await link({ tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)), hubSettings: () => hubOffer(mgr.preferences.store) })
+  const { links, router } = await link({ tunnelFor: () => directTunnel(() => lineFor(machinePort)), hubSettings: () => hubOffer(mgr.preferences.store) })
   mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.5 }, ...prefs })
   links.start()
   return { mgr, router, links, machine: () => links.list()[0]! }
@@ -200,7 +199,7 @@ async function meshHost() {
   const ports = new Map<string, number>()
   const handed = { sets: 0 }
   const { links, router, port } = await linkUp(
-    { tunnelFor: (record) => new DirectTunnel(() => lineFor(ports.get(record.id)!)), hubSettings: () => hubOffer(mgr.preferences.store) },
+    { tunnelFor: (record) => directTunnel(() => lineFor(ports.get(record.id)!)), hubSettings: () => hubOffer(mgr.preferences.store) },
     { onCall: (method) => void (method === 'prefs.set' && handed.sets++) },
   )
   mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.5 } })

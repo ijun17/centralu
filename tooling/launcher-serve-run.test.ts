@@ -227,13 +227,18 @@ describe('centralu serve, end to end (a host from source, a temporary data folde
   )
 
   it(
-    'pairs a hub by key with a running host, lists the entry, and links again at once after --rotate-token',
+    'pairs a hub by key with a running host, lists the entry, and after --rotate-token links again once that host restarted',
     async () => {
       const d = tempDir()
       const port = await freePort()
-      const s = serve(d, ['--port', String(port)])
+      let s = serve(d, ['--port', String(port)])
       await s.until(/listening on 127\.0\.0\.1:\d+/)
-      const startKey = String(readServeState(d).key)
+      let startKey = String(readServeState(d).key)
+      const stop = async () => {
+        if (POSIX) s.child.kill('SIGTERM')
+        else await askHost(port, limitedOf(startKey), 'host.stop').catch(() => undefined)
+        await s.exited
+      }
       try {
         const hubPair = generateKeyPairSync('ed25519')
         const hub = linkPublicKeyOf(hubPair.privateKey)!.text
@@ -252,6 +257,13 @@ describe('centralu serve, end to end (a host from source, a temporary data folde
         }
         expect(await new Promise((r) => spawn(process.execPath, [CLI, 'serve', '--rotate-token'], { cwd: ROOT, env: cliEnv(d), stdio: 'ignore' }).once('close', r))).toBe(0)
         expect(await linked.closed).toBe(4001)
+        const between = (await cli(d, ['--connection', '--pair-key', 'hub:test-0123abcd', hub])).line
+        expect(between).toMatchObject({ hostRunning: true })
+        expect(between.hostKey).toBeUndefined()
+        await stop()
+        startKey = String(readServeState(d).key)
+        s = serve(d, ['--port', String(port)])
+        await s.until(/listening on 127\.0\.0\.1:\d+/)
         const again = (await cli(d, ['--connection', '--pair-key', 'hub:test-0123abcd', hub])).line
         expect(again.hostKey).toBe(hostLinkKey(startKey).publicKey.text)
         expect(again.keyId).not.toBe(first.keyId)
@@ -259,9 +271,7 @@ describe('centralu serve, end to end (a host from source, a temporary data folde
         expect(relinked.first).toBe('hello_ok')
         relinked.close()
       } finally {
-        if (POSIX) s.child.kill('SIGTERM')
-        else await askHost(port, limitedOf(startKey), 'host.stop').catch(() => undefined)
-        await s.exited
+        await stop()
       }
     },
     90_000 * SLOW,

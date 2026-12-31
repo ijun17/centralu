@@ -6,7 +6,7 @@ import { fakeExe } from '../fake-exe.test-helpers.js'
 import { readCredentialFile } from '../lifecycle/serve-credentials.js'
 import { realOs } from '../os/real.js'
 import type { Links } from '../machines/machines.test-helpers.js'
-import { cleanups, folder, runCleanups } from './links-world.test-helpers.js'
+import { cleanups, folder, hostKeyLine, runCleanups } from './links-world.test-helpers.js'
 import { linksOf, QUICK_RETRY, RELEASE, remoteHost, withMachine } from './linked-pair.test-helpers.js'
 import { SshTunnel } from './tunnel.js'
 
@@ -26,13 +26,13 @@ if (L !== -1) {
   const [bind, lport, rhost, rport] = args[L + 1].split(':')
   net.createServer((c) => { const r = net.connect(Number(rport), rhost); c.pipe(r); r.pipe(c); c.on('error', () => r.destroy()); r.on('error', () => c.destroy()); c.on('close', () => r.destroy()); r.on('close', () => c.destroy()) }).listen(Number(lport), bind)
 } else {
-  const label = / --pair (\S+?);/.exec(args.at(-1))?.[1]
-  fs.appendFileSync(world.log, target + (label ? ' pairs' : ' looks') + '\n')
+  const pair = / --pair-key (\S+) (\S+) --key-paired;/.exec(args.at(-1))
+  fs.appendFileSync(world.log, target + (pair ? ' pairs' : ' looks') + '\n')
   if (fs.existsSync(world.away) && fs.readFileSync(world.away, 'utf8') === target) { process.stderr.write('ssh: connect to host x port 22: Operation timed out\n'); process.exit(255) }
-  import(world.serveFiles).then(({ ensureServeState, pairServe }) => {
-    const made = label ? pairServe(dataDir, label) : null
+  import(world.serveFiles).then(({ ensureServeState, pairKeyServe }) => {
+    const made = pair ? pairKeyServe(dataDir, pair[1], pair[2]) : null
     const state = ensureServeState(dataDir)
-    console.log(JSON.stringify({ v: 1, port, ...(made ? { token: made.token, credential: made.id } : {}), limited: state.token, version: world.version, protocolVersion: world.protocolVersion, dataDir, hostRunning: true, takes: ['from', 'window', 'pair'] }))
+    console.log(JSON.stringify({ v: 1, port, ...(made ? { hostKey: world.hostKey, keyId: made.entry.id } : {}), limited: state.token, version: world.version, protocolVersion: world.protocolVersion, dataDir, hostRunning: true, takes: ['from', 'window', 'pair', 'pairKey'] }))
   })
 }
 `
@@ -43,7 +43,7 @@ let away: string
 let targets: Record<string, { dataDir: string; port: number }>
 
 const asked = () => (files.existsSync(log) ? files.readFileSync(log, 'utf8').trim().split('\n') : [])
-const credentials = (dataDir: string) => (JSON.parse(files.readFileSync(join(dataDir, 'serve.json'), 'utf8')) as { full: { id: string }[] }).full.map((c) => c.id)
+const credentials = (dataDir: string) => (JSON.parse(files.readFileSync(join(dataDir, 'serve.json'), 'utf8')) as { keys?: { id: string }[] }).keys?.map((c) => c.id)
 const rows = (links: Links) => links.list().map((m) => [m.id, m.status, m.error])
 
 async function computer(...names: string[]): Promise<string> {
@@ -54,7 +54,7 @@ async function computer(...names: string[]): Promise<string> {
 }
 
 function hub(store: Store): Links {
-  const world = { targets, log, away, serveFiles: SERVE_FILES, version: RELEASE, protocolVersion: PROTOCOL_VERSION }
+  const world = { targets, hostKey: hostKeyLine().hostKey, log, away, serveFiles: SERVE_FILES, version: RELEASE, protocolVersion: PROTOCOL_VERSION }
   const env = { ...process.env, FAKE_WORLD: JSON.stringify(world) }
   const links = linksOf(store, { ...QUICK_RETRY, tunnelFor: (r) => new SshTunnel({ target: r.sshTarget, remote: r.remote, ssh: join(dir, process.platform === 'win32' ? 'ssh.exe' : 'ssh'), env, hubName: 'desk', hubKey: '0000000a' }) }, RELEASE)
   cleanups.push(() => links.stop())

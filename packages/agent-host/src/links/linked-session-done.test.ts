@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inInbox, SessionInfo } from '@cc/protocol'
-import { cleanups, runCleanups, TOKEN } from './links-world.test-helpers.js'
+import { cleanups, authTo, runCleanups } from './links-world.test-helpers.js'
 import { H1, hubHost, machineHost, W1 } from './reverse-link.test-helpers.js'
 import { RemoteClient } from './remote-client.js'
 import { isObj } from '../kernel/json-value.js'
@@ -37,7 +37,7 @@ async function windowOf(port: number) {
     else inbox.delete(s.id)
   }
   const client = new RemoteClient(
-    { url: `ws://127.0.0.1:${port}`, token: TOKEN },
+    { url: `ws://127.0.0.1:${port}`, auth: authTo(port) },
     {
       event: (e) => {
         const s = isObj(e) && typeof e.sessionId === 'string' ? sessions.get(e.sessionId) : undefined

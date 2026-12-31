@@ -34,7 +34,7 @@ export async function describe({ env, dataDir, state, entry, version, paired = n
     limited: state.token,
     others: [
       ...state.full.filter((e) => e.id !== paired?.id).map(({ id, label, created, replaced }) => ({ id, label, created, ...(replaced ? { replaced: true } : {}) })),
-      ...(state.keys ?? []).filter((k) => k.id !== keyPaired?.keyId).map(({ id, label, created, replaced, publicKey }) => ({ id, label, created, publicKey, ...(replaced ? { replaced: true } : {}) })),
+      ...(state.keys ?? []).filter((k) => k.id !== keyPaired?.keyId).map(({ id, label, created, publicKey }) => ({ id, label, created, publicKey })),
     ],
     version: (probe.running ? probe.version : undefined) ?? version,
     protocolVersion,
@@ -61,8 +61,6 @@ export async function printConnection({ env, home, entry, version, cliPath, pair
       keyLine = { hostKey, keyId: made.entry.id }
       if (keyPaired) state = dropVerifierUnder(dataDir, pairKey.label)
       say(`paired the key of ${JSON.stringify(pairKey.label)} (${made.entry.id}); serve --revoke ${made.entry.id} withdraws it`)
-    } else {
-      pair = pairKey.label
     }
   }
   if (pair !== null) {
@@ -83,11 +81,12 @@ export async function printConnection({ env, home, entry, version, cliPath, pair
 async function signingHostKey({ dataDir, state, entry, keyId, hubKey, probeKey }) {
   const port = state.port ?? DEFAULT_SERVE_PORT
   const probe = await probeKey({ port, keyId, hubKey })
-  if (probe.outcome === 'signed') return probe.hostKey
+  const hostKey = hostLinkPublicKey(state.key)
+  if (probe.outcome === 'signed') return probe.hostKey === hostKey ? hostKey : null
   if (probe.outcome !== 'none' || !takesKeyHellos(entry)) return null
   const holder = lockHolder(dataDir)
   if (holder && isAlive(holder.pid)) return null
-  return hostLinkPublicKey(state.key)
+  return hostKey
 }
 
 export async function runServe({ env, home, entry, version, cliPath, port: askedPort, from = null, platform = process.platform, execPath = process.execPath, logFd = null, handOver = moveIntoSignIn }) {
@@ -188,7 +187,7 @@ export function rotateToken({ env, home }) {
   const dataDir = serveDataDir(env, home)
   rotateServeToken(dataDir)
   say(`replaced the key and withdrew every full credential in ${join(dataDir, SERVE_STATE_FILE)}.`)
-  say('A linked computer pairs again at its next connection, and a window at its next start. A serve that is running keeps its old key until it restarts: the limited credential --connection prints works once it has.')
+  say('A serve that is running keeps its old key until it restarts: a linked computer pairs again, and the limited credential --connection prints works, once it has. A window pairs again at its next start.')
   return 0
 }
 

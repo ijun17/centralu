@@ -1,4 +1,4 @@
-import { createHmac, createPrivateKey, createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
+import { createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto'
 import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES } from '@cc/protocol'
 import { CREDENTIAL_ID_RE } from '../lifecycle/credential-id.js'
 
@@ -88,12 +88,21 @@ export function linkPrivateKeyOfSeed(seed: Uint8Array): KeyObject {
   return createPrivateKey({ key: Buffer.concat([PKCS8_PREFIX, seed]), format: 'der', type: 'pkcs8' })
 }
 
-export function hostLinkKey(hostKey: string): { privateKey: KeyObject; publicKey: LinkPublicKey } {
-  if (typeof hostKey !== 'string' || hostKey.length === 0) throw new Error('The host key is empty')
-  const privateKey = linkPrivateKeyOfSeed(createHmac('sha256', hostKey).update(HOST_KEY_LABEL).digest())
+export type LinkKeyPair = { privateKey: KeyObject; publicKey: LinkPublicKey }
+
+function pairOf(privateKey: KeyObject): LinkKeyPair {
   const publicKey = linkPublicKeyOf(privateKey)
-  if (!publicKey) throw new Error('The derived host key was refused')
+  if (!publicKey) throw new Error('The public half of a link key was refused')
   return { privateKey, publicKey }
+}
+
+export function newLinkKey(): LinkKeyPair {
+  return pairOf(generateKeyPairSync('ed25519').privateKey)
+}
+
+export function hostLinkKey(hostKey: string): LinkKeyPair {
+  if (typeof hostKey !== 'string' || hostKey.length === 0) throw new Error('The host key is empty')
+  return pairOf(linkPrivateKeyOfSeed(createHmac('sha256', hostKey).update(HOST_KEY_LABEL).digest()))
 }
 
 const MAX_PORT = 65535

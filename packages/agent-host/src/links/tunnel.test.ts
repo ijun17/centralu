@@ -30,6 +30,7 @@ import {
   type SshTunnelOptions,
 } from './tunnel.js'
 import { fakeExe } from '../fake-exe.test-helpers.js'
+import { hostKeyLine } from './links-world.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { alive as isAlive } from '../process.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
@@ -92,17 +93,14 @@ if (process.env.FAKE_SSH_UNREACHABLE) { process.stderr.write('ssh: connect to ho
 const { shell, cmd } = decode(args[args.length - 1])
 fs.appendFileSync(process.env.FAKE_SSH_LOG, JSON.stringify({ shell, run: cmd }) + '\n')
 const has = (process.env.FAKE_SSH_HAS || '').split('|')
-const line = (over) => JSON.stringify({ ...JSON.parse(process.env.FAKE_SSH_LINE), hostRunning: running(), ...over })
+const moved = () => (process.env.FAKE_SSH_MOVED && running() ? { port: Number(process.env.FAKE_SSH_MOVED) } : {})
+const line = (over) => JSON.stringify({ ...JSON.parse(process.env.FAKE_SSH_LINE), hostRunning: running(), ...moved(), ...over })
 const answer = () => {
   // The launcher is there and cannot run: its Node is gone. The shell says so with 127 and no word of ours on stdout
   if (process.env.FAKE_SSH_NO_NODE) { process.stderr.write('env: node: No such file or directory' + String.fromCharCode(10)); process.exit(127) }
-  // A serve from before #1405 refuses --pair, as it refuses any option it does not know
-  // A remote updated meanwhile: refuses --pair only while this file exists, and prints no token without --pair
-  if (process.env.FAKE_SSH_NO_PAIR_FILE && / --pair /.test(cmd) && fs.existsSync(process.env.FAKE_SSH_NO_PAIR_FILE)) { process.stderr.write('unknown option for serve: --pair' + String.fromCharCode(10)); process.exit(2) }
-  if (process.env.FAKE_SSH_NO_PAIR_FILE && !/ --pair /.test(cmd) && !fs.existsSync(process.env.FAKE_SSH_NO_PAIR_FILE)) return process.stdout.write(line({ token: undefined, takes: ['from', 'window', 'pair'] }) + String.fromCharCode(10))
   // A serve.json this user may not read there (#1405 review), as the launcher says it
   if (process.env.FAKE_SSH_DENIED) { process.stderr.write('centralu serve: /d/serve.json cannot be read by this user (EACCES). Give this user read and write access to it again (on Linux and macOS: chmod 600 /d/serve.json) and run again; do not move it aside.' + String.fromCharCode(10)); process.exit(1) }
-  if (process.env.FAKE_SSH_NO_PAIR && / --pair /.test(cmd)) { process.stderr.write('unknown option for serve: --pair' + String.fromCharCode(10)); process.exit(2) }
+  if (process.env.FAKE_SSH_NO_PAIR && / --pair-key /.test(cmd)) { process.stderr.write('unknown option for serve: --pair-key' + String.fromCharCode(10)); process.exit(2) }
   // What centralu serve --detach answers, per FAKE_SSH_DETACH; anything else is --connection
   if (/ serve --detach/.test(cmd)) {
     const how = process.env.FAKE_SSH_DETACH
@@ -136,7 +134,7 @@ let remotePort: number
 const tunnels: SshTunnel[] = []
 
 function line(over: Record<string, unknown> = {}) {
-  return JSON.stringify({ v: 1, port: remotePort, token: 'tok', version: '0.1.0-beta.11', protocolVersion: 1, dataDir: '/home/me/.centralu', hostRunning: true, ...over })
+  return JSON.stringify({ v: 1, port: remotePort, ...hostKeyLine(), version: '0.1.0-beta.11', protocolVersion: 1, dataDir: '/home/me/.centralu', hostRunning: true, ...over })
 }
 
 function tunnel(env: Record<string, string>, remoteSpec?: RemoteSpec, extra: Partial<SshTunnelOptions> = {}) {
@@ -194,18 +192,18 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
   })
 
   it('says under which label this hub paired, so the row can tell its own from one made under its name', async () => {
-    const ep = await tunnel({ FAKE_SSH_LINE: line({ credential: 'abcd1234' }) }).open()
+    const ep = await tunnel({ FAKE_SSH_LINE: line() }).open()
     expect(ep.line.pairedAs).toMatch(/^hub:[A-Za-z0-9._-]+$/)
   })
 
   it('asks the remote for its connection line in batch mode, then forwards on loopback only', async () => {
     const t = tunnel({})
     const ep = await t.open()
-    expect(ep.token).toBe('tok')
+    expect(ep.auth).toMatchObject({ ...hostKeyLine(), port: remotePort })
     expect(ep.line).toMatchObject({ port: remotePort, version: '0.1.0-beta.11', hostRunning: true })
     const [ask, forward] = (logged() as unknown[]).filter((x): x is string[] => Array.isArray(x))
     expect(ask!.slice(0, -1)).toEqual(['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', 'box'])
-    expect(ask!.at(-1)).toMatch(/^sh -c 'd=.*; m=.*; if \[ -x "\$m" \]; then .*elif command -v centralu .* serve --connection --pair hub:[A-Za-z0-9._-]+; .*CENTRALU-NOT-FOUND; exit 127; fi'$/)
+    expect(ask!.at(-1)).toMatch(/^sh -c 'd=.*; m=.*; if \[ -x "\$m" \]; then .*elif command -v centralu .* serve --connection --pair-key hub:[A-Za-z0-9._-]+ [A-Za-z0-9_-]{43} --key-paired; .*CENTRALU-NOT-FOUND; exit 127; fi'$/)
     expect(forward).toContain('-N')
     for (const opt of ['BatchMode=yes', 'ExitOnForwardFailure=yes', 'ServerAliveInterval=15', 'GatewayPorts=no']) expect(forward).toContain(opt)
     const spec = forward![forward!.indexOf('-L') + 1]!
@@ -280,7 +278,7 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
 
   it('falls back, on the remote, to the launcher serve keeps when centralu is not on the ssh shell’s PATH', async () => {
     const ep = await tunnel({ FAKE_SSH_HAS: 'launcher' }).open()
-    expect(ep.token).toBe('tok')
+    expect(ep.auth).toMatchObject({ ...hostKeyLine(), port: remotePort })
     expect((logged() as { used?: string }[]).filter((x) => 'used' in x)).toEqual([{ used: 'launcher' }])
   })
 
@@ -448,7 +446,7 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     await tunnel({ FAKE_SSH_LINE: line({ port: await freePort() }) }, { shell: 'wsl', wslDistro: 'Ubuntu-24.04' }).open()
     const runs = (logged() as { shell?: string; run?: string }[]).filter((x) => x.shell)
     expect(runs[0]!.shell).toBe('powershell')
-    expect(runs[0]!.run).toMatch(/elseif \(Get-Command centralu\.cmd -ErrorAction SilentlyContinue\) \{ & centralu\.cmd serve --connection --pair hub:[A-Za-z0-9._-]+ \} else \{ \$l = Join-Path \$d 'bin\\centralu\.cmd'/)
+    expect(runs[0]!.run).toMatch(/elseif \(Get-Command centralu\.cmd -ErrorAction SilentlyContinue\) \{ & centralu\.cmd serve --connection --pair-key hub:[A-Za-z0-9._-]+ [A-Za-z0-9_-]{43} --key-paired \} else \{ \$l = Join-Path \$d 'bin\\centralu\.cmd'/)
     expect(runs[1]!.shell).toBe('wsl:Ubuntu-24.04')
     expect(runs[1]!.run).toMatch(/^PATH=\$\(printf %s "\$PATH" \| tr : '\\n' \| grep -v '\^\/mnt\/' \| paste -sd: -\); d=.*; m=.*; if \[ -x "\$m" \]; then .*elif command -v centralu/)
     const forwards = (logged() as string[][]).filter((a) => Array.isArray(a) && a.includes('-L'))
@@ -457,27 +455,23 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     expect(forwards[1]).not.toContain('-N')
   })
 
-  it('pairs for a credential of its own, and asks a serve from before pairing as before, once (#1405)', async () => {
-    const t = tunnel({ FAKE_SSH_NO_PAIR: '1' })
-    await expect(t.open()).resolves.toMatchObject({ token: 'tok' })
-    const runs = (logged() as { run?: string }[]).filter((x) => x.run).map((x) => x.run!)
-    expect(runs.map((r) => / --pair hub:/.test(r))).toEqual([true, false])
-    await t.close()
-    await expect(t.open()).resolves.toMatchObject({ token: 'tok' })
-    const after = (logged() as { run?: string }[]).filter((x) => x.run).map((x) => x.run!)
-    expect(after.slice(2).map((r) => / --pair hub:/.test(r))).toEqual([false])
+  it('makes a new key for each line it asks for, and sends only its public half', async () => {
+    const t = tunnel({})
+    const keys = [await t.open(), await t.open()].map((ep) => ep.auth!.key)
+    const asked = (logged() as { run?: string }[]).flatMap((x) => (x.run ? [/ --pair-key \S+ (\S+) --key-paired/.exec(x.run)?.[1]] : []))
+    expect(asked).toEqual(keys.map((k) => k.publicKey.text))
+    expect(asked[0]).not.toBe(asked[1])
+    const seeds = keys.map((k) => k.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32))
+    for (const seed of seeds) for (const form of ['base64url', 'base64', 'hex'] as const) expect(readFileSync(log, 'utf8')).not.toContain(seed.toString(form))
   })
 
-  it('asks with --pair again once a remote that refused it was updated, rather than linking with no credential (#1405 review)', async () => {
-    const flag = join(dir, `no-pair-${Date.now()}`)
-    writeFileSync(flag, '')
-    const t = tunnel({ FAKE_SSH_NO_PAIR_FILE: flag })
-    await expect(t.open()).resolves.toMatchObject({ token: 'tok' })
-    await t.close()
-    rmSync(flag, { force: true })
-    await expect(t.open()).resolves.toMatchObject({ token: 'tok' })
-    const runs = (logged() as { run?: string }[]).filter((x) => x.run).map((x) => / --pair hub:/.test(x.run!))
-    expect(runs).toEqual([true, false, false, true])
+  it('asks a serve from before keys for its version alone, and has nothing to link with; the next open asks with a key again', async () => {
+    const t = tunnel({ FAKE_SSH_NO_PAIR: '1', FAKE_SSH_LINE: line({ hostKey: undefined, keyId: undefined }) })
+    for (let n = 1; n <= 2; n++) {
+      expect(await t.open()).toMatchObject({ auth: null, line: { version: '0.1.0-beta.11' } })
+      const runs = (logged() as { run?: string }[]).filter((x) => x.run).map((x) => / --pair-key hub:/.test(x.run!))
+      expect(runs).toEqual(Array(n).fill([true, false]).flat())
+    }
   })
 
   it('pairs under a label of its own: its name, and a key that tells it from a hub of the same name', () => {
@@ -493,8 +487,8 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     expect(said).toMatch(/No such file or directory/)
     expect(said).not.toMatch(/interactive shell/)
     const runs = (logged() as { run?: string }[]).filter((x) => x.run).map((x) => x.run)
-    expect(runs).toEqual([expect.stringMatching(/^CC_DATA_DIR=\/tmp\/x node \/src\/packaging\/npm\/centralu\/bin\/centralu\.mjs serve --connection --pair hub:[A-Za-z0-9._-]+$/)])
-    await expect(tunnel({ FAKE_SSH_HAS: cmd }, { shell: 'posix', command: cmd }).open()).resolves.toMatchObject({ token: 'tok' })
+    expect(runs).toEqual([expect.stringMatching(/^CC_DATA_DIR=\/tmp\/x node \/src\/packaging\/npm\/centralu\/bin\/centralu\.mjs serve --connection --pair-key hub:[A-Za-z0-9._-]+ [A-Za-z0-9_-]{43} --key-paired$/)])
+    await expect(tunnel({ FAKE_SSH_HAS: cmd }, { shell: 'posix', command: cmd }).open()).resolves.toMatchObject({ auth: hostKeyLine() })
   })
 
   describe('starting a remote host it finds not running', () => {
@@ -553,6 +547,17 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
       const pid = hosting[0]!.pid!
       await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000 * SLOW })
       if (process.platform !== 'win32') expect(existsSync(stateFile())).toBe(false)
+    }, 30_000 * SLOW)
+
+    it('expects the signature for the port it forwarded, though the host it started says another', async () => {
+      const [asked, moved] = [await freePort(), await freePort()]
+      const t = tunnel({ FAKE_SSH_STATE: stateFile(), FAKE_SSH_DETACH: 'blocked', FAKE_SSH_MOVED: String(moved), FAKE_SSH_LINE: line({ port: asked, ...hostKeyLine() }) }, { shell: 'powershell' })
+      await t.open()
+      await t.startHost()
+      const ep = await t.open()
+      expect(ep.line.port).toBe(moved)
+      expect(ep.auth).toMatchObject({ ...hostKeyLine(), port: asked })
+      await t.close()
     }, 30_000 * SLOW)
 
     it('says why a start failed, in what the remote said', async () => {
@@ -734,20 +739,25 @@ describe('the remote command per shell (#82)', () => {
   })
 
   it('reads the connection line past anything else the remote shell printed', () => {
-    expect(parseConnectionLine('Welcome!\r\n{"v":1,"port":17175,"token":"t","version":"0.1.0","protocolVersion":1,"dataDir":"/d","hostRunning":true}\r\n')).toMatchObject({ port: 17175, token: 't' })
+    expect(parseConnectionLine('Welcome!\r\n{"v":1,"port":17175,"token":"t","version":"0.1.0","protocolVersion":1,"dataDir":"/d","hostRunning":true}\r\n')).toMatchObject({ port: 17175 })
     expect(() => parseConnectionLine('{"v":2}')).toThrow(/connection format 2/)
     expect(() => parseConnectionLine('nothing here')).toThrow(/did not print a connection line/)
   })
 
   it("reads an older remote's line with defaults, ignores a newer one's extra fields, and refuses one without what it needs", () => {
     expect(parseConnectionLine('{"v":1,"port":17175,"token":"t","protocolVersion":1}')).toEqual({
-      v: 1, port: 17175, token: 't', version: 'unknown', protocolVersion: 1, dataDir: '', hostRunning: false,
+      v: 1, port: 17175, version: 'unknown', protocolVersion: 1, dataDir: '', hostRunning: false,
     })
     const newer = parseConnectionLine('{"v":1,"port":17175,"token":"t","protocolVersion":2,"version":"9.0.0","laterField":{"a":1},"hostRunning":"yes"}')
-    expect(newer).toEqual({ v: 1, port: 17175, token: 't', version: '9.0.0', protocolVersion: 2, dataDir: '', hostRunning: false })
-    for (const line of ['{"v":1,"token":"t","protocolVersion":1}', '{"v":1,"port":"17175","token":"t","protocolVersion":1}', '{"v":1,"port":17175,"protocolVersion":1}', '{"v":1,"port":17175,"token":"t"}']) {
+    expect(newer).toEqual({ v: 1, port: 17175, version: '9.0.0', protocolVersion: 2, dataDir: '', hostRunning: false })
+    for (const line of ['{"v":1,"token":"t","protocolVersion":1}', '{"v":1,"port":"17175","token":"t","protocolVersion":1}', '{"v":1,"port":17175,"token":"t"}']) {
       expect(() => parseConnectionLine(line)).toThrow('The remote answered with an incomplete connection line')
     }
+    const { hostKey, keyId } = hostKeyLine()
+    const keyed = (over: object) => parseConnectionLine(JSON.stringify({ v: 1, port: 17175, protocolVersion: 1, token: 't', credential: 'cccc3333', hostKey, keyId, ...over }))
+    expect(keyed({})).toMatchObject({ hostKey, keyId })
+    expect(keyed({})).not.toHaveProperty('token')
+    for (const over of [{ hostKey: undefined }, { keyId: undefined }, { keyId: 'not-hex!' }, { hostKey: Buffer.concat([Buffer.from([1]), Buffer.alloc(31)]).toString('base64url') }]) expect([keyed(over).hostKey, keyed(over).keyId], JSON.stringify(over)).toEqual([undefined, undefined])
   })
 
   it('reads the reason out of what ssh, PowerShell and Node print around it (measured on Windows)', () => {
@@ -872,7 +882,7 @@ describe('serve --revoke over ssh (#1405)', () => {
     expect(credentialsOf({ not: 'a list' })).toBeNull()
   })
 
-  it('reads an entry with a public key as never the hub’s own verifier credential, whatever else it carries, in a connection line or a host.credentials answer alike', () => {
+  it('reads an entry by its public key when it has one, whatever else it carries, and else by its check, in a connection line or a host.credentials answer alike', () => {
     const base = { v: 1, port: 17175, token: 't', version: '1', protocolVersion: 1, dataDir: '/d', hostRunning: true }
     const publicKey = 'K'.repeat(43)
     const entries = [
@@ -882,8 +892,7 @@ describe('serve --revoke over ssh (#1405)', () => {
       { id: 'abcd1237', label: 'hub:x', created: 5 },
     ]
     const listed = credentialsOf(entries)!
-    expect(listed.map((c) => [c.own, c.check])).toEqual([[false, undefined], [false, undefined], [undefined, 'c'.repeat(43)], [undefined, undefined]])
-    expect(JSON.stringify(listed)).not.toContain(publicKey)
+    expect(listed.map((c) => [c.publicKey, c.check])).toEqual([[publicKey, undefined], [publicKey, undefined], [undefined, 'c'.repeat(43)], [undefined, undefined]])
     expect(parseConnectionLine(JSON.stringify({ ...base, others: entries })).others).toEqual(listed)
   })
 })

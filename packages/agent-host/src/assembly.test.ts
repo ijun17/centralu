@@ -10,7 +10,7 @@ import { Store } from './dev-services/store.js'
 import type { HostToken } from './elevation.js'
 import { withMachine } from './links/linked-pair.test-helpers.js'
 import { RemoteClient } from './links/remote-client.js'
-import { seedSession } from './links/links-world.test-helpers.js'
+import { authTo, seedSession, takesHubKey } from './links/links-world.test-helpers.js'
 import { storeMirror } from './links/stored.js'
 import { realOs } from './os/real.js'
 import { limitedToken } from './transport/limited-token.js'
@@ -202,11 +202,11 @@ it.each([
   expect(answered).toBe(true)
 })
 
-async function hostForPrograms() {
+async function hostForPrograms(more: Partial<ReturnType<typeof hostDeps>> = {}) {
   const adapter = new FakeAdapter()
   const events: NormalizedEvent[] = []
   let send = (e: NormalizedEvent) => void events.push(e)
-  const deps = { ...hostOn(adapter), events: (e: NormalizedEvent) => send(e) }
+  const deps = { ...hostOn(adapter), ...more, events: (e: NormalizedEvent) => send(e) }
   const { hostUpdates, ...rest } = assemble(deps)
   const linked = link({ hostUpdates, ...rest }, deps, linkedAs())
   send = (e) => {
@@ -287,11 +287,14 @@ it("the document's program finds the host, proves it, sends and hears under the 
 it('only a window of this computer allows, lists and revokes programs: no program, session, linked computer or mini app does', async () => {
   store.projects.addProject({ id: 'p1', path: dir, name: 'p1' })
   seedSession(store, 'p1', 's1')
-  const host = await hostForPrograms()
+  const serveState = `${dir}/serve.json`
+  const { full, keys } = takesHubKey('token')
+  realOs().files.writeFileSync(serveState, JSON.stringify({ v: 2, key: 'token', full, keys }))
+  const host = await hostForPrograms({ launch: takeLaunchEnv({ CC_SERVE: '1', CC_SERVE_STATE: serveState }) })
   const window = await host.window()
   const { program, key } = await window.call<Allowed>('programs.allow', { name: 'Chat bot' })
   const hub = await new Promise<RemoteClient>((resolve) => {
-    const client: RemoteClient = new RemoteClient({ url: `ws://127.0.0.1:${host.port}`, token: 'token' }, { hello: () => resolve(client) })
+    const client: RemoteClient = new RemoteClient({ url: `ws://127.0.0.1:${host.port}`, auth: authTo(host.port, 'token') }, { hello: () => resolve(client) })
     client.connect()
   })
   endings.push(() => hub.close())

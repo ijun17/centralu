@@ -1,14 +1,15 @@
-import { randomBytes, type KeyObject } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { LINK_NONCE_BYTES } from '@cc/protocol'
 import type { KeyCredential } from '../lifecycle/serve-credentials.js'
 import {
   decodeBase64url,
   hostLinkKey,
+  linkAddress,
   linkTranscript,
   parseLinkPublicKey,
   signLink,
   verifyLink,
-  type LinkPublicKey,
+  type LinkKeyPair,
 } from './link-keys.js'
 
 export type KeyProve = {
@@ -19,10 +20,10 @@ export type KeyProve = {
 }
 
 export class HostSigningKey {
-  private derived: { privateKey: KeyObject; publicKey: LinkPublicKey } | null = null
+  private derived: LinkKeyPair | null = null
   constructor(private readonly key: string) {}
 
-  get pair(): { privateKey: KeyObject; publicKey: LinkPublicKey } {
+  get pair(): LinkKeyPair {
     this.derived ??= hostLinkKey(this.key)
     return this.derived
   }
@@ -70,4 +71,14 @@ export function verifyKeyHello(input: {
   })
   if (!transcript) return null
   return verifyLink('hub', hubKey, transcript, auth.sig) ? entry : null
+}
+
+export type LinkAuth = { key: LinkKeyPair; keyId: string; hostKey: string; port: number }
+
+export function answerHostProof({ key, keyId, hostKey, port }: LinkAuth, hubNonce: string, proof: Record<string, unknown>): { key: string; sig: string } | null {
+  const host = parseLinkPublicKey(hostKey)
+  const address = linkAddress(port)
+  if (!host || !address || proof.hostKey !== hostKey || typeof proof.hostNonce !== 'string') return null
+  const transcript = linkTranscript({ hubNonce, hostNonce: proof.hostNonce, hostKey, hubKey: key.publicKey.text, keyId, address })
+  return transcript && verifyLink('host', host, transcript, proof.sig) ? { key: keyId, sig: signLink('hub', key.privateKey, transcript) } : null
 }
