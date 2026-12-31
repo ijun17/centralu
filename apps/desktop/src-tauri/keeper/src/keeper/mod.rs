@@ -37,26 +37,6 @@ pub fn is_keeper_invocation(args: &[String]) -> bool {
 
 pub use crate::data_folder::{data_dir, data_dir_with};
 
-pub fn migrate_legacy(home: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
-    let from = home.join(if dev { crate::data_folder::LEGACY_DATA_FOLDER_DEV } else { crate::data_folder::LEGACY_DATA_FOLDER });
-    let to = home.join(if dev { crate::data_folder::DATA_FOLDER_DEV } else { crate::data_folder::DATA_FOLDER });
-    if !from.exists() || to.exists() {
-        return None;
-    }
-    std::fs::rename(&from, &to).ok().map(|_| (from, to))
-}
-
-pub fn prepare_default_dir(data: &Path, dev: bool) -> Option<(PathBuf, PathBuf)> {
-    if std::env::var("CC_DATA_DIR").map(|d| !d.trim().is_empty()).unwrap_or(false) {
-        return None;
-    }
-    let home = PathBuf::from(std::env::var("HOME").ok()?);
-    if data != home.join(if dev { crate::data_folder::DATA_FOLDER_DEV } else { crate::data_folder::DATA_FOLDER }) {
-        return None;
-    }
-    migrate_legacy(&home, dev)
-}
-
 pub fn socket_path(data: &Path) -> PathBuf {
     data.join("keeper.sock")
 }
@@ -255,22 +235,5 @@ mod tests {
         let mut i = quiet(600);
         i.stopping = true;
         assert_eq!(idle_decision(i, DEFAULT_IDLE), None);
-    }
-
-    #[test]
-    fn only_the_default_folder_takes_part_in_the_legacy_move() {
-        assert_eq!(prepare_default_dir(Path::new("/tmp/cc-not-the-default"), false), None);
-    }
-
-    #[test]
-    fn the_legacy_folder_is_moved_before_the_new_one_exists() {
-        let home = std::env::temp_dir().join(format!("cc-keeper-home-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join(crate::data_folder::LEGACY_DATA_FOLDER)).unwrap();
-        std::fs::write(home.join(crate::data_folder::LEGACY_DATA_FOLDER).join("store.db"), "x").unwrap();
-        assert!(migrate_legacy(&home, false).is_some());
-        assert!(home.join(".centralu/store.db").is_file());
-        assert!(migrate_legacy(&home, false).is_none(), "nothing left to move");
-        let _ = std::fs::remove_dir_all(&home);
     }
 }

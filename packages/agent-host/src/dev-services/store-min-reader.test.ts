@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Store, StoreTooNewError, storeTooNewMessage } from './store.js'
+import { Store, StoreRefusedError, storeTooNewMessage } from './store.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 
@@ -52,6 +52,16 @@ const floorOf = (db: Database.Database) =>
 const hasTable = (db: Database.Database, name: string) =>
   db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) !== undefined
 
+const tooOldMessage = (version: number, file: string) =>
+  [
+    '[agent-host] This data was written by a Centralu too old for this one to open.',
+    '  In a terminal, run: npx centralu@0.1.0-beta.45 serve',
+    '  When it says "listening", stop it with Ctrl+C and start this Centralu again.',
+    '  Nothing in the data was changed.',
+    `  It is at store version ${version}; this Centralu opens store versions from 27 on.`,
+    `  Store: ${file}`,
+  ].join('\n')
+
 describe('which builds can still read the store (#292)', () => {
   it('a store at the current version opens, runs nothing, and is readable from the last breaking step on', () => {
     const file = currentStore()
@@ -77,7 +87,7 @@ describe('which builds can still read the store (#292)', () => {
     } catch (e) {
       err = e
     }
-    expect(err).toBeInstanceOf(StoreTooNewError)
+    expect(err).toBeInstanceOf(StoreRefusedError)
     const message = (err as Error).message
     expect(message).toBe(storeTooNewMessage(KNOWN + 2, KNOWN, file))
     expect(message).toContain('This data was written by a newer Centralu.')
@@ -126,6 +136,25 @@ describe('which builds can still read the store (#292)', () => {
     s.close()
   })
 
+  it.each([
+    ['at the last version before the oldest one', 26],
+    ['at the first version', 1],
+    ['that names no version but has tables', 0],
+  ])('a store %s is refused, naming the way to update it, and its folder stays as it was, byte for byte (#2812)', (_label, version) => {
+    const file = storeFile()
+    raw(file, (db) => {
+      db.exec(readFileSync(new URL('./store-fixtures/v27.sql', import.meta.url), 'utf8'))
+      db.pragma(`user_version = ${version}`)
+    })
+    const before = readFileSync(file)
+
+    const open = () => new Store(file)
+    expect(open).toThrow(StoreRefusedError)
+    expect(open).toThrow(tooOldMessage(version, file))
+    expect(readFileSync(file).equals(before)).toBe(true)
+    expect(readdirSync(join(file, '..'))).toEqual(['store.db'])
+  })
+
   it('applying a breaking step raises the record to that step', () => {
     const file = currentStore()
     raw(file, (db) => {
@@ -166,7 +195,7 @@ describe('which builds can still read the store (#292)', () => {
       db.prepare(`UPDATE app_settings SET value = 'v9' WHERE key = 'min_reader_version'`).run()
     })
 
-    expect(() => new Store(file)).toThrow(StoreTooNewError)
+    expect(() => new Store(file)).toThrow(StoreRefusedError)
     let message = ''
     try {
       new Store(file)
@@ -205,15 +234,25 @@ describe('which builds can still read the store (#292)', () => {
     raw(file, (db) => expect(floorOf(db)).toBe(String(FLOOR)))
   })
 
-  it('every step declares whether it breaks older readers; v13, v28, v32, v56, v69, v74, v75, v76, v78 and v91 do, and v3, v11, v21, v40 and v88 are heavy', () => {
+  it('every step from v27 on declares whether it breaks older readers; v28, v32, v56, v69, v74, v75, v76, v78 and v91 do, and v40 and v88 are heavy', () => {
     type Step = { to: number; breaksOlderReaders: boolean; heavy?: true; minReader?: number }
     const steps = (new Store() as unknown as { migrationSteps(): Step[] }).migrationSteps()
-    expect(steps.map((s) => s.to)).toEqual(Array.from({ length: KNOWN - 1 }, (_, i) => i + 2))
+    expect(steps.map((s) => s.to)).toEqual(Array.from({ length: KNOWN - 26 }, (_, i) => i + 27))
     expect(steps.every((s) => typeof s.breaksOlderReaders === 'boolean')).toBe(true)
-    expect(steps.filter((s) => s.breaksOlderReaders).map((s) => s.to)).toEqual([13, 28, 32, 56, 69, 74, 75, 76, 78, 91])
+    expect(steps.filter((s) => s.breaksOlderReaders).map((s) => s.to)).toEqual([28, 32, 56, 69, 74, 75, 76, 78, 91])
     expect(steps.filter((s) => s.minReader !== undefined).map((s) => [s.to, s.minReader])).toEqual([[69, 68], [74, 70], [75, 74], [76, 75], [78, 75], [91, 90]])
-    expect(steps.filter((s) => s.heavy).map((s) => s.to)).toEqual([3, 11, 21, 40, 88])
+    expect(steps.filter((s) => s.heavy).map((s) => s.to)).toEqual([40, 88])
   })
+
+  const hostOn = (file: string) => {
+    const root = fileURLToPath(new URL('../../../../', import.meta.url))
+    return spawnSync(process.execPath, ['--import', 'tsx', 'packages/agent-host/src/main.ts', '--db', file, '--port', '0'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: { ...process.env, ...TEST_HOST_ENV, CC_DATA_DIR: join(file, '..') },
+    })
+  }
 
   it('a host given a store it cannot read says so on stdout and exits with 1', () => {
     const file = currentStore()
@@ -221,16 +260,20 @@ describe('which builds can still read the store (#292)', () => {
       db.pragma(`user_version = ${KNOWN + 1}`)
       setFloor(db, KNOWN + 1)
     })
-    const root = fileURLToPath(new URL('../../../../', import.meta.url))
-    const r = spawnSync(process.execPath, ['--import', 'tsx', 'packages/agent-host/src/main.ts', '--db', file, '--port', '0'], {
-      cwd: root,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, ...TEST_HOST_ENV, CC_DATA_DIR: join(file, '..') },
-    })
+    const r = hostOn(file)
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('This data was written by a newer Centralu.')
     expect(r.stdout).toContain(`store version ${KNOWN + 1} on; this Centralu knows store versions up to ${KNOWN}`)
     expect(r.stdout).not.toContain('"ready":true')
+  }, 60_000 * SLOW)
+
+  it('a host given a store too old for it ends its stdout with how to update it, exits with 1 and leaves the store as it was (#2812)', () => {
+    const file = currentStore()
+    raw(file, (db) => db.pragma('user_version = 26'))
+    const before = readFileSync(file)
+    const r = hostOn(file)
+    expect(r.status).toBe(1)
+    expect(r.stdout.trimEnd().endsWith(tooOldMessage(26, file))).toBe(true)
+    expect(readFileSync(file).equals(before)).toBe(true)
   }, 60_000 * SLOW)
 })

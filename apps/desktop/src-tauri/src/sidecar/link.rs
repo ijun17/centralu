@@ -102,16 +102,6 @@ mod tests {
     }
 
     #[test]
-    fn the_legacy_data_folder_moves_before_the_new_one_is_created() {
-        let src = include_str!("link.rs");
-        let start = src.find(&["fn launch", "_keeper("].concat()).expect("launch_keeper");
-        let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
-        let moved = body.find("prepare_default_dir(").expect("the legacy folder is moved");
-        let created = body.find("create_dir_all(").expect("the data folder is created");
-        assert!(moved < created, "{body}");
-    }
-
-    #[test]
     fn the_ui_hears_of_any_change_to_the_build_and_of_nothing_else() {
         let build = HostBuild { mode: "keeper", busy: Some(false), ..Default::default() };
         let before = (HostStatus::Starting, build.clone());
@@ -174,7 +164,6 @@ struct LinkState {
 pub struct KeeperLink {
     facts: Facts,
     dev: bool,
-    dev_data: bool,
     data: PathBuf,
     sock: PathBuf,
     host_dir: Option<PathBuf>,
@@ -194,12 +183,10 @@ impl KeeperLink {
             _ => None,
         };
         let app_build = super::relaunch::app_build(host_dir.as_deref(), &app_version);
-        let dev_data = dev || std::env::var("CC_DEV").as_deref() == Ok("1");
-        let data = crate::keeper::data_dir_with(dev_data);
+        let data = crate::keeper::data_dir_with(dev || std::env::var("CC_DEV").as_deref() == Ok("1"));
         KeeperLink {
             facts,
             dev,
-            dev_data,
             sock: crate::keeper::socket_path(&data),
             data,
             host_dir,
@@ -295,7 +282,6 @@ impl KeeperLink {
 
     fn launch_keeper(&self, mode: StartMode) -> std::io::Result<()> {
         let me = std::env::current_exe()?;
-        let _ = crate::keeper::prepare_default_dir(&self.data, self.dev_data);
         let _ = std::fs::create_dir_all(&self.data);
         let mode = match mode {
             StartMode::ThroughShell { allow_unpinned } => {

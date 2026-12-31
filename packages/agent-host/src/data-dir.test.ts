@@ -1,63 +1,15 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { DATA_DIR_LEGACY } from '@cc/protocol'
-import { chmodSync, existsSync, readdirSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, readdirSync, realpathSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
-import { assistantAgentsRoot, assistantHome, chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
+import { assistantAgentsRoot, assistantHome, chooseDataDir, dataRoot, keepDataFolderPrivate, privateDataFolderFor } from './data-dir.js'
 
 let root = ''
-const seed = (dir: string, body: string) => {
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'store.db'), body)
-}
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'cc-datadir-'))
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
-
-describe('data folder move', () => {
-  it('moves everything whole (content unchanged) when only the old folder exists', () => {
-    const from = join(root, DATA_DIR_LEGACY.prod)
-    const to = join(root, '.centralu')
-    seed(from, 'real conversation history')
-    writeFileSync(join(from, 'store.db-wal'), 'the WAL too')
-
-    expect(migrateLegacyDataDir(from, to)).toBe(true)
-
-    expect(existsSync(from)).toBe(false)
-    expect(readFileSync(join(to, 'store.db'), 'utf8')).toBe('real conversation history')
-    expect(readFileSync(join(to, 'store.db-wal'), 'utf8')).toBe('the WAL too')
-  })
-
-  it('does **nothing** when the new folder already exists', () => {
-    const from = join(root, DATA_DIR_LEGACY.prod)
-    const to = join(root, '.centralu')
-    seed(from, 'old record')
-    seed(to, 'new record')
-
-    expect(migrateLegacyDataDir(from, to)).toBe(false)
-
-    expect(readFileSync(join(to, 'store.db'), 'utf8')).toBe('new record')
-    expect(readFileSync(join(from, 'store.db'), 'utf8')).toBe('old record')
-  })
-
-  it('silently does nothing when the old folder does not exist (a fresh install)', () => {
-    expect(migrateLegacyDataDir(join(root, DATA_DIR_LEGACY.prod), join(root, '.centralu'))).toBe(false)
-    expect(existsSync(join(root, '.centralu'))).toBe(false)
-  })
-
-  it('does not damage the old folder when the move fails', () => {
-    const from = join(root, DATA_DIR_LEGACY.prod)
-    seed(from, 'record that must survive')
-    const blocker = join(root, 'blocker')
-    writeFileSync(blocker, 'x')
-
-    expect(migrateLegacyDataDir(from, join(blocker, 'nested', '.centralu'))).toBe(false)
-
-    expect(readFileSync(join(from, 'store.db'), 'utf8')).toBe('record that must survive')
-  })
-})
 
 describe.skipIf(process.platform === 'win32')('the data folder is its owner’s only', () => {
   const mode = (p: string) => statSync(p).mode & 0o777
@@ -123,24 +75,21 @@ describe('which folder is the data folder to make private', () => {
 })
 
 describe('which data folder the host uses (#973)', () => {
-  it('uses CC_DATA_DIR when it is set, in development too, and moves no legacy folder into it', () => {
-    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me')).toEqual({ dir: '/tmp/x', legacy: null })
-    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x', CC_DEV: '1' }, '/home/me')).toEqual({ dir: '/tmp/x', legacy: null })
-    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me', join('/elsewhere', 'store.db'))).toEqual({ dir: '/tmp/x', legacy: null })
+  it('uses CC_DATA_DIR when it is set, in development too', () => {
+    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me')).toEqual({ dir: '/tmp/x' })
+    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x', CC_DEV: '1' }, '/home/me')).toEqual({ dir: '/tmp/x' })
+    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me', join('/elsewhere', 'store.db'))).toEqual({ dir: '/tmp/x' })
   })
 
-  it('without CC_DATA_DIR, takes the folder of a --db store, in development too, and moves no legacy folder into it', () => {
+  it('without CC_DATA_DIR, takes the folder of a --db store, in development too', () => {
     const db = join('/tmp', 'run', 'store.db')
-    expect(chooseDataDir({}, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null, besideDb: true })
-    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null, besideDb: true })
+    expect(chooseDataDir({}, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), besideDb: true })
+    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), besideDb: true })
   })
 
-  it('falls back to the home folder, dev apart from the packaged app, with the legacy folder to move', () => {
-    expect(chooseDataDir({}, '/home/me')).toEqual({ dir: join('/home/me', '.centralu'), legacy: join('/home/me', DATA_DIR_LEGACY.prod) })
-    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me')).toEqual({
-      dir: join('/home/me', '.centralu-dev'),
-      legacy: join('/home/me', DATA_DIR_LEGACY.dev),
-    })
+  it('falls back to the home folder, dev apart from the packaged app', () => {
+    expect(chooseDataDir({}, '/home/me')).toEqual({ dir: join('/home/me', '.centralu') })
+    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me')).toEqual({ dir: join('/home/me', '.centralu-dev') })
   })
 })
 

@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { Store } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
-const SCHEMA = new URL('../../../protocol/src/schema/schema.sql', import.meta.url)
 const dirs: string[] = []
 function dir(): string {
   const d = mkdtempSync(join(tmpdir(), 'cc-store-migrations-'))
@@ -23,93 +22,9 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-function v1Store(): string {
+function v27Store(): string {
   const file = join(dir(), 'store.db')
-  const db = new Database(file)
-  db.exec(`
-    CREATE TABLE projects (
-      id            TEXT PRIMARY KEY,
-      path          TEXT NOT NULL UNIQUE,
-      name          TEXT NOT NULL,
-      default_tool  TEXT NOT NULL DEFAULT 'claude',
-      default_model TEXT,
-      sidebar_order INTEGER NOT NULL DEFAULT 0,
-      created_at    INTEGER NOT NULL
-    );
-    CREATE TABLE sessions (
-      id            TEXT PRIMARY KEY,
-      project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-      tool          TEXT NOT NULL,
-      external_id   TEXT,
-      name          TEXT NOT NULL,
-      auto_named    INTEGER NOT NULL DEFAULT 1,
-      state         TEXT NOT NULL DEFAULT 'idle',
-      archived      INTEGER NOT NULL DEFAULT 0,
-      is_orchestrator INTEGER NOT NULL DEFAULT 0,
-      last_read_seq INTEGER NOT NULL DEFAULT 0,
-      waiting_since INTEGER,
-      created_at    INTEGER NOT NULL
-    );
-    CREATE INDEX idx_sessions_project ON sessions(project_id, archived);
-    CREATE TABLE messages (
-      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-      seq        INTEGER NOT NULL,
-      role       TEXT NOT NULL,
-      kind       TEXT NOT NULL,
-      payload    TEXT NOT NULL,
-      ts         INTEGER NOT NULL,
-      PRIMARY KEY (session_id, seq)
-    );
-    CREATE TABLE approval_rules (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      scope      TEXT NOT NULL,
-      project_id TEXT,
-      session_id TEXT,
-      matcher    TEXT NOT NULL,
-      decision   TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-    CREATE TABLE usage_facts (
-      date       TEXT NOT NULL,
-      tool       TEXT NOT NULL,
-      model      TEXT NOT NULL,
-      project_id TEXT,
-      input_tokens  INTEGER NOT NULL DEFAULT 0,
-      output_tokens INTEGER NOT NULL DEFAULT 0,
-      cache_tokens  INTEGER NOT NULL DEFAULT 0,
-      cost_est   REAL NOT NULL DEFAULT 0,
-      PRIMARY KEY (date, tool, model, project_id)
-    );
-    CREATE TABLE workspace (
-      id         INTEGER PRIMARY KEY CHECK (id = 1),
-      layout     TEXT NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
-    PRAGMA user_version = 1;
-  `)
-  db.exec(`
-    INSERT INTO projects (id, path, name, default_model, sidebar_order, created_at) VALUES
-      ('p1', '/work/p1', 'one', 'opus', 1, 100), ('p2', '/work/p2', 'two', NULL, 0, 200);
-    INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, archived, is_orchestrator, last_read_seq, created_at) VALUES
-      ('s1', 'p1', 'claude', 'ext-1', 'first', 1, 'idle', 0, 0, 2, 300),
-      ('s2', 'p1', 'codex', NULL, 'archived one', 0, 'idle', 1, 0, 0, 400),
-      ('orc', 'p2', 'claude', NULL, 'orchestrator', 0, 'idle', 0, 1, 0, 500);
-    INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES
-      ('s1', 1, 'user', 'text', '{"text":"hello there"}', 1),
-      ('s1', 2, 'assistant', 'text', '{"text":"one "}', 2),
-      ('s1', 3, 'assistant', 'text', '{"text":"token "}', 3),
-      ('s1', 4, 'assistant', 'text', '{"text":"per row"}', 4),
-      ('s1', 5, 'assistant', 'reasoning', '{"text":"thinking "}', 5),
-      ('s1', 6, 'assistant', 'reasoning', '{"text":"hard"}', 6),
-      ('s1', 7, 'assistant', 'tool_call', '{"id":"t1","name":"Bash","input":{"command":"ls"}}', 7),
-      ('s1', 8, 'user', 'text', '{"text":"승인을 기다립니다"}', 8),
-      ('s2', 1, 'user', 'text', '{"text":"archived words"}', 9);
-    INSERT INTO approval_rules (scope, project_id, session_id, matcher, decision, created_at) VALUES
-      ('project', 'p1', NULL, 'Bash(ls)', 'allow', 10), ('session', NULL, 's1', 'Bash(rm *)', 'deny', 11);
-    INSERT INTO usage_facts (date, tool, model, project_id, input_tokens, output_tokens) VALUES ('2026-01-01', 'claude', 'opus', 'p1', 5, 6);
-    INSERT INTO workspace (id, layout, updated_at) VALUES (1, '{"panes":[]}', 12);
-  `)
-  db.close()
+  raw(file, (db) => db.exec(readFileSync(new URL('./store-fixtures/v27.sql', import.meta.url), 'utf8')))
   return file
 }
 
@@ -146,24 +61,37 @@ function dump(file: string): unknown {
   }
 }
 
-type Step = { to: number; breaksOlderReaders: boolean; minReader?: number; heavy?: true; ownTransaction?: true }
+type Step = { to: number; breaksOlderReaders: boolean; minReader?: number; heavy?: true }
 const stepList = (): Step[] =>
   (new Store() as unknown as { migrationSteps(): Step[] })
     .migrationSteps()
-    .map(({ to, breaksOlderReaders, minReader, heavy, ownTransaction }) => ({ to, breaksOlderReaders, minReader, heavy, ownTransaction }))
+    .map(({ to, breaksOlderReaders, minReader, heavy }) => ({ to, breaksOlderReaders, minReader, heavy }))
 
-describe('the whole migration list, from v1 to the newest', () => {
-  it('turns a v1 store into exactly the store the list produced before it was split into modules', async () => {
-    const file = v1Store()
+describe('the whole migration list, from v27 to the newest', () => {
+  it('turns a v27 store into exactly the store the list always made of it', async () => {
+    const file = v27Store()
     const store = new Store(file)
     const ran = store.migrationsRun
     const version = store.schemaVersion
     store.close()
-    expect(ran).toBe(version - 1)
+    expect(ran).toBe(version - 27)
 
     await expect(JSON.stringify({ steps: stepList(), version, ran, store: dump(file) }, null, 1) + '\n').toMatchFileSnapshot(
       './store-migrations.golden.json',
     )
+  })
+})
+
+describe('a new store (#2812)', () => {
+  it('is exactly the store steps 2 to the newest made one by one: every object in its order and page, every row', async () => {
+    const file = join(dir(), 'store.db')
+    new Store(file).close()
+    const lines = raw(file, (db) => {
+      const objects = db.prepare(`SELECT type, name, tbl_name, rootpage, sql FROM sqlite_master ORDER BY rowid`).all() as { type: string; name: string }[]
+      const rows = objects.filter((o) => o.type === 'table').flatMap((t) => (db.prepare(`SELECT * FROM "${t.name}"`).all() as Row[]).map((row) => ({ in: t.name, row })))
+      return [db.pragma('user_version'), ...objects, ...rows].map((x) => JSON.stringify(x)).join(',\n')
+    })
+    await expect(`[\n${lines}\n]\n`).toMatchFileSnapshot('./store-new.golden.json')
   })
 })
 
@@ -181,7 +109,7 @@ function stoppedAt(to: number): void {
 }
 
 describe('a new store is made in one commit (#3410)', () => {
-  it('a start stopped part way leaves an empty file, and the next one makes the store its steps make one by one, and says so once', () => {
+  it('a start stopped part way leaves an empty file, and the next one makes the whole store, and says so once', () => {
     const file = join(dir(), 'store.db')
     stoppedAt(KNOWN)
     expect(() => new Store(file)).toThrow('stopped here')
@@ -192,17 +120,15 @@ describe('a new store is made in one commit (#3410)', () => {
     const s = new Store(file)
     expect([s.schemaVersion, s.vacuumOwed]).toEqual([KNOWN, false])
     s.close()
-    expect(said.mock.calls.map((c) => String(c[0]))).toEqual([`[store] migrated v0 → v${KNOWN} (${KNOWN - 1} steps, 0ms)`])
+    expect(said.mock.calls.map((c) => String(c[0]))).toEqual([`[store] migrated v0 → v${KNOWN} (${KNOWN - 26} steps, 0ms)`])
 
-    const begun = join(dir(), 'store.db')
-    raw(begun, (db) => db.exec(readFileSync(SCHEMA, 'utf8')))
-    new Store(begun).close()
-    expect(dump(file)).toEqual(dump(begun))
+    const neverStopped = join(dir(), 'store.db')
+    new Store(neverStopped).close()
+    expect(dump(file)).toEqual(dump(neverStopped))
   })
 
-  it('a store that has any table goes step by step, whatever version it names: a stopped start keeps the steps before, and every row', () => {
-    const file = v1Store()
-    raw(file, (db) => db.exec(`PRAGMA user_version = 0; PRAGMA foreign_keys = OFF; DROP TABLE projects`))
+  it('a store that has any table goes step by step: a stopped start keeps the steps before, and every row', () => {
+    const file = v27Store()
     stoppedAt(KNOWN)
     expect(() => new Store(file)).toThrow('stopped here')
     expect(raw(file, (db) => [db.pragma('user_version', { simple: true }), db.prepare(`SELECT DISTINCT session_id AS id FROM messages ORDER BY id`).all()])).toEqual([KNOWN - 1, [{ id: 's1' }, { id: 's2' }]])

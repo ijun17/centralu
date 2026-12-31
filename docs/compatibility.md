@@ -147,9 +147,12 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    `app_settings.deferred_migrations` runs it then, so a new step must leave every older heavy or breaking step correct
    when it runs afterwards. Nothing adds to that list now. Guard: `store-migrations.test.ts`.
 8. **The step number comes from your brief**, or ask the Assistant, which assigns them: the next integer after the
-   last. Guard: pre-pr `store-step`; `store-min-reader.test.ts` checks the steps run from 2 with no gap.
-9. A step that changes the schema regenerates [generated/schema.md](generated/schema.md) (`pnpm docs:schema`) in the
-   same pull request. Guard: `schema-doc.test.ts`.
+   last. Guard: pre-pr `store-step`; `store-min-reader.test.ts` checks the steps run from the oldest store with no gap.
+9. **The oldest store is version 27** (`OLDEST_STORE`): a new store starts from it, and a store below it, or one with
+   tables and no version, is refused before anything writes, with the build that still updates it named. Guard:
+   `store-min-reader.test.ts`, `store-migrations.test.ts`.
+10. A step that changes the schema regenerates [generated/schema.md](generated/schema.md) (`pnpm docs:schema`) in the
+    same pull request. Guard: `schema-doc.test.ts`.
 
 ## Stored shapes
 

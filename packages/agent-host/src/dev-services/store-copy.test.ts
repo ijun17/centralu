@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import type { Os } from '../os/port.js'
 import { realOs } from '../os/real.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { Store, StoreTooNewError } from './store.js'
+import { Store, StoreRefusedError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 import type { StoreWork } from '@cc/protocol'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -164,7 +164,7 @@ describe('before a step that breaks older readers', () => {
     const file = storeFile()
     openNext(file, [breaking(STEP)]).close()
     stores.length = 0
-    expect(() => new Store(file)).toThrow(StoreTooNewError)
+    expect(() => new Store(file)).toThrow(StoreRefusedError)
 
     for (const end of ['', '-wal', '-shm']) if (files.existsSync(file + end)) files.renameSync(file + end, `${file}${end}.aside`)
     files.renameSync(copyOf(file), file)

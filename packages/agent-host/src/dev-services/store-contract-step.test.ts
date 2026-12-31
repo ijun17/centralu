@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { realOs } from '../os/real.js'
 import { sessionAddress } from '../kernel/address.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { Store, StoreTooNewError } from './store.js'
+import { Store, StoreRefusedError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
@@ -458,7 +458,7 @@ describe('step 75 and the builds before it', () => {
     expect([first.schemaVersion, floor(first.raw)]).toEqual([STEP, '74'])
     first.close()
     for (const version of [70, 71, 72, 73]) {
-      expect(() => open(version, path), `v${version}`).toThrow(StoreTooNewError)
+      expect(() => open(version, path), `v${version}`).toThrow(StoreRefusedError)
       expect(() => open(version, path), `v${version}`).toThrow(new RegExp(`can be read from store version 74 on; this Centralu knows store versions up to ${version}`))
     }
     const v74 = open(74, path)
@@ -520,7 +520,7 @@ describe('step 76: what only migration steps name goes', () => {
     const after = moved(first.raw)
     expect([first.schemaVersion, floor(first.raw)]).toEqual([76, '75'])
     first.close()
-    expect(() => open(74, path)).toThrow(StoreTooNewError)
+    expect(() => open(74, path)).toThrow(StoreRefusedError)
     expect(() => open(74, path)).toThrow(/can be read from store version 75 on; this Centralu knows store versions up to 74/)
     const build = open(STEP, path)
     stores.push(build)

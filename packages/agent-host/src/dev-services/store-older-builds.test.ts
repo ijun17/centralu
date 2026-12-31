@@ -25,7 +25,7 @@ function olderStore(version: number): string {
 
 const LATEST = new Store().latestKnownVersion
 
-describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
+describe.each([39, 47])('a store the v%i build wrote', (version) => {
   it('migrates to the newest schema and keeps its projects, sessions, conversation and rules', async () => {
     const file = olderStore(version)
     const store = new Store(file)

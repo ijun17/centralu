@@ -178,14 +178,18 @@ fn the_workspace_root_is_the_repository_root() {
 }
 
 #[test]
-fn a_store_too_new_is_final_like_a_lock_conflict() {
+fn a_store_this_host_refuses_is_final_like_a_lock_conflict() {
     assert!(is_final_refusal("[agent-host] Another Centralu is already using this data (pid 42)."));
     assert!(is_final_refusal(
         "[agent-host] This data was written by a newer Centralu.\n  It can be read from store version 45 on"
     ));
     assert!(!is_final_refusal("agent-host exited (code Some(1))\nTypeError: x is undefined"));
-    let too_new = "[agent-host] This data was written by a newer Centralu.";
-    assert_eq!(after_exit(0, Duration::ZERO, too_new, Some(1)), AfterExit::GiveUp(too_new.into()));
+    let gate = std::fs::read_to_string(Path::new(&workspace_root()).join("packages/agent-host/src/dev-services/store/reader-gate.ts")).unwrap();
+    let refusals: Vec<&str> = gate.lines().filter(|line| line.contains("[agent-host] This data was written by")).collect();
+    assert_eq!(refusals.len(), 3, "{refusals:?}");
+    for refusal in refusals {
+        assert_eq!(after_exit(0, Duration::ZERO, refusal, Some(1)), AfterExit::GiveUp(refusal.into()));
+    }
 }
 
 #[test]

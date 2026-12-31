@@ -33,7 +33,7 @@ use self::start::{a_socket_path_this_system_can_bind, bind_for_this_user_only_wi
 pub(super) use self::windows::WINDOW_WRITE_TIMEOUT;
 #[cfg(test)]
 use self::windows::add_test_window;
-use super::{data_dir, prepare_default_dir};
+use super::data_dir;
 #[cfg(test)]
 use self::host::*;
 use self::windows::*;
