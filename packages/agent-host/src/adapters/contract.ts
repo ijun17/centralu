@@ -153,14 +153,6 @@ export type LocalUsage = {
   provisional?: boolean
 }
 
-export type LimitsAnswer = UsageSnapshot & { noLimitsOfItsOwn?: true }
-
-export const NO_LIMITS: LimitsAnswer = { plan: null, windows: [], daily: [], noLimitsOfItsOwn: true }
-
-export function ownLimits(answer: LimitsAnswer): UsageSnapshot | null {
-  return answer.noLimitsOfItsOwn ? null : answer
-}
-
 export const notLoggedInHere = (label: string): string => `${label} is not logged in on this computer`
 export const NO_SESSION_FOR_MODELS = 'A running session is required to list models'
 
@@ -196,7 +188,7 @@ export interface AgentAdapter {
   canDeleteConversations?(): boolean
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
-  listUsage?(): Promise<LimitsAnswer>
+  listUsage?(): Promise<UsageSnapshot>
   readonly usageReadStartsAProcess?: true
 
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>

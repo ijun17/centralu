@@ -1,8 +1,7 @@
-import type { ModelOption, ToolName } from '@cc/protocol'
+import type { ModelOption, ToolName, UsageSnapshot } from '@cc/protocol'
 import type {
   AgentAdapter,
   AgentProcess,
-  LimitsAnswer,
   AgentSpawnSpec,
   CreateSessionOpts,
   EventSink,
@@ -73,7 +72,7 @@ export abstract class AcpAdapter implements AgentAdapter {
     return withAcpLookup({ profile: this.profile, spawn: this.spawn, cwd }, fn)
   }
 
-  readonly listUsage?: () => Promise<LimitsAnswer>
+  readonly listUsage?: () => Promise<UsageSnapshot>
 
   readonly usageReadStartsAProcess?: true
 

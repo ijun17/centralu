@@ -1,9 +1,8 @@
 import { errorMessage, type ToolName, type UsageSnapshot } from '@cc/protocol'
-import { ownLimits, type LimitsAnswer } from '../adapters/contract.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 
-export type LimitsRead = { answer: LimitsAnswer; at: number }
+export type LimitsRead = { answer: UsageSnapshot; at: number }
 
 export type KeptForPoll = { read: LimitsRead } | { failure: string } | null
 
@@ -29,7 +28,7 @@ export class LimitReads {
     return read ? { read } : null
   }
 
-  read(tool: ToolName, listUsage: () => Promise<LimitsAnswer>): Promise<LimitsRead> {
+  read(tool: ToolName, listUsage: () => Promise<UsageSnapshot>): Promise<LimitsRead> {
     const running = this.running.get(tool)
     if (running) return running
     const read = withTimeout(listUsage(), LIMITS_READ_MS)
@@ -38,8 +37,7 @@ export class LimitReads {
           const fresh = { answer, at: Date.now() }
           this.kept.set(tool, fresh)
           this.failures.delete(tool)
-          const own = ownLimits(answer)
-          if (own) this.recorded(tool, own)
+          this.recorded(tool, answer)
           return fresh
         },
         (err: unknown) => {
