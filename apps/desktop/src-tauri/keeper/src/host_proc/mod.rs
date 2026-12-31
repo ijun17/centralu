@@ -153,7 +153,7 @@ pub fn after_exit(attempt: u32, uptime: Duration, reason: &str, code: Option<i32
 }
 
 pub fn is_final_refusal(reason: &str) -> bool {
-    reason.contains("already using this data") || reason.contains("written by a newer Centralu")
+    reason.contains("already using this data") || reason.contains("written by a newer Centralu") || reason.contains("written by a Centralu too old")
 }
 
 pub fn backoff(attempt: u32) -> Duration {

@@ -19,7 +19,7 @@ import type { SayStoreWork } from './store/store-work.js'
 import { type MigrationStep } from './store/migrations/context.js'
 import { migrationSteps } from './store/migrations/index.js'
 import { ProjectRecords, ProjectRootsSignal } from './store/projects.js'
-import { StoreTooNewError, storeTooNewMessage } from './store/reader-gate.js'
+import { StoreRefusedError, storeTooNewMessage } from './store/reader-gate.js'
 import { SessionRecords } from './store/sessions.js'
 import { SettingsRecords } from './store/settings.js'
 import { UsageRecords } from './store/usage-history.js'
@@ -27,7 +27,7 @@ import { TrashRecords } from './store/trash.js'
 import { SubagentStepRecords } from './store/subagent-steps.js'
 import { OLD_MAIL_WORDS_STEP, rewriteOldMailWords } from './store/old-mail-words.js'
 
-export { StoreTooNewError, storeTooNewMessage }
+export { StoreRefusedError, storeTooNewMessage }
 
 const SCHEMA_PATH = shippedPath(
   [
@@ -82,18 +82,17 @@ export class Store extends MigrationRunner {
     this.usage = new UsageRecords(this.db)
     this.reportLinks = new ReportLinkRecords(this.db)
     try {
-      this.refuseIfTooNew()
+      this.refuseIfUnreadable()
       this.db.pragma('journal_mode = WAL')
       this.db.pragma('foreign_keys = ON')
       this.db.pragma('synchronous = FULL')
       this.db.pragma('busy_timeout = 5000')
       this.db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT}`)
-      const isNew = this.db.prepare(`SELECT 1 FROM sqlite_master`).get() === undefined
       const build = () => {
         this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))
         this.migrate()
       }
-      if (isNew) this.inOneCommit(build)
+      if (this.isNew) this.inOneCommit(build)
       else build()
       if (this.schemaVersion >= OLD_MAIL_WORDS_STEP && this.schemaVersion <= this.latestKnownVersion) rewriteOldMailWords(this.db)
     } catch (e) {

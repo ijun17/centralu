@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { sessionAddress } from '../kernel/address.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { Store, StoreTooNewError } from './store.js'
+import { Store, StoreRefusedError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
 const STEP = 74
@@ -156,7 +156,7 @@ describe('step 74: one record of owed work (#2258)', () => {
       expect(older.migrationsRun).toBe(0)
       older.close()
     }
-    expect(() => open(69, file)).toThrow(StoreTooNewError)
+    expect(() => open(69, file)).toThrow(StoreRefusedError)
     expect(() => open(69, file)).toThrow(/can be read from store version 70 on; this Centralu knows store versions up to 69/)
     as(STEP, file, (db) => expect([db.pragma('user_version', { simple: true }), setting(db, 'min_reader_version')]).toEqual([STEP, '70']))
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { StoreTooNewError } from './store.js'
+import { StoreRefusedError } from './store.js'
 import { all, close, open, session, storeFile, type Build } from './store-mirrored-names.test-helpers.js'
 
 const columns = (s: Build) => all(s, `SELECT name FROM pragma_table_info('sessions')`).map((c) => c.name)
@@ -37,6 +37,6 @@ describe('store step 91', () => {
     session(previous, 'three', null)
     expect(previous.sessions.listSessions().map((x) => x.id).sort()).toEqual(['one', 'three', 'two'])
     close(previous)
-    expect(() => open(89, file)).toThrow(StoreTooNewError)
+    expect(() => open(89, file)).toThrow(StoreRefusedError)
   })
 })

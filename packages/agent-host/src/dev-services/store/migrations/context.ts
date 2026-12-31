@@ -9,7 +9,6 @@ export interface MigrationStep {
   breaksOlderReaders: boolean
   minReader?: number
   heavy?: true
-  ownTransaction?: true
   run: () => void
 }
 

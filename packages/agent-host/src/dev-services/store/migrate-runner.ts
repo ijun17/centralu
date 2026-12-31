@@ -85,13 +85,11 @@ export abstract class MigrationRunner extends ReaderGate {
 
   private runStep(step: MigrationStep, floor: number, record: () => void): number {
     const raise = step.breaksOlderReaders && floorOfStep(step) > floor
-    const apply = () => {
+    this.inOneCommit(() => {
       if (raise) this.writeMinReader(floorOfStep(step))
       step.run()
       record()
-    }
-    if (step.ownTransaction) apply()
-    else this.inOneCommit(apply)
+    })
     this.migrationsRun += 1
     return raise ? floorOfStep(step) : floor
   }

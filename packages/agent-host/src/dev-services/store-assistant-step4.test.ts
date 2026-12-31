@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { Store, StoreTooNewError } from './store.js'
+import { Store, StoreRefusedError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
 const LATEST = new Store().latestKnownVersion
@@ -121,7 +121,7 @@ describe('#2133 step 4 in the store: v69', () => {
     expect(row(v68.raw, 'orchestrator_tool')).toBe('codex')
     v68.close()
 
-    expect(() => open(67, file)).toThrow(StoreTooNewError)
+    expect(() => open(67, file)).toThrow(StoreRefusedError)
     expect(() => open(67, file)).toThrow(/can be read from store version 68 on; this Centralu knows store versions up to 67/)
     raw(file, (db) => expect([db.pragma('user_version', { simple: true }), row(db, 'min_reader_version')]).toEqual([V73, '68']))
   })

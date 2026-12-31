@@ -12,7 +12,7 @@ import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, p
 import type { HostServer } from './transport/server.js'
 import { assemble, link, type AssembleDeps } from './assembly.js'
 import { PERSON } from './kernel/address.js'
-import { Store, StoreTooNewError } from './dev-services/store.js'
+import { Store, StoreRefusedError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { copySwapMayPrompt } from './os.js'
@@ -162,7 +162,7 @@ let store: Store
 try {
   store = new Store(dbPath, undefined, ownership.sayWork)
 } catch (err) {
-  if (!(err instanceof StoreTooNewError)) throw err
+  if (!(err instanceof StoreRefusedError)) throw err
   refuse(err.message)
   process.exit(1)
 }

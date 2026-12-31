@@ -3,10 +3,8 @@
 --
 -- **user_version is never set here.** This file runs every time the database is opened (safe,
 -- since every table uses CREATE IF NOT EXISTS), so if `PRAGMA user_version = 1` were here, a
--- database already at v27 would reset to 1 on every open and **rerun all 26 migrations**.
--- Measured (2026-09-02, store.db at 94MB, 66,700 messages): 4.4 to 5.0 seconds per open, of
--- which v3 (1.4s), v11 (1.7s) and v21 (1.7s) were each a full table scan — a startup cost that
--- only grows as the conversation history piles up.
+-- database at any later version would reset to 1 on every open, and the host would refuse it as
+-- written by a Centralu too old.
 --
 -- Leaving the value unset entirely means a new database starts at 0 and runs every step once
 -- (the same as before), while an existing database keeps whatever number the last step left
