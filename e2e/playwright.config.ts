@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
 import { e2eEngine, e2eReplayPart } from './engine.js'
-import { MAIN_URL, REUSE_ENV, ownServer } from '../tooling/dev-server-checkout.js'
+import { MAIN_URL, ownServer } from '../tooling/dev-server.js'
 
 const STARTUP_PORT = 5176
 const STARTUP_URL = `http://127.0.0.1:${STARTUP_PORT}`
@@ -36,7 +36,6 @@ const BUILT = (project: string, url: string, env: Record<string, string> = {}) =
   }
 }
 
-const reusesMain = process.env[REUSE_ENV] === 'true'
 const replayPart = e2eReplayPart()
 const leftOut = ENGINE === 'webkit' ? [WEBKIT_TWIN] : ENGINE === 'chromium' ? [WEBKIT_TWIN, WEBKIT_ONLY] : []
 
@@ -101,5 +100,5 @@ export default defineConfig({
   globalTeardown: './web-server-report.ts',
   use: { baseURL: MAIN_URL, trace: 'off', browserName: BROWSER },
   projects,
-  webServer: servers.filter(([project]) => !(reusesMain && project === 'app') && projects.some((p) => p.name === project)).map(([, server]) => server),
+  webServer: servers.filter(([project]) => projects.some((p) => p.name === project)).map(([, server]) => server),
 })

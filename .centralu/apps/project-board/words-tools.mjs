@@ -31,7 +31,7 @@ export const tools = {
   private_words: {
     config: {
       title: 'The private word list',
-      description: "The words that must not appear in public text (comments, issues, pull requests, commits), kept in this app's data folder and never in the repository.",
+      description: "The words that must not appear in public text (comments, issues, pull requests, commits, the lines a change adds), kept in this app's data folder and never in the repository.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },

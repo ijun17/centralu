@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { ownServer } from '../../tooling/dev-server-checkout.js'
+import { ownServer } from '../../tooling/dev-server.js'
 import { assertBrowserSandbox } from '../browser-sandbox.js'
 import { uxEngine } from './engine.js'
 

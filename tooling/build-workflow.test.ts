@@ -491,6 +491,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     ['a package manifest', ['packages/ui/package.json'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     ['the web build\'s config', ['apps/web/vite.config.ts'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     ['the alias map the builds read', ['tooling/aliases.ts'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the build settings both apps share', ['tooling/app-build.ts'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     ['an app template document', ['packages/agent-host/app-template/AGENTS.md'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     ['nothing', [], none],
   ])('%s', (_what, files, needs) => {

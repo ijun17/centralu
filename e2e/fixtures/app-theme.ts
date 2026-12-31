@@ -7,7 +7,7 @@ const TEMPLATE = new URL('../../packages/agent-host/app-template/', import.meta.
 const BOARD = new URL('../../.centralu/apps/project-board/', import.meta.url)
 
 const DARK = { floor: '#1d1d1d', ink: 'rgb(245, 245, 247)', signal: 'rgb(255, 255, 255)', danger: 'rgb(255, 159, 151)', thumb: 'rgb(72, 72, 74)' }
-const LIGHT = { floor: '#ffffff', ink: 'rgb(29, 29, 31)', signal: 'rgb(0, 0, 0)', danger: 'rgb(207, 34, 46)', thumb: 'rgb(201, 201, 206)' }
+const LIGHT = { floor: '#fff', ink: 'rgb(29, 29, 31)', signal: 'rgb(0, 0, 0)', danger: 'rgb(207, 34, 46)', thumb: 'rgb(201, 201, 206)' }
 
 const BOARD_STATE = {
   ok: true,
@@ -171,19 +171,19 @@ export function appThemeTests() {
     expect(ctx.styles.variables).toMatchObject({
       '--color-background-primary': DARK.floor,
       '--color-text-primary': '#f5f5f7',
-      '--color-text-warning': '#ffffff',
+      '--color-text-warning': '#fff',
       '--color-text-danger': '#ff9f97',
       '--font-text-md-size': '13px',
       '--border-radius-md': '4px',
     })
-    expect(ctx.centralu.variables).toMatchObject({ '--centralu-signal': '#ffffff', '--centralu-scrollbar-thumb': '#48484a', '--centralu-scrollbar-size': '10px' })
+    expect(ctx.centralu.variables).toMatchObject({ '--centralu-signal': '#fff', '--centralu-scrollbar-thumb': '#48484a', '--centralu-scrollbar-size': '10px' })
 
     await showTheme(page, 'light')
     await expect.poll(async () => (await entries(v, 'host-context-changed')).length).toBe(1)
     const [changed] = await entries(v, 'host-context-changed')
     expect(changed.theme).toBe('light')
-    expect(changed.styles.variables).toMatchObject({ '--color-background-primary': LIGHT.floor, '--color-text-primary': '#1d1d1f', '--color-text-warning': '#000000' })
-    expect(changed.centralu.variables).toMatchObject({ '--centralu-signal': '#000000', '--centralu-scrollbar-thumb': '#c9c9ce' })
+    expect(changed.styles.variables).toMatchObject({ '--color-background-primary': LIGHT.floor, '--color-text-primary': '#1d1d1f', '--color-text-warning': '#000' })
+    expect(changed.centralu.variables).toMatchObject({ '--centralu-signal': '#000', '--centralu-scrollbar-thumb': '#c9c9ce' })
     expect(changed).not.toHaveProperty('locale')
 
     await showTheme(page, 'dark')

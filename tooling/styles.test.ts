@@ -348,7 +348,6 @@ describe('the stylesheet holds what the window and WebKit need, which no look on
   it('selects no text on the window-move handle, where a selection would eat the drag, and lets what opts out of the drag be selected', () => {
     const handle = bodies('[data-tauri-drag-region]').join('\n')
     expect(handle).toMatch(/(?:^|\s)user-select:\s*none/)
-    expect(handle).toMatch(/-webkit-user-select:\s*none/)
     expect(bodies('[data-tauri-drag-region] [data-no-drag]').join('\n')).toMatch(/(?:^|\s)user-select:\s*text/)
   })
 

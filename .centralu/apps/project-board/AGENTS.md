@@ -371,7 +371,7 @@ lands.
 - **The status**: context `pre-pr` (`PRE_PR_STATUS`, pre-pr.mjs), state success, on the exact commit pre-pr ran on (its
   answer's `head`, not the branch as read before or after), description `tier:<name>; passed` (`passed without <checks>` with
   exemptions); with `skipPrePr`, `tier:deep; skipped: <reason>` (the reason checked as public text, as the description is)
-  on the head the pull request opened at. `open_pr` posts it
+  on the commit read for private words (with no words listed, the head the pull request opened at). `open_pr` posts it
   after the pull request opens (a status GitHub refuses is a warning: the pull request is open either way).
 - **`pre_pr`** (`pr`, `skipPrePr?`, `prePrExempt?`, `path?`): pre-pr on an open pull request's head as it is now, with the
   branches of the pull requests under it, exactly as `open_pr` runs it (`checkHead`, contribute-tools.mjs, the one procedure
@@ -1035,7 +1035,7 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
   the default branch, a title whose squash subject would be over 72 characters (#1222: before any batch), a
   description the template refuses (an `open_pr` dry run, `closes` as `open_pr` takes it), an open pull request taken as the
   record whose own Closes section closes nothing and gives no reason (#2449), a branch not on GitHub, a branch with nothing over
-  main, and any tier but auto, with the files and rules that put it there and the normal path (`open_pr`
+  main, a private word in what it adds (above), and any tier but auto, with the files and rules that put it there and the normal path (`open_pr`
   after the review its tier asks for, then `queue_merge`).
 - **The record is a draft until the squash** (#1259 review): GitHub refuses to merge a draft, and so does
   every version of this queue, so a board server started before this code (a session's,
@@ -1109,6 +1109,13 @@ and refuses with every reason at once, sending nothing.
   2026-10-06). Matched whole, ignoring case, anywhere, code and addresses included ("Side Quest"
   also matches `side-quest` and `side_quest`). `private_words` reads it; `edit_private_words` and the
   screen's "Private words" dialog edit it.
+- **The lines a change adds** are held to the list too (`addedWords`, added-words.mjs, #2787): by `open_pr` and `pre_pr` before
+  pre-pr, also with `skipPrePr`, and by `integrate`. Read from the pushed branch's diff since it left main: added lines and the
+  paths of new and renamed files, not removed lines, a file git shows no lines of (binary, or `-diff` in `.gitattributes`), or the
+  generated `pnpm-lock.yaml`. The status goes on the commit that was read: a branch that moved while pre-pr ran is refused. The refusal,
+  with file, line and word, is the tool's answer on this computer and goes nowhere else. Nothing leaves the check out: the change
+  is reworded, or the person takes the word off the list. Not covered: the branch itself, public once pushed; a word one commit
+  adds and a later one removes; a phrase of which only one of two lines is added; a fork's branch; a push after `integrate`; commit messages (`commit_check` reads those).
 - **`comment`** (agents only) is the one way this app posts a comment: English, no private word,
   no attribution line. The owner's own answers are not posted at all: the screen saves them on this
   computer and an agent records them in English (above, "Reading and answering in the view").
@@ -1353,6 +1360,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `clock.mjs` — the app's one clock: `now` for every time the app reads or writes (a stepped test moves it), `systemNow`
   for the lease between processes. Lint refuses `Date.now()` and `new Date()` anywhere else in the app, also `Date` kept under another name and `globalThis.Date` (eslint.config.js).
 - `opened.mjs` — which session opened each pull request (`open_pr`'s note, `opened-prs.json`), read by the queue (#1509 item 4).
+- `added-words.mjs` — the private words a pushed change adds, for `open_pr`, `pre_pr` and `integrate` (#2787).
 - `pre-pr.mjs` — open_pr's and pre_pr's run of the repository's `scripts/pre-pr.mjs` (main's copy, as fetched for the call) on the pushed branches, and the `pre-pr` status's one definition.
 - `release.mjs`, `versions.mjs` — the release procedure, and the version rules (pure).
 - `cache.mjs`, `util.mjs` — the short cache the board and the threads share, and small helpers

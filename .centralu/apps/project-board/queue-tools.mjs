@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { addedWords } from './added-words.mjs'
 import { join } from 'node:path'
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { now as clock, systemNow } from './clock.mjs'
@@ -319,6 +320,8 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
   if (j.missing) return refused(`the branch ${name} is not on GitHub. Push it first (git push origin ${name}).`, { kind: 'missing' })
   if (j.tier === 'auto' && !j.files) return refused(`${name} adds nothing over ${defaultBranch}; nothing to land.`, { kind: 'empty' })
   if (j.tier !== 'auto') return refused(notAutoText(j, name), { kind: 'tier', tier: j.tier, line: j.line }, becauseLines(j))
+  const scan = await addedWords(name, () => ({ dir: QUEUE.conflicts.checkout, main: j.main, head: j.head }))
+  if (scan?.places.length) return asError(linesAnswer(`Not integrated: ${scan.text}`, [['words', '', scan.places]], { integrated: false, kind: 'words' }))
   return serially(integrateWrites)({ repo, name, defaultBranch, title, sections, verified, owner, j, body: dry.structuredContent.body })
 }
 
