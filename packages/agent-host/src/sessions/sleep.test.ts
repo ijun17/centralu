@@ -29,21 +29,20 @@ const IDLE: SessionIdle = { idle: true }
 describe('the rule, as data', () => {
   const base = { live: true, supported: true, idle: IDLE, waitsOn: 0, quietFor: 15 * MINUTE_MS, afterMs: 15 * MINUTE_MS }
 
-  it('sleeps a live, idle session of a tool that may sleep, once it has been quiet for the set time', () => {
+  it('sleeps a live, idle session, once it has been quiet for the set time', () => {
     expect(sleepDecision(base)).toEqual({ sleep: true })
     expect(sleepDecision({ ...base, quietFor: 15 * MINUTE_MS - 1 })).toEqual({ sleep: false, why: 'recent' })
   })
 
   it('keeps awake what a person would lose, and what is about to be answered', () => {
-    for (const reason of ['turn', 'approval', 'question', 'background', 'background_unknown'] as const) {
+    for (const reason of ['turn', 'approval', 'question', 'background'] as const) {
       expect(sleepDecision({ ...base, idle: { idle: false, reason } })).toEqual({ sleep: false, why: reason })
     }
     expect(sleepDecision({ ...base, waitsOn: 1 })).toEqual({ sleep: false, why: 'waits_on' })
   })
 
-  it('never with the setting off, a tool that may not sleep, or a session already asleep', () => {
+  it('never with the setting off or a session already asleep', () => {
     expect(sleepDecision({ ...base, afterMs: null })).toEqual({ sleep: false, why: 'off' })
-    expect(sleepDecision({ ...base, supported: false })).toEqual({ sleep: false, why: 'unsupported' })
     expect(sleepDecision({ ...base, live: false })).toEqual({ sleep: false, why: 'not_live' })
   })
 })
@@ -75,7 +74,7 @@ describe('the sleeper', () => {
     const f = fakeSessions()
     f.add('a')
     f.add('b')
-    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock })
+    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, now: clock })
     now += 10 * MINUTE_MS
     sleeper.observe({ type: 'message_delta', sessionId: 'b', role: 'assistant', text: 'still here' })
     now += 5 * MINUTE_MS - 1
@@ -94,7 +93,7 @@ describe('the sleeper', () => {
       const f = fakeSessions()
       f.add('a')
       let after: number | null = null
-      const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, readAfterMinutes: () => after })
+      const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, readAfterMinutes: () => after })
       sleeper.start()
       await vi.advanceTimersByTimeAsync(10 * MINUTE_MS + 30_000)
       expect(f.slept).toEqual([])
@@ -107,18 +106,16 @@ describe('the sleeper', () => {
     }
   })
 
-  it('leaves busy sessions, sessions waiting on a child, and tools that may not sleep', async () => {
+  it('leaves busy sessions and sessions waiting on a child', async () => {
     now = 0
     const f = fakeSessions()
     f.add('turn')
     f.add('parent')
-    f.add('codex', 'codex')
     f.rows.get('turn')!.idle = { idle: false, reason: 'turn' }
     f.rows.get('parent')!.waitsOn = ['child']
-    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: (tool) => tool === 'claude', now: clock })
+    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, now: clock })
     now += 60 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
-    expect(sleeper.decide(f.rows.get('codex')!.s)).toEqual({ sleep: false, why: 'unsupported' })
     f.rows.get('parent')!.waitsOn = []
     expect(await sleeper.sweep()).toEqual(['parent'])
   })
@@ -130,7 +127,7 @@ describe('the sleeper', () => {
     const f = fakeSessions()
     f.add('a')
     let after: number | null = 30
-    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock, readAfterMinutes: () => after })
+    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, now: clock, readAfterMinutes: () => after })
     expect(sleeper.policy()).toEqual({ afterMinutes: 30 })
     now += 20 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
@@ -142,7 +139,7 @@ describe('the sleeper', () => {
     expect(await sleeper.sweep()).toEqual(['a'])
     sleeper.stop()
     const none = fakeSessions().sessions
-    const fast = new SessionSleeper({ sessions: none, processes: none, canSleep: () => true, readAfterMinutes: () => 15, overrideMs: 2000 })
+    const fast = new SessionSleeper({ sessions: none, processes: none, readAfterMinutes: () => 15, overrideMs: 2000 })
     expect(fast.afterMs()).toBe(2000)
   })
 })
@@ -178,7 +175,7 @@ class Adapter implements AgentAdapter {
   readonly tool: ToolName = 'claude'
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: true, sleep: true,
+    verbosities: [], exclusiveWriter: false,
   }
   created: Handle[] = []
   private disposeGate: Promise<void> | null = null
@@ -342,7 +339,7 @@ describe('a session put to sleep, on the sessions module', () => {
     await idleSession()
     await idleSession()
     adapter.holdDispose()
-    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: () => true, overrideMs: 0 })
+    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, overrideMs: 0 })
     const sweep = sleeper.sweep()
     sleeper.stop()
     const stopped = mgr.tenure.disposeAll()
@@ -367,7 +364,7 @@ describe('a session put to sleep, on the sessions module', () => {
     let now = 0
     const a = await idleSession()
     const b = await idleSession()
-    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapter.capabilities.sleep && tool === 'claude', now: () => now })
+    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, now: () => now })
     for (const e of events) sleeper.observe(e)
     now += 15 * MINUTE_MS
     adapter.created.find((h) => h.sessionId === b)!.emit({ type: 'session_title', sessionId: b, title: 'still in use', auto: true })
@@ -411,7 +408,6 @@ describe('a parent and the agents it started (start_agent, #561)', () => {
   let w: CrossWorld
   beforeEach(async () => {
     w = await crossWorld()
-    for (const a of w.adapters.values()) Object.assign(a.capabilities, { backgroundTasks: true, sleep: true })
   })
   afterEach(async () => {
     await w.dispose()
@@ -459,7 +455,7 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
       await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 10_000 * SLOW })
 
       let now = 0
-      const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep, now: () => now })
+      const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, now: () => now })
       now += DEFAULT_SLEEP_AFTER_MINUTES * MINUTE_MS
       expect(await sleeper.sweep()).toEqual([id])
       expect(events).toContainEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })

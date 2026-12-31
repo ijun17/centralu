@@ -95,16 +95,9 @@ export const AgentModels = z.record(
 export type AgentModels = z.infer<typeof AgentModels>
 
 export const AdapterCapabilities = z.object({
-  approvals: z.boolean(),
-  contextUsage: z.enum(['exact', 'estimate', 'none']),
-  resume: z.boolean(),
-  autoTitle: z.boolean(),
   verbosities: z.array(z.string()).default([]),
   exclusiveWriter: z.boolean().default(false),
-  backgroundTasks: z.boolean().default(false),
-  midTurnInput: z.boolean().optional(),
   instructionChannel: z.enum(['server', 'developer']).optional(),
-  sleep: z.boolean().optional(),
 })
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
 

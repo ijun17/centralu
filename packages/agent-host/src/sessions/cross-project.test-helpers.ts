@@ -72,7 +72,7 @@ export class CrossAdapter implements AgentAdapter {
   constructor(readonly tool: ToolName = 'claude') {
     this.descriptor = { name: tool, label: tool === 'claude' ? 'Claude Code' : 'Codex', mark: 'C', install: 'x', login: 'x' }
   }
-  capabilities = { approvals: true, contextUsage: 'exact' as const, resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput: true }
+  capabilities = { verbosities: [], exclusiveWriter: false }
   get quietInput(): boolean {
     return this.tool === 'claude'
   }

@@ -11,7 +11,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 class ReadingAdapter extends FakeAdapter {
   override readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+    verbosities: [], exclusiveWriter: false,
   }
   async listExternalSessions() {
     return [{ externalId: 'ext-1', title: 'Work', updatedAt: 100 }]

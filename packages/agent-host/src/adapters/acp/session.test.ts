@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
+import { isInTurn, transition, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
 import type { CreateSessionOpts } from '../contract.js'
@@ -23,7 +23,7 @@ class FakeAdapter extends AcpAdapter {
 
 const profile: AcpProfile = {
   descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: 'install it', login: 'log in' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume: true, autoTitle: true } as AdapterCapabilities,
+  capabilities: { verbosities: [], exclusiveWriter: false },
   surface: undefined as never,
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
@@ -1137,7 +1137,8 @@ describe('attachments in the ACP prompt', () => {
     const s = await w.start()
     s.send('first', { attachments: [picture('picture.png')] })
     s.send('second')
-    await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === 2)
+    await w.peers[0]!.next(isPrompt)
+    await w.peers[0]!.next(isPrompt)
     const prompts = w.peers[0]!.received.filter(isPrompt) as { params: { prompt: { type: string; text?: string }[] } }[]
     expect(prompts.map((p) => p.params.prompt.map((b) => b.text ?? b.type))).toEqual([['first', 'image'], ['second']])
     await s.dispose()

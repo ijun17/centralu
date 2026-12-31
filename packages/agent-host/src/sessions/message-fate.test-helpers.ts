@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
-import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type Answer } from '../adapters/acp/fake-peer.test-helpers.js'
@@ -335,9 +334,9 @@ class AcpAgent extends StandInTool {
   }
 }
 
-const profile = (name: string, { midTurnInput, resume }: Pick<AdapterCapabilities, 'midTurnInput' | 'resume'>, shape: AcpToolShape | undefined): AcpProfile => ({
+const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput } as unknown as AdapterCapabilities,
+  capabilities: { verbosities: [], exclusiveWriter: false },
   surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
@@ -345,11 +344,11 @@ const profile = (name: string, { midTurnInput, resume }: Pick<AdapterCapabilitie
   shape: { ...shape, onConfigOptions: () => {} },
 })
 
-export function acpAdapter({ descriptor: { name }, capabilities, shape }: Pick<AcpProfile, 'descriptor' | 'capabilities' | 'shape'>): AgentAdapter {
+export function acpAdapter({ descriptor: { name }, shape }: Pick<AcpProfile, 'descriptor' | 'shape'>): AgentAdapter {
   class Acp extends AcpAdapter {
     readonly tool = name
   }
-  return new Acp(profile(name, capabilities, shape), () => {
+  return new Acp(profile(name, shape), () => {
     const id = opening.getStore()!
     return opened(id, new AcpAgent(id, shape?.agentTurn !== undefined, shape?.joinedPromptTakesOver === true)).peer
   }, 60_000)

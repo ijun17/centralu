@@ -119,16 +119,9 @@ export class ClaudeAdapter implements AgentAdapter {
     return focus ? `/compact ${focus}` : '/compact'
   }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true,
-    contextUsage: 'exact',
-    resume: true,
-    autoTitle: true,
     verbosities: [],
     exclusiveWriter: false,
-    backgroundTasks: true,
     instructionChannel: 'server',
-    midTurnInput: true,
-    sleep: true,
   }
 
   launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {

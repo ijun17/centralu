@@ -8,7 +8,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 const failingAdapter: AgentAdapter = {
   tool: 'claude',
   descriptor: { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: false },
+  capabilities: { verbosities: [], exclusiveWriter: false },
   detect: async () => ({ tool: 'claude', installed: true, loggedIn: true, detail: 'test' }),
   createSession: async () => {
     throw new Error('Native CLI binary for darwin-arm64 not found')

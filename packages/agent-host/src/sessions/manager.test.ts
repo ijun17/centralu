@@ -162,7 +162,7 @@ describe('session lifecycle', () => {
 
 describe('RPC in general', () => {
   it('returns capabilities and detect', async () => {
-    expect(await rpc('agents.capabilities', { tool: 'claude' })).toMatchObject({ approvals: true })
+    expect(await rpc('agents.capabilities', { tool: 'claude' })).toEqual({ verbosities: [], exclusiveWriter: false })
     const found = (await rpc('agents.detect', {})) as { name: string; label: string }[]
     expect(found.map((x) => x.name)).toContain('claude')
     expect(found.find((x) => x.name === 'claude')?.label).toBe('Claude Code')

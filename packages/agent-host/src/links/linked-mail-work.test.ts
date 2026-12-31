@@ -30,7 +30,6 @@ async function linked(sessions: readonly string[]) {
 
 it('mail over a link, its answer and a reminder each wake a resting session without a read over all messages, on both computers', async () => {
   const { machine, hub } = await linked(['w1'])
-  Object.assign(machine.agent().capabilities, { backgroundTasks: true })
   const [there, here] = [recorded(machine), recorded(hub)]
   await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'are you free for a review?', kind: 'ask' })
   await eventually(() => delivered(machine, W1))

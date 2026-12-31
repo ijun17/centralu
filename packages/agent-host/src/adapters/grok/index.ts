@@ -21,9 +21,6 @@ import { GROK_SURFACE } from './surface.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
-  midTurnInput: true,
-  backgroundTasks: true,
-  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {

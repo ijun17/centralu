@@ -55,16 +55,9 @@ export class CodexAdapter implements AgentAdapter {
   readonly descriptor: ToolDescriptor = CODEX_DESCRIPTOR
 
   readonly capabilities: AdapterCapabilities = {
-    approvals: true,
-    contextUsage: 'exact',
-    resume: true,
-    autoTitle: true,
     verbosities: [...CODEX_VERBOSITIES],
     exclusiveWriter: true,
-    backgroundTasks: true,
     instructionChannel: 'developer',
-    midTurnInput: true,
-    sleep: true,
   }
 
   launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {

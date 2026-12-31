@@ -70,10 +70,6 @@ const lastTasks = (events: NormalizedEvent[]) =>
   events.filter((e) => e.type === 'background_tasks').at(-1) as Extract<NormalizedEvent, { type: 'background_tasks' }> | undefined
 
 describe('a Codex session reports its child agents as background work (#290)', () => {
-  it('declares that it reports background work', () => {
-    expect(new CodexAdapter().capabilities.backgroundTasks).toBe(true)
-  })
-
   it('a child is listed once its launch call names it, with the prompt, and says the parent\'s interrupt leaves it running', async () => {
     const { events, notify, handle } = await session()
     notify(launched.slice(0, 1))

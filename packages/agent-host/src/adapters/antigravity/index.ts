@@ -23,8 +23,6 @@ import { agyUsageSnapshot } from './usage.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
-  midTurnInput: true,
-  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {

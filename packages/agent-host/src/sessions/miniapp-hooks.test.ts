@@ -453,7 +453,6 @@ describe('what a mini app adds to a turn', () => {
     let gives: ((a: HookAnswer) => void)[]
     let mail: (body: string) => void
     beforeEach(async () => {
-      Object.assign(w.adapter.capabilities, { midTurnInput: true })
       ;({ id } = await start())
       gives = []
       answer = () => new Promise((r) => void gives.push(r))

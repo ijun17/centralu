@@ -49,7 +49,7 @@ export type AcpSessionDeps = {
   stopConfirmMs: number
   compactShare?: number
   shape?: AcpToolShape
-  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'midTurnInput'>
+  capabilities: Pick<AdapterCapabilities, 'instructionChannel'>
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 
@@ -406,7 +406,7 @@ class AcpWire implements ToolWire {
 
   join(input: TurnInput): void {
     const turn = this.turn
-    if (!this.deps.capabilities.midTurnInput || !turn?.input || this.any('writing') || this.holds(turn.input.id)) return
+    if (!turn?.input || this.any('writing') || this.holds(turn.input.id)) return
     if ((!isCommand(turn.input.text) || turn.goalRuns) && !isCommand(input.text)) void this.prompt(input)
   }
 

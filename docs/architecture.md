@@ -115,7 +115,7 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   measured is absent or false, and an adapter that cannot see something sends nothing rather than guess. Guard: the
   adapters' replay tests, `tooling/mock-capability-parity.test.ts`; the measurement itself UNGUARDED.
 - **A change to an adapter's launch policy** (sandbox, environment, flags) bumps its `launchSettingsFingerprint`
-  version. Guard: `codex/sandbox.test.ts` and `claude/lsp-plugins.test.ts` pin the values; the bump UNGUARDED.
+  version. Guard: `claude/lsp-plugins.test.ts` pins one value; the bump UNGUARDED.
 - **A tool's capability is never in `ToolDescriptor`**, which is presentation only. A new tool changes no ui, core,
   platform or protocol code; if it would, the protocol concept is extended first. A removed tool's name stays nowhere
   in code. UNGUARDED.

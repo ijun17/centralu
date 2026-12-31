@@ -113,13 +113,8 @@ export class ToolsMock {
       return { ...this.commandState }
     },
     capabilities: async ({ tool }) => ({
-      approvals: true,
-      contextUsage: 'exact',
-      resume: true,
-      autoTitle: true,
       verbosities: [],
       exclusiveWriter: false,
-      backgroundTasks: true,
       ...this.mockToolProfiles.get(tool)?.capabilities,
     }),
     known: async () => this.detected,

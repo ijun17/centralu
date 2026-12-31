@@ -31,7 +31,7 @@ class Adapter implements AgentAdapter {
   readonly tool: ToolName = 'claude'
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, verbosities: [], exclusiveWriter: false, backgroundTasks: true,
+    verbosities: [], exclusiveWriter: false,
   }
   cli = '2.1.282'
   reportsOnOpen: boolean | string = true

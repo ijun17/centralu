@@ -1,4 +1,4 @@
-import { DEFAULT_SLEEP_AFTER_MINUTES, type NormalizedEvent, type SessionInfo, type SleepPolicy, type ToolName } from '@cc/protocol'
+import { DEFAULT_SLEEP_AFTER_MINUTES, type NormalizedEvent, type SessionInfo, type SleepPolicy } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
 
 export type SleepSessions = {
@@ -14,7 +14,6 @@ export type SleepProcesses = {
 export type SleeperDeps = {
   sessions: SleepSessions
   processes: SleepProcesses
-  canSleep: (tool: ToolName) => boolean
   readAfterMinutes?: () => number | null
   overrideMs?: number | null
   now?: () => number
@@ -22,11 +21,10 @@ export type SleeperDeps = {
 
 export type SleepDecision =
   | { sleep: true }
-  | { sleep: false; why: 'off' | 'not_live' | 'unsupported' | 'recent' | 'waits_on' | Extract<SessionIdle, { idle: false }>['reason'] }
+  | { sleep: false; why: 'off' | 'not_live' | 'recent' | 'waits_on' | Extract<SessionIdle, { idle: false }>['reason'] }
 
 export function sleepDecision(input: {
   live: boolean
-  supported: boolean
   idle: SessionIdle
   waitsOn: number
   quietFor: number
@@ -34,7 +32,6 @@ export function sleepDecision(input: {
 }): SleepDecision {
   if (input.afterMs === null) return { sleep: false, why: 'off' }
   if (!input.live) return { sleep: false, why: 'not_live' }
-  if (!input.supported) return { sleep: false, why: 'unsupported' }
   if (!input.idle.idle) return { sleep: false, why: input.idle.reason }
   if (input.waitsOn > 0) return { sleep: false, why: 'waits_on' }
   if (input.quietFor < input.afterMs) return { sleep: false, why: 'recent' }
@@ -102,7 +99,6 @@ export class SessionSleeper {
     }
     return sleepDecision({
       live: s.live,
-      supported: this.deps.canSleep(s.tool),
       idle,
       waitsOn: this.deps.processes.waitsOn(s.id).length,
       quietFor: this.deps.now() - (this.lastEvent.get(s.id) ?? this.since),

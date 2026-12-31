@@ -14,7 +14,7 @@ describe('whether to restart a session on the installed CLI (#297)', () => {
   })
 
   it('leaves a session alone while it holds anything the restart would lose', () => {
-    for (const reason of ['turn', 'approval', 'question', 'background', 'background_unknown'] as const) {
+    for (const reason of ['turn', 'approval', 'question', 'background'] as const) {
       expect(restartDecision({ ...base, idle: { idle: false, reason } })).toEqual({ restart: false, why: reason })
     }
   })

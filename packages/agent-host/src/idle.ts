@@ -1,4 +1,4 @@
-import { busyNow, busyWith, isInTurn, type AdapterCapabilities, type BusyReason, type HostActivity, type SessionInfo, type SessionState } from '@cc/protocol'
+import { busyNow, busyWith, isInTurn, type BusyReason, type HostActivity, type SessionInfo, type SessionState } from '@cc/protocol'
 
 export const inTurn = (state: SessionState): boolean => isInTurn(state)
 
@@ -46,17 +46,15 @@ export function cutTurns(s: ActivitySnapshot, woken: readonly string[] = []): { 
 
 export type SessionIdle =
   | { idle: true }
-  | { idle: false; reason: BusyReason | 'background_unknown' }
+  | { idle: false; reason: BusyReason }
 
 export function sessionIdle(
   s: Pick<SessionInfo, 'state' | 'pendingApproval' | 'pendingQuestions' | 'backgroundTasks'>,
   running: { commandsLeft?(): boolean } | undefined,
-  can: Pick<AdapterCapabilities, 'backgroundTasks' | 'sleep'> | undefined,
 ): SessionIdle {
   const busy = busyWith(s)
   if (busy !== null && busy !== 'background') return { idle: false, reason: busy }
   if (!running) return { idle: true }
   if (busy !== null || running.commandsLeft?.()) return { idle: false, reason: 'background' }
-  if (!can?.backgroundTasks && !can?.sleep) return { idle: false, reason: 'background_unknown' }
   return { idle: true }
 }

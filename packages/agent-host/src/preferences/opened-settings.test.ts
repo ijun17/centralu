@@ -105,7 +105,6 @@ describe('a session whose conversation runs another model than the record', () =
   it('a session started here on the default stays on it: the answer is a concrete value from Codex, not a choice', async () => {
     const p = await addProject()
     adapter.opened = null
-    Object.assign(adapter.capabilities, { backgroundTasks: true })
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     expect(await mgr.processes.sleepSession(s.id)).toBe(true)
     adapter.opened = { model: 'gpt-5.6-luna', effort: 'medium' }
@@ -120,7 +119,6 @@ describe('a session whose conversation runs another model than the record', () =
   it('a woken one is recorded with it too, and the restart check compares with what runs', async () => {
     const p = await addProject()
     adapter.opened = null
-    Object.assign(adapter.capabilities, { backgroundTasks: true })
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'gpt-5.6-terra' })) as { id: string }
     expect(await mgr.processes.sleepSession(s.id)).toBe(true)
     adapter.opened = { model: 'gpt-5.5', effort: null }

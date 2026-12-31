@@ -9,15 +9,8 @@ import type { RpcError } from './connection.js'
 import { readUpdate, type ConfigOption, type OpenedSession, type PromptResult, type ReadUpdate, type ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
-  approvals: true,
-  contextUsage: 'exact',
-  resume: true,
-  autoTitle: true,
   verbosities: [],
   exclusiveWriter: false,
-  backgroundTasks: false,
-  midTurnInput: false,
-  sleep: false,
 }
 
 export type AcpProfile = {

@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
-import type { AdapterCapabilities, NormalizedEvent, ProjectInfo, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, ProjectInfo, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
@@ -342,15 +342,10 @@ describe('a conversation that can never be opened again (#3363)', () => {
     expect(await again.processes.resumeSession(s.id)).toMatchObject({ cannotOpen: 'conversation', reason: expect.stringMatching(/Lost this session's resume id/) })
   })
 
-  it('is one of a tool this build does not run, or that reopens none', async () => {
+  it('is one of a tool this build does not run', async () => {
     const { old, project } = await shopMoved()
     const s = await asleep(project.id, old)
     const none = testHost(store, new Map<ToolName, AgentAdapter>(), () => {})
     expect((await none.processes.resumeSession(s.id)).cannotOpen).toBe('conversation')
-    class OneWay extends FakeAdapter {
-      override readonly capabilities: AdapterCapabilities = { ...new FakeAdapter().capabilities, resume: false }
-    }
-    const oneWay = testHost(store, new Map<ToolName, AgentAdapter>([['claude', new OneWay()]]), () => {})
-    expect((await oneWay.processes.resumeSession(s.id)).cannotOpen).toBe('conversation')
   })
 })

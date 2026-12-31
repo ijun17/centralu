@@ -499,7 +499,6 @@ export class SessionStarts {
     const withdrawn = this.withdrawal(m)
     const adapter = this.host.adapters.get(m.tool)
     if (!adapter) return this.neverOpens(m, { why: 'noAdapter', tool: m.tool })
-    if (!adapter.capabilities.resume) return this.neverOpens(m, { why: 'noResume', tool: m.tool })
     const resumeId = m.externalId
 
     if (!resumeId && this.agentWrote(m)) {

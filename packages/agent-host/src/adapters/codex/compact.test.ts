@@ -178,7 +178,6 @@ describe('codex /compact — runs as a function', () => {
 
   it('mid-turn input uses the same turn/start steering path as the person\'s messages, without interrupting or completing the turn', async () => {
     const events: unknown[] = []
-    expect(new CodexAdapter().capabilities.midTurnInput).toBe(true)
     const h = await session((e) => events.push(e))
     h.send('long job')
     await tick()
