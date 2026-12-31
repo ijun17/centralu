@@ -9,20 +9,8 @@ import type { RpcError } from './connection.js'
 import { readUpdate, type ConfigOption, type OpenedSession, type PromptResult, type ReadUpdate, type ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
-  approvals: true,
-  contextUsage: 'exact',
-  resume: true,
-  autoTitle: true,
-  attachments: ['image', 'file'],
   verbosities: [],
   exclusiveWriter: false,
-  backgroundTasks: false,
-  midTurnInput: false,
-  toolDeferral: false,
-  processModel: 'per-session',
-  builtInSubagents: false,
-  peerMessaging: false,
-  sleep: false,
 }
 
 export type AcpProfile = {
@@ -108,7 +96,6 @@ export type AcpToolShape = {
   readonly background?: AcpBackground
   goalOf?(method: string, params: unknown): { conversation: string; goal: SessionGoal | null } | null
   readonly stopMeta?: Readonly<Record<string, unknown>>
-  readonly supportsModelOption?: boolean
   readonly reportsFolder?: string
   onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   holdStart: null as null | ((release: () => void) => void),
@@ -32,7 +31,7 @@ beforeEach(() => {
   state.startRefused = null
 })
 
-const open = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, () => {})
+const open = () => new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp' }, () => {})
 
 describe('a wake handed to Codex', () => {
   it('is accepted when turn/start answers, once, before the turn is recorded; a rejected turn/start fails it', async () => {

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createAdapters } from './registry.js'
-import { NO_GIT } from './codex/no-git.test-helpers.js'
 
-const descriptors = [...createAdapters({ git: NO_GIT }).values()].map((a) => a.descriptor)
+const descriptors = [...createAdapters().values()].map((a) => a.descriptor)
 
 describe('tool descriptors', () => {
   it('ships at least one adapter', () => {
@@ -15,7 +14,7 @@ describe('tool descriptors', () => {
   })
 
   it('keys the registry by the adapter its descriptor names', () => {
-    for (const [key, adapter] of createAdapters({ git: NO_GIT })) {
+    for (const [key, adapter] of createAdapters()) {
       expect(adapter.descriptor.name).toBe(key)
       expect(adapter.tool).toBe(key)
     }
@@ -42,7 +41,7 @@ describe('tool descriptors', () => {
 
 describe('tool surfaces', () => {
   it('every shipped adapter says what its tool offers and what it limits', () => {
-    for (const [tool, adapter] of createAdapters({ git: NO_GIT })) {
+    for (const [tool, adapter] of createAdapters()) {
       expect(adapter.surface.baseline.version, `${tool} has no recorded baseline`).not.toBe('')
       for (const l of adapter.surface.limitations) expect(l.measured.trim(), `${tool} ${l.name}`).not.toBe('')
     }
@@ -51,7 +50,7 @@ describe('tool surfaces', () => {
 
 describe('what a tool says about itself', () => {
   it('names a compaction point it takes and how its cache is billed, or neither', () => {
-    const said = [...createAdapters({ git: NO_GIT }).values()].map((a) => [a.tool, a.takesCompactPoint, a.cacheBilling])
+    const said = [...createAdapters().values()].map((a) => [a.tool, a.takesCompactPoint, a.cacheBilling])
     expect(said).toEqual([
       ['claude', true, 'anthropic'],
       ['codex', true, 'openai'],

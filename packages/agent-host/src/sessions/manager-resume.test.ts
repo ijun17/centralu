@@ -29,7 +29,7 @@ const addProject = () => trustedProject(rpc, tmpdir()) as Promise<{ id: string; 
 describe('loading past sessions', () => {
   class ListingAdapter extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
+      verbosities: [], exclusiveWriter: false,
     }
     listed: { cwd: string; limit: number } | null = null
     read: { externalId: string; cwd: string } | null = null
@@ -267,7 +267,7 @@ describe('a record unchanged outside is not read again', () => {
 
   class LockingAdapter extends SyncAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: true, backgroundTasks: true,
+      verbosities: [], exclusiveWriter: true,
     }
   }
 
@@ -321,7 +321,7 @@ describe('a record unchanged outside is not read again', () => {
 describe('a deleted session can be recovered from the past-conversations list', () => {
   class ListingAdapter2 extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
+      verbosities: [], exclusiveWriter: false,
     }
     async listExternalSessions() {
       return [{ externalId: 'ext-past', title: 'Work from yesterday', updatedAt: 111 }]
@@ -356,7 +356,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
 describe('when the tool cannot find the conversation', () => {
   class GoneAdapter extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
+      verbosities: [], exclusiveWriter: false,
     }
     gone = false
     async listExternalSessions(_cwd: string) {

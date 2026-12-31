@@ -7,7 +7,6 @@ import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, hasCentraluBridge, RECORDED_BEF
 import { codexCodec, loadRecording, newestVersion, recordedFolders, replaySpawner, type FrameCodec, type Recording, type ReplayPeer } from './replay.test-helpers.js'
 import { notingCentraluTools } from './fakes.test-helpers.js'
 import { scenariosFor } from './scenarios.test-helpers.js'
-import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 export type ReplayedTool = {
   tool: ToolName
@@ -37,7 +36,7 @@ export const REPLAYED: readonly ReplayedTool[] = [
     tool: 'codex',
     recordings: CODEX_RECORDINGS,
     model: CODEX_REPLAY_SESSION.model,
-    adapter: () => new CodexAdapter({ git: NO_GIT }),
+    adapter: () => new CodexAdapter(),
     codec: (cwd, recording) =>
       codexCodec(cwd, {
         skills: recordedSkillsList(),

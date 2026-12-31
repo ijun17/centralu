@@ -1,4 +1,4 @@
-import { setupOfDetection, toolUsable, type ToolSetup, type ToolSignInWay, type ToolStatus } from '@cc/protocol/client'
+import { toolUsable, type ToolSetup, type ToolSignInWay, type ToolStatus } from '@cc/protocol/client'
 
 export type WayHere = ToolSignInWay & { elsewhere: boolean }
 
@@ -45,7 +45,7 @@ export function offersMore(setup: ToolSetup | undefined, linked: boolean): boole
 }
 
 export function setupOf(status: ToolStatus, live: ToolSetup | undefined, linked: boolean): ToolSetup {
-  return (linked ? undefined : live) ?? status.setup ?? setupOfDetection(status.installed, status.loggedIn)
+  return (linked ? undefined : live) ?? status.setup
 }
 
 export function setupView(setup: ToolSetup, linked: boolean, more = false): SetupView {
@@ -115,7 +115,6 @@ export function changedSetupTools(before: string, after: string): string[] {
 
 export function signedOutTools(tools: readonly ToolStatus[]): ToolStatus[] {
   return tools.filter((t) => {
-    const s = t.setup ?? setupOfDetection(t.installed, t.loggedIn)
-    return s.state === 'signed_out' || (s.state === 'signing_in' && !toolUsable(s))
+    return t.setup.state === 'signed_out' || (t.setup.state === 'signing_in' && !toolUsable(t.setup))
   })
 }

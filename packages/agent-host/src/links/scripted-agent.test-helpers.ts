@@ -159,7 +159,7 @@ class ScriptedHandle implements SessionHandle {
 }
 
 export class ScriptedAdapter implements AgentAdapter {
-  readonly capabilities: AdapterCapabilities
+  readonly capabilities: AdapterCapabilities = { verbosities: [], exclusiveWriter: false }
   readonly descriptor: AgentAdapter['descriptor']
   readonly created: string[] = []
   private readonly handles = new Map<string, ScriptedHandle>()
@@ -170,17 +170,6 @@ export class ScriptedAdapter implements AgentAdapter {
     private readonly queueBehind = false,
     private readonly holdNext = false,
   ) {
-    this.capabilities = {
-      approvals: true,
-      contextUsage: 'none',
-      resume: true,
-      autoTitle: false,
-      ...(queueBehind ? { midTurnInput: true } : {}),
-      attachments: ['image'],
-      verbosities: [],
-      exclusiveWriter: false,
-      backgroundTasks: false,
-    }
     this.descriptor = { name: tool, label: `Scripted ${tool}`, mark: tool.slice(0, 1).toUpperCase(), install: 'none', login: 'none' }
   }
 

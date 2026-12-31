@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { CodexAdapter } from '../src/adapters/codex/index.js'
-import { runGit } from '../src/dev-services/git-exec.js'
 import { ensureToolPath } from '../src/env-path.js'
 import type { UsageSnapshot } from '@cc/protocol'
 
@@ -32,7 +31,7 @@ await h.dispose().catch(() => {})
 rmSync(cwd, { recursive: true, force: true })
 
 try {
-  show('codex', await new CodexAdapter({ git: runGit }).listUsage())
+  show('codex', await new CodexAdapter().listUsage())
 } catch (e) {
   console.log('\n[codex] failed:', (e as Error).message.slice(0, 120))
 }

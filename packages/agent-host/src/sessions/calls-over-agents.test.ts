@@ -11,7 +11,6 @@ vi.mock('../adapters/codex/client.js', async () => ({ CodexClient: (await import
 const { ClaudeAdapter } = await import('../adapters/claude/index.js')
 const { CLAUDE_CLI } = await import('../adapters/claude/recorded.test-helpers.js')
 const { CodexAdapter } = await import('../adapters/codex/index.js')
-const { NO_GIT } = await import('../adapters/codex/no-git.test-helpers.js')
 const { grokProfile } = await import('../adapters/grok/index.js')
 const { antigravityProfile } = await import('../adapters/antigravity/index.js')
 const { openCodeProfile } = await import('../adapters/opencode/index.js')
@@ -36,7 +35,7 @@ afterEach(() => {
 
 const adapters = () =>
   new Map<ToolName, AgentAdapter>(
-    [new ClaudeAdapter(CLAUDE_CLI), new CodexAdapter({ git: NO_GIT }), ...[grokProfile(), antigravityProfile(), openCodeProfile()].map(acpAdapter)].map((a) => [a.tool, standing(a)]),
+    [new ClaudeAdapter(CLAUDE_CLI), new CodexAdapter(), ...[grokProfile(), antigravityProfile(), openCodeProfile()].map(acpAdapter)].map((a) => [a.tool, standing(a)]),
   )
 
 async function world(tool: ToolName) {

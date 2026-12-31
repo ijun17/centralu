@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
@@ -42,7 +41,7 @@ beforeEach(() => {
 
 async function open(over: { model?: string; effort?: string; resumeExternalId?: string }) {
   const events: NormalizedEvent[] = []
-  const handle = await new CodexAdapter({ git: NO_GIT }).createSession(
+  const handle = await new CodexAdapter().createSession(
     { sessionId: 's1', cwd: '/tmp', ...over },
     (e) => events.push(e),
   )
@@ -122,7 +121,7 @@ describe('what the screen shows is what runs', () => {
     let release = () => {}
     state.gate = new Promise<void>((resolve) => (release = resolve))
     const events: NormalizedEvent[] = []
-    const session = new CodexSession({ sessionId: 's1', cwd: '/tmp', resumeExternalId: 'ext-1' }, (e) => events.push(e), NO_GIT)
+    const session = new CodexSession({ sessionId: 's1', cwd: '/tmp', resumeExternalId: 'ext-1' }, (e) => events.push(e))
     expect(session.takeOpenedSettings()).toBeNull()
     release()
     await session.ready

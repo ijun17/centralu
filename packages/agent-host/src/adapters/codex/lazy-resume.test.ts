@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { SLOW } from '../../../../../tooling/test-timing.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const state = vi.hoisted(() => ({
@@ -51,7 +50,7 @@ describe('codex lazy resume — like Claude', () => {
   it('for a large thread, the handle comes out first after 3 seconds, and a message waits in the queue until delivered', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
-    const adapter = new CodexAdapter({ git: NO_GIT })
+    const adapter = new CodexAdapter()
 
     const t0 = Date.now()
     const h = await adapter.createSession(
@@ -79,7 +78,7 @@ describe('codex lazy resume — like Claude', () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await hosted(
-      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
+      (o, emit) => new CodexAdapter().createSession(o, emit),
       { sessionId: 's4', cwd: '/tmp', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
@@ -97,7 +96,7 @@ describe('codex lazy resume — like Claude', () => {
 
   it('a lock error is thrown as-is within the 3-second window — the screen says the conversation is open elsewhere', async () => {
     state.fail.set('thread/resume', 'thread abc already has an active writer')
-    const adapter = new CodexAdapter({ git: NO_GIT })
+    const adapter = new CodexAdapter()
     await expect(
       adapter.createSession(
         { sessionId: 's2', cwd: '/tmp', resumeExternalId: 'locked' },
@@ -107,7 +106,7 @@ describe('codex lazy resume — like Claude', () => {
   })
 
   it('a conversation Codex has no rollout of is told as gone, and any other refusal in its own words (#3321)', async () => {
-    const resume = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's3', cwd: '/tmp', resumeExternalId: 'gone' }, () => {})
+    const resume = () => new CodexAdapter().createSession({ sessionId: 's3', cwd: '/tmp', resumeExternalId: 'gone' }, () => {})
     state.fail.set('thread/resume', '{"code":-32600,"message":"no rollout found for thread id 01a2b286-e3ea-7fc3-bdf7-2ac3b218b0a4"}')
     await expect(resume()).rejects.toMatchObject({ code: 'conversation_gone', message: 'Codex has no record of this conversation' })
     state.fail.set('thread/resume', '{"code":-32600,"message":"invalid thread id"}')
@@ -118,7 +117,7 @@ describe('codex lazy resume — like Claude', () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await hosted(
-      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
+      (o, emit) => new CodexAdapter().createSession(o, emit),
       { sessionId: 's5', cwd: '/tmp', resumeExternalId: 'held' },
       (e) => events.push(e),
     )
@@ -138,7 +137,7 @@ describe('codex lazy resume — like Claude', () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await hosted(
-      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
+      (o, emit) => new CodexAdapter().createSession(o, emit),
       { sessionId: 's6', cwd: '/tmp', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
@@ -160,7 +159,7 @@ describe('codex lazy resume — like Claude', () => {
       state.hang.add('thread/resume')
       const events: NormalizedEvent[] = []
       const h = await hosted(
-      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
+      (o, emit) => new CodexAdapter().createSession(o, emit),
         { sessionId: 's7', cwd: '/tmp', resumeExternalId: 'slow-thread' },
         (e) => events.push(e),
       )
@@ -180,7 +179,7 @@ describe('codex lazy resume — like Claude', () => {
   it('adapter_crashed is raised when a background resume fails — does not leave a silent zombie', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
-    const adapter = new CodexAdapter({ git: NO_GIT })
+    const adapter = new CodexAdapter()
     await adapter.createSession(
       { sessionId: 's3', cwd: '/tmp', resumeExternalId: 'doomed' },
       (e) => events.push(e),

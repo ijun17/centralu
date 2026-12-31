@@ -9,7 +9,6 @@ vi.mock('../adapters/codex/client.js', async () => ({ CodexClient: (await import
 const { ClaudeAdapter } = await import('../adapters/claude/index.js')
 const { CLAUDE_CLI } = await import('../adapters/claude/recorded.test-helpers.js')
 const { CodexAdapter } = await import('../adapters/codex/index.js')
-const { NO_GIT } = await import('../adapters/codex/no-git.test-helpers.js')
 const { Store } = await import('../dev-services/store.js')
 const { testHost } = await import('../test-host.js')
 const { trustedProject } = await import('./trusted-project.test-helpers.js')
@@ -41,7 +40,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
 ])('a crash is stored after what its process leaves behind, and still ends the turn: %s (#3325)', async (_name, tool, steps, rows, ends) => {
   const store = new Store()
   const sent: NormalizedEvent[] = []
-  const adapters = [new ClaudeAdapter(CLAUDE_CLI), new CodexAdapter({ git: NO_GIT })].map(standing)
+  const adapters = [new ClaudeAdapter(CLAUDE_CLI), new CodexAdapter()].map(standing)
   const host = testHost(store, new Map(adapters.map((a) => [a.tool, a])), (e) => void sent.push(e))
   tellsTo({ took: () => {}, lost: () => {}, closing: new Map() })
   const told = { stopped: '', turnEnded: 0 }

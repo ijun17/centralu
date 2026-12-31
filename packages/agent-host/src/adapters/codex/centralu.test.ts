@@ -7,7 +7,6 @@ import { CENTRALU_SCENARIOS, type CentraluScenario } from './centralu-scenarios.
 import { CodexAdapter } from './index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedAnswers, recordedFrames, recordedVersion } from './recorded.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const ended = (e: NormalizedEvent) => e.type === 'turn_complete' || e.type === 'error'
 const named = () => ({ id: newInputId() })
@@ -57,7 +56,7 @@ async function replay(name: string) {
   const folder = temporaryFolder('codex-centralu-')
   const cwd = folder.path
   const { spawn, state, peers } = replaySpawner(recording, codexCodec(cwd, { ignoreParams: ['config', 'developerInstructions'] }))
-  const events: NormalizedEvent[] = await drive(new CodexAdapter({ git: NO_GIT }), scenario, cwd, `replay-${name}`, 3_000, () => peers.at(-1)?.kill('SIGKILL'), {
+  const events: NormalizedEvent[] = await drive(new CodexAdapter(), scenario, cwd, `replay-${name}`, 3_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'codex',
     session: {
       ...CODEX_REPLAY_SESSION,

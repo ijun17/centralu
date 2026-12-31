@@ -21,9 +21,6 @@ import { GROK_SURFACE } from './surface.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
-  midTurnInput: true,
-  backgroundTasks: true,
-  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -81,7 +78,6 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       background: GROK_BACKGROUND,
       goalOf: grokGoal,
       stopMeta: GROK_STOP,
-      supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {
         const rules = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))

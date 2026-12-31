@@ -74,7 +74,6 @@ describe('a session at rest is woken by mail', () => {
   })
 
   it('a session asleep is resumed to take it', async () => {
-    Object.assign(w.adapter.capabilities, { backgroundTasks: true })
     const worker = await create()
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)
     expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toEqual({ kind: 'ready', live: false, quiet: false })
@@ -83,9 +82,10 @@ describe('a session at rest is woken by mail', () => {
     expect(handleOf(worker.id).sent.some((t) => t.includes('> wake up'))).toBe(true)
   })
 
-  it('mail for a session in a turn waits for the turn’s end, which pokes it', async () => {
+  it('mail for a session whose turn is being stopped waits for its end, which pokes it', async () => {
     const worker = await create()
     handleOf(worker.id).send('working')
+    Object.assign(handleOf(worker.id), { stopping: () => true })
     expect(w.mgr.table.sessionInfo(worker.id)?.state).toBe('working')
     personTask(worker.id, 'after this turn')
     await due(worker.id)
@@ -96,33 +96,14 @@ describe('a session at rest is woken by mail', () => {
     expect(handleOf(worker.id).sent.some((t) => t.includes('> after this turn'))).toBe(true)
   })
 
-  it('mail for a session with a card standing waits: it is never taken as the answer, and goes once the card is answered', async () => {
-    const worker = await create()
-    ask(worker.id, 'req-1')
-    expect(w.mgr.table.sessionInfo(worker.id)?.pendingApproval).toMatchObject({ requestId: 'req-1' })
-    personTask(worker.id, 'after the card')
-    await due(worker.id)
-    expect(handleOf(worker.id).sent).toEqual([])
-    w.mgr.inputs.respondApproval(worker.id, 'req-1', 'deny')
-    await settle()
-    expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
-  })
-
-  it('a card that outlives its turn holds back mail and sleep, and both go on after its answer (#3340)', async () => {
-    Object.assign(w.adapter.capabilities, { backgroundTasks: true })
+  it('a card that outlives its turn holds back sleep, which goes on after its answer (#3340)', async () => {
     const worker = await create()
     handleOf(worker.id).send('working')
     ask(worker.id, 'req-1')
     handleOf(worker.id).finishTurn()
     expect(w.mgr.table.sessionInfo(worker.id)).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'req-1' } })
-    personTask(worker.id, 'after the card')
-    await due(worker.id)
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(false)
-    expect(handleOf(worker.id).sent).toEqual(['working'])
     w.mgr.inputs.respondApproval(worker.id, 'req-1', 'deny')
-    await settle()
-    expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
-    handleOf(worker.id).finishTurn()
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)
   })
 })
@@ -181,16 +162,19 @@ describe('the mail tool of the Assistant', () => {
 })
 
 describe('what a session is to the delivery', () => {
-  it('working is a turn, a standing card a card, a turn’s end is ready for its next message, gone is gone, idle is ready with whether it is live and takes quiet input', async () => {
+  it('a turn and a standing card take it into the turn unless a Stop runs, a turn’s end is ready for its next message, gone is gone, idle is ready with whether it is live and takes quiet input', async () => {
     const s = await create()
     const port = w.mgr.mail.view.mailSessions()
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: false })
     ;(w.adapter as { quietInput?: boolean }).quietInput = true
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
     handleOf(s.id).send('go')
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, joins: true })
+    Object.assign(handleOf(s.id), { stopping: () => true })
     expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
+    Object.assign(handleOf(s.id), { stopping: () => false })
     ask(s.id, 'r')
-    expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, joins: true })
     w.mgr.inputs.respondApproval(s.id, 'r', 'deny')
     handleOf(s.id).finishTurn()
     expect(w.mgr.table.sessionInfo(s.id)?.state).toBe('waiting_input')
@@ -242,10 +226,11 @@ describe("the person's own mail stands in the conversation when it is sent (#336
     const { id } = await create()
     handleOf(id).send('go')
     handleOf(id).emitToolCall('Bash', 'a long command')
+    Object.assign(handleOf(id), { stopping: () => true })
     return id
   }
 
-  it('while a call runs, in a tool that takes no input during a turn: once, where it was sent, above what the agent does after', async () => {
+  it('while a turn is being stopped: once, where it was sent, above what the agent does after', async () => {
     const id = await inACall()
     const first = send(PERSON, id, 'also the docs')
     const second = send(PERSON, id, 'and the tests')
@@ -276,7 +261,6 @@ describe("the person's own mail stands in the conversation when it is sent (#336
   })
 
   it('while the session sleeps, before it wakes', async () => {
-    Object.assign(w.adapter.capabilities, { backgroundTasks: true })
     const { id } = await create()
     expect(await w.mgr.processes.sleepSession(id)).toBe(true)
     const mailed = send(PERSON, id, 'wake up')
@@ -339,7 +323,6 @@ describe('a mail given to a turn that runs, to a tool that tells when it read it
     const { id } = await create()
     const inputs: { text: string; o: InputObserver }[] = []
     handleOf(id).send('a long command')
-    w.adapter.capabilities.midTurnInput = true
     Object.assign(handleOf(id), {
       tellsReads: () => true,
       sendTracked: (text: string, o: InputObserver) => {
@@ -554,7 +537,6 @@ describe('a session the person stopped', () => {
 
   it('tells the giver of what joined the turn after a Stop its tool refused, by the Stop that ended it', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
-    Object.assign(w.adapter.capabilities, { midTurnInput: true })
     const [parent, giver, s] = [await create(), await create(), await create()]
     const h = Object.assign(handleOf(s.id), { stopping: () => false })
     h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })

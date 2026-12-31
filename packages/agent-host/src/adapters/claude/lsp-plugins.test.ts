@@ -124,10 +124,4 @@ describe('a Claude session without code intelligence', () => {
     await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's2', cwd: '/tmp' }, () => {})
     expect(state.options.at(-1)!.settings).toEqual({ crossSessionInbound: 'refuse' })
   })
-
-  it('a kept process started with it is told apart from one started without it', () => {
-    const adapter = new ClaudeAdapter(CLAUDE_CLI)
-    const base = { cwd: '/p', projectTrusted: true }
-    expect(adapter.launchSettingsFingerprint({ ...base, noCodeIntelligence: true })).not.toBe(adapter.launchSettingsFingerprint(base))
-  })
 })

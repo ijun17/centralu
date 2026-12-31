@@ -118,7 +118,7 @@ test('Intro screen: the card doubles as the tool-detection display — "not inst
       as('claude', { installed: false, loggedIn: false, detail: 'Claude Code is not installed. Run in a terminal:\nnpm i -g @anthropic-ai/claude-code' }),
       as('codex', { installed: true, loggedIn: false, detail: 'codex-cli 0.147' }),
     ]
-    m.agents.detect = async () => list
+    m.detected = list
   })
   await page.getByTestId('redetect').click()
   await expect(page.getByTestId('intro-card-claude-setup')).toHaveText('Claude Code is not installed. Run in a terminal: npm i -g @anthropic-ai/claude-code')
@@ -139,7 +139,7 @@ test('Intro screen: does not block when only one tool is ready — proceed throu
       as('claude', { installed: true, loggedIn: false, detail: '2.1.223 · login required' }),
       as('codex', { installed: true, loggedIn: true, detail: 'codex-cli 0.147' }),
     ]
-    m.agents.detect = async () => list
+    m.detected = list
   })
   await page.getByTestId('redetect').click()
   await expect(page.getByTestId('intro-card-claude')).toContainText('claude auth login')
@@ -161,7 +161,7 @@ test('When a tool cannot be used, the reason is shown (M2.5: the start button us
       as('claude', { installed: false, loggedIn: false, detail: 'claude CLI not found' }),
       as('codex', { installed: true, loggedIn: true, detail: 'codex 0.147' }),
     ]
-    m.agents.detect = async () => list
+    m.detected = list
   })
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('create-session-confirm')).toBeEnabled()
@@ -183,7 +183,7 @@ test('An unauthenticated tool is described differently from an uninstalled one (
       as('claude', { installed: true, loggedIn: false, detail: 'claude 2.1.223 · login required' }),
       as('codex', { installed: false, loggedIn: false, detail: 'codex CLI not found' }),
     ]
-    m.agents.detect = async () => list
+    m.detected = list
   })
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('tool-blocked')).toContainText('needs a login')

@@ -66,7 +66,6 @@ describe('what a session is launched with', () => {
   beforeEach(() => {
     world = managerWorld()
     world.mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 } })
-    Object.assign(world.codexAdapter.capabilities, { backgroundTasks: true })
   })
   const create = async () => {
     const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }

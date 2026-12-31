@@ -15,8 +15,8 @@
       "classListPairs": 6
     },
     "packages/agent-host": {
-      "files": 762,
-      "ftaOver60": 63,
+      "files": 761,
+      "ftaOver60": 62,
       "clones": 9,
       "duplicatedPercent": 0.18,
       "similarFunctions": 3,
@@ -88,20 +88,19 @@
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/main.ts": 28,
       "packages/ui/src/features/palette/CommandPalette.tsx": 28,
-      "packages/agent-host/src/adapters/codex/session.ts": 27,
       "packages/agent-host/src/miniapps/port.ts": 27,
       "packages/agent-host/src/sessions/session-events.ts": 27,
       "packages/agent-host/src/sessions/session-start.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 735,
+      "packages/protocol/src/index.ts": 732,
       "packages/protocol/src/client.ts": 277,
       "packages/agent-host/src/adapters/contract.ts": 255,
       "packages/agent-host/src/dev-services/store.ts": 205,
       "packages/ui/src/store/store.ts": 195,
       "packages/agent-host/src/kernel/json-value.ts": 155,
       "packages/agent-host/src/os/real.ts": 155,
-      "packages/agent-host/src/temp-dir.test-helpers.ts": 127,
+      "packages/agent-host/src/temp-dir.test-helpers.ts": 126,
       "packages/agent-host/src/test-host.ts": 116,
       "packages/core/src/index.ts": 108,
       "packages/agent-host/src/kernel/rpc-error.ts": 94,

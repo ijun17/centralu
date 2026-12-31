@@ -512,8 +512,7 @@ describe('starting another agent in the same project', () => {
     const s = await session()
     const c = await startRunning(s)
     await w.until(() => handleOf(c)?.sent.length === 1)
-    const claude = w.adapters.get('claude')!
-    claude.capabilities = { ...claude.capabilities, midTurnInput: false }
+    Object.assign(handleOf(c)!, { stopping: () => true })
     const sent = await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'And the docs?', kind: 'ask' } })
     expect(sent.isError).not.toBe(true)
     const queued = w.store.mailbox.messages.feedOf(addr(c), { limit: 50 }).find((m) => m.body === 'And the docs?')!

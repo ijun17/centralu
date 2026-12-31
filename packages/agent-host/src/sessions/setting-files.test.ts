@@ -14,7 +14,6 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   claude: [] as Record<string, unknown>[],
@@ -95,7 +94,7 @@ beforeEach(async () => {
   store = new Store()
   adapters = new Map<ToolName, AgentAdapter>([
     ['claude', offline(new ClaudeAdapter(CLAUDE_CLI))],
-    ['codex', offline(new CodexAdapter({ git: NO_GIT }))],
+    ['codex', offline(new CodexAdapter())],
   ])
   rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()

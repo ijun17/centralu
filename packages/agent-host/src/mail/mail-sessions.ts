@@ -206,7 +206,7 @@ export class MailSessionsView {
     const adapter = this.host.adapters.get(m.tool)
     const quiet = live && adapter?.quietInput === true
     if (cardOrTurn(m) !== null) {
-      if (live && adapter?.capabilities.midTurnInput === true && !handle.stopping?.() && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: true }
+      if (live && !handle.stopping?.() && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: true }
       return { kind: 'busy', why: 'turn' }
     }
     return { kind: 'ready', live, quiet }

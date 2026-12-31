@@ -99,6 +99,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(taskTo(child, parent)).toHaveLength(1)
     const fromChild = ask(h, child, [parent], 'Which branch?')
     const fromX = ask(h, x, [parent], 'X asks A')
+    h.claude.turnsStopping = true
     const heir = await handOff(h, project, parent, false)
 
     expect(read.row(fromChild.id, at(heir))).toMatchObject({ settled: null, deliveredAt: null })
@@ -135,6 +136,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     const answered = answer(h, x, asked.id, 'the answer')
     const given = give(h, g, parent, 'G gives A work')
 
+    h.claude.turnsStopping = true
     const heir = await handOff(h, project, parent)
     expect(read.row(answered.id, at(heir))).toMatchObject({ deliveredAt: null, readAt: null })
     expect(read.row(answered.id, at(parent))).toBeUndefined()
@@ -151,6 +153,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     const g = await session(h, project)
     await h.mgr.inputs.send(parent, 'work on it')
     await eventually(() => h.mgr.table.sessionInfo(parent)?.state === 'working')
+    h.claude.turnsStopping = true
     const note = h.m.mailbox.send(at(g), { to: at(parent), text: 'one more thing', needsReply: false })
     expect(read.row(note.id, at(parent))).toMatchObject({ deliveredAt: null })
 
@@ -173,6 +176,7 @@ describe("a successor's opening (#3023)", () => {
     const sender = await session(h, project)
     h.mgr.sessionSettings.rename(sender, 'Planner')
     await h.mgr.inputs.send(parent, 'work on it')
+    h.claude.turnsStopping = true
     const notes = ['one', 'two', 'three'].map((text) => h.m.mailbox.send(at(sender), { to: at(parent), text, needsReply: true }).id)
     return { project, parent, notes }
   }
@@ -216,16 +220,18 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const child = await startChild(h, parent, 'long work')
     await h.mgr.inputs.send(parent, 'work on it')
     await eventually(() => h.mgr.table.sessionInfo(parent)?.state === 'working')
+    h.claude.turnsStopping = true
     const fromChild = ask(h, child, [parent], 'Which branch?')
     const heir = await handOff(h, project, parent, false)
+    expect(pendingFor(heir, fromChild.id)).toBe(true)
     h.mgr.tenure.stopForUpdate()
     await h.mgr.tenure.disposeAll()
 
     const next = host(f)
     await eventually(() => !!next.claude.handles.get(child)?.sent.length)
     expect(read.row(fromChild.id, at(heir))).toMatchObject({ settled: null })
-    expect(pendingFor(heir, fromChild.id)).toBe(true)
     expect(pendingFor(parent, fromChild.id)).toBe(false)
+    await eventually(() => next.claude.handles.get(heir)?.sent.some((text) => text.includes(fromChild.id)))
     expect(await replies(next, child, 'finished under the next host')).toBe(at(heir))
   })
 

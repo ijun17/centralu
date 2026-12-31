@@ -409,7 +409,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
 
   it('accepts another user message through the prompt iterator during a turn, without ending or interrupting it', async () => {
     const a = adapter()
-    expect(a.capabilities.midTurnInput).toBe(true)
     const { handle, cli, events } = await session(a)
     handle.send('long job')
     expect(text(await cli.input.next())).toBe('long job')

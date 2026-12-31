@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
+import { isInTurn, transition, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
 import type { CreateSessionOpts } from '../contract.js'
@@ -23,7 +23,7 @@ class FakeAdapter extends AcpAdapter {
 
 const profile: AcpProfile = {
   descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: 'install it', login: 'log in' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume: true, autoTitle: true } as AdapterCapabilities,
+  capabilities: { verbosities: [], exclusiveWriter: false },
   surface: undefined as never,
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
@@ -637,13 +637,6 @@ describe('every turn ends (#1829)', () => {
 })
 
 describe('model and effort selection in ACP session', () => {
-  const modelProfile: AcpProfile = {
-    ...profile,
-    shape: {
-      supportsModelOption: true,
-    },
-  }
-
   const scriptWithModels: PeerScript = (method) => {
     if (method === 'initialize') return { result: INIT_RESULT }
     if (method === 'session/new') {
@@ -673,8 +666,8 @@ describe('model and effort selection in ACP session', () => {
     return { result: null }
   }
 
-  it('sets model and effort during session creation if requested and supported', async () => {
-    const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' }, modelProfile)
+  it('sets model and effort during session creation if requested', async () => {
+    const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' })
     const s = await w.start()
     const peer = w.peers[0]!
     const setCalls = peer.received.filter((m) => m.method === 'session/set_config_option')
@@ -682,17 +675,6 @@ describe('model and effort selection in ACP session', () => {
     expect(setCalls[0]?.params).toEqual({ sessionId: SID, configId: 'model', value: 'gemini-3.8-flash' })
     expect(setCalls[1]?.params).toEqual({ sessionId: SID, configId: 'thought_level', value: 'low' })
     expect(s.takeOpenedSettings?.()).toEqual({ model: 'gemini-3.8-flash', effort: 'low' })
-    expect(s.takeOpenedSettings?.()).toBeNull()
-    await s.dispose()
-  })
-
-  it('does not send set_config_option when tool shape does not support model option', async () => {
-    const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' }, profile)
-    const s = await w.start()
-    const peer = w.peers[0]!
-    const setCalls = peer.received.filter((m) => m.method === 'session/set_config_option')
-    expect(setCalls).toHaveLength(0)
-    expect(s.updateSettings).toBeUndefined()
     expect(s.takeOpenedSettings?.()).toBeNull()
     await s.dispose()
   })
@@ -719,7 +701,7 @@ describe('model and effort selection in ACP session', () => {
   it('ends a session only once what its shape keeps of the offered options is written', async () => {
     let written!: () => void
     const keeping = new Promise<void>((resolve) => (written = resolve))
-    const keptProfile: AcpProfile = { ...profile, shape: { supportsModelOption: true, onConfigOptions: () => keeping } }
+    const keptProfile: AcpProfile = { ...profile, shape: { onConfigOptions: () => keeping } }
     const w = world(scriptWithModels, {}, keptProfile)
     const s = await w.start()
     let gone = false
@@ -734,7 +716,7 @@ describe('model and effort selection in ACP session', () => {
   })
 
   it('dispatches set_config_option on updateSettings', async () => {
-    const w = world(scriptWithModels, {}, modelProfile)
+    const w = world(scriptWithModels, {})
     const s = await w.start()
     const peer = w.peers[0]!
     expect(peer.received.filter((m) => m.method === 'session/set_config_option')).toHaveLength(0)
@@ -769,7 +751,7 @@ describe('model and effort selection in ACP session', () => {
     const openedOn = (start: typeof STANDARD | null) => ({ openedWith: { last: start && { conversation: SID, ...start }, keep: () => {} } })
     const reopen = async (from: typeof STANDARD, { start = STANDARD, keepsEffort = false, ...opts }: { start?: typeof STANDARD | null; keepsEffort?: boolean } & Partial<CreateSessionOpts> = {}) => {
       const now = { ...from }
-      const w = world(agent(now, keepsEffort), { resumeExternalId: SID, ...openedOn(start), ...opts }, modelProfile)
+      const w = world(agent(now, keepsEffort), { resumeExternalId: SID, ...openedOn(start), ...opts })
       const s = await w.start()
       const opened = s.takeOpenedSettings?.()
       await s.dispose()
@@ -801,7 +783,7 @@ describe('model and effort selection in ACP session', () => {
         left ||= params.value === 'standard'
         return accepts(method, params, peer)
       }
-      const w = world(refusesBack, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) }, modelProfile)
+      const w = world(refusesBack, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) })
       const s = await w.start()
       expect(now.model).toBe('standard')
       expect(s.takeOpenedSettings?.()).toEqual({ model: 'picked', effort: null })
@@ -809,7 +791,7 @@ describe('model and effort selection in ACP session', () => {
 
       Object.assign(now, PICKED)
       left = false
-      const live = world(refusesBack, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) }, modelProfile)
+      const live = world(refusesBack, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) })
       const running = await live.start()
       running.updateSettings!({ model: 'picked', effort: null })
       expect(await live.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'standard', by: 'tool' })
@@ -832,7 +814,7 @@ describe('model and effort selection in ACP session', () => {
       const w = world((method, params, peer) => {
         if (params.value === 'standard') refused.push('picked')
         return accepts(method, params, peer)
-      }, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) }, modelProfile)
+      }, { resumeExternalId: SID, model: 'picked', ...openedOn(STANDARD) })
       const s = await w.start()
       expect(now.model).toBe('standard')
       s.updateSettings!({ effort: 'high' })
@@ -845,7 +827,7 @@ describe('model and effort selection in ACP session', () => {
 
     it('refused once while opening is not asked for again; a picked model refused there still leaves the effort at the default', async () => {
       const opening = async (now: typeof STANDARD, refused: string, model?: string) => {
-        const w = world(refusing(now, [refused]), { resumeExternalId: SID, model, ...openedOn(STANDARD) }, modelProfile)
+        const w = world(refusing(now, [refused]), { resumeExternalId: SID, model, ...openedOn(STANDARD) })
         const s = await w.start()
         await s.dispose()
         return sentTo(w.peers[0]!)
@@ -856,7 +838,7 @@ describe('model and effort selection in ACP session', () => {
 
     it('for the effort, refused live and followed by another model on its default, leaves the record on the default', async () => {
       const now = { ...STANDARD, effort: 'high' }
-      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) }, modelProfile)
+      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) })
       const s = await w.start()
       s.updateSettings!({ model: 'standard', effort: null })
       s.updateSettings!({ model: 'picked', effort: null })
@@ -876,7 +858,7 @@ describe('model and effort selection in ACP session', () => {
         const answer = accepts(method, params, peer)
         if (params.configId === 'effort') peer.update(SID, { sessionUpdate: 'config_option_update', configOptions: [option('model', 'model', 'fallback', ['fallback'])] })
         return answer
-      }, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) }, modelProfile)
+      }, { resumeExternalId: SID, ...PICKED, ...openedOn(STANDARD) })
       const s = await w.start()
       expect(s.takeOpenedSettings?.()).toMatchObject({ model: 'fallback' })
       await s.dispose()
@@ -884,7 +866,7 @@ describe('model and effort selection in ACP session', () => {
 
     it('for the effort, refused live, puts the record back on the effort that runs', async () => {
       const now = { ...STANDARD, effort: 'high' }
-      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) }, modelProfile)
+      const w = world(refusing(now, ['low']), { resumeExternalId: SID, effort: 'high', ...openedOn(STANDARD) })
       const s = await w.start()
       s.updateSettings!({ model: 'standard', effort: null })
       expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ ...now, by: 'tool' })
@@ -893,7 +875,7 @@ describe('model and effort selection in ACP session', () => {
 
     it('for the effort is back live when the model picked is the one that runs, and a move to another model asks nothing more', async () => {
       const now = { ...STANDARD }
-      const w = world(agent(now), { effort: 'high' }, modelProfile)
+      const w = world(agent(now), { effort: 'high' })
       const s = await w.start()
       s.updateSettings!({ model: 'standard', effort: null })
       s.updateSettings!({ model: 'picked', effort: null })
@@ -906,7 +888,7 @@ describe('model and effort selection in ACP session', () => {
 
   it('a message sent right after a model is picked waits for the pick, so its turn runs on that model', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
-    const w = world(holdSet, {}, modelProfile)
+    const w = world(holdSet, {})
     const s = await w.start()
     const peer = w.peers[0]!
     s.updateSettings?.({ model: 'claude-opus-5-5' })
@@ -922,7 +904,7 @@ describe('model and effort selection in ACP session', () => {
 
   it('a Stop while the pick is unanswered ends the turn at once, gives its message back before the queued one (#3154), and its prompt is never sent', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
-    const w = world(holdSet, {}, modelProfile)
+    const w = world(holdSet, {})
     const s = await w.start()
     const peer = w.peers[0]!
     s.updateSettings!({ model: 'claude-opus-5-5' })
@@ -942,7 +924,7 @@ describe('model and effort selection in ACP session', () => {
 
   it('a pick made while the prompt waits on an earlier one is waited for too', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
-    const w = world(holdSet, {}, modelProfile)
+    const w = world(holdSet, {})
     const s = await w.start()
     const peer = w.peers[0]!
     s.updateSettings!({ model: 'claude-opus-5-5' })
@@ -963,7 +945,7 @@ describe('model and effort selection in ACP session', () => {
   it('a refused pick with a taken one queued after it puts nothing back, so the record stays on the later pick', async () => {
     const refuseSet: PeerScript = (method, params, peer) =>
       method === 'session/set_config_option' && params.value === 'not-offered' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
-    const w = world(refuseSet, {}, modelProfile)
+    const w = world(refuseSet, {})
     const s = await w.start()
     const peer = w.peers[0]!
     s.takeOpenedSettings?.()
@@ -979,7 +961,7 @@ describe('model and effort selection in ACP session', () => {
   it('a refused model with an effort-only pick queued after it is put back once the queue ends', async () => {
     const refuseSet: PeerScript = (method, params, peer) =>
       method === 'session/set_config_option' && params.value === 'not-offered' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
-    const w = world(refuseSet, {}, modelProfile)
+    const w = world(refuseSet, {})
     const s = await w.start()
     s.updateSettings!({ model: 'not-offered' })
     s.updateSettings!({ effort: 'high' })
@@ -992,7 +974,7 @@ describe('model and effort selection in ACP session', () => {
   it('two refused picks in a row put the record back once', async () => {
     const refuseSet: PeerScript = (method, params, peer) =>
       method === 'session/set_config_option' && String(params.value).startsWith('not-') ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
-    const w = world(refuseSet, {}, modelProfile)
+    const w = world(refuseSet, {})
     const s = await w.start()
     const peer = w.peers[0]!
     s.updateSettings!({ model: 'not-offered' })
@@ -1007,7 +989,7 @@ describe('model and effort selection in ACP session', () => {
   it('a pick the agent refuses puts the record back on the model the session runs, and the next message does not wait', async () => {
     const refuseSet: PeerScript = (method, params, peer) =>
       method === 'session/set_config_option' && params.value === 'not-offered' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
-    const w = world(refuseSet, {}, modelProfile)
+    const w = world(refuseSet, {})
     const s = await w.start()
     const peer = w.peers[0]!
     s.updateSettings!({ model: 'claude-opus-5-5' })
@@ -1023,7 +1005,7 @@ describe('model and effort selection in ACP session', () => {
   })
 
   it('preserves existing model when config_option_update only updates effort', async () => {
-    const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' }, modelProfile)
+    const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' })
     const s = await w.start()
     const peer = w.peers[0]!
     expect(s.takeOpenedSettings?.()).toEqual({ model: 'gemini-3.8-flash', effort: 'low' })
@@ -1052,7 +1034,7 @@ describe('model and effort selection in ACP session', () => {
       }
       return scriptWithModels(method, params, peer)
     }
-    const w = world(failingScript, { model: 'gemini-3.8-flash' }, modelProfile)
+    const w = world(failingScript, { model: 'gemini-3.8-flash' })
     const s = await w.start()
     expect(s.takeOpenedSettings?.()).toEqual({ model: 'gemini-4-argon', effort: 'medium' })
     await s.dispose()
@@ -1137,7 +1119,8 @@ describe('attachments in the ACP prompt', () => {
     const s = await w.start()
     s.send('first', { attachments: [picture('picture.png')] })
     s.send('second')
-    await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === 2)
+    await w.peers[0]!.next(isPrompt)
+    await w.peers[0]!.next(isPrompt)
     const prompts = w.peers[0]!.received.filter(isPrompt) as { params: { prompt: { type: string; text?: string }[] } }[]
     expect(prompts.map((p) => p.params.prompt.map((b) => b.text ?? b.type))).toEqual([['first', 'image'], ['second']])
     await s.dispose()

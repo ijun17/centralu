@@ -2,6 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
+import { setupOfDetection } from '@cc/protocol/client'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
 import { useUsageGroups } from './useUsageGroups.js'
@@ -47,7 +48,7 @@ it('looks for the tools and reads afresh when the person arrives or comes back; 
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
   const { platform, detect, focus, leave } = await mounted({ connection: 'connected', workspaceReady: false })
-  detect.mockResolvedValue([{ name: 'claude', label: 'Claude Code', mark: 'C', install: '', login: '', deletesConversation: true, installed: true, loggedIn: true, detail: '' }])
+  detect.mockResolvedValue([{ name: 'claude', label: 'Claude Code', mark: 'C', install: '', login: '', deletesConversation: true, installed: true, loggedIn: true, detail: '', setup: setupOfDetection(true, true) }])
   const asked = () => [detect.mock.calls.length, platform.usageCalls.map((c) => c.poll)]
   await act(async () => useStore.setState({ workspaceReady: true }))
   expect(asked()).toEqual([1, [false]])

@@ -69,14 +69,10 @@ export class FakeAdapter implements AgentAdapter {
   tool: ToolName = 'claude'
   descriptor: AgentAdapter['descriptor'] = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: ['image'], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
+    verbosities: [], exclusiveWriter: false,
   }
-  launchFingerprint = 'v1'
   contextAtRequest = false
   compactCommand: AgentAdapter['compactCommand']
-  launchSettingsFingerprint(settings: import('../adapters/contract.js').LaunchSettings) {
-    return `${this.launchFingerprint}:${settings.cwd}:${settings.projectTrusted ? 'trusted' : 'untrusted'}`
-  }
   last: FakeHandle | null = null
   lastCentraluTools: SessionToolCalls | undefined
   private handles = new Map<string, FakeHandle>()

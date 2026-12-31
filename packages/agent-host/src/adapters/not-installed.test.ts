@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NO_GIT } from './codex/no-git.test-helpers.js'
 import { temporaryFolder } from './frames/replay.test-helpers.js'
 import { createAdapters } from './registry.js'
 
@@ -12,7 +11,7 @@ afterEach(() => {
 describe('an agent that is not installed (#3397)', () => {
   it('says so by its name with the command that installs it, the same for each', async () => {
     for (const name of ['PATH', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA']) vi.stubEnv(name, home.path)
-    for (const adapter of createAdapters({ git: NO_GIT }).values()) {
+    for (const adapter of createAdapters().values()) {
       const { descriptor } = adapter
       expect(await adapter.detect()).toEqual({
         tool: descriptor.name,

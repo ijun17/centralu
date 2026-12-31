@@ -71,7 +71,7 @@ export const ToolStatus = KnownTool.extend({
   installed: z.boolean(),
   loggedIn: z.boolean(),
   detail: z.string(),
-  setup: ToolSetup.optional(),
+  setup: ToolSetup,
 })
 export type ToolStatus = z.infer<typeof ToolStatus>
 
@@ -97,24 +97,9 @@ export const AgentModels = z.record(
 export type AgentModels = z.infer<typeof AgentModels>
 
 export const AdapterCapabilities = z.object({
-  approvals: z.boolean(),
-  contextUsage: z.enum(['exact', 'estimate', 'none']),
-  resume: z.boolean(),
-  autoTitle: z.boolean(),
-  attachments: z.array(z.enum(['image', 'file'])).default([]),
   verbosities: z.array(z.string()).default([]),
   exclusiveWriter: z.boolean().default(false),
-  backgroundTasks: z.boolean().default(false),
-  midTurnInput: z.boolean().optional(),
-  gatesSteps: z.boolean().optional(),
-  toolDeferral: z.boolean().optional(),
   instructionChannel: z.enum(['server', 'developer']).optional(),
-  processModel: z.enum(['per-session', 'shared-server']).optional(),
-  builtInSubagents: z.boolean().optional(),
-  subagentTool: z.string().optional(),
-  peerMessaging: z.boolean().optional(),
-  sleep: z.boolean().optional(),
-  roleText: z.boolean().optional(),
 })
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
 

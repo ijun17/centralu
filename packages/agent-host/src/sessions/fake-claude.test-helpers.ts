@@ -8,6 +8,7 @@ export class Handle implements SessionHandle {
     readonly sessionId: string,
     readonly opts: CreateSessionOpts,
     private emit: EventSink,
+    readonly stopping: () => boolean,
   ) {
     this.externalId = opts.resumeExternalId ?? `ext-${sessionId}`
   }
@@ -28,19 +29,15 @@ export class Handle implements SessionHandle {
 
 export class Adapter implements AgentAdapter {
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
-  readonly capabilities: AdapterCapabilities
+  readonly capabilities: AdapterCapabilities = { verbosities: [], exclusiveWriter: false }
   handles = new Map<string, Handle>()
+  turnsStopping = false
   readonly tool: ToolName = 'claude'
-  constructor(backgroundTasks = false) {
-    this.capabilities = {
-      approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks,
-    }
-  }
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
-    const h = new Handle(opts.sessionId, opts, emit)
+    const h = new Handle(opts.sessionId, opts, emit, () => this.turnsStopping)
     this.handles.set(opts.sessionId, h)
     return h
   }

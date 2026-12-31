@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { NO_GIT } from './no-git.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
@@ -50,7 +49,7 @@ afterEach(() => spy.mockRestore())
 
 async function session() {
   const events: NormalizedEvent[] = []
-  await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
+  await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
   const play = (ns: { method: string; params?: unknown }[]) => ns.forEach((n) => state.handlers!.onNotification(n))
   return { events, play }
 }

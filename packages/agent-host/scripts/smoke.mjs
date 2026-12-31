@@ -22,9 +22,6 @@ try {
   const project = await rpc('projects.add', { path: cwd })
   log('project registered:', project.name)
 
-  const caps = await rpc('agents.capabilities', { tool: 'claude' })
-  if (!caps.approvals) fail('capabilities.approvals is false')
-
   const session = await rpc('agents.createSession', {
     projectId: project.id, cwd, tool: 'claude', model: 'haiku',
   })

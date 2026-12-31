@@ -339,6 +339,21 @@ describe('project trust changes restart live sessions (#663)', () => {
       expect(adapter.handleOf(id)).toBe(old)
     })
 
+    it('restarts with that one’s settings once trust is given there again, as it started without trust', async () => {
+      const { id } = await appSession()
+      const old = adapter.handleOf(id)!
+      expect(adapter.lastOpts?.projectTrusted).toBe(false)
+      const project = await addProject()
+      move(id, project.id)
+      expect(old.disposed).toBe(false)
+
+      await mgr.projects.registry.setProjectTrusted(project.id, true)
+
+      expect(old.disposed).toBe(true)
+      expect(adapter.handleOf(id)).not.toBe(old)
+      expect(adapter.lastOpts?.projectTrusted).toBe(true)
+    })
+
     it('is stopped there at the end of the turn it is in', async () => {
       const { id } = await appSession()
       const old = adapter.handleOf(id)!

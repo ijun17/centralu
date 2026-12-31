@@ -12,7 +12,6 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 const state = vi.hoisted(() => ({
@@ -73,7 +72,7 @@ beforeEach(async () => {
   mkdirSync(dataRoot)
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
-  const codex: AgentAdapter = new CodexAdapter({ git: NO_GIT })
+  const codex: AgentAdapter = new CodexAdapter()
   codex.listExternalSessions = undefined
   codex.readExternalHistory = undefined
   codex.detect = async () => ({ tool: 'codex', installed: true, loggedIn: true, detail: 'test' })

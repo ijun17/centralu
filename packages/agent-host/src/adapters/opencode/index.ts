@@ -22,9 +22,6 @@ import { updateItself } from '../self-update.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'server',
-  backgroundTasks: true,
-  midTurnInput: true,
-  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -67,7 +64,6 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
       turnInLog: openCodeTurn,
       ownTurnStop: 'centralu-stop',
       joinBy: OPENCODE_JOIN,
-      supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),
     },
     listModels: () => offered.list(),

@@ -191,7 +191,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const sleeper = new SessionSleeper({
     sessions: table,
     processes,
-    canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
     readAfterMinutes: () => sleepAfterOf(modules().preferences.store.uiPreferences()),
     overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
   })

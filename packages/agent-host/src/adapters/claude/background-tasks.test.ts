@@ -183,10 +183,6 @@ describe('through the adapter (#290)', () => {
     return { handle, events }
   }
 
-  it('declares that it reports background work', () => {
-    expect(new ClaudeAdapter(CLAUDE_CLI).capabilities.backgroundTasks).toBe(true)
-  })
-
   it('stopping one task asks the CLI to stop that task, and its ending arrives as the stream says', async () => {
     const { handle, events } = await session([...launched, ...interrupted, ...shellStopped])
     await handle.stopBackgroundTask?.('bzztskv5d')

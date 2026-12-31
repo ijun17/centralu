@@ -95,7 +95,7 @@ class EchoAdapter implements AgentAdapter {
   readonly sinks = new Map<string, EventSink>()
   readonly tool: ToolName = 'claude'
   readonly descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' }
-  readonly capabilities = { approvals: true, contextUsage: 'exact' as const, resume: true, autoTitle: true, attachments: ['image' as const], verbosities: [], exclusiveWriter: false, backgroundTasks: false }
+  readonly capabilities = { verbosities: [], exclusiveWriter: false }
   async detect() { return { tool: this.tool, installed: true, loggedIn: true, detail: 'echo' } }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     this.sinks.set(opts.sessionId, emit)
@@ -727,7 +727,7 @@ describe.each([
   })
 
   it('exposes capabilities and detect', async () => {
-    expect((await h.platform.agents.capabilities({ tool: 'claude' })).approvals).toBe(true)
+    expect((await h.platform.agents.capabilities({ tool: 'claude' })).verbosities).toEqual([])
     const detected = await h.platform.agents.detect()
     expect(detected.length).toBeGreaterThan(0)
     expect((await h.platform.agents.known()).map((t) => [t.name, t.label])).toEqual(detected.map((t) => [t.name, t.label]))
