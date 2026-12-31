@@ -211,6 +211,15 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
       expect(gh().dispatched).toHaveLength(1)
       expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
     })
+
+    it("ends the pause with the batch's own step, so the next outage starts from one minute again", async () => {
+      runtime(ready({ dispatchError: 'HTTP 500: Internal Server Error', on: {} }), { ...TIERS, PROJECT_BOARD_QUEUE_STEP_MS: '61000' })
+      await queueBoth()
+      await until((x) => x.pause?.ms > 60_000, 'the second pause')
+      patchGh((st) => delete st.dispatchError)
+      await until(() => batchesOnDisk()[0]?.state === 'ci', 'the batch to be built')
+      expect(queueOnDisk().pause).toBeNull()
+    })
   })
 
   it('makes no batch again with one that conflicts, when too few are left to batch', async () => {

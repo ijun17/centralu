@@ -28,7 +28,6 @@ import {
   deleteBranch,
   FATAL,
   GitHubError,
-  countsTowardLimit,
   isOutage,
   ownFailure,
   mergeInto,
@@ -42,8 +41,8 @@ import {
   rerunRun,
   setPrBase,
 } from './github.mjs'
-import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, ERROR_LIMIT, findItem, longSubject, noticeKey, OUTAGE_LIMIT, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
-import { afterMerge, batchable, failingLine, land, latestRuns, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
+import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, findItem, longSubject, noticeKey, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
+import { afterMerge, batchable, failingLine, land, latestRuns, noteFailure, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { standIn } from './stand-in.mjs'
@@ -86,37 +85,25 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
   try {
     r = b.state === 'building' ? await build(b, ctx) : b.state === 'ci' ? await runCi(b, ctx) : await landNext(b, ctx)
   } catch (e) {
-    const fatal = isOutage(e)
-    const message = e instanceof GitHubError ? e.message : `Unexpected error: ${e?.message ?? e}`
-    if (!(e instanceof GitHubError)) console.error('[project-board] merge queue batch:', e)
     let ended = false
     let made = false
-    updateQueue(dir, (fresh) => {
-      if (fatal) {
-        const ms = Math.min(15 * 60_000, Math.max(60_000, (fresh.pause?.ms ?? 0) * 2))
-        fresh.pause = { since: fresh.pause?.since ?? at, until: new Date(now + ms).toISOString(), ms, kind: FATAL.has(e.kind) ? e.kind : 'outage', reason: message }
-      }
-      const fb = fresh.batches.find((x) => x.id === b.id)
-      if (!fb || !BATCH_ACTIVE.has(fb.state)) return
-      Object.assign(fb, { lastError: message, nextAt: new Date(now + pollMs('error')).toISOString() })
-      if (fatal) {
-        if (!countsTowardLimit(e)) return
-        fb.outages = (fb.outages ?? 0) + 1
-        if (fb.outages < OUTAGE_LIMIT) return
-        fb.errors = fb.outages
-      } else {
-        fb.errors = (fb.errors ?? 0) + 1
-        if (fb.errors < ERROR_LIMIT) return
-      }
-      batchEvent(fresh, fb, `Batch ${fb.branch} could not be read or acted on ${fb.errors} times in a row (${message}); its pull requests go back to their own CI.`, at)
-      made = fb.branchMade === true
-      endBatch(fresh, fb, 'error', { at, why: `batch ${fb.branch} could not be read or acted on ${fb.errors} times in a row (${message}).` })
-      ended = true
+    const failed = noteFailure(dir, e, {
+      now,
+      what: 'merge queue batch',
+      find: (fresh) => fresh.batches.find((x) => x.id === b.id && BATCH_ACTIVE.has(x.state)),
+      atLimit: (fresh, fb, message) => {
+        const why = `could not be read or acted on ${fb.errors} times in a row (${message})`
+        batchEvent(fresh, fb, `Batch ${fb.branch} ${why}; its pull requests go back to their own CI.`, at)
+        made = fb.branchMade === true
+        endBatch(fresh, fb, 'error', { at, why: `batch ${fb.branch} ${why}.` })
+        ended = true
+      },
     })
     if (ended && made && renew()) await deleteBranch(b.repo, b.branch).catch(() => null)
-    return { did: 'error', batch: b.id, error: message, fatal }
+    return { did: 'error', batch: b.id, ...failed }
   }
   if (r?.yielded) return { did: 'busy' }
+  if (q.pause) updateQueue(dir, (fresh) => void (fresh.pause = null))
   return { did: 'batch', batch: b.id, state: r?.state ?? b.state }
 }
 
