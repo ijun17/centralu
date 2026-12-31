@@ -320,13 +320,6 @@ describe('the first screen (#3188)', () => {
       expect(useStore.getState()).toMatchObject({ platform: next, workspaceReady: true, firstReadFailed: null })
     })
   })
-
-  it('asks the tools themselves on a host that does not know the shorter question', async () => {
-    const { mock } = await withProject()
-    vi.spyOn(mock.agents, 'known').mockRejectedValue(new Error('Unknown method: agents.known'))
-    await useStore.getState().attach(mock)
-    expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
-  })
 })
 
 describe('handling resync_required (U3)', () => {

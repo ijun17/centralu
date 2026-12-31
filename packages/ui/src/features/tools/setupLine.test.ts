@@ -9,6 +9,7 @@ const status = (name: string, installed: boolean, loggedIn: boolean, setup?: Too
   mark: name.slice(0, 1).toUpperCase(),
   install: 'npm i -g x',
   login: `${name} login`,
+  deletesConversation: true,
   installed,
   loggedIn,
   detail: '',

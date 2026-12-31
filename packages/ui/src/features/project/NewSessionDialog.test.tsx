@@ -42,7 +42,7 @@ describe('a new session in a worktree while the git state is not read yet (#3188
 describe('a new session in a project where nobody picked an agent (#3388)', () => {
   it('marks none, lists no past conversations and holds Start until one is picked', () => {
     resetStore()
-    useStore.setState({ tools: [{ name: 'claude', label: 'Claude Code', mark: 'C', install: '', login: '' }, { name: 'codex', label: 'Codex', mark: 'X', install: '', login: '' }] })
+    useStore.setState({ tools: [{ name: 'claude', label: 'Claude Code', mark: 'C', install: '', login: '', deletesConversation: true }, { name: 'codex', label: 'Codex', mark: 'X', install: '', login: '', deletesConversation: true }] })
     const git = { branch: 'main', changedFiles: 0, isRepo: true }
     const none = draw({ git, defaultTool: null })
     expect(none).toContain('data-testid="tool-option-codex"')

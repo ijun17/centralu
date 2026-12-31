@@ -48,10 +48,7 @@ export type ProjectApps = Pick<HostMiniapps, 'findApp'>
 const manifestText = (text: string, max = 2000): string => plainQuoted(text, max).slice(1, -1)
 
 function canLines(a: MiniappInfo, indent: string): string[] {
-  if (!a.uses) {
-    if (a.status === 'invalid') return [`${indent}What it can do is not known: its manifest could not be read (${manifestText(a.error ?? 'invalid', 300)}).`]
-    if (a.machine) return [`${indent}What it can do is not known: its machine did not say (it runs an older Centralu).`]
-  }
+  if (!a.uses && a.status === 'invalid') return [`${indent}What it can do is not known: its manifest could not be read (${manifestText(a.error ?? 'invalid', 300)}).`]
   return appCanLines(a.uses ? usesLines(a.uses) : []).map((l) => `${indent}${manifestText(l)}`)
 }
 
