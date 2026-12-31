@@ -1368,20 +1368,18 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     expect(guardOnDisk().pendingShas).toEqual([sha])
   })
 
-  it('says in merge_queue whether this instance guards, why, and how to change it, and refreshes a reason that stopped applying', async () => {
+  it('says in merge_queue whether this instance guards and why, and refreshes a reason that stopped applying', async () => {
     const { repo, sha } = oneCommit()
     seedOld(sha)
     guardRuntime(repo, redRun(repo, sha))
-    const first = await call('merge_queue')
+    const first = await call('merge_queue', { all: true })
     await until(() => !!guardOnDisk().passive, 'the passive mark')
     expect(first.data.guard).toMatchObject({ state: 'passive', why: expect.stringContaining('landed nothing lately') })
     expect(first.text).toContain('Main guard: passive (it holds no queued work and landed nothing lately).')
-    expect(first.text).toContain('two instances that both landed lately both guard')
-    expect(first.text).toContain('"drive": false')
     mkdirSync(dataDirOnDisk(), { recursive: true })
     writeFileSync(join(dataDirOnDisk(), 'queue-driver.json'), JSON.stringify({ drive: false }))
     await until(() => String(guardOnDisk().passive?.why).includes('queue-driver.json'), 'the reason refreshed')
-    const told = await call('merge_queue')
+    const told = await call('merge_queue', { all: true })
     expect(told.data.guard).toMatchObject({ state: 'passive', drive: false })
   })
 

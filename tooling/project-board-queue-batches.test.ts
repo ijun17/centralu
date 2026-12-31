@@ -134,7 +134,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${A}`, `merge-into ${B}`, 'delete queue/batch-1'])
     expect(batchesOnDisk()).toHaveLength(1)
     expect(batchesOnDisk()[0].why).toContain("does not have 'workflow_dispatch' trigger")
-    const q = await call('merge_queue')
+    const q = await call('merge_queue', { all: true })
     expect(q.data.queue.map((i: any) => [i.pr, i.state, i.batch])).toEqual([
       [77, 'ci', null],
       [78, 'ci', null],

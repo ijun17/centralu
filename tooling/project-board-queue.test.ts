@@ -1747,6 +1747,20 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(listed.text).toContain('#77 feat(apps): change 77 — needs attention: conflict')
   })
 
+  it('answers in short by default (what runs, one line each, what finished as a count), and everything with all', async () => {
+    const at = new Date().toISOString()
+    const item = (pr: number, extra: object) => ({ repo: R, pr, lowers: [], owner: 'tester', title: `change ${pr}`, queuedAt: at, updatedAt: at, nextAt: at, reruns: {}, ...extra })
+    seedQueue([item(77, { state: 'attention', reason: { kind: 'dirty', text: 'It conflicts.' } }), item(78, { state: 'ci', head: SHA }), item(79, { state: 'merged', commit: SHA2 })])
+    runtime(ghState(), IDLE_SERVER)
+    const short = await call('merge_queue')
+    expect(short.data.summary).toMatch(/^Merge queue: 1 need attention, 1 in CI, 1 merged\./)
+    expect(short.data.items).toEqual(['#77 change 77 — needs attention: dirty — It conflicts.', '#78 change 78 — CI at c0ffee0'])
+    for (const k of ['queue', 'batches', 'events', 'counts', 'seq']) expect(short.data, k).not.toHaveProperty(k)
+    const all = await call('merge_queue', { all: true })
+    expect(all.data.queue.map((i: any) => i.pr)).toEqual([77, 78, 79])
+    expect(all.data.items).toHaveLength(3)
+  })
+
   it('keeps the first owner when the PR is queued again without one, so its watch command still hears about it', async () => {
     runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' }) } }))
     const first = await call('queue_merge', { pr: 77, owner: 'tester' })
@@ -1773,7 +1787,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
       [78, 'integrator'],
       [79, null],
     ])
-    const listed = (await call('merge_queue')).data.queue.map((i: any) => [i.pr, i.author]).sort((x: any, y: any) => x[0] - y[0])
+    const listed = (await call('merge_queue', { all: true })).data.queue.map((i: any) => [i.pr, i.author]).sort((x: any, y: any) => x[0] - y[0])
     expect(listed).toEqual([
       [77, 'writer'],
       [78, 'integrator'],
@@ -2128,7 +2142,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     await until((x) => stateOf(x) === 'waiting', 'it to wait')
     await morePolls(3)
     expect(writes().filter((w) => w[0] === 'merge')).toEqual([])
-    expect(stateOf((await call('merge_queue')).data)).toBe('waiting')
+    expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('waiting')
   })
 
   it('keeps the queue in the data folder across a restart of the app, and carries on', async () => {

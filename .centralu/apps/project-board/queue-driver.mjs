@@ -140,13 +140,11 @@ export function guardDrives(q, now, role = null) {
 
 export const GUARD_PENDING_MS = Number(process.env.PROJECT_BOARD_QUEUE_GUARD_PENDING_MS) || 24 * 3600_000
 
-const GUARD_LIMIT = `An instance guards main only for queued work, a hunt, a rerun it asked for or a landing in the last 3 hours (or while main's full run for a landing is going, up to a day); two instances that both landed lately both guard. ${DRIVER_FILE} in the app's data folder sets it by hand: {"drive": true} always guards (also for a merge made by hand), {"drive": false} never.`
-
 export function guardStatus(dir, now = clock()) {
   if (!QUEUE.guard) return null
   const role = driverRole(dir)
   const { drives, why } = guardDrives(readQueue(dir), now, role)
-  return { state: drives ? 'driving' : 'passive', why, role, text: `Main guard: ${drives ? 'driving' : 'passive'} (${why}). ${GUARD_LIMIT}` }
+  return { state: drives ? 'driving' : 'passive', why, role, text: `Main guard: ${drives ? 'driving' : 'passive'} (${why}).` }
 }
 
 export const WORKING = new Set(['waiting', 'ci'])

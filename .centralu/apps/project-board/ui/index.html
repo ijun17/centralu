@@ -1427,7 +1427,7 @@
       async function loadQueue() {
         let r
         try {
-          r = await app.callServerTool({ name: 'merge_queue', arguments: {} })
+          r = await app.callServerTool({ name: 'merge_queue', arguments: { all: true } })
         } catch {
           r = null
         }

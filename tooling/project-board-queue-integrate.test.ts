@@ -461,7 +461,7 @@ describe('the queue judges an integrated change again on each new head and befor
       s.noPrePr = '*'
     })
     await until((x) => stateOf(x, 600) === 'attention', 'attention')
-    const item = (await call('merge_queue')).data.queue.find((i: any) => i.pr === 600)
+    const item = (await call('merge_queue', { all: true })).data.queue.find((i: any) => i.pr === 600)
     expect(item.reason.kind).toBe('tier')
     expect(item.reason.text).toContain(`#600 was handed over with integrate as an auto-tier change, but at ${code.slice(0, 7)} its tier is now light, from packages/ui/src/x.ts (no rule names it).`)
     expect(item.reason.text).toContain('queue it with queue_merge')
@@ -504,7 +504,7 @@ describe('the queue judges an integrated change again on each new head and befor
       if (gh().prs['600'].headRefOid !== more) patchGh((s) => (s.prs['600'].headRefOid = more))
       return /the integrator could not judge #600/.test(itemsOnDisk()[0]?.lastError ?? '')
     }, 'a poll that could not judge it')
-    expect(stateOf((await call('merge_queue')).data, 600)).not.toBe('attention')
+    expect(stateOf((await call('merge_queue', { all: true })).data, 600)).not.toBe('attention')
     expect(tierNotices()).toEqual([])
     renameSync(`${repo.origin}.away`, repo.origin)
     await until((x) => {
@@ -526,7 +526,7 @@ describe('the queue judges an integrated change again on each new head and befor
       passes(s, head)
     })
     await until((x) => stateOf(x, 600) === 'attention', 'attention')
-    const item = (await call('merge_queue')).data.queue.find((i: any) => i.pr === 600)
+    const item = (await call('merge_queue', { all: true })).data.queue.find((i: any) => i.pr === 600)
     expect(item.reason.kind).toBe('tier')
     expect(item.reason.text).toContain('#600 was handed over with integrate, but it is labelled tier:deep')
     await morePolls(2)

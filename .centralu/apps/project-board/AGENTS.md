@@ -224,7 +224,9 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   count start over, a merge GitHub refused is tried again, reruns spent on its head stay spent, and
   without a new `owner` it stays the first session's, whose watch command listens for that owner (and
   without a new `author`, the first author's).
-- **`merge_queue`** (`all?`; read-only, agents and the screen) and **`unqueue`** (`pr`; changes nothing
+- **`merge_queue`** (`all?`; read-only, agents and the screen) answers in short: the summary (what finished in the last day only as a
+  count), the running batch, one line per active item, the guard and the board's code. `all: true` adds what finished in the last day and every field
+  (`queue`, `batches`, `events`, `counts`, `seq`): what the screen reads. And **`unqueue`** (`pr`; changes nothing
   on GitHub but the board's Status of the issues it closes, "Statuses follow the work" above).
 - **A draft the queuing session opened** (#1509 item 4): a pull request found a draft that `open_pr` opened
   **as a draft** for the same session that queued it (`opened-prs.json`: the notice address on both, and
@@ -863,8 +865,8 @@ looked into).
   local to the items an instance holds. A person's word overrides both ways: `queue-driver.json` in the app's data folder,
   `{ "drive": true }` to guard always, also with nothing landed here (the maintainer's instance: a merge made by hand, or anything
   else no instance landed, is answered for only by an instance told so) or `{ "drive": false }` to never (an instance that must stay
-  out although it queues). Read at every step, so no restart. `merge_queue` says which it is ("Main guard: driving/passive (why)",
-  with this rule and the known limit, and `guard` in its data). What this does not do: two instances that both land within the same
+  out although it queues). Read at every step, so no restart. `merge_queue` says which it is ("Main guard: driving/passive (why)";
+  with `all`, `guard` in its data). What this does not do: two instances that both land within the same
   3 hours both guard; set `{ "drive": false }` on the one that should not.
 - **The board's own code against main** (#2121, 2026-11-06: two instances ran 252 and 32 commits behind, one with a guard that filed wrong
   reverts, and nothing said so). `merge_queue` says "Board code: N commits behind main (running abc1234), and the board app changed since"

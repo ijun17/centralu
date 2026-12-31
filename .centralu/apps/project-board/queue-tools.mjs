@@ -125,20 +125,19 @@ const COUNTS = [
   ['closed', 'closed'],
 ]
 
-function queueView({ all = false } = {}) {
-  const q = readQueue(dataDir())
+function queueView(q, { all }) {
   const order = ['attention', 'ci', 'waiting', 'merged', 'closed']
   const items = q.items
-    .filter((i) => all || ACTIVE.has(i.state) || clock() - Date.parse(i.updatedAt) < 24 * 3600_000)
+    .filter((i) => ACTIVE.has(i.state) || clock() - Date.parse(i.updatedAt) < 24 * 3600_000)
     .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || (ACTIVE.has(a.state) ? queueOrder(a, b) : String(b.updatedAt).localeCompare(String(a.updatedAt))))
   const counts = Object.fromEntries(COUNTS.map(([s]) => [s, items.filter((i) => i.state === s).length]))
   const parts = COUNTS.filter(([s]) => counts[s]).map(([s, words]) => `${counts[s]} ${words}`)
   const summary = `Merge queue: ${parts.length ? parts.join(', ') : 'empty'}. ${driverLine(q)}`
-  const batches = (q.batches ?? []).filter((b) => all || BATCH_ACTIVE.has(b.state) || clock() - Date.parse(b.updatedAt) < 24 * 3600_000)
+  const batches = (q.batches ?? []).filter((b) => BATCH_ACTIVE.has(b.state) || clock() - Date.parse(b.updatedAt) < 24 * 3600_000)
   const byId = new Map((q.batches ?? []).map((b) => [b.id, b]))
   return {
     summary,
-    lines: [...batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => batchLine(b, queueRef)), ...items.map((i) => itemLine(i, queueRef))],
+    lines: [...batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => batchLine(b, queueRef)), ...items.filter((i) => all || ACTIVE.has(i.state)).map((i) => itemLine(i, queueRef))],
     batches: batches.map((b) => ({
       id: b.id,
       branch: b.branch,
@@ -367,7 +366,8 @@ function unackedView(owner = null) {
 
 async function mergeQueue({ all = false, owner }) {
   if (STEP_ON_READ) await serverDriver?.step()
-  const v = queueView({ all })
+  const q = readQueue(dataDir())
+  const v = queueView(q, { all })
   const who = owner?.trim() || null
   const waiting = unackedView(who)
   const owners = [...new Set(waiting.map((e) => e.owner))]
@@ -376,15 +376,25 @@ async function mergeQueue({ all = false, owner }) {
     : who
       ? [`${plural(waiting.length, 'message')} not acknowledged by ${who}; act on each, then ack({ owner, seqs }) (or upTo: ${waiting.at(-1).seq}):`, ...waiting.map((e) => `#${e.seq} ${e.text}`)]
       : [`${plural(waiting.length, 'message')} not acknowledged, for ${owners.map((o) => `${o} (${waiting.filter((e) => e.owner === o).length})`).join(', ')}; merge_queue({ owner }) lists them.`]
-  const hold = readQueue(dataDir()).runnerHold ?? null
+  const hold = q.runnerHold ?? null
   const holdLines = hold ? [`New batches are held: ${hold.why}${hold.expired ? ' (held longer than the limit, so they are formed anyway)' : ''}, since ${hold.since.slice(11, 16)} UTC.`] : []
   const guard = guardStatus(dataDir())
   const age = await codeAge(config.repository)
-  const driving = readQueue(dataDir()).items.some((i) => WORKING.has(i.state))
+  const driving = q.items.some((i) => WORKING.has(i.state))
   const warning = staleWarning(age, { queue: driving, guard: guard?.state === 'driving' })
   const codeLines = age ? [age.text, ...(warning ? [warning] : [])] : []
-  return linesAnswer(v.summary, [['unacked', '', head], ['items', '', v.lines], ['guard', '', guard ? [guard.text] : []], ['code', '', codeLines], ['hold', '', holdLines]], {
-    ...(age ? { code: { head: age.head, behind: age.behind, appChanged: age.appChanged, moved: age.moved, warning } } : {}), counts: v.counts, queue: v.queue, batches: v.batches, events: v.events, unacked: waiting, pause: v.pause, seq: v.seq, ...(guard ? { guard: { state: guard.state, why: guard.why, drive: guard.role } } : {}), ...(hold ? { runnerHold: hold } : {}) })
+  const full = {
+    ...(age ? { code: { head: age.head, behind: age.behind, appChanged: age.appChanged, moved: age.moved, warning } } : {}),
+    counts: v.counts,
+    queue: v.queue,
+    batches: v.batches,
+    events: v.events,
+    pause: v.pause,
+    seq: v.seq,
+    ...(guard ? { guard: { state: guard.state, why: guard.why, drive: guard.role } } : {}),
+    ...(hold ? { runnerHold: hold } : {}),
+  }
+  return linesAnswer(v.summary, [['unacked', '', head], ['items', '', v.lines], ['guard', '', guard ? [guard.text] : []], ['code', '', codeLines], ['hold', '', holdLines]], { unacked: waiting, ...(all ? full : {}) })
 }
 
 async function ack({ owner, seqs = [], upTo }) {
@@ -407,7 +417,7 @@ async function unqueue({ pr }) {
 }
 
 const QUEUE_DESCRIPTION =
-  'Queue pull requests to merge on their own, instead of a gh loop of gh pr merge and gh run rerun: one PR, or a stack as pr (the top) plus lowers (the PRs under it), which lands as one squash through the top after moving its base to main and closes the lowers with "Landed in #N". The queue runs in this app (it survives sessions and restarts): green and mergeable → squash with --match-head-commit and delete the branch; a cancelled run is rerun once per head (one the queue cancelled for a batch, each time), failed jobs once per head; DIRTY → it merges main into the branch itself and pushes that when only mechanical files (project.json queue.conflicts) conflict, else (a stack top whose lower one merged is restacked, as rebase_stack would) hands the conflict to the author session of the PR, posting it into that session itself when it opened the PR with open_pr; a draft that the queuing session opened with open_pr is marked ready; failing again, any other draft, or anything it cannot fix → it tells the session that queued it. Maintainer only; refuses a head without the pre-pr status that open_pr or pre_pr posts, and stops a head pushed after queueing until pre_pr posts it there; refuses a code change whose Verified has no vitest count at its head ("At <sha>: N files, M tests passed"; the sha of the head or of a commit with the same tree); refuses a Closes section that closes no issue with a keyword and gives no reason (None: <why>), one that closes an open issue with planned items gone nowhere (the rule close_issue holds an issue to; the refusal names the items), and a stack whose top does not close an issue a lower closes; queued, the issues its Closes section closes move to In review on the board, to Done when it lands, and back to their Status before when it leaves the queue unmerged; merges only when every required check of the CI workflow passed and GitHub says CLEAN, never a draft; UNSTABLE waits unless every check that did not pass is a cancelled duplicate or older run of CI on that head, or a run a batch cancelled. Several PRs whose own CI has not started are tested together in one run on a queue/batch-N branch and then land one by one in order, each only while main has the tree the batch had before it (their own waiting runs are cancelled; a red batch is split). With two tiers of CI (project.json ci.fullTier), the own run of a PR is the quick tier, which lands nothing: once it passes, the PR lands through a batch, a batch of one included, or, while its head contains the newest main, from a full run on that head (the full tier the queue starts on its branch itself, gh workflow run build.yml --ref <branch>). What the batch runs depends on project.json ci.landTier: with full, the full tier; with quick (this repository), the fast tier: the checks the files of the batch can affect, as .github/scripts/ci-changes.mjs picks them; the batch line, its events and the messages say which tier it ran, and the main guard (full tier on main after a landing) stays the net for the rest. If main moves while a batch runs (a merge outside the queue), the batch stops before landing and its pull requests are batched again on the new main by themselves, at most 3 times each on a head, without a message. The queue posts its news (landed, needs attention, with what to relay) into the session that queued it, as a message; the answer also gives a watch command, for a Centralu that cannot post it: run in the background, it exits with the message when an item needs you or lands.'
+  'Queue pull requests to merge on their own, instead of a loop of gh pr merge and gh run rerun: one PR, or a stack as pr (its top) plus lowers (the PRs under it), which lands as one squash through the top. The queue runs in this app and survives sessions: it tests what is queued in batches on the newest main, squashes each PR and deletes its branch, reruns only infrastructure failures, and merges main into a conflicting branch itself when only generated files conflict. It lands no draft, no head it did not test on the current main, and no head pushed later without the pre-pr status (pre_pr). It tells this session, as a message, when a PR landed or needs you and what to do, so there is nothing to poll. Maintainer only; a refusal names every reason at once. The issues the PR closes move to In review on the board, and to Done when it lands.'
 
 export const tools = {
   queue_merge: {
@@ -457,9 +467,9 @@ export const tools = {
     config: {
       title: 'The merge queue',
       description:
-        'The merge queue (queue_merge): each item waiting, in CI (alone or in a batch), needing attention (and why: dirty, failed twice and the job, a draft, …) or merged, the batches, who drives it now, how far its own code is behind main (with a warning when it drives on old code), and the latest messages. Instead of gh pr list / gh run list to follow merges.',
+        'The merge queue (queue_merge) in short: the running batch, each item waiting, in CI or needing attention (and why), who drives it, the main guard, and how far its own code is behind main. Instead of gh pr list / gh run list to follow merges.',
       inputSchema: z.object({
-        all: z.boolean().optional().describe('Also items finished more than a day ago'),
+        all: z.boolean().optional().describe('Everything: also what finished in the last day, the batches, the latest messages and every field'),
         owner: z.string().max(80).optional().describe("Yours: list first the messages needing attention to you that you have not acknowledged (ack them with ack)"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
