@@ -159,6 +159,8 @@ async function build(b, ctx) {
     await createBranch(repo, b.branch, main.sha)
   } catch (e) {
     if (!ownFailure(e)) throw e
+    save((fq, fb) => (fb.branchMade = false))
+    if (!(await readBack(() => readCommit(repo, b.branch)))) throw e
     return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go back to the queue.`, { batchless: false, made: false })
   }
   const steps = []

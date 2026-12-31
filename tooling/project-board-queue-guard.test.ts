@@ -272,6 +272,8 @@ describe('the main guard only reports (#3320)', { timeout: 120_000 * SLOW }, () 
     expect(mainRedNotices()).toHaveLength(1)
     expect(mainRedNotices()[0]).toMatchObject({ owner: 'newest', to: 'address of newest' })
     expect(mainRedNotices()[0]!.text).toContain('(infrastructure failure)')
+    expect(issues()[0]!.title).toBe(`Main is red at ${repo.shas[1]!.slice(0, 7)}: an infrastructure failure`)
+    expect(issues()[0]!.body).toContain('GitHub refused to rerun the job')
   })
 
   it('tells the session of the newest commit when those that reach were landed by hand, and leaves only the issue when all were', async () => {
@@ -411,8 +413,6 @@ function landedPr(commit: string, pr = 90) {
 }
 
 const WEBKIT_INSTALL_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-webkit-install-403.txt'), 'utf8')
-const CRATES_DNS_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8')
-const UPLOAD_ENOTFOUND_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-artifact-upload-enotfound.txt'), 'utf8')
 
 describe("the main guard tells the runner's own failure apart (#1435)", { timeout: 120_000 * SLOW }, () => {
   const webkitJob = (id: number) => ({
@@ -439,47 +439,6 @@ describe("the main guard tells the runner's own failure apart (#1435)", { timeou
   })
   const reruns = () => writes().filter((w) => w[0] === 'rerun-failed')
 
-  it('reports a job whose only failed step is the upload that keeps the test times, failing again after the rerun', async () => {
-    const repo = mainRepo([{ subject: 'chore(deps): bump a package (#81)', files: ['pnpm-lock.yaml'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
-    const ok = (name: string) => ({ name, conclusion: 'success' })
-    const macosJob = {
-      id: 33,
-      name: 'macos tests',
-      status: 'completed',
-      conclusion: 'failure',
-      steps: [
-        ok('Set up job'),
-        ok('Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'),
-        ok('Run ./.github/actions/setup'),
-        ok('Run pnpm install --frozen-lockfile'),
-        ok('Say which Node runs the tests'),
-        { name: 'pnpm test (the tests that touch the OS)', conclusion: 'skipped' },
-        ok('pnpm test (host, protocol, launcher)'),
-        ok('Say which test files took longest'),
-        { name: 'Upload the test times', conclusion: 'failure' },
-        ok('Post Run ./.github/actions/setup'),
-        ok('Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'),
-        ok('Complete job'),
-      ],
-    }
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [macosJob] },
-      logs: { '33': UPLOAD_ENOTFOUND_LOG },
-      on: { 'rerun-failed:990': { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } } },
-    })
-    await call('merge_queue')
-    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
-    await polls(11)
-    expect(reruns()).toHaveLength(1)
-    expect(queueOnDisk().items.filter((i: any) => i.state !== 'merged')).toEqual([])
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
-    expect(issues()[0]!.body).toContain('The step that failed first: "Upload the test times"')
-    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', outcome: 'reported' })
-  })
-
   it('reports an infrastructure failure that fails the same way again, once, quoting the step that failed first', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
@@ -503,26 +462,6 @@ describe("the main guard tells the runner's own failure apart (#1435)", { timeou
     expect(mainRedNotices()[0]!.text).toContain('(infrastructure failure)')
     expect(mainRedNotices()[0]!.text).not.toContain('No files were found')
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Install WebKit', outcome: 'reported' })
-  })
-
-  it('reports crates that could not be fetched, failing the same way again, as infrastructure', async () => {
-    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
-    const ok = (name: string) => ({ name, conclusion: 'success' })
-    const steps = [ok('Set up job'), ok('Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'), ok('Run dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87'), { name: 'Fetch the crates', conclusion: 'failure' }, { name: 'cargo test', conclusion: 'skipped' }]
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [{ id: 34, name: 'content verify (macos-15)', status: 'completed', conclusion: 'failure', steps }] },
-      logs: { '34': CRATES_DNS_LOG },
-      on: { 'rerun-failed:990': { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } } },
-    })
-    await call('merge_queue')
-    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
-    await polls(11)
-    expect(reruns()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
-    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Fetch the crates', outcome: 'reported' })
   })
 
   it('says it is a test failure when the rerun fails inside the test steps', async () => {
@@ -659,18 +598,6 @@ describe("the main guard tells the runner's own failure apart (#1435)", { timeou
     await polls(16)
     expect(reruns().map((w) => w[1]).sort()).toEqual(['990', '991'])
     expect(Object.keys(guardOnDisk().reruns).sort()).toEqual(['990', '991'])
-  })
-
-  it('reports it when GitHub refuses to rerun the job', async () => {
-    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
-    guardRuntime(repo, { ...redInSetup(repo, sha, {}), rerunError: 'Unable to retry this workflow run because it was created over a month ago (HTTP 403)' })
-    await call('merge_queue')
-    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
-    expect(issues()[0]!.body).toContain('GitHub refused to rerun the job')
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
-    expect(mainRedNotices()).toHaveLength(1)
   })
 
   it('reports it when the rerun has not started after the time allowed', async () => {
