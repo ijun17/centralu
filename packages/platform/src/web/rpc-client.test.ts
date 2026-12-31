@@ -480,7 +480,7 @@ describe('RpcClient — what the window says it shows (#1405)', () => {
     const ws = FakeWebSocket.last
     ws.open()
     const hello = JSON.parse(ws.sent[0]!) as { kind: string; shows?: string[] }
-    expect(hello).toMatchObject({ kind: 'hello', shows: expect.arrayContaining(['host_requests']) })
+    expect(hello).toMatchObject({ kind: 'hello', shows: ['host_requests', 'miniapp_names'] })
   })
 })
 
@@ -954,44 +954,6 @@ describe('RpcClient — received events go out once per frame (#2792)', () => {
     expect(log).toEqual([])
     next()
     expect(log).toEqual(['e1'])
-    rpc.close()
-  })
-})
-
-describe('RpcClient — the mini app names beside the app names (#2868)', () => {
-  const calls = (ws: FakeWebSocket) => ws.sent.map((s) => JSON.parse(s) as { kind: string; method?: string }).filter((f) => f.kind === 'rpc').map((f) => f.method)
-
-  it('calls a host by the names it knows, also for calls that waited while an older host took its place', async () => {
-    const rpc = makeClient()
-    rpc.connect()
-    const newer = FakeWebSocket.last
-    newer.ready({ miniappNames: true })
-    void rpc.call('miniapps.list', {}).catch(() => {})
-    void rpc.call('sessions.list', {}).catch(() => {})
-    expect(calls(newer)).toEqual(['miniapps.list', 'sessions.list'])
-
-    newer.drop()
-    const waited = rpc.call('miniapps.runs', { appId: 'notes', projectId: null })
-    await vi.advanceTimersByTimeAsync(1000)
-    const older = FakeWebSocket.last
-    older.ready()
-    expect(calls(older)).toEqual(['miniapps.runs'])
-    older.receive({ kind: 'res', id: lastRpcId(older), ok: true, result: { runs: [] } })
-    await expect(waited).resolves.toMatchObject({ runs: [] })
-    rpc.close()
-  })
-
-  it('hands on one event for either name, and says in its hello that it knows the new ones', () => {
-    const rpc = makeClient()
-    const seen: unknown[] = []
-    rpc.onEvent((e) => seen.push(e))
-    rpc.connect()
-    const ws = FakeWebSocket.last
-    ws.ready({ miniappNames: true })
-    expect(JSON.parse(ws.sent[0]!)).toMatchObject({ shows: ['host_requests', 'miniapp_names'] })
-    ws.receive({ kind: 'event', seq: 1, event: { type: 'miniapps_changed' } })
-    ws.receive({ kind: 'event', seq: 2, event: { type: 'miniapps_changed' } })
-    expect(seen).toEqual([{ type: 'miniapps_changed' }, { type: 'miniapps_changed' }])
     rpc.close()
   })
 })

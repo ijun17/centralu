@@ -89,6 +89,7 @@ export const appsResults = {
     ),
   }),
   'miniapps.setOff': z.object({ ok: z.literal(true) }),
+  'miniapps.setUsedIn': z.object({ ok: z.literal(true) }),
   'miniapps.setSecret': z.object({ ok: z.literal(true) }),
   'miniapps.versions': AppVersions,
   'miniapps.restoreVersion': MiniappInfo,

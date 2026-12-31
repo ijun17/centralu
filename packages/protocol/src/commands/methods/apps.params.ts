@@ -67,6 +67,7 @@ export const appsParams = {
   'miniapps.usage': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   'miniapps.check': z.object({ appId: AppId, projectId: ProjectId.nullable() }),
   'miniapps.setOff': z.object({ appId: AppId, projectId: ProjectId, off: z.boolean() }),
+  'miniapps.setUsedIn': z.object({ miniappId: AppId, projectId: ProjectId, projects: z.array(ProjectId) }),
   'miniapps.setSecret': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),

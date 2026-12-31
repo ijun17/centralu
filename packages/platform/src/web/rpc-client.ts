@@ -4,7 +4,6 @@ import {
   callBudgetMs,
   SHOWS_MINIAPP_NAMES,
   SHOWS_HOST_REQUESTS,
-  miniappMethodName,
   errorMessage,
   isRecord,
   parseRpcResult,
@@ -65,7 +64,6 @@ export class RpcClient {
   private readonly cursor = new EventCursor()
   private greeted = false
   private ready = false
-  private miniappNames = false
   private takes: readonly SecretFlag[] = []
   private attempt = 0
   private closed = false
@@ -199,7 +197,6 @@ export class RpcClient {
       const greeted = this.greeted
       this.greeted = true
       this.ready = true
-      this.miniappNames = frame.miniappNames === true
       this.takes = secretFlags(frame)
       this.attempt = 0
       const c = this.cursor.greet(frame)
@@ -278,7 +275,7 @@ export class RpcClient {
   }
 
   private callFrame(id: string, method: RpcMethodName, params: string): string {
-    return `{"kind":"rpc","id":"${id}","method":"${this.miniappNames ? miniappMethodName(method) : method}","params":${params}}`
+    return `{"kind":"rpc","id":"${id}","method":"${method}","params":${params}}`
   }
 
   private failInFlight(reason: string): void {

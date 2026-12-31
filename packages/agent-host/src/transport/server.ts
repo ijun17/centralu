@@ -13,9 +13,7 @@ import {
   type NormalizedEvent,
   type ProtocolError,
   parseClientFrame,
-  SHOWS_MINIAPP_NAMES,
   SHOWS_HOST_REQUESTS,
-  handledMethodName,
   errorMessage,
 } from '@cc/protocol'
 import { EventLog, type LoggedEvent } from './event-log.js'
@@ -151,7 +149,6 @@ export class HostServer {
   private clients = new Set<WebSocket>()
   private showing = new Set<WebSocket>()
   private limitedOnes = new Set<WebSocket>()
-  private miniappNamed = new Set<WebSocket>()
   private programOf = new Map<WebSocket, string>()
   private lastClient = 0
   private handshakeTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>()
@@ -304,7 +301,7 @@ export class HostServer {
 
   broadcast(event: NormalizedEvent): void {
     const entry = this.log.append(event)
-    for (const ws of this.clients) if (this.sees(ws, entry)) this.sendTo(ws, this.frameFor(ws, entry))
+    for (const ws of this.clients) if (this.sees(ws, entry)) this.sendTo(ws, entry.frame)
   }
 
   private sees(ws: WebSocket, event: LoggedEvent): boolean {
@@ -313,11 +310,7 @@ export class HostServer {
 
   tellHubs(event: NormalizedEvent): void {
     const entry = this.log.append(event)
-    for (const ws of this.hubLinks) this.sendTo(ws, this.frameFor(ws, entry))
-  }
-
-  private frameFor(ws: WebSocket, entry: LoggedEvent): string {
-    return this.miniappNamed.has(ws) ? entry.miniappNamed : entry.frame
+    for (const ws of this.hubLinks) this.sendTo(ws, entry.frame)
   }
 
   get clientCount(): number {
@@ -540,7 +533,6 @@ export class HostServer {
           this.opts.onShowing?.(this.showing.size)
         }
         if (limited) this.limitedOnes.add(ws)
-        if (frame.data.shows?.includes(SHOWS_MINIAPP_NAMES)) this.miniappNamed.add(ws)
         this.greet(ws, frame.data.afterSeq ?? 0, frame.data.streamEpoch, limited)
         if (program) {
           this.programOf.set(ws, program.id)
@@ -559,8 +551,7 @@ export class HostServer {
         return
       }
 
-      const { params, id } = frame.data
-      const method = handledMethodName(frame.data.method)
+      const { method, params, id } = frame.data
       if (method === CANCEL_CALL_METHOD) {
         const target = isObj(params) && typeof params.id === 'string' ? params.id : null
         if (target !== null) this.incoming.get(ws)?.get(target)?.abort()
@@ -636,7 +627,6 @@ export class HostServer {
       this.hubLinks.delete(ws)
       if (this.showing.delete(ws)) this.opts.onShowing?.(this.showing.size)
       this.limitedOnes.delete(ws)
-      this.miniappNamed.delete(ws)
       if (this.programOf.delete(ws)) this.opts.onProgramsConnected?.()
       leaving.abort()
       if (this.byClient.get(client) === ws) this.byClient.delete(client)
@@ -734,7 +724,7 @@ export class HostServer {
   private greet(ws: WebSocket, afterSeq: number, streamEpoch: string | undefined, limited: boolean): void {
     const window = this.log.since(afterSeq, streamEpoch)
     const hub = this.hubLinks.has(ws)
-    const frames = window.events.filter((e) => (hub || e.type !== 'host_credential_used') && this.sees(ws, e)).map((e) => this.frameFor(ws, e))
+    const frames = window.events.filter((e) => (hub || e.type !== 'host_credential_used') && this.sees(ws, e)).map((e) => e.frame)
     let bytes = ws.bufferedAmount + wireBytes(this.helloOk(window.resyncRequired, limited))
     for (const f of frames) bytes += wireBytes(f)
     if (bytes > this.limits.replayBudgetBytes) {

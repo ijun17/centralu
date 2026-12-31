@@ -1,5 +1,4 @@
 import type { z } from 'zod'
-import { miniappMethods } from './commands/methods/miniapps.js'
 import { appMethods } from './commands/methods/apps.js'
 import { hostMethods } from './commands/methods/host.js'
 import { mailMethods } from './commands/methods/mail.js'
@@ -20,7 +19,6 @@ export const RpcMethods = {
   ...assistantMethods,
   ...projectMethods,
   ...terminalMethods,
-  ...miniappMethods,
   ...appMethods,
   ...hostMethods,
   ...mailMethods,

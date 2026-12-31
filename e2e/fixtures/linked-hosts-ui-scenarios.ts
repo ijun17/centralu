@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { handledMethodName } from '../../packages/protocol/src/miniapp-names.js'
 import { Relay } from './real-host.js'
 import { LINKED_RELAY_PORT, MACHINE, restartRemote, startLinkedHost, startPair, type LinkedPair } from './linked-hosts.js'
 import { hubCall } from './linked-hosts-scenarios.js'
@@ -20,7 +19,7 @@ function watchCalls(page: Page): { method: string; params: Record<string, unknow
     ws.on('framesent', (f) => {
       try {
         const frame = JSON.parse(String(f.payload)) as { kind?: string; method?: string; params?: Record<string, unknown> }
-        if (frame.kind === 'rpc' && frame.method) calls.push({ method: handledMethodName(frame.method), params: frame.params ?? {} })
+        if (frame.kind === 'rpc' && frame.method) calls.push({ method: frame.method, params: frame.params ?? {} })
       } catch {}
     }),
   )

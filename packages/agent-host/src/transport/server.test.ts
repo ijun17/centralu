@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import { connect as tcpConnect, type Socket } from 'node:net'
-import { ATTACHMENT_MAX_BASE64, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
+import { ATTACHMENT_MAX_BASE64, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, parseAllowedOrigins, versionMismatchMessage, type HostServerOptions, type RpcHandler } from './server.js'
 import { sameSecret, type HttpGate } from './http.js'
 import { bridgeToken } from './bridge-token.js'
@@ -1403,56 +1403,11 @@ describe('a card and the limited credential', () => {
   })
 })
 
-describe('the mini app names beside the app names (#2868)', () => {
-  const changed: NormalizedEvent = { type: 'miniapp_state_changed', appId: 'notes', projectId: 'p1' }
-  const greeted = async (port: number, hello: object) => {
-    const c = connect(port)
-    await c.open()
-    c.send({ kind: 'hello', token: TOKEN, protocolVersion: PROTOCOL_VERSION, ...hello })
-    await c.wait(() => c.frames.length > 0)
-    return c
-  }
-  const events = (c: ReturnType<typeof connect>) => c.frames.filter((f) => f.kind === 'event').map((f) => f.event)
-
-  it('sends an event once to each window, live and replayed, under the name that window knows', async () => {
-    const { server, port } = await start()
-    const newer = await greeted(port, { shows: [SHOWS_MINIAPP_NAMES] })
-    const older = await greeted(port, {})
-    expect(newer.frames[0]).toMatchObject({ kind: 'hello_ok', miniappNames: true, takesSecrets: true, takesSignInKey: true })
-
-    server.broadcast(changed)
-    server.broadcast(ev('after'))
-    for (const c of [newer, older]) await c.wait(() => events(c).length >= 2)
-    expect(events(newer)).toEqual([{ ...changed, type: 'miniapp_state_changed' }, ev('after')])
-    expect(events(older)).toEqual([changed, ev('after')])
-
-    const streamEpoch = server.streamEpoch
-    const newerAgain = await greeted(port, { shows: [SHOWS_MINIAPP_NAMES], afterSeq: 0, streamEpoch })
-    const olderAgain = await greeted(port, { afterSeq: 0, streamEpoch })
-    for (const c of [newerAgain, olderAgain]) await c.wait(() => events(c).length >= 2)
-    expect(events(newerAgain)).toEqual(events(newer))
-    expect(events(olderAgain)).toEqual(events(older))
-    for (const c of [newer, older, newerAgain, olderAgain]) c.ws.close()
-  })
-
-  it('answers a call under both names with the same handler, and refuses both to the limited credential alike', async () => {
-    const called: string[] = []
-    const { port } = await start(async (method) => {
-      called.push(method)
-      return {}
-    })
-    const full = await greeted(port, {})
-    await rpcCall(full, 'a', 'miniapps.remove', {})
-    await rpcCall(full, 'b', 'miniapps.remove', {})
-    expect(called).toEqual(['miniapps.remove', 'miniapps.remove'])
-
-    const limited = await greeted(port, { token: limitedToken(TOKEN) })
-    const [old, renamed] = [await rpcCall(limited, 'c', 'miniapps.remove', {}), await rpcCall(limited, 'd', 'miniapps.remove', {})]
-    expect(old.ok).toBe(false)
-    expect(renamed.error).toEqual(old.error)
-    expect(called).toHaveLength(2)
-    for (const c of [full, limited]) c.ws.close()
-  })
+it('tells a window or hub up to 0.1.0-beta.136 that it takes the mini app names, and every one that it takes secrets (#3017)', async () => {
+  const { port } = await start()
+  const c = await enter(port, TOKEN)
+  expect(c.frames[0]).toMatchObject({ kind: 'hello_ok', miniappNames: true, takesSecrets: true, takesSignInKey: true })
+  c.ws.close()
 })
 
 it('a running call is listed under the name the host gives it', async () => {

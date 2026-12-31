@@ -25,10 +25,10 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `MIN_SUPPORTED_VERSION` on (`git grep <name> <tag>`), and again when the change merges; each must handle the
   unknown-method error. The pull request says what an older peer sees; a retired event moves from the golden fixtures
   to the retired list beside them (`protocol.test.ts`).
-- **The mini app names** (`miniapps.*` methods and the `miniapp` events) stand beside the app names in one table,
-  `packages/protocol/src/miniapp-names.ts`. The host takes both method names and sends each connection one event name: the
-  mini app one when its hello `shows` says it knows it. A window, and a hub on its link to a machine, use the mini app
-  names only on a host whose `hello_ok` has `miniappNames`. Guard: `protocol.test.ts`, `transport/server.test.ts`,
+- **`miniappNames: true` in `hello_ok`, and `miniapp_names` in the `shows` of a window's and a hub's hello,** are sent for
+  builds up to 0.1.0-beta.136. Without the first, such a window or hub calls `apps.*`, which this host does not have;
+  without the second, such a host sends the mini app events under their old names, which this build drops. This build
+  reads neither. Both go once `MIN_SUPPORTED_VERSION` is a later build. Guard: `transport/server.test.ts`,
   `rpc-client.test.ts`, `links/remote-client.test.ts`.
 - **`mail_changed` names a `chain` only when no side of the mail is the person of the host that sends it**: then only the mails of that chain
   have changed, and a window that shows none of them reads nothing again, unless a read failed or is under way. Without the name (an older host, the
