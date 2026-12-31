@@ -5,7 +5,6 @@ import { DAY_MS, hourFloor } from '../kernel/time-constants.js'
 
 const FLUSH_MS = 60_000
 const SAMPLE_MS = 10 * 60_000
-export const TURN_END_GAP_MS = 2 * 60_000
 export const KEEP_DAYS = 90
 const ACCOUNT_MS = 10 * 60_000
 
@@ -19,7 +18,6 @@ export type RequestSource = {
 export class UsageRecorder {
   private readonly buckets = new Map<string, UsageBucket>()
   private readonly accounts = new Map<ToolName, { fingerprint: string; at: number }>()
-  private readonly lastRead = new Map<ToolName, number>()
   private timers: NodeJS.Timeout[] = []
   private lastPrune = 0
 
@@ -116,14 +114,7 @@ export class UsageRecorder {
     }
   }
 
-  turnEnded(tool: ToolName, read: (tool: ToolName) => Promise<unknown>): void {
-    const now = this.now()
-    if (now - (this.lastRead.get(tool) ?? 0) < TURN_END_GAP_MS) return
-    this.lastRead.set(tool, now)
-    void read(tool).catch(() => undefined)
-  }
-
-  start(liveTools: () => ToolName[], read: (tool: ToolName) => Promise<unknown>): void {
+  start(toolsDue: () => ToolName[], read: (tool: ToolName) => Promise<unknown>): void {
     this.prune()
     const tick = (ms: number, fn: () => void) => {
       const t = setInterval(fn, ms)
@@ -135,10 +126,7 @@ export class UsageRecorder {
       this.prune()
     })
     tick(SAMPLE_MS, () => {
-      for (const tool of liveTools()) {
-        this.lastRead.set(tool, this.now())
-        void read(tool).catch(() => undefined)
-      }
+      for (const tool of toolsDue()) void read(tool).catch(() => undefined)
     })
   }
 
