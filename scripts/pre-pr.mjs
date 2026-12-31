@@ -6,7 +6,6 @@ import { endedByInterrupt, interruptsSoFar, runTool } from './interrupts.mjs'
 import { isMain } from './is-main.mjs'
 import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs, runGuards } from './pre-pr-open-prs.mjs'
 import { depErrorsOf, failureLabel, failuresOf, filesRunMs, importersOf, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
-import { testKey } from './pre-pr-stop-reporter.mjs'
 import { qualityRunner, qualityStep } from './pre-pr-quality.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
 import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
@@ -85,7 +84,7 @@ export const realRunners = {
   lint(dir, files, { timeoutMs = 0 } = {}) {
     return nodeBin(dir, 'tsx/dist/cli.mjs', ['tooling/lint.ts', ...files], {}, timeoutMs)
   },
-  vitest(dir, files, { timeoutMs = 0, namesOnly = false, testNamePattern, known, env = {} } = {}) {
+  vitest(dir, files, { timeoutMs = 0, namesOnly = false, testNamePattern, env = {} } = {}) {
     const tmp = mkdtempSync(join(tmpdir(), 'cc-prepr-vitest-'))
     const out = join(tmp, 'report.json')
     const data = mkdtempSync(join(tmpdir(), 'cc-prepr-data-'))
@@ -93,11 +92,6 @@ export const realRunners = {
       const pattern = namesOnly ? '(?!)' : testNamePattern
       const args = ['run', '--reporter=json', `--outputFile=${out}`, ...(pattern ? ['-t', pattern] : [])]
       const runEnv = { CC_BUNDLE_COMPARED_BY: 'build.yml verify', ...env, CC_DATA_DIR: data }
-      if (known) {
-        runEnv.CC_PRE_PR_KNOWN = join(tmp, 'known.json')
-        writeFileSync(runEnv.CC_PRE_PR_KNOWN, JSON.stringify(known.map((t) => testKey(t.file, t.name))))
-        args.push(`--reporter=${fileURLToPath(new URL('./pre-pr-stop-reporter.mjs', import.meta.url))}`)
-      }
       const { timedOut, out: printed } = nodeBin(dir, 'vitest/vitest.mjs', [...args, ...files], runEnv, timeoutMs)
       return { report: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null, timedOut, out: printed }
     } finally {
@@ -395,17 +389,13 @@ function revertStep(c) {
     }
     if (!judged.length || c.outOfTime('revert', 'The changed tests')) return
   }
-  const pass = run(judged, { known: before })
+  const pass = run(judged)
   c.revertReport = pass.report
   if (!pass.tests) {
     c.notRun('revert', `The changed tests (${judged.join(', ')})`, noReport(pass.timedOut, pass.limitMs, pass.out))
     return
   }
   const loose = passingNewTests({ reverted: pass.tests, base: before })
-  if (!loose.length && pass.tests.some((t) => t.status === 'pending')) {
-    c.notRun('revert', `The changed tests (${judged.join(', ')})`, 'the run was ended early, yet no new test passed in it, so the tests it did not run were not judged')
-    return
-  }
   for (const t of loose) {
     c.findings.push({ check: 'revert', message: `${t.file}: "${t.name}" passes with this pull request's other changes reverted to ${c.base}, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.` })
   }

@@ -1,4 +1,9 @@
-import { relFile, testKey } from './pre-pr-stop-reporter.mjs'
+import { relative } from 'node:path'
+import { canonical } from './pre-pr-worktrees.mjs'
+
+const relFile = (root, name) => relative(canonical(root), name).split('\\').join('/')
+
+const testKey = (file, name) => `${file}\0${name}`
 
 export const tail = (text, lines = 25) => String(text ?? '').trim().split('\n').slice(-lines).join('\n')
 

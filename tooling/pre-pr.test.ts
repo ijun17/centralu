@@ -188,7 +188,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const solo = run({ head: 'solo' })
     expect(solo.calls.names).toEqual([['src/a.test.mjs']])
     expect(solo.calls.vitest).toEqual([['src/a.test.mjs', 'src/c.test.mjs']])
-    expect(solo.calls.known).toEqual([['src/a.test.mjs > keeps a value']])
     expect(solo.findings).toEqual([])
     write('src/a.test.mjs', 'keeps a value :: src/a.mjs :: value\nstill exports :: src/a.mjs :: export\n')
     commit('solo: a test that guards nothing')
@@ -342,7 +341,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     const r = run({ only: ['revert'] }, ['src/lonely.mjs'], { lintFails: true })
     expect(r.calls.lint).toEqual([])
     expect(r.calls.tsc).toEqual([])
-    expect(r.findings.map((f: { check: string }) => f.check)).toEqual(['revert'])
+    expect(r.findings.map((f: { check: string }) => f.check)).toEqual(['revert', 'revert'])
     const orphans = run({ only: ['orphans'] }, ['src/lonely.mjs'], { cycle: true })
     expect(orphans.findings.map((f: { check: string }) => f.check)).toEqual(['orphans'])
     const tsc = run({ only: ['tsc'] })
@@ -483,17 +482,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(limits[0]).toBe(1000)
   })
 
-  it('does not judge the tests a run ended early left unrun, when no new test passed in it', () => {
-    const fake = fakeRunners()
-    const vitest = (dir: string, files: string[], o?: { known?: { file: string; name: string }[]; namesOnly?: boolean }) => {
-      const r = fake.runners.vitest(dir, files, o)
-      if (o?.known) for (const f of r.report?.testResults ?? []) for (const t of f.assertionResults) if (t.status === 'passed') t.status = 'pending'
-      return r
-    }
-    const r = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, vitest } })
-    expect(r.findings.map((f: { message: string }) => f.message)).toEqual([expect.stringMatching(/^The changed tests \(src\/a\.test\.mjs, src\/b\.test\.mjs\): not run: the run was ended early, yet no new test passed in it/)])
-  })
-
   it('does not judge a test when a vitest pass gave no report or a tool was stopped, and says so', () => {
     const fake = fakeRunners()
     const stopped = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, tsc: () => ({ ok: false, out: '', timedOut: true }) } })
@@ -544,15 +532,21 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.passed).toContain('no new test passes without the change, in the test files judged (1 left out: see the warnings)')
   })
 
-  it('reports the first new test that passes with the other changes reverted, and none that fails or was there', () => {
-    const r = run()
-    expect(r.findings.filter((f: { check: string }) => f.check === 'revert').map((f: { message: string }) => f.message)).toEqual([
-      'src/a.test.mjs: "still exports" passes with this pull request\'s other changes reverted to main, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.',
-    ])
-    expect(r.calls.vitest).toEqual([['src/a.test.mjs', 'src/b.test.mjs']])
-    expect(r.calls.names).toEqual([['src/a.test.mjs']])
+  it('names every new test that passes without the change in one real vitest run, in every changed file (#2822)', () => {
+    git(repo, 'checkout', '-q', '-b', 'loose', 'main')
+    const names = ['one', 'two', 'three', 'four', 'five']
+    const files = ['src/x.test.mjs', 'src/y.test.mjs']
+    const loose = names.map((n) => `it('${n}', async () => { await new Promise((r) => setTimeout(r, 200)) })`)
+    for (const file of files) write(file, ["import { expect, it } from 'vitest'", ...loose, "it('needs the change', () => expect(1).toBe(2))", ''].join('\n'))
+    commit('loose')
+    const modules = join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules')
+    const runners = { ...fakeRunners().runners, vitest: realRunners.vitest, prepare: (dir: string) => symlinkSync(modules, join(dir, 'node_modules'), 'junction') }
+    const r = run({ head: 'loose', only: ['revert'], runners })
+    expect(r.findings.map((f: { message: string }) => f.message).sort()).toEqual(
+      files.flatMap((file) => names.map((n) => `${file}: "${n}" passes with this pull request's other changes reverted to main, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.`)).sort(),
+    )
     expect(r.ok).toBe(false)
-  })
+  }, 90_000 * SLOW)
 
   it('counts a failed test and a file that did not load as failing without the change, a skipped test as neither (#1806)', () => {
     const fake = fakeRunners()
@@ -598,7 +592,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     commit('main fixes it too')
     git(repo, 'checkout', '-q', 'top')
     const r = run()
-    expect(r.findings.filter((f: { check: string }) => f.check === 'revert').map((f: { message: string }) => f.message.split(' passes')[0])).toEqual(['src/a.test.mjs: "still exports"'])
+    expect(r.findings.filter((f: { check: string }) => f.check === 'revert').map((f: { message: string }) => f.message.split(' passes')[0])).toEqual(['src/a.test.mjs: "still exports"', 'src/b.test.mjs: "has a"'])
     expect(r.warnings.some((f: { check: string }) => f.check === 'main')).toBe(true)
   })
 
@@ -718,7 +712,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.findings.map((f: { check: string }) => f.check)).toEqual(['orphans'])
     const t = run({ exempt: { tsc: 'a generated file is missing here', orphans: 'moved in the next PR' } })
     expect(t.calls.tsc).toEqual([])
-    expect(t.findings.map((f: { check: string }) => f.check)).toEqual(['revert'])
+    expect(t.findings.map((f: { check: string }) => f.check)).toEqual(['revert', 'revert'])
     expect(() => run({ exempt: { revert: '  ' } })).toThrow('An exemption from revert needs its reason.')
     expect(() => run({ exempt: { main: 'x' } })).toThrow('No check is called main; the checks are commits, lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
   })

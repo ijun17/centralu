@@ -26,7 +26,7 @@ export const recordedReport = (name: string, root: string) =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/pre-pr/${name}`, import.meta.url)), 'utf8').replaceAll('<root>', root.split('\\').join('/')))
 
 export function fakeRunners(opts: { orphans?: string[]; cycle?: boolean; lintFails?: boolean; linkTo?: string; quality?: QualityResult } = {}) {
-  const calls = { quality: [] as QualityInput[], prepare: [] as string[], tsc: [] as string[], lint: [] as string[][], vitest: [] as string[][], names: [] as string[][], timeouts: [] as (number | undefined)[], known: [] as (string[] | undefined)[] }
+  const calls = { quality: [] as QualityInput[], prepare: [] as string[], tsc: [] as string[], lint: [] as string[][], vitest: [] as string[][], names: [] as string[][], timeouts: [] as (number | undefined)[] }
   return {
     calls,
     runners: {
@@ -65,11 +65,9 @@ export function fakeRunners(opts: { orphans?: string[]; cycle?: boolean; lintFai
         const paths = git(dir, 'diff', '--name-only', from, to).split('\n')
         return { guards: declared.map(({ test, tests }) => ({ test, tests })), changed: declared.filter((g) => [g.test, ...(g.reads ?? [])].some((f) => paths.includes(f))).map((g) => g.test) }
       },
-      vitest: (dir: string, files: string[], o?: { timeoutMs?: number; namesOnly?: boolean; known?: { file: string; name: string }[] }): Pass => {
+      vitest: (dir: string, files: string[], o?: { timeoutMs?: number; namesOnly?: boolean }): Pass => {
         calls.timeouts.push(o?.timeoutMs)
         ;(o?.namesOnly ? calls.names : calls.vitest).push(files)
-        if (!o?.namesOnly) calls.known.push(o?.known?.map((t) => `${t.file} > ${t.name}`))
-        let ended = false
         const unloaded = (file: string) => /^does not load :: (.*)$/m.exec(readFileSync(join(dir, file), 'utf8'))?.[1]
         return {
           timedOut: false,
@@ -83,8 +81,7 @@ export function fakeRunners(opts: { orphans?: string[]; cycle?: boolean; lintFai
                 .map((l) => {
                   const [title, target, text, skip] = l.split(' :: ').map((s) => s.trim()) as [string, string, string, string | undefined]
                   const ok = existsSync(join(dir, target)) && readFileSync(join(dir, target), 'utf8').includes(text)
-                  const status = ended ? 'pending' : o?.namesOnly || skip ? 'skipped' : ok ? 'passed' : 'failed'
-                  if (status === 'passed' && o?.known && !o.known.some((t) => t.file === file && t.name === title)) ended = true
+                  const status = o?.namesOnly || skip ? 'skipped' : ok ? 'passed' : 'failed'
                   return { ancestorTitles: [], title, status }
                 }),
             })),
