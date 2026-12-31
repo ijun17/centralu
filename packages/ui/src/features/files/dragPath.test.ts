@@ -10,7 +10,7 @@ import {
   PATH_MIME,
 } from './dragPath.js'
 import { isOutsideLink } from '../session/dragLink.js'
-import { APP_MIME, PANEL_MIME, PROJECT_MIME, SESSION_MIME } from '../sidebar/reorder.js'
+import { APP_MIME, PANEL_MIME, PROJECT_MIME, SESSION_MIME } from '../../app/reorder.js'
 import { PANEL_TAB_MIME } from '../../store/panelLayout.js'
 
 describe('appendPath', () => {

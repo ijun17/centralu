@@ -6,7 +6,7 @@ const press = () => {}
 
 export default entry({
   name: 'Menu',
-  also: ['MenuItem', 'MenuDivider'],
+  also: ['MenuItem', 'MenuDivider', 'RowMenu'],
   file: 'packages/ui/src/components/Menu.tsx',
   rows: { prop: 'danger', values: [false, true], default: false },
   states: ['disabled', 'pending'],
@@ -28,6 +28,7 @@ export default entry({
   props: [
     { name: 'open, anchor, trigger, onClose, side, align', meaning: 'As a Popover’s: Menu is a Popover with the menu role' },
     { name: 'className', meaning: 'Its width: `w-48` for a row’s menu, wider for one that reads out a state' },
+    { name: 'RowMenu', meaning: 'The menu of a row or a header (`RowMenu.tsx`): lined up at its right end, opened by its button or by a right-click' },
     { name: 'MenuItem trailing', meaning: 'A mark at the item’s right end, a machine’s link state' },
     { name: 'MenuItem title', meaning: 'With `disabled`, why it cannot be pressed' },
     { name: 'MenuItem describedBy', meaning: 'The id of text read with the item: why the last attempt failed' },

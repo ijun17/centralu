@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arrangePanels, type ProjectArrangement } from '@cc/core'
-import { APP_MIME, PANEL_MIME, PROJECT_MIME, SESSION_MIME, projectItemMime } from '../sidebar/reorder.js'
+import { APP_MIME, PANEL_MIME, PROJECT_MIME, SESSION_MIME, projectItemMime } from '../../app/reorder.js'
 import { PATH_MIME } from '../files/dragPath.js'
 import { dragVerdict, droppedArrangement, droppedPanelId } from './drop.js'
 

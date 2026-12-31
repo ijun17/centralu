@@ -3,7 +3,7 @@ import { MenuDivider, MenuItem, thenClose } from '../../../components/Menu.jsx'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useStore } from '../../../store/store.js'
 import { chooseFolder } from '../../project/FolderMissing.jsx'
-import { RowMenu, type RowMenuAnchor } from './RowMenu.jsx'
+import { RowMenu, type RowMenuAnchor } from '../../../components/RowMenu.jsx'
 import { ReconnectRow } from './ReconnectRow.jsx'
 
 export function ProjectMenu({

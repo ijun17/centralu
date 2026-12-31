@@ -1,7 +1,7 @@
 import type { SessionMiniappsHub } from './session-miniapps.js'
 import { sessionLabel } from '../../kernel/session-ref.js'
 import type { AgentRunRequest, AgentRunResult, MiniappCheckReport, MiniappRef } from '../runtime/runtime.js'
-import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
+import { canStart, type CreateSessionParams, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { ProjectFiles } from '../../projects/workspace/port.js'
@@ -56,7 +56,7 @@ export class MiniappSessions {
     const adapter = this.host.adapters.get(req.tool)
     if (!adapter) throw new Error(`${req.tool} is not an agent this Centralu has, so ${req.appName}'s request cannot run`)
     const found = await this.host.detect(adapter)
-    if (!found.installed || !found.loggedIn) {
+    if (!canStart(found)) {
       throw new Error(`${adapter.descriptor.label} cannot take ${req.appName}'s request: ${found.detail}`)
     }
     const project = this.host.store.projects.listProjects().find((x) => x.id === req.app.projectId)

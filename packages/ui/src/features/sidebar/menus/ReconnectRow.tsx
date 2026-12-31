@@ -3,8 +3,8 @@ import { machineProblem } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { giveFocusBack } from '../../../components/focusReturn.js'
 import { MenuDivider, MenuItem } from '../../../components/Menu.jsx'
-import { menuTrigger, type RowMenuAnchor } from './RowMenu.jsx'
-import { connectAction, isTrying } from '../../settings/MachinesSection.jsx'
+import { menuTrigger, type RowMenuAnchor } from '../../../components/RowMenu.jsx'
+import { connectAction, isTrying } from '../../machines/connectAction.js'
 
 export function ReconnectRow({
   machine,

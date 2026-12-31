@@ -1,6 +1,6 @@
 import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
-import { ConfirmHandoff } from '../dialogs/ConfirmHandoff.jsx'
+import { ConfirmHandoff } from '../../session/ConfirmHandoff.jsx'
 import { ConfirmDelete } from '../dialogs/ConfirmDelete.jsx'
 
 export function ProjectSessionDialogs({

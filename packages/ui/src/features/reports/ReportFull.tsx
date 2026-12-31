@@ -11,7 +11,7 @@ import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
 import { reportPostOf } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
 import { useShownMode } from './useShownMode.js'
-import { BoundedText } from '../session/BoundedText.jsx'
+import { BoundedText } from '../../components/BoundedText.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i

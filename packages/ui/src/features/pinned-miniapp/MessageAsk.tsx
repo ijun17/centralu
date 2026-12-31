@@ -6,7 +6,7 @@ import { projectLabelOf } from '../../store/names.js'
 import { useToolMeta } from '../../store/selectors.js'
 import { Button } from '../../components/Button.jsx'
 import { OptionRow } from '../../components/OptionRow.jsx'
-import { BoundedText } from '../session/BoundedText.jsx'
+import { BoundedText } from '../../components/BoundedText.jsx'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }

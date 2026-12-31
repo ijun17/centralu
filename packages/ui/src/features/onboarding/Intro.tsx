@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { ToolStatus } from '@cc/protocol/client'
+import { canStart, type ToolStatus } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
@@ -25,8 +25,7 @@ export function Intro() {
     void detect()
   }, [states, detect])
 
-  const ready = (t: ToolStatus) => t.installed && t.loggedIn
-  const anyReady = (tools ?? []).some(ready)
+  const anyReady = (tools ?? []).some(canStart)
   const cards = tools ?? []
 
   return (
@@ -42,7 +41,7 @@ export function Intro() {
 
         <div className="mt-2 grid grid-cols-2 gap-3">
           {cards.map((t) => {
-            const ok = ready(t)
+            const ok = canStart(t)
             const withSetup = !ok || setsUpHere(t.setup, false)
             const pick = () => void completeIntro(t.name)
             const setupLine = (shown: boolean, className: string, more = false) => (

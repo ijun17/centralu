@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
-import { Menu } from '../../../components/Menu.jsx'
-import type { MenuPoint } from '../../../components/contextMenu.js'
-import { SIDEBAR_VARS } from '../layout.js'
+import type { CSSProperties, ReactNode } from 'react'
+import { Menu } from './Menu.jsx'
+import type { MenuPoint } from './contextMenu.js'
+
+export const SIDEBAR_VARS: CSSProperties & Record<'--color-line', string> = { '--color-line': 'var(--color-line-chrome)' }
 
 type OpenAnchor = HTMLElement | MenuPoint
 export type RowMenuAnchor = OpenAnchor | null

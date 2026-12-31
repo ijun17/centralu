@@ -39,6 +39,36 @@ describe('no-orphans', () => {
   })
 })
 
+describe('the features of the window', () => {
+  const ui = 'packages/ui/src/'
+  async function refused(from: string, to: string): Promise<string[]> {
+    const target = posix.relative(posix.dirname(from), to)
+    const files = { [`${ui}${from}.ts`]: `import { v } from '${target.startsWith('.') ? target : `./${target}`}'\nexport const w = v\n`, [`${ui}${to}.ts`]: 'export const v = 1\n' }
+    const output = await cruiseTree(files, () => config.forbidden.filter((r) => r.name === 'features-one-way' || r.name === 'below-the-features'))
+    return output.summary.violations.map((v) => v.rule.name)
+  }
+
+  it.each([
+    ['sidebar', 'session'],
+    ['project-view', 'project'],
+    ['evidence', 'approval'],
+  ])('lets %s import %s, and not the other way', async (high, low) => {
+    expect(await refused(`features/${high}/a`, `features/${low}/b`)).toEqual([])
+    expect(await refused(`features/${low}/b`, `features/${high}/a`)).toEqual(['features-one-way'])
+  })
+
+  it('refuses a folder missing from the list as soon as it and another feature meet, and leaves its own files alone', async () => {
+    expect(await refused('features/new-one/a', 'features/approval/b')).toEqual(['features-one-way'])
+    expect(await refused('features/evidence/a', 'features/new-one/b')).toEqual(['features-one-way'])
+    expect(await refused('features/new-one/a', 'features/new-one/rows/b')).toEqual([])
+  })
+
+  it.each(['store', 'components', 'app'])('lets a feature import %s, and not the other way', async (below) => {
+    expect(await refused('features/approval/a', `${below}/b`)).toEqual([])
+    expect(await refused(`${below}/b`, 'features/approval/a')).toEqual(['below-the-features'])
+  })
+})
+
 const MODULES: Module[] = [
   { id: 'base/store', base: true, open: true, home: 'src/store/' },
   { id: 'base/os', base: true, open: true, home: 'src/os/' },

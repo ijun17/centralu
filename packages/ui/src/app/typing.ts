@@ -1,4 +1,4 @@
-import { isTextEntry } from '../../app/keys.js'
+import { isTextEntry } from './keys.js'
 
 export const TYPING_QUIET_MS = 20_000
 

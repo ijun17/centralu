@@ -4,7 +4,7 @@ import type { MailItem, MailParty } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { MailView } from './MailView.js'
-import { mailPane } from './inboxList.js'
+import { mailPane } from '../session/mailPane.js'
 
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }

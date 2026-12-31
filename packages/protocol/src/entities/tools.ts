@@ -75,6 +75,8 @@ export const ToolStatus = KnownTool.extend({
 })
 export type ToolStatus = z.infer<typeof ToolStatus>
 
+export const canStart = (t: Pick<ToolStatus, 'installed' | 'loggedIn'> | undefined): boolean => t?.installed === true && t.loggedIn
+
 export const AgentDifficulty = z.enum(['light', 'standard', 'heavy'])
 export type AgentDifficulty = z.infer<typeof AgentDifficulty>
 

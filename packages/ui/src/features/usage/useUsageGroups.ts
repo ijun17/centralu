@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { errorMessage, type CacheStats, type MachineInfo, type ToolName, type ToolStatus, type UsageSnapshot } from '@cc/protocol/client'
+import { canStart, errorMessage, type CacheStats, type MachineInfo, type ToolName, type ToolStatus, type UsageSnapshot } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useWhileVisible } from '../../app/useWhileVisible.js'
 import { useStore, type AppState } from '../../store/store.js'
@@ -79,7 +79,7 @@ export function useUsageGroups() {
       await (known ? Promise.resolve(known) : platform.agents.detect({ machine: on }))
         .then((read) => {
           const found = machine ? read : withLiveSetups(read, useStore.getState().toolSetups)
-          const usable = found.filter((t) => t.installed && t.loggedIn).map((t) => t.name)
+          const usable = found.filter(canStart).map((t) => t.name)
           const signedOut = signedOutTools(found).map((t) => t.name)
           patch({ live: usable, signedOut, tools: found, order: found.filter((t) => usable.includes(t.name) || signedOut.includes(t.name)).map((t) => t.name) })
           for (const tool of usable) {

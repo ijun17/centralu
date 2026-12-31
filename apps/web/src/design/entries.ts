@@ -1,4 +1,5 @@
 import badge from '../../../../packages/ui/src/components/Badge.gallery.js'
+import boundedText from '../../../../packages/ui/src/components/BoundedText.gallery.js'
 import button from '../../../../packages/ui/src/components/Button.gallery.js'
 import checkRow from '../../../../packages/ui/src/components/CheckRow.gallery.js'
 import chipPresence from '../../../../packages/ui/src/components/ChipPresence.gallery.js'
@@ -22,7 +23,7 @@ import inboxPanel from '../../../../packages/ui/src/features/inbox/InboxPanel.ga
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
-export const ENTRIES: readonly Entry[] = [badge, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, miniappIcon, nameAndNote, optionRow, pill, popover, segmented, surface, textInput, waitingCard, webLink, inboxPanel, sessionPane]
+export const ENTRIES: readonly Entry[] = [badge, boundedText, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, miniappIcon, nameAndNote, optionRow, pill, popover, segmented, surface, textInput, waitingCard, webLink, inboxPanel, sessionPane]
 
 export const NO_ENTRY_YET: readonly string[] = [
   'ChoiceList',

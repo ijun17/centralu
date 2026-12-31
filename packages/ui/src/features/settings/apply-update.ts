@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { APP_VERSION, applyOffer, installedUpdate, type ApplyOffer, type RelaunchCheck, type UpdateStatus } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { useWhileVisible } from '../../app/useWhileVisible.js'
-import { trackTyping, typedWithin, TYPING_QUIET_MS } from './typing.js'
+import { trackTyping, typedWithin, TYPING_QUIET_MS } from '../../app/typing.js'
 
 export type AutoApplyInput = {
   update: UpdateStatus | null

@@ -12,10 +12,10 @@ import {
   type PanelGroup,
 } from '../../store/panelLayout.js'
 import { fitTabs } from './fitTabs.js'
-import { TabActionSlot } from './tabActions.jsx'
+import { TabActionSlot } from '../files/tabActions.jsx'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
 import { TabBody } from './TabBody.jsx'
-import { dropsLeft } from '../sidebar/reorder.js'
+import { dropsLeft } from '../../app/reorder.js'
 
 const TAB_GAP = 2
 const MORE_W = 22

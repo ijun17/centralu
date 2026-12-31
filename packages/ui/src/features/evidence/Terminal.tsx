@@ -11,7 +11,7 @@ import { mountXterm } from '../../components/xterm.js'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 import { useStore } from '../../store/store.js'
 import { resyncsOf } from '../../store/machines.js'
-import { TabActions } from './tabActions.jsx'
+import { TabActions } from '../files/tabActions.jsx'
 
 export function TerminalPane({ projectId }: { projectId: string }) {
   const platform = usePlatform()

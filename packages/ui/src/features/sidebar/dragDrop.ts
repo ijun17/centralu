@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dropsBefore, dropsLeft } from './reorder.js'
+import { dropsBefore, dropsLeft } from '../../app/reorder.js'
 
 type Edge = 'top' | 'bottom' | 'left' | 'right'
 

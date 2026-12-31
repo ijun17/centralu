@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect } from 'react'
 import { create } from 'zustand'
-import type { RowMenuAnchor } from '../menus/RowMenu.jsx'
+import type { RowMenuAnchor } from '../../../components/RowMenu.jsx'
 import type { SessionDraft } from '../rows/SessionNameInput.jsx'
 
 export type HeldMenu = { of: 'session' | 'project'; id: string; row: string | null; anchor: NonNullable<RowMenuAnchor> }

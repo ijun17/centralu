@@ -10,7 +10,7 @@ import { DragRelay } from './dragRelay.js'
 import { pageZoom } from './frameZoom.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
 import { settlingHeight } from './settlingHeight.js'
-import { BoundedText } from '../session/BoundedText.jsx'
+import { BoundedText } from '../../components/BoundedText.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export type MiniappFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'

@@ -2,19 +2,19 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@cc/core'
-import type { AppState } from '../../../store/store.js'
+import type { AppState } from '../../store/store.js'
 
 const tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
   { name: 'codex', label: 'Codex', mark: 'X', install: '', deletesConversation: true },
   { name: 'antigravity', label: 'Antigravity', mark: 'A', install: '', deletesConversation: false },
 ]
-vi.mock('../../../store/store.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../../store/store.js')>()
+vi.mock('../../store/store.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../store/store.js')>()
   const useStore = (selector: (s: AppState) => unknown) => selector({ ...real.useStore.getState(), tools } as unknown as AppState)
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
-vi.mock('../../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
+vi.mock('../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 
 const { ConfirmHandoff, KeepNote } = await import('./ConfirmHandoff.jsx')
 

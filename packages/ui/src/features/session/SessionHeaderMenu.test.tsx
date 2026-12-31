@@ -11,11 +11,11 @@ vi.mock('../../store/store.js', async (importOriginal) => {
   const useStore = (selector: (s: AppState) => unknown) => selector(real.useStore.getState())
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
-vi.mock('../sidebar/menus/RowMenu.jsx', () => ({ RowMenu: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
+vi.mock('../../components/RowMenu.jsx', () => ({ RowMenu: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 vi.mock('../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 const { SessionHeaderMenu } = await import('./SessionHeaderMenu.jsx')
-const { AssistantDialogs } = await import('../assistant/AssistantDialogs.jsx')
-const { ReplacingMark } = await import('../sidebar/marks/ReplacingMark.jsx')
+const { AssistantDialogs } = await import('./AssistantDialogs.jsx')
+const { ReplacingMark } = await import('./ReplacingMark.jsx')
 
 const summary = (id: string, over: Parameters<typeof sessionInfo>[1] = {}) => sessionFromInfo(sessionInfo(id, over))
 const assistant = summary('as1', { projectId: null, kind: 'assistant', name: 'Assistant' })

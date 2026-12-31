@@ -14,7 +14,7 @@ import { AgentVersionNotice } from './AgentVersionNotice.jsx'
 import { SessionMachineTag } from '../machines/MachineTag.jsx'
 import { SubagentSteps } from './chat-rows/ChatRow.jsx'
 import { SessionHeaderMenu } from './SessionHeaderMenu.jsx'
-import { ReplacingMark } from '../sidebar/marks/ReplacingMark.jsx'
+import { ReplacingMark } from './ReplacingMark.jsx'
 
 export function SessionHeader({
   session,

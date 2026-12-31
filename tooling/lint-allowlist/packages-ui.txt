@@ -48,9 +48,9 @@ packages/ui/src/features/pinned-miniapp/PinnedMiniapps.tsx @typescript-eslint/un
 packages/ui/src/features/pinned-miniapp/RunsPanel.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-miniapp/dragShield.tsx @typescript-eslint/no-unsafe-type-assertion 2
 packages/ui/src/features/pinned-miniapp/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/ui/src/features/project-view/ProjectView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/unbound-method 3
-packages/ui/src/features/project/ProjectView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/project/TrustCard.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/AgentVersionNotice.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/session/Autocomplete.tsx @typescript-eslint/no-non-null-assertion 1
@@ -104,8 +104,6 @@ packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/unbound-
 packages/ui/src/features/sidebar/GridButton.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/Sidebar.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/sidebar/apps/AppRow.tsx @typescript-eslint/unbound-method 1
-packages/ui/src/features/sidebar/layout.ts @typescript-eslint/consistent-type-assertions 1
-packages/ui/src/features/sidebar/layout.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/sidebar/project/ProjectBlock.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/project/ProjectHeader.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/project/ProjectSessionDialogs.tsx @typescript-eslint/unbound-method 2

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { ToolName, ToolStatus } from '@cc/protocol/client'
+import { canStart, type ToolName, type ToolStatus } from '@cc/protocol/client'
 import type { MachineRef } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
-import { canStart, usableChoice } from '../../store/usableChoice.js'
+import { usableChoice } from '../../store/usableChoice.js'
 import { useToolMeta } from '../../store/selectors.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 

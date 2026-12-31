@@ -3,7 +3,7 @@ import { pendingProposals, type PendingProposal } from '@cc/core'
 import { inFlightKey, useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
-import { BoundedText } from '../session/BoundedText.jsx'
+import { BoundedText } from '../../components/BoundedText.jsx'
 import { RowsSettled } from './RowApproval.jsx'
 
 export function ProposalCards() {

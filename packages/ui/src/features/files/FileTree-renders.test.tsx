@@ -11,7 +11,7 @@ import { resetStore, sessionInfo } from '../../store/store.test-helpers.js'
 
 const rows: string[] = []
 vi.mock('./fileIcon.js', () => ({ iconForFile: (name: string) => void rows.push(name) }))
-vi.mock('../evidence/tabActions.jsx', () => ({ TabActions: () => null }))
+vi.mock('./tabActions.jsx', () => ({ TabActions: () => null }))
 const { FileTree } = await import('./FileTree.jsx')
 
 let root: Root

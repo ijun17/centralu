@@ -11,7 +11,7 @@ import { useHeld, usePresence } from '../../components/presence.js'
 import { Button } from '../../components/Button.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { ChooseFolderButton } from '../project/FolderMissing.jsx'
-import { ConfirmHandoff, useOwnHeir } from '../sidebar/dialogs/ConfirmHandoff.jsx'
+import { ConfirmHandoff, useOwnHeir } from './ConfirmHandoff.jsx'
 import { AutoContinueWait } from './AutoContinueWait.jsx'
 
 const NOTE = 'mb-2 px-3 py-1.5 text-xs'

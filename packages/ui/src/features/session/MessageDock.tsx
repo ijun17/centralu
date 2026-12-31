@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { EDGE_FADE_PX } from './useEdgeFade.js'
+import { EDGE_FADE_PX } from '../../components/useEdgeFade.js'
 
 export const DOCK_ROOM = 'scroll-pb-(--dock-room) pb-(--dock-room) [--dock-room:calc(var(--dock-height,0px)+1rem)]'
 

@@ -1,5 +1,5 @@
 import { isRecord } from '@cc/protocol/client'
-import { moveTo } from '../features/sidebar/reorder.js'
+import { moveTo } from '../app/reorder.js'
 
 export const PANEL_TAB_MIME = 'application/x-cc-panel-tab'
 

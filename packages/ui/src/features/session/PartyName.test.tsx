@@ -19,7 +19,7 @@ vi.mock('../../store/store.js', async (importOriginal) => {
 })
 
 const { PartyName } = await import('./PartyName.jsx')
-const { MailView } = await import('./MailView.jsx')
+const { MailView } = await import('../inbox/MailView.jsx')
 const { PlatformProvider } = await import('../../app/PlatformProvider.jsx')
 
 const party = (state: string | null): MailParty => ({ address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state })

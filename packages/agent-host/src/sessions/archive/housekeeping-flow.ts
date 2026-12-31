@@ -1,4 +1,4 @@
-import { HIDDEN_CHARS, SessionId, type ReportEntry, type RpcResult, type SessionInfo } from '@cc/protocol'
+import { HIDDEN_CHARS, SessionId, canStart, type ReportEntry, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { LookupTexts } from '../../miniapps/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { issuesOf, type WindowCalls, type WindowPort, mergedRows, withWindow } from '../window-rpc.js'
@@ -131,7 +131,7 @@ export class HousekeepingFlow {
       if (!statuses.length) return { ok: true, text: this.texts.noAgent(only || undefined) }
       const rows: AgentStatusRow[] = []
       for (const status of statuses) {
-        const usage = status.installed && status.loggedIn ? await call('agents.usage', { tool: status.name }).catch(() => null) : null
+        const usage = canStart(status) ? await call('agents.usage', { tool: status.name }).catch(() => null) : null
         rows.push({ status, usage })
       }
       return { ok: true, text: this.texts.agentStatus(rows) }

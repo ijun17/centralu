@@ -1,5 +1,5 @@
 import type { SessionSummary } from '@cc/core'
-import { ReplacingMark } from './ReplacingMark.jsx'
+import { ReplacingMark } from '../../session/ReplacingMark.jsx'
 import { StarMark } from './StarMark.jsx'
 
 export function SessionBadges({ s }: { s: SessionSummary }) {
