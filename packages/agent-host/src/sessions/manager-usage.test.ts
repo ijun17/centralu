@@ -212,6 +212,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     Object.assign(adapter, { listUsage: () => (reads++, new Promise((resolve) => (answer = resolve))) })
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
     const asked = poll()
+    await vi.waitFor(() => expect(reads).toBe(1))
     await vi.advanceTimersByTimeAsync(15_000)
     expect(await asked).toMatchObject({ supported: false })
     answer(weekly(40))
@@ -274,7 +275,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const settled = await rpc('agents.usage', { tool: 'claude', settle: true })
     expect(settled).toMatchObject({ notReported: true, usage: { totals } })
     expect(settled).not.toHaveProperty('provisional')
-    expect(asks).toEqual([{ settle: undefined }, { settle: true }])
+    expect(asks).toEqual([{ settle: undefined, quiet: false }, { settle: true, quiet: false }])
   })
 
   it('keeps the totals a read produced, and after a restart answers them at once with the time they were read (#1623)', async () => {
