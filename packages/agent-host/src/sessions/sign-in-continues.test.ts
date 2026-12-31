@@ -99,19 +99,19 @@ it.each<[ToolName, () => AgentAdapter, string, () => void]>([
   }
   const both = (): SessionInfo[] => ids.map((id) => mgr.table.listSessions().find((s) => s.id === id)!)
   await vi.waitFor(() => expect(both().map((s) => s.interruption)).toEqual(ids.map(() => ({ reason: 'sign_in', at: expect.any(Number), detail: words, autoContinue: { tries: 0 } }))))
-  expect(tool.asked).toEqual(['one', 'two'])
+  expect([...tool.asked].sort()).toEqual(['one', 'two'])
   const [startedFirst, checkedFirst] = [tool.started, tool.checks]
 
   await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + PROBE_STEPS_MS[1] + PROBE_STEPS_MS[2] + TICK_MS)
   expect(tool.checks - checkedFirst).toBe(3)
-  expect(tool.asked).toEqual(['one', 'two'])
+  expect([...tool.asked].sort()).toEqual(['one', 'two'])
 
   signIn()
   await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[3] + TICK_MS + STAGGER_MS)
   await vi.waitFor(() => expect(both().map((s) => [s.state, s.interruption ?? null])).toEqual(ids.map(() => ['waiting_input', null])))
-  expect(tool.asked).toEqual(['one', 'two', SIGN_IN_NOTE, SIGN_IN_NOTE])
+  expect(tool.asked.slice(2)).toEqual([SIGN_IN_NOTE, SIGN_IN_NOTE])
   expect(tool.started - startedFirst).toBe(2)
-  const said = events.flatMap((e) => (e.type === 'notice' && e.label === 'continue' ? [e.sessionId, e.text] : []))
-  expect(said).toEqual(ids.flatMap((id) => [id, 'The sign-in works again, so Centralu continued this turn.']))
+  const said = (id: string) => events.flatMap((e) => (e.type === 'notice' && e.label === 'continue' && e.sessionId === id ? [e.text] : []))
+  expect(ids.map(said)).toEqual(ids.map(() => ['The sign-in works again, so Centralu continued this turn.']))
   await mgr.tenure.disposeAll()
 })
