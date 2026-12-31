@@ -7,9 +7,7 @@ import type { Emit } from './event-bus.js'
 export class AppSettingsMock {
   readonly secretWrites: { appId: string; projectId: string | null; name: string; value: string | null }[] = []
   readonly appUsage = new Map<string, AppUsage>()
-  readonly miniapps: Pick<HostCalls['miniapps'], 'permissions' | 'forgetPermission' | 'usage' | 'setOff' | 'setSecret' | 'setUsedIn'> = {
-    permissions: async () => [],
-    forgetPermission: async () => {},
+  readonly miniapps: Pick<HostCalls['miniapps'], 'usage' | 'setOff' | 'setSecret' | 'setUsedIn'> = {
     usage: async ({ appId, projectId }) => structuredClone(
         this.appUsage.get(appKeyOf(projectId, appId)) ?? {
           day: { runs: 0, durationMs: 0, tokens: null },

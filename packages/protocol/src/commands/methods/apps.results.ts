@@ -3,7 +3,6 @@ import { AppReach } from '../../app-drag.js'
 import {
   AppErrorBundle,
   AppId,
-  AppPermission,
   AppRun,
   AppUsage,
   AppVersions,
@@ -75,11 +74,8 @@ export const appsResults = {
   'miniapps.list': z.array(MiniappInfo),
   'miniapps.runs': z.array(AppRun),
   'miniapps.restart': z.object({ ok: z.literal(true) }),
-  'miniapps.remove': z.object({ ok: z.literal(true) }),
   'miniapps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
   'miniapps.reach': AppReach,
-  'miniapps.permissions': z.array(AppPermission),
-  'miniapps.forgetPermission': z.object({ ok: z.literal(true) }),
   'miniapps.usage': AppUsage,
   'miniapps.check': z.object({
     ok: z.boolean(),

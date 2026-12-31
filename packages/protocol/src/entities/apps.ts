@@ -81,15 +81,6 @@ export const AppRun = z.object({
 })
 export type AppRun = z.infer<typeof AppRun>
 
-export const AppPermission = z.object({
-  capability: z.string(),
-  text: z.string(),
-  decision: z.enum(['allow', 'deny']),
-  decidedAt: z.number(),
-  current: z.boolean(),
-})
-export type AppPermission = z.infer<typeof AppPermission>
-
 export const AgentUse = z.object({
   runs: z.number(),
   durationMs: z.number(),

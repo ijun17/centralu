@@ -327,8 +327,6 @@ describe('the hub router', () => {
         ['miniapps.runs', { ...named, limit: 100 }],
         ['miniapps.restart', named],
         ['miniapps.errors', named],
-        ['miniapps.permissions', named],
-        ['miniapps.forgetPermission', { ...named, capability: 'agent:claude' }],
         ['miniapps.usage', named],
         ['miniapps.setSecret', { ...named, name: 'TOKEN', value: 'x' }],
         ['miniapps.versions', named],
@@ -342,16 +340,16 @@ describe('the hub router', () => {
       expect(m2.calls).toHaveLength(calls.length)
     })
 
-    it('removes a machine’s user-folder app on that machine only, never this computer’s app of the same id', async () => {
+    it('restarts a machine’s user-folder app on that machine only, never this computer’s app of the same id', async () => {
       const { router, local, m1, m2 } = rig()
-      await router.handle('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm2' })
-      expect(m2.calls).toEqual([{ method: 'miniapps.remove', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.restart', { appId: 'notes', projectId: null, machine: 'm2' })
+      expect(m2.calls).toEqual([{ method: 'miniapps.restart', params: { appId: 'notes', projectId: null } }])
       expect(local).toEqual([])
       expect(m1.calls).toEqual([])
-      await router.handle('miniapps.remove', { appId: 'notes', projectId: null })
-      expect(local).toEqual([{ method: 'miniapps.remove', params: { appId: 'notes', projectId: null } }])
+      await router.handle('miniapps.restart', { appId: 'notes', projectId: null })
+      expect(local).toEqual([{ method: 'miniapps.restart', params: { appId: 'notes', projectId: null } }])
       expect(m2.calls).toHaveLength(1)
-      await expect(router.handle('miniapps.remove', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
+      await expect(router.handle('miniapps.restart', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
       expect(local).toHaveLength(1)
     })
 

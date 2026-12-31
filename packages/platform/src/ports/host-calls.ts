@@ -6,7 +6,6 @@ type NeverCalledByScreens =
   | 'agents.startForHub'
   | 'miniapps.check'
   | 'miniapps.errors'
-  | 'miniapps.remove'
   | 'miniapps.viewDocument'
   | 'assistant.tool'
   | 'assistant.tools'

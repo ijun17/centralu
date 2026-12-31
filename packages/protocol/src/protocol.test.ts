@@ -1072,10 +1072,8 @@ describe('SessionId', () => {
     expect(create.safeParse({ ...ok, projectId: '../escaped' }).success).toBe(false)
     expect(create.safeParse({ ...ok, projectId: '..' }).success).toBe(false)
     expect(RpcMethods['git.status'].params.safeParse({ projectId: 'a/b' }).success).toBe(false)
-    expect(RpcMethods['miniapps.remove'].params.safeParse({ appId: 'notes', projectId: '../x' }).success).toBe(
-      false,
-    )
-    expect(RpcMethods['miniapps.remove'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
+    expect(RpcMethods['miniapps.restart'].params.safeParse({ appId: 'notes', projectId: '../x' }).success).toBe(false)
+    expect(RpcMethods['miniapps.restart'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: randomUUID() }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: 'p1' }).success).toBe(true)
     expect(isProjectId('../escaped')).toBe(false)

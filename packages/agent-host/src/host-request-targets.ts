@@ -33,10 +33,6 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'projects.delete': (p) =>
     'The project leaves Centralu with its usage. Its sessions go to the session archive, and their worktrees are deleted if nothing in them is unsaved. ' +
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
-  'miniapps.remove': (p) =>
-    typeof p.machine === 'string'
-      ? "If that machine runs an older Centralu, the mini app's folder moves out of its project into that machine's data folder, which keeps it, and the mini app is taken off every session it was attached to. Otherwise nothing changes: a mini app goes with its project."
-      : 'Nothing changes: a mini app goes with its project.',
   'machines.remove': () => "The machine is unlinked: its sessions and projects leave this computer's lists.",
   'machines.uninstall': () => 'The host there stops, and what this computer installed there is removed.',
 }
