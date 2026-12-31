@@ -17,7 +17,7 @@
     "packages/agent-host": {
       "files": 762,
       "ftaOver60": 64,
-      "clones": 10,
+      "clones": 9,
       "duplicatedPercent": 0.2,
       "similarFunctions": 3,
       "sameNameHelpers": 53,

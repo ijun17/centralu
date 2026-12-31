@@ -18,8 +18,7 @@ const withoutGone = ({ gone: _gone, ...c }: RemoteCredential): RemoteCredential 
 
 export class CredentialsThere {
   private ownTaken = false
-  private revokedHere = new Set<string>()
-  private revokedAt = new Map<string, number>()
+  private readonly revokedAt: Map<string, number>
   private listed: RemoteCredential[] | null = null
   private pairedHere = new Map<string, string | null>()
   private usedUnderHubLabels: RemoteCredential[] = []
@@ -36,11 +35,7 @@ export class CredentialsThere {
     private readonly deps: Pick<LinkDeps, 'registry' | 'log'> & { credentialsMs?: number },
     private readonly changed: () => void,
   ) {
-    for (const [credential, at] of Object.entries(link.record.revoked ?? {})) {
-      if (Date.now() - at >= REVOKED_KEPT_MS) continue
-      this.revokedAt.set(credential, at)
-      this.revokedHere.add(credential)
-    }
+    this.revokedAt = new Map(Object.entries(link.record.revoked ?? {}).filter(([, at]) => Date.now() - at < REVOKED_KEPT_MS))
   }
 
   opensWith({ line, token }: Endpoint): void {
@@ -67,8 +62,9 @@ export class CredentialsThere {
   }
 
   async revoked(id: string): Promise<void> {
-    this.revokedHere.add(id)
-    this.rememberRevoked(id)
+    this.revokedAt.set(id, Date.now())
+    for (const [credential, at] of this.revokedAt) if (Date.now() - at >= REVOKED_KEPT_MS) this.revokedAt.delete(credential)
+    this.deps.registry.setRevoked?.(this.link.id, Object.fromEntries(this.revokedAt))
     await this.read?.()
   }
 
@@ -77,34 +73,24 @@ export class CredentialsThere {
     const all = this.listed ?? line?.others ?? null
     const credentialFileUnreadable = this.fileUnreadable
     const connected = this.link.status === 'connected'
-    const told = this.reportedUsed.filter((r) => (r.settled || !connected) && !this.revokedHere.has(r.credential.id)).map((r) => (r.answered ? r.credential : withoutGone(r.credential)))
+    const told = this.reportedUsed.filter((r) => (r.settled || !connected) && !this.revokedAt.has(r.credential.id)).map((r) => (r.answered ? r.credential : withoutGone(r.credential)))
+    const rows = (list: RemoteCredential[]) => list.slice(0, OTHER_CREDENTIALS_SHOWN).map(({ check: _check, own: _own, ...c }) => ({ ...c, hubsName: !!line?.pairedAs && c.label === line.pairedAs }))
     if (!connected || !line || !all) {
-      const gone = told.slice(0, OTHER_CREDENTIALS_SHOWN).map(({ check: _check, own: _own, ...c }) => ({ ...c, hubsName: !!line?.pairedAs && c.label === line.pairedAs }))
+      const gone = rows(told)
       return { otherCredentials: gone.length ? gone : null, otherCredentialsMore: 0, ownCredentialGone: this.ownTaken, credentialFileUnreadable }
     }
     const named = new Set(all.filter((c) => c.own !== true).map((c) => c.id))
-    const others = [...all, ...this.notPairedHere(line, all), ...told.filter((c) => !named.has(c.id))].filter((c) => !this.isCurrent(c, line) && !this.revokedHere.has(c.id))
-    const shown = others.slice(0, OTHER_CREDENTIALS_SHOWN).map(({ check: _check, own: _own, ...c }) => ({ ...c, hubsName: !!line.pairedAs && c.label === line.pairedAs }))
+    const others = [...all, ...this.notPairedHere(line, all), ...told.filter((c) => !named.has(c.id))].filter((c) => !this.isCurrent(c, line) && !this.revokedAt.has(c.id))
     const ownGone = this.listed !== null && !!line.credential && !this.listed.some((c) => this.isCurrent(c, line) && !c.gone)
     const more = others.slice(OTHER_CREDENTIALS_SHOWN).filter((c) => !c.gone).length
-    return { otherCredentials: shown, otherCredentialsMore: more, ownCredentialGone: ownGone || this.ownTaken, credentialFileUnreadable }
-  }
-
-  private rememberRevoked(id: string): void {
-    this.revokedAt.set(id, Date.now())
-    for (const [credential, at] of this.revokedAt) if (Date.now() - at >= REVOKED_KEPT_MS) this.revokedAt.delete(credential)
-    this.deps.registry.setRevoked?.(this.link.id, Object.fromEntries(this.revokedAt))
+    return { otherCredentials: rows(others), otherCredentialsMore: more, ownCredentialGone: ownGone || this.ownTaken, credentialFileUnreadable }
   }
 
   private forgetRevoked(known: ReadonlySet<unknown>, listed: readonly RemoteCredential[], readStartedAt: number): void {
-    let changed = false
-    for (const [credential, at] of this.revokedAt) {
-      if (at >= readStartedAt || known.has(credential) || listed.some((c) => c.id === credential) || this.link.endpoint?.line.others?.some((c) => c.id === credential)) continue
-      this.revokedAt.delete(credential)
-      this.revokedHere.delete(credential)
-      changed = true
-    }
-    if (changed) this.deps.registry.setRevoked?.(this.link.id, Object.fromEntries(this.revokedAt))
+    const before = this.revokedAt.size
+    const held = new Set([...known, ...[...listed, ...(this.link.endpoint?.line.others ?? [])].map((c) => c.id)])
+    for (const [credential, at] of this.revokedAt) if (at < readStartedAt && !held.has(credential)) this.revokedAt.delete(credential)
+    if (this.revokedAt.size !== before) this.deps.registry.setRevoked?.(this.link.id, Object.fromEntries(this.revokedAt))
   }
 
   private keyOf(c: RemoteCredential): string {
@@ -112,8 +98,7 @@ export class CredentialsThere {
   }
 
   private isPairedHere(c: RemoteCredential): boolean {
-    if (!this.pairedHere.has(c.id)) return false
-    return c.own ?? true
+    return this.pairedHere.has(c.id) && (c.own ?? true)
   }
 
   private isCurrent(c: RemoteCredential, line: ConnectionLine): boolean {
@@ -137,22 +122,18 @@ export class CredentialsThere {
     return this.usedUnderHubLabels
       .slice(first)
       .filter((u) => u.label === line.pairedAs && !this.isPairedHere(u) && !named.has(this.keyOf(u)))
-      .map((u) => ({ id: u.id, label: u.label, created: u.created, replaced: false, gone: true, ...(u.check ? { check: u.check } : {}), ...(u.own !== undefined ? { own: u.own } : {}) }))
+      .map((u) => ({ ...u, replaced: false, gone: true }))
   }
 
   private used(raw: unknown): void {
     const o = asObj(raw)
     const nonce = typeof o.nonce === 'string' && o.nonce.length >= 8 && o.nonce.length <= 64 ? o.nonce : null
-    const check = typeof o.check === 'string' && o.check.length <= 64 ? o.check : null
-    const c = credentialsOf([{ ...o, gone: true }])?.[0]
-    if (!c || !nonce || !check || this.link.stopped) return
-    const mine = this.pairedHere.get(c.id)
-    if (mine && check === credentialCheck(mine, nonce)) return
-    if (this.revokedHere.has(c.id)) return
+    const c = nonce && this.ownOf(credentialsOf([{ ...o, gone: true }]), nonce)?.[0]
+    if (!c || !c.check || c.own || this.link.stopped || this.revokedAt.has(c.id)) return
     const key = `${c.id}:${nonce}`
     if (this.reportedUsed.some((r) => r.key === key)) return
     const seq = ++this.reportSeq
-    this.reportedUsed = [...this.reportedUsed, { key, seq, settled: false, answered: false, credential: { id: c.id, label: c.label, created: c.created, replaced: c.replaced, gone: true, own: false } }].slice(-REPORTED_USED_KEPT)
+    this.reportedUsed = [...this.reportedUsed, { key, seq, settled: false, answered: false, credential: { ...c, own: false } }].slice(-REPORTED_USED_KEPT)
     const read = this.read
     const settle = () => {
       const entry = this.reportedUsed.find((r) => r.seq === seq)
@@ -175,11 +156,10 @@ export class CredentialsThere {
         await read()
       } while (this.reportReadAgain)
     }
-    const p = run().finally(() => {
+    this.reportRead = run().finally(() => {
       this.reportRead = null
     })
-    this.reportRead = p
-    return p
+    return this.reportRead
   }
 
   watch(client: RemoteClient): void {
@@ -213,8 +193,8 @@ export class CredentialsThere {
           this.reportedUsed = this.reportedUsed.filter((u) => u.seq > told || !known.has(u.credential.id))
           this.forgetRevoked(known, listed, startedAt)
           for (const u of this.reportedUsed) if (u.seq <= told) u.answered = true
+          this.listed = listed
         }
-        if (listed) this.listed = listed
         this.fileUnreadable = unreadable
         this.usedUnderHubLabels = this.ownOf(credentialsOf(r.usedUnderHubLabels), nonce) ?? []
         if (JSON.stringify(this.info()) !== before) this.changed()
