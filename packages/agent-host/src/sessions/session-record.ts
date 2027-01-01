@@ -269,7 +269,9 @@ export class SessionRecord {
   repliesName(sessionId: string, written: string): boolean {
     const open = this.streams.get(sessionId)
     if (open?.kind === 'text' && mentions(open.text, written)) return true
-    return writtenForms(written).some((form) => this.host.store.messages.replyTextsContaining(sessionId, form).some((text) => mentions(text, written)))
+    const { messages } = this.host.store
+    const reads = [messages.indexedReplyTexts.bind(messages), messages.replyTextsContaining.bind(messages)]
+    return reads.some((read) => writtenForms(written).some((form) => read(sessionId, form).some((text) => mentions(text, written))))
   }
 
   toolInput(call: { sessionId: string; callId: string; parentCallId?: string | undefined }, secrets: { maskedInput(input: unknown): string }): string | null {

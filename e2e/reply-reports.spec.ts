@@ -283,6 +283,33 @@ test('a report linked by a path that opens and then by one that does not keeps i
   await expect(page.getByTestId('chat-stream').locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('It is in')
 })
 
+test('a link whose report is gone is not asked for again when the list of reports changes, and gets its card when the report comes', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await page.evaluate(() => {
+    const reports = (window as any).__mock.reports
+    const resolve = reports.resolve.bind(reports)
+    const asked: string[] = ((window as any).__asked = [])
+    reports.resolve = async (link: { path: string }) => (asked.push(link.path), resolve(link))
+  })
+  await page.evaluate(() => {
+    const store = (window as any).__store
+    store.setState({ reportsAsked: true })
+    return store.getState().refreshReports()
+  })
+  await say(page, `Written: ${ROOT}/2026-12-15-costs/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(page.getByTestId('said-at').last()).toBeVisible()
+  await writeReports(page, [{ id: '2026-12-15-plain', title: 'Another', drawn: false }])
+  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().reports.length)).toBe(2)
+  await expect(page.getByTestId('reply-reports')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).__asked)).toEqual([])
+  await writeReports(page, TWO.slice(1))
+  await expect(page.getByTestId('chat-stream').getByTestId('report-card')).toHaveCount(1)
+  expect(await page.evaluate(() => (window as any).__asked)).toEqual([`${ROOT}/2026-12-15-costs/index.html`])
+})
+
 test('mail read right after a mail the agent sent leaves one card and one time in the answer', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'make me a report')

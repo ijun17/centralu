@@ -1,4 +1,4 @@
-import { isObj } from '../../kernel/json-value.js'
+import { asObj, isObj } from '../../kernel/json-value.js'
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import { CONTINUE_WORDS, type StoredMessage } from '@cc/protocol'
@@ -12,6 +12,8 @@ const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_a
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
 const OPEN_CALL_ROWS = 600
+
+const phrase = (words: string) => `"${words.replaceAll('"', '""').replaceAll('\0', ' ')}"`
 
 type Place = { sessionId: string; seq: number }
 
@@ -82,7 +84,7 @@ export class MessageRecords {
   async placesOf(query: string, limit = -1, first = false): Promise<(Place & { rowid: number })[]> {
     const q = query.trim()
     if (!q || q.includes('\0')) return []
-    const [holds, wanted, order] = q.length < 3 ? ['body LIKE ?', `%${q}%`, 'seq DESC'] : ['messages_fts MATCH ?', `"${q.replace(/"/g, '""')}"`, 'rank']
+    const [holds, wanted, order] = [...q].length < 3 ? ['body LIKE ?', `%${q}%`, 'seq DESC'] : ['messages_fts MATCH ?', phrase(q), 'rank']
     const matches = `FROM messages_fts WHERE ${MAY_STOP}(rowid) AND ${holds}`
     const sql = limit < 0 && order === 'rank'
       ? `WITH found AS MATERIALIZED (SELECT rowid as id, rank as score ${matches}) SELECT id as rowid, session_id as sessionId, seq
@@ -114,24 +116,30 @@ export class MessageRecords {
     return readRows(raw.reverse())
   }
 
+  indexedReplyTexts(sessionId: string, holding: string): string[] {
+    return this.textsOf(
+      `WITH found AS MATERIALIZED (SELECT rowid AS id FROM messages_fts WHERE messages_fts MATCH ?)
+       SELECT payload FROM messages WHERE role = 'assistant' AND kind = 'text'
+         AND rowid IN (SELECT m.rowid FROM messages m CROSS JOIN found ON id = m.rowid WHERE m.session_id = ?)`,
+      [phrase(holding), sessionId],
+    )
+  }
+
   replyTextsContaining(sessionId: string, needle: string): string[] {
     const escaped = JSON.stringify(needle).slice(1, -1)
-    const rows = this.db
-      .prepare<unknown[], { payload: string }>(
-        `SELECT payload FROM messages
-           WHERE session_id = ? AND role = 'assistant' AND kind = 'text' AND instr(payload, ?) > 0
-         UNION ALL
-         SELECT payload FROM subagent_messages
-           WHERE session_id = ? AND trashed_at IS NULL AND role = 'assistant' AND kind = 'text' AND instr(payload, ?) > 0`,
-      )
-      .all(sessionId, escaped, sessionId, escaped)
-    const texts: string[] = []
-    for (const r of rows) {
-      const payload = parseJson(r.payload)
-      const text = isObj(payload) ? payload.text : undefined
-      if (typeof text === 'string') texts.push(text)
-    }
-    return texts
+    return this.textsOf(
+      `SELECT payload FROM messages
+         WHERE session_id = ? AND role = 'assistant' AND kind = 'text' AND instr(payload, ?) > 0
+       UNION ALL
+       SELECT payload FROM subagent_messages
+         WHERE session_id = ? AND trashed_at IS NULL AND role = 'assistant' AND kind = 'text' AND instr(payload, ?) > 0`,
+      [sessionId, escaped, sessionId, escaped],
+    )
+  }
+
+  private textsOf(sql: string, args: string[]): string[] {
+    const texts = this.db.prepare<unknown[], { payload: string }>(sql).all(...args).map(({ payload }) => asObj(parseJson(payload)).text)
+    return texts.filter((text) => typeof text === 'string')
   }
 
   loadMessagesFrom(sessionId: string, afterSeq: number, limit = 20): StoredMessage[] {
@@ -260,29 +268,5 @@ export class MessageRecords {
   nextSeq(sessionId: string): number {
     const row = oneRow(this.db.prepare<unknown[], { m: number }>(`SELECT COALESCE(MAX(seq), 0) as m FROM messages WHERE session_id = ?`).get(sessionId))
     return row.m + 1
-  }
-}
-
-export type ReportLink = { sessionId: string | null; projectId: string | null }
-
-export class ReportLinkRecords {
-  constructor(private readonly db: Database.Database) {}
-
-  link(name: string, sessionId: string, projectId: string | null, at: number): boolean {
-    return this.db.prepare(`INSERT OR IGNORE INTO report_links (name, session_id, project_id, linked_at) VALUES (?, ?, ?, ?)`).run(name, sessionId, projectId, at).changes > 0
-  }
-
-  all(): Map<string, ReportLink> {
-    const rows = this.db
-      .prepare<[], { name: string; sessionId: string | null; projectId: string | null }>(`SELECT name, session_id AS sessionId, project_id AS projectId FROM report_links`)
-      .all()
-    return new Map(rows.map((r) => [r.name, { sessionId: r.sessionId, projectId: r.projectId }]))
-  }
-
-  keepOnly(names: readonly string[]): void {
-    const kept = new Set(names)
-    const gone = [...this.all().keys()].filter((name) => !kept.has(name))
-    const drop = this.db.prepare(`DELETE FROM report_links WHERE name = ?`)
-    this.db.transaction(() => gone.forEach((name) => drop.run(name)))()
   }
 }

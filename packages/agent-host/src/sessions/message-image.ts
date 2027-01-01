@@ -37,11 +37,16 @@ export function writtenForms(written: string): string[] {
       forms.add(form.replace(/\(/g, '%28').replace(/\)/g, '%29'))
     }
   }
-  return [...forms]
+  return [...forms].filter((form) => form !== '')
 }
 
 const BEFORE = /[\s(<"'`]/
-const AFTER = /[\s)>"'`]/
+const AFTER = /(?:[.,:;!?…]*(?:$|[\s)>"'`”’」』）])|[。．！？、，：；])/y
+
+function endsAt(text: string, end: number): boolean {
+  AFTER.lastIndex = end
+  return AFTER.test(text)
+}
 
 export function mentions(text: string, written: string): boolean {
   for (const form of writtenForms(written)) {
@@ -50,7 +55,7 @@ export function mentions(text: string, written: string): boolean {
       const i = text.indexOf(form, from)
       if (i < 0) break
       const end = i + form.length
-      if ((i === 0 || BEFORE.test(text.charAt(i - 1))) && (end === text.length || AFTER.test(text.charAt(end)))) return true
+      if ((i === 0 || BEFORE.test(text.charAt(i - 1))) && endsAt(text, end)) return true
       from = i + 1
     }
   }

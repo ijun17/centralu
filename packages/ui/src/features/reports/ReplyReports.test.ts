@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
 import type { ReportEntry } from '@cc/protocol/client'
-import { knownLinks, linkedOnce, resolveLinks, stillListed } from './ReplyReports.jsx'
+import { knownLinks, linkedOnce, linksWorthAsking, resolveLinks, stillListed } from './ReplyReports.jsx'
 
 const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null, machine: null })
 
@@ -16,6 +16,14 @@ describe('the reports under a reply', () => {
     expect(stillListed([onBox], [here, onBox]).map((r) => r.title)).toEqual(['on box'])
     expect(stillListed([onBox], [here])).toEqual([])
     expect(stillListed([onBox], null)).toEqual([onBox])
+  })
+
+  it('are asked for only while the list may show them: all before it is read, then those it holds, a file address by the name it stands for', () => {
+    const [a, gone] = ['/r/reports/2026-12-24-a/index.html', 'reports/2026-12-24-gone/index.html']
+    const encoded = 'file:///C:/r/reports/2026-12-24-%EA%B0%80%20b/index.html'
+    expect(linksWorthAsking([a, gone, encoded], null)).toEqual([a, gone, encoded])
+    expect(linksWorthAsking([a, gone, encoded], [entry('2026-12-24-a'), entry('2026-12-24-가 b')])).toEqual([a, encoded])
+    expect(linksWorthAsking(['file:///r/reports/2026-12-24-%zz/index.html'], [entry('2026-12-24-a')])).toEqual([])
   })
 
   it('ask the host once per link a reply shown again names, and again for a link it refused, whose report may come later', async () => {

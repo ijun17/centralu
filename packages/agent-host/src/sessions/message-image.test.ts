@@ -63,6 +63,18 @@ describe('mentions', () => {
     expect(mentions('![shot](/tmp/a/shot.png)', '/tmp/a/shot')).toBe(false)
   })
 
+  it('takes a path that the end of a sentence, a comma or a closing quote follows', () => {
+    const at = '/r/index.html'
+    for (const after of ['.', '!', '?', ',', ':', ';', '...', '…', '. Next', ', and', ': it', '.)', ').', '."', '".', '”', '.”', '’', '」', '）', '。', '。次', '．', '！', '？', '、', '，']) {
+      expect(mentions(`See ${at}${after}`, at), after).toBe(true)
+    }
+    for (const after of ['.bak', '.bak.', ':12', ':12.', '?x=1', ',v', '..old', '/a', '-2', '에']) expect(mentions(`See ${at}${after}`, at), after).toBe(false)
+  })
+
+  it('an empty path names nothing', () => {
+    for (const text of ['', ' ', 'See /r/index.html.']) expect(mentions(text, '')).toBe(false)
+  })
+
   it('takes the decoded form the window sends for a destination the reply percent-encoded', () => {
     expect(mentions('![x](/tmp/a%20b.png)', '/tmp/a b.png')).toBe(true)
     expect(mentions('![x](/tmp/한글.png)', '/tmp/한글.png')).toBe(true)
