@@ -735,9 +735,8 @@ the required set: it judges main's runs by their conclusion.
   When its files reach every job, CI runs the full tier and main's push run on the batch's tree runs no job (`passedOnTree`);
   otherwise the run does not pass `full tier`, main's push run after the landing runs every job (#2625), and the main guard
   is the net for what the batch left out. `b.tier` is the tier the run reported, unset until it has.
-- **A batch's earlier landing does not keep main's run** (#2729): once the next one is in main, `landNext` cancels the push
-  run on the commit main was at before it, which holds the runners the batch's last run and the next batch wait for. Only a
-  landing this step made itself does that: when the merge was already done, main is at the new commit.
+- **A batch's earlier landing costs no run of main** (#2729): main's own run on it ends itself before a job starts
+  (docs/releasing.md "A commit the next one answers for"). It reads the batch's branch for that, so the branch stays until the last landing.
 - **A batch on a tree a full run already passed runs no job** (#3034). CI decides it (`passedOnTree`, docs/releasing.md "A
   tree a full run already passed"), only because `BATCH_RUN` asks with `skip_passed`. `ranNoJob` (batch.mjs) sees it:
   `changes` passed and every other check is skipped. Such a batch never lands by its own checks, only through `standIn`
@@ -787,7 +786,7 @@ reported, until main is green again), `reruns`.
 
 - **Main's state** (`mainVerdict`): build.yml's push runs on the default branch, newest first. A run
   that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`);
-  the queue cancels that of a batch's earlier landing; and one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
+  that of a batch's earlier landing cancels itself before a job starts; and one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
   commit has a finished full run: the next one that finishes speaks for it. One
   still running (or cancelled) says nothing; the newest that passed is `green`; the newest
   that failed, when newer than it, is the red to look into.

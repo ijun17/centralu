@@ -167,7 +167,7 @@ the e2e shards of both browsers too when the batch holds a change to the screen 
 decision of 2026-10-26: `screenFiles` in `.github/scripts/ci-changes.mjs`); the full tier then runs on
 main, after it landed, unless that batch ran it. So, unless its batch reaches them, nothing has run the UI scenarios, the
 bundles or the keeper on your change before it is on main: run `pnpm verify` locally anyway, all of it, before
-you push, and `pnpm e2e` for anything the UI shows. A run on main that has started is not cancelled by a newer push, except a batch's earlier landing by its next; one
+you push, and `pnpm e2e` for anything the UI shows. A run on main that has started is not cancelled by a newer push, but that of a batch's earlier landing ends itself before a job starts; one
 still waiting for it is, and the newer push's run speaks for both. When main's full run fails, the board's main guard reruns the failed jobs
 once. If they fail again it files one issue with the failure and the commits since main was last fully green, marks those that reach
 the failed jobs, and tells the sessions that landed them (for a failure of the runner or its setup, only the session that landed the

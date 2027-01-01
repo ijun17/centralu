@@ -685,46 +685,21 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
     expect(writes().map(short2)).toContain('merge 77')
   })
 
-  describe("main's run on a batch's earlier landing (#2729)", () => {
+  it("leaves main's runs alone while a batch lands: main's own run tells that the next landing answers for it (#2729)", async () => {
     const heads: Record<number, string> = { 77: A, 78: B, 79: C }
-    const going = (sha: string, id: number, over: Record<string, unknown> = {}) => ghRun(null, 1, sha, { id, head_branch: 'main', event: 'push', status: 'in_progress', check_suite_id: id, ...over })
+    const going = (sha: string, id: number) => ghRun(null, 1, sha, { id, head_branch: 'main', event: 'push', status: 'in_progress', check_suite_id: id })
     const each = <T,>(of: (n: number, head: string) => T) => Object.fromEntries(Object.entries(heads).map(([n, head]) => [head, of(Number(n), head)]))
-    const afterTheFirst = async (patch: Gh, ended: string) => {
-      runtime(
-        ghState({
-          prs: Object.fromEntries(Object.entries(heads).map(([n, head]) => [n, ghPr(Number(n), { headRefOid: head })])),
-          checks: each((n) => [suiteCheck('full tier', 'skipped', n * 10, 5000 + n), suiteCheck('verify', 'success', n * 10 + 1, 5000 + n), suiteCheck('windows tests', 'success', n * 10 + 2, 5000 + n)]),
-          runs: {
-            ...each((n, head) => [ownRun(n, head, 900 + n, 5000 + n, 'success')]),
-            main0: [going('main0', 700)],
-            'main-77': [going('main-77', 701), going('main-77', 702, { event: 'workflow_dispatch' })],
-            'main-78': [going('main-78', 703)],
-            'main-79': [going('main-79', 704)],
-          },
-          ...patch,
-        }),
-      )
-      for (const n of [77, 78, 79]) await call('queue_merge', { pr: n, owner: 'tester' })
-      await until(() => batchesOnDisk()[0]?.state === ended, 'the batch to end')
-      expect(batchesOnDisk()[0].members.map((m: any) => m.pr)).toEqual([77, 78, 79])
-      const order = writes().map(short2)
-      return order.slice(order.indexOf('merge 77')).filter((w) => w.startsWith('merge ') || w.startsWith('cancel '))
-    }
-
-    it('is stopped once the next one is in main, and the run of the last landing never is', async () => {
-      expect(await afterTheFirst({}, 'done')).toEqual(['merge 77', 'merge 78', 'cancel 701', 'merge 79', 'cancel 703'])
-    })
-
-    it('goes on when the next one does not land', async () => {
-      const order = await afterTheFirst({ mainDrift: [78] }, 'stopped')
-      expect(order.slice(0, 3)).toEqual(['merge 77', 'merge 78', 'cancel 701'])
-      expect(order).not.toContain('cancel 703')
-    })
-
-    it('goes on for the last landing when that merged and the queue missed the answer', async () => {
-      const missed = { prs: { '79': ghPr(79, { headRefOid: C, state: 'MERGED', mergeCommit: { oid: SHA2 } }) }, main: { sha: 'main-79', tree: `tree-${C}` } }
-      expect(await afterTheFirst({ on: { 'cancel:701': missed } }, 'done')).toEqual(['merge 77', 'merge 78', 'cancel 701'])
-    })
+    runtime(
+      ghState({
+        prs: Object.fromEntries(Object.entries(heads).map(([n, head]) => [n, ghPr(Number(n), { headRefOid: head })])),
+        checks: each((n) => [suiteCheck('full tier', 'skipped', n * 10, 5000 + n), suiteCheck('verify', 'success', n * 10 + 1, 5000 + n), suiteCheck('windows tests', 'success', n * 10 + 2, 5000 + n)]),
+        runs: { ...each((n, head) => [ownRun(n, head, 900 + n, 5000 + n, 'success')]), 'main-77': [going('main-77', 701)], 'main-78': [going('main-78', 703)], 'main-79': [going('main-79', 704)] },
+      }),
+    )
+    for (const n of [77, 78, 79]) await call('queue_merge', { pr: n, owner: 'tester' })
+    await until(() => batchesOnDisk()[0]?.state === 'done', 'the batch to end')
+    const order = writes().map(short2)
+    expect(order.slice(order.indexOf('merge 77')).filter((w) => /^(merge|cancel|delete queue\/)/.test(w))).toEqual(['merge 77', 'merge 78', 'merge 79', expect.stringMatching(/^delete queue\/batch-/)])
   })
 
   it('batches four ready pull requests in one run, its quick run still going or finished, cancels what still runs, and lands them in order', async () => {
