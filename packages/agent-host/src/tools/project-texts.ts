@@ -1,3 +1,4 @@
+import { untrustedRefusal } from '@cc/protocol'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { awayPhrase, awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import { notAsked } from './remote-texts.js'
@@ -40,6 +41,5 @@ export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
 export const CALLER_GONE = 'The calling session is gone'
 
 export const REGISTRY_TEXTS: ProjectRegistryTexts = {
-  untrusted: (project, boundary, toAgent) =>
-    `Project "${project}" is not trusted, so ${boundary} is refused — ${toAgent ? `the person can trust it from the project menu. ${ASK_THE_PERSON}` : 'trust it from the project menu.'}`,
+  untrusted: (project, boundary, toAgent) => untrustedRefusal(project, boundary, toAgent ? `the person can trust it from the project menu. ${ASK_THE_PERSON}` : undefined),
 }

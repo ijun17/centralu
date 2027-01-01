@@ -111,12 +111,6 @@ const runs = async (appId: string) => (await rpc('miniapps.runs', { appId, proje
 
 const statusOf = (appId: string) => rt.list().find((a) => a.appId === appId)?.status
 
-async function idlePassed(appId = 'control') {
-  const v = await openView(appId)
-  await rpc('miniapps.closeView', { instanceId: v.instanceId })
-  await until(() => statusOf(appId), (s) => s === 'stopped', 8000)
-}
-
 function get(url: string) {
   return new Promise<{ status: number; body: string }>((resolve, reject) => {
     const u = new URL(url)
@@ -234,19 +228,19 @@ describe('miniapps.openView', () => {
 })
 
 describe('miniapps.closeView', () => {
-  it('an open view holds the app open, and closing it releases the app so the idle shutdown runs again — closing twice is the same', async () => {
+  it("an open view outlives its app's process, and its next call starts the app again — closing twice is the same", async () => {
     plant('slider', { home: 'home' })
-    plant('control', { home: 'home' })
     await start({ idleMs: 250 })
     const v = await openView('slider')
     const pid = v.toolResult._meta!['fixture/served-by']!
-    await idlePassed()
-    expect(statusOf('slider')).toBe('running')
-    expect(alive(pid)).toBe(true)
+    await until(() => alive(pid), (a) => a === false, 3000)
+    expect(statusOf('slider')).toBe('stopped')
+
+    const again = (await rpc('miniapps.invoke', { appId: 'slider', projectId: 'p1', name: 'home', args: {}, instanceId: v.instanceId })) as { status: string; result: typeof v.toolResult }
+    expect(again.status).toBe('ok')
+    expect(again.result._meta!['fixture/served-by']).not.toBe(pid)
 
     await expect(rpc('miniapps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
-    await until(() => alive(pid), (a) => a === false, 3000)
-    expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('stopped')
     await expect(rpc('miniapps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
     await expect(rpc('miniapps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
   })
@@ -274,44 +268,33 @@ describe('miniapps.viewDocument (a hub asking for a view it serves, #82)', () =>
 })
 
 describe('a pinned view leased to the window (#392)', () => {
-  type Opened = { instanceId: string; toolResult: { _meta?: Record<string, number> } }
+  type Opened = { instanceId: string }
 
-  it('a window that reloads lets go of its views: once the grace passes the app is no longer held and stops as idle', async () => {
+  it('a window that reloads lets go of its views: once the grace passes they close', async () => {
     plant('slider', { home: 'home' })
-    plant('control', { home: 'home' })
-    const port = await start({ idleMs: 250 }, 300)
+    const port = await start({}, 300)
     const before = await window(port)
     const v = await before.call<Opened>('miniapps.openView', { appId: 'slider', projectId: 'p1', lease: true })
-    const pid = v.toolResult._meta!['fixture/served-by']!
-    await idlePassed()
-    expect(statusOf('slider')).toBe('running')
-    expect(alive(pid)).toBe(true)
-
     before.ws.close()
     await before.gone()
     const after = await window(port)
-    await until(() => alive(pid), (a) => a === false, 8000)
-    expect(views.describe(v.instanceId)).toBeNull()
+    await until(() => views.describe(v.instanceId), (d) => d === null, 8000)
     expect(await after.call<{ missing: string[] }>('miniapps.holdViews', { instanceIds: [v.instanceId] })).toEqual({ missing: [v.instanceId] })
     after.ws.close()
   })
 
-  it('a window that reconnects and claims its view keeps it, and the app stays up', async () => {
+  it('a window that reconnects and claims its view keeps it', async () => {
     plant('slider', { home: 'home' })
     plant('control', { home: 'home' })
-    const port = await start({ idleMs: 250 }, 300)
+    const port = await start({}, 300)
     const first = await window(port)
     const v = await first.call<Opened>('miniapps.openView', { appId: 'slider', projectId: 'p1', lease: true })
-    const pid = v.toolResult._meta!['fixture/served-by']!
     const unclaimed = await first.call<Opened>('miniapps.openView', { appId: 'control', projectId: 'p1', lease: true })
     first.ws.close()
     await first.gone()
     const back = await window(port)
     expect(await back.call<{ missing: string[] }>('miniapps.holdViews', { instanceIds: [v.instanceId, 'm1.other-machine-view-id'] })).toEqual({ missing: [] })
     await until(() => views.describe(unclaimed.instanceId), (d) => d === null, 8000)
-    await until(() => statusOf('control'), (s) => s === 'stopped', 8000)
-    expect(statusOf('slider')).toBe('running')
-    expect(alive(pid)).toBe(true)
     expect(views.describe(v.instanceId)).not.toBeNull()
     back.ws.close()
   })
@@ -319,17 +302,13 @@ describe('a pinned view leased to the window (#392)', () => {
   it('a view opened without a lease (an older window) outlives the window as before', async () => {
     plant('slider', { home: 'home' })
     plant('control', { home: 'home' })
-    const port = await start({ idleMs: 250 }, 300)
+    const port = await start({}, 300)
     const old = await window(port)
     const v = await old.call<Opened>('miniapps.openView', { appId: 'slider', projectId: 'p1' })
-    const pid = v.toolResult._meta!['fixture/served-by']!
     const leased = await old.call<Opened>('miniapps.openView', { appId: 'control', projectId: 'p1', lease: true })
     old.ws.close()
     await old.gone()
     await until(() => views.describe(leased.instanceId), (d) => d === null, 8000)
-    await until(() => statusOf('control'), (s) => s === 'stopped', 8000)
-    expect(statusOf('slider')).toBe('running')
-    expect(alive(pid)).toBe(true)
     expect(views.describe(v.instanceId)).not.toBeNull()
   })
 })

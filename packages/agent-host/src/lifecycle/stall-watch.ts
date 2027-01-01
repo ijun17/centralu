@@ -4,7 +4,7 @@ import { familyOf } from '../os.js'
 import type { OsClock } from '../os/port.js'
 import { realOs } from '../os/real.js'
 
-export const STALL_TICK_MS = 500
+export const STALL_TICK_MS = 2_000
 export const STALL_MS = 1_000
 const RUNNING_SHOWN = 8
 const SOME_CPU = 0.05

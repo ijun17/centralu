@@ -37,6 +37,7 @@ function runningMiniapp(): { write(code?: string): void; beginCall(): () => void
     find: () => e,
     label: () => 'notes',
     blocker: () => null,
+    shown: () => false,
     appsChanged: () => {},
     emitChanged: () => {},
   })

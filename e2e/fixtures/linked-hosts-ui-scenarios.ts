@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -205,12 +206,12 @@ export function linkedHostsUiTests(): void {
         expect(opens).toHaveLength(4)
         expect(new Set(opens.map((c) => c.params.openKey)).size).toBe(4)
         expect(calls.filter((c) => c.method === 'miniapps.recoverView')).toEqual([])
-        for (const { params } of opens) {
-          const { lease: _lease, ...query } = params
-          const recovered = await hubCall(pair.hub.port, 'miniapps.recoverView', query) as { instanceId: string }
-          const key = `${params.projectId}/${params.appId}`
-          const src = await page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').getAttribute('src')
-          expect(src).toContain(`/views/${recovered.instanceId}/`)
+        for (const { params: { appId, projectId } } of opens) {
+          const query = { appId, projectId, openKey: randomUUID() }
+          const { instanceId } = await hubCall(pair.hub.port, 'miniapps.openView', query) as { instanceId: string }
+          expect(instanceId.startsWith(`${MACHINE}.`)).toBe(projectId !== 'p-hub')
+          expect(await hubCall(pair.hub.port, 'miniapps.recoverView', query)).toMatchObject({ instanceId })
+          await hubCall(pair.hub.port, 'miniapps.closeView', { instanceId })
         }
       })
     })

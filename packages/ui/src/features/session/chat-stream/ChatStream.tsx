@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useShallow } from 'zustand/react/shallow'
 import type { SessionSummary } from '@cc/core'
@@ -22,6 +22,7 @@ import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
 import { useMissingRows } from './useMissingRows.js'
+import { useStreamedRow } from '../chatRows.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { DOCK_FADE, DOCK_ROOM } from '../MessageDock.jsx'
 import { EDGE_FADE_PX, useEdgeFade } from '../../../components/useEdgeFade.js'
@@ -281,21 +282,19 @@ export function ChatStream({
                 )}
                 {item === GAP_ROW && <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} inGap />}
                 {item !== GAP_ROW && (!head || head.open) && (
-                  <AnswerBubble
+                  <StreamedRow
                     part={bubbleOf(chat, v.index)}
-                    at={answerEnds.has(v.index) ? item.at : undefined}
+                    ends={answerEnds.has(v.index)}
                     after={links.has(v.index) ? <ReplyReports sessionId={sessionId} written={links.get(v.index) ?? []} /> : undefined}
-                  >
-                    <ChatRow
-                      item={item}
-                      projectRoot={projectRoot}
-                      projectId={projectId}
-                      sessionId={sessionId}
-                      leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
-                      hit={hit}
-                      arriving={wasUnread.current.has(item)}
-                    />
-                  </AnswerBubble>
+                    item={item}
+                    place={loaded.lastIndexOf(item)}
+                    projectRoot={projectRoot}
+                    projectId={projectId}
+                    sessionId={sessionId}
+                    leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
+                    hit={hit}
+                    arriving={wasUnread.current.has(item)}
+                  />
                 )}
               </div>
               )
@@ -333,6 +332,15 @@ export function ChatStream({
         testId="chat-scrollbar"
       />
     </div>
+  )
+}
+
+function StreamedRow({ part, ends, after, place, ...row }: { part: BubblePart | null; ends: boolean; after?: ReactNode; place: number } & ComponentProps<typeof ChatRow>) {
+  const item = useStreamedRow(row.sessionId, row.item, place)
+  return (
+    <AnswerBubble part={part} at={ends ? item.at : undefined} after={after}>
+      <ChatRow {...row} item={item} />
+    </AnswerBubble>
   )
 }
 

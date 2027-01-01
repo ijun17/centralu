@@ -4,6 +4,6 @@
   "name": "{{MINIAPP_NAME}}",
   "version": "0.1.0",
   "description": "{{MINIAPP_DESCRIPTION}}",
-  "server": { "command": "node", "args": ["--enable-source-maps", "server.mjs"] },
+  "server": { "command": "node", "args": ["--enable-source-maps", "--max-semi-space-size=1", "server.mjs"] },
   "home": "show"
 }

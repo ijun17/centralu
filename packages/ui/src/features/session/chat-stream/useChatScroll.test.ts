@@ -79,7 +79,10 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit:
 
 function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = null) {
   scroller.scrollHeight = chat.length * ROW + grown
-  act(() => root.render(createElement(Probe, { sessionId, chat, grown, hit })))
+  act(() => {
+    useStore.setState({ chat: { [sessionId]: chat } })
+    root.render(createElement(Probe, { sessionId, chat, grown, hit }))
+  })
 }
 
 let resized: () => void

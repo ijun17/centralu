@@ -87,12 +87,13 @@ export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' 
   if (/timed out|No route to host|Network is unreachable|Host is down/i.test(e)) {
     return { title: `${m.name} does not answer`, fix: tries(m), more: 'It may be asleep, off or on another network.' }
   }
-  if (m.status === 'refused') return { title: `${m.name} refused the link`, fix: `Restart \`${shims(m).centralu} serve\` there, then reconnect`, ...(e ? { more: sentence(e) } : {}) }
+  if (m.status === 'refused') return { title: `${m.name} refused the link`, fix: tries(m), ...(e ? { more: sentence(e) } : {}) }
   return e ? { title: e, fix: null } : { title: `${m.name} is away`, fix: tries(m) }
 }
 
-function tries(m: Partial<Pick<MachineInfo, 'autoReconnect'>>): string {
-  return m.autoReconnect === false ? 'Auto reconnect is off: press Connect' : 'Centralu keeps trying'
+function tries(m: Reached & Partial<Pick<MachineInfo, 'autoReconnect'>>): string {
+  if (!waitsForPerson(m)) return 'Centralu keeps trying'
+  return m.autoReconnect === false ? 'Auto reconnect is off: press Reconnect' : 'Press Reconnect'
 }
 
 const sentence = (said: string): string => `${said.replace(/[.\s]+$/, '')}.`

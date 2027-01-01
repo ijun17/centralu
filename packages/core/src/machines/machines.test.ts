@@ -119,8 +119,15 @@ describe('a link error in plain words (#82)', () => {
     const win = (status: MachineInfo['status'], error: string | null) => machineProblem(machine({ status, error, shell: 'powershell' }))
     expect(win('unreachable', 'Centralu is not installed on Box')?.fix).toBe('Install it there with `npm.cmd i -g centralu`, then run `centralu.cmd serve` once')
     expect(win('not_running', null)?.fix).toMatch(/^Run `centralu\.cmd serve --detach`/)
-    expect(win('refused', null)?.fix).toBe('Restart `centralu.cmd serve` there, then reconnect')
     expect(problem('unreachable', 'Centralu is not installed on Box')?.fix).toBe('Install it there with `npm i -g centralu`, then run `centralu serve` once')
+  })
+
+  it('a machine that refused the link says what comes next by whether anything is planned, and why behind Details (#3541)', () => {
+    const refused = (patch: Partial<MachineInfo>) => machineProblem(machine({ status: 'refused', error: "Box withdrew this computer's credential there", ...patch }))
+    const more = "Box withdrew this computer's credential there."
+    expect(refused({ reach: { reachable: false } })).toEqual({ title: 'Box refused the link', fix: 'Centralu keeps trying', more })
+    expect(refused({ autoReconnect: false, reach: WAITS })).toEqual({ title: 'Box refused the link', fix: 'Auto reconnect is off: press Reconnect', more })
+    expect(refused({ reach: WAITS })?.fix).toBe('Press Reconnect')
   })
 
   it('a connected link has no problem', () => {
@@ -336,9 +343,9 @@ describe('a machine whose host runs outside the Windows sign-in (#1224)', () => 
 describe('a machine that is away, stopped or disconnected (#1143, #1341)', () => {
   it('does not promise that Centralu keeps trying: the person presses Connect', () => {
     const away = machine({ status: 'unreachable', error: null, autoReconnect: false, reach: WAITS })
-    expect(machineProblem(away)).toEqual({ title: 'Box is away', fix: 'Auto reconnect is off: press Connect' })
+    expect(machineProblem(away)).toEqual({ title: 'Box is away', fix: 'Auto reconnect is off: press Reconnect' })
     expect(machineProblem({ ...away, error: 'ssh: connect to host box port 22: Operation timed out' })).toMatchObject({
-      fix: 'Auto reconnect is off: press Connect', more: 'It may be asleep, off or on another network.',
+      fix: 'Auto reconnect is off: press Reconnect', more: 'It may be asleep, off or on another network.',
     })
   })
 
@@ -416,8 +423,8 @@ describe('a machine that is away', () => {
     expect(p?.title).not.toMatch(/ssh|timed out/i)
   })
 
-  it('says to press Connect when Auto reconnect is off', () => {
-    expect(machineProblem(machine({ status: 'away', error: 'x', autoReconnect: false, reach: WAITS }))?.fix).toBe('Auto reconnect is off: press Connect')
+  it('says to press Reconnect when Auto reconnect is off', () => {
+    expect(machineProblem(machine({ status: 'away', error: 'x', autoReconnect: false, reach: WAITS }))?.fix).toBe('Auto reconnect is off: press Reconnect')
   })
 
   it('still names a real failure by what it is', () => {
@@ -444,7 +451,7 @@ describe("a machine's reach (R5)", () => {
   })
 
   it('offers Connect and says no next attempt only where nothing here connects it', () => {
-    expect(machineProblem(away(WAITS, false))?.fix).toBe('Auto reconnect is off: press Connect')
+    expect(machineProblem(away(WAITS, false))?.fix).toBe('Auto reconnect is off: press Reconnect')
     expect(awayNote(away(WAITS, false), now).next).toBeNull()
     expect(machineProblem(away({ reachable: false, attempt: 'an attempt to connect it is still under way' }, false))?.fix).toBeNull()
     expect(awayNote(away({ reachable: false }), now).next).toBe('in under a minute')

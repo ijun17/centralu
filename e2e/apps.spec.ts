@@ -149,7 +149,7 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
   expect(await trustCalls(page)).toEqual([])
   await card.getByTestId('external-app-trust-card-yes').click()
   await expect.poll(() => trustCalls(page)).toEqual([{ projectId: pid, trusted: true }])
-  await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
+  await expect(row.getByTestId('external-app-status')).toHaveText('')
   await expect(row.getByTestId('external-app-trust')).toHaveCount(0)
 })
 
@@ -409,6 +409,7 @@ test.describe('pinned views', () => {
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     const instanceId = await page.evaluate(() => (window as any).__store.getState().pinnedViews[0].instanceId as string)
 
+    await expect(pinned.getByTestId('pinned-status')).toHaveCount(0)
     await page.evaluate((p) => (window as any).__store.getState().setAppOff(p, 'slider', true), pid)
     await expect(pinned.getByTestId('pinned-status')).toHaveText('Off')
     await expect(pinned.getByTestId('app-frame')).toHaveCount(0)

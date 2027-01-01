@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toolCallLine, type NormalizedEvent } from '@cc/protocol'
+import type { NormalizedEvent } from '@cc/protocol'
 import { memoryOs } from '../../os/memory.js'
 import { realOs } from '../../os/real.js'
-import { callOrder, of, recordingAt, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
+import { callLine, callOrder, of, recordingAt, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 
@@ -35,7 +35,7 @@ async function replay(name: string, recorded = recording(name)) {
 
 const rows = (events: Awaited<ReturnType<typeof replay>>['events']) => {
   const results = new Map(of(events, 'tool_result').map((r) => [r.callId, r.ok]))
-  return of(events, 'tool_call').map((c) => [toolCallLine(c.summary), results.get(c.callId)])
+  return of(events, 'tool_call').map((c) => [callLine(c.summary), results.get(c.callId)])
 }
 
 describe('Antigravity 1.6.5, replayed', () => {

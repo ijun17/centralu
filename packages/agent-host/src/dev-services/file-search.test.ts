@@ -95,6 +95,15 @@ describe('searchFiles — Korean file names', () => {
     expect(hits.map((h) => readFileSync(join(d, h.path), 'utf8'))).toEqual(['the minutes'])
   })
 
+  it('answers from git as soon as it may ask git, and from the folder again when it may not', async () => {
+    const d = tmp()
+    execFileSync('git', ['init', '-q'], { cwd: d })
+    writeFileSync(join(d, '.gitignore'), 'made.log\n')
+    writeFileSync(join(d, 'made.log'), '')
+
+    for (const [git, hits] of [[null, 1], [boundGit(d), 0], [null, 1]] as const) expect(await searchFiles(d, git, 'made')).toHaveLength(hits)
+  })
+
   it('a nested file in a folder that is not a repository comes back with / and its own name', async () => {
     const d = tmp()
     mkdirSync(join(d, 'src', 'deep'), { recursive: true })

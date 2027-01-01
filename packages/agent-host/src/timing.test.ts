@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { durationText, raceBound, raceTimeout, sleep, waitForEvent, waitForExit, withTimeout } from './timing.js'
+import { durationText, raceBound, raceTimeout, sleep, sleepSync, waitForEvent, waitForExit, withTimeout } from './timing.js'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -49,6 +49,37 @@ describe('raceTimeout', () => {
 
   it('passes a rejection on', async () => {
     await expect(raceTimeout(Promise.reject(new Error('boom')), 3000, null)).rejects.toThrow('boom')
+  })
+})
+
+describe('an answer that arrived in time while the host stood still (#3543)', () => {
+  it.each([
+    ['withTimeout', (answer: Promise<string>) => withTimeout(answer, 20)],
+    ['raceTimeout', (answer: Promise<string>) => raceTimeout(answer, 20, 'none')],
+  ])('is taken, not called late, by %s', async (_name, bounded) => {
+    const { port1, port2 } = new MessageChannel()
+    try {
+      const heard = bounded(new Promise<string>((resolve) => (port1.onmessage = (e) => resolve(String(e.data)))))
+      setImmediate(() => {
+        port2.postMessage('ready')
+        sleepSync(60)
+      })
+      await expect(heard).resolves.toBe('ready')
+    } finally {
+      port1.close()
+    }
+  })
+
+  it('is the one outcome: what a limit does when it ends is not done as well', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ended = vi.fn(() => 'late')
+    let answer!: (said: string) => void
+    const heard = withTimeout(new Promise<string>((resolve) => (answer = resolve)), 20, ended)
+    vi.advanceTimersByTime(20)
+    answer('ready')
+    await expect(heard).resolves.toBe('ready')
+    await new Promise(setImmediate)
+    expect(ended).not.toHaveBeenCalled()
   })
 })
 

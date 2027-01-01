@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -178,7 +178,7 @@ describe('crashing', () => {
 })
 
 describe('an idle app stops', () => {
-  it('with no call in progress and no open screen, the process ends after idleMs', async () => {
+  it('with no call in progress, the process ends after idleMs', async () => {
     plant('notes')
     make({ idleMs: 200 })
     await rt.tools(ref('notes'))
@@ -188,19 +188,19 @@ describe('an idle app stops', () => {
     expect(status('notes')).toBe('stopped')
   })
 
-  it('never stops while a screen is open — the count starts once the screen is closed', async () => {
-    plant('notes')
+  it('never stops while a call runs, however long — the count starts once it answered', async () => {
+    const gate = join(fixture, 'gate')
+    plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach', '--gate', gate, '--log', join(miniappLogs, 'notes.jsonl')] } })
     plant('control')
     make({ idleMs: 200 })
-    const release = rt.retainView(ref('notes'))
-    await rt.tools(ref('notes'))
+    const held = rt.call(ref('notes'), 'hold', {}, { kind: 'session', sessionId: 's1' })
+    await until(() => status('notes'), (s) => s === 'running')
     const pid = starts('notes')[0]!.pid
     await rt.tools(ref('control'))
-    const controlPid = starts('control')[0]!.pid
-    await until(() => alive(controlPid), (a) => a === false, 10_000)
-    expect(status('notes')).toBe('running')
+    await until(() => status('control'), (s) => s === 'stopped', 10_000)
     expect(alive(pid)).toBe(true)
-    release()
+    writeFileSync(gate, '')
+    expect((await held).status).toBe('ok')
     await until(() => alive(pid), (a) => a === false)
   })
 })
@@ -359,6 +359,7 @@ describe('what an app receives', () => {
       CENTRALU_APP_DATA: dataDir,
       FIXTURE_SECRET: 's3cret-value',
       UNDECLARED_SECRET: null,
+      MallocSpaceEfficient: '1',
       CC_HOST_TOKEN: null,
       CC_DATA_DIR: null,
       CENTRALU_MANAGED: null,
