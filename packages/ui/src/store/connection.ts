@@ -361,6 +361,7 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
   void get().checkUpdate(false)
   void get().checkAgentVersions(false)
   void get().loadMail()
+  void get().refreshSchedules()
 
   const screenNow = screenUnder(get())
   const opened = screenNow !== null && !sameScreen(screenNow, screenAtStart)

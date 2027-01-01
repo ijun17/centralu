@@ -1,6 +1,6 @@
 import { entry } from '../../../../apps/web/src/design/entry.js'
 import { Button } from './Button.js'
-import { ListRow } from './ListRow.js'
+import { ListRow, RowLines } from './ListRow.js'
 
 const press = () => {}
 
@@ -14,6 +14,7 @@ const words = (
 
 export default entry({
   name: 'ListRow',
+  also: ['RowLines'],
   file: 'packages/ui/src/components/ListRow.tsx',
   rows: { prop: 'active', values: [false, true], default: false },
   render: ({ row }) => (
@@ -27,12 +28,26 @@ export default entry({
     { name: 'onClick, testId', meaning: 'The row’s one button: what a press or Enter on the row does' },
     { name: 'current', meaning: 'The page the person is on, as a Settings category: selected, and its words in full ink' },
     { name: 'compact', meaning: 'Less space above and below, for a long list of two-line rows: All mail' },
+    { name: 'expanded', meaning: 'The row folds what stands under it in `below`, and says whether it is open' },
     { name: 'trailing', meaning: 'The row’s own actions, beside its button: Continue, Done' },
     { name: 'below', meaning: 'What stands under the row and is not part of its button: an approval’s question with Allow and Deny' },
     { name: 'children', meaning: 'What the row says; `@max-[32rem]:` classes wrap it in a narrow list' },
+    { name: 'title, end, children (RowLines)', meaning: 'A row of two lines: what it is about with a time at the end, then a smaller, fainter line; `strong` while it is unread' },
   ],
   rules: ['design-system.md §11', 'design-system.md §6'],
   do: [
+    {
+      draw: () => (
+        <ul className="w-96">
+          <ListRow compact onClick={press} testId="gallery-list-row-lines">
+            <RowLines title="Look at the new issues" end="09:00">
+              Weekdays at 09:00
+            </RowLines>
+          </ListRow>
+        </ul>
+      ),
+      why: 'Two lines of a row: All mail and the schedules draw the same ones (design-system.md §11)',
+    },
     {
       draw: () => (
         <ul className="w-96">

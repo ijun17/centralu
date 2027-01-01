@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
 import { DragRegion } from '../components/DragRegion.jsx'
+import { useGivingWay } from '../components/givingWay.js'
 import { IconButton } from '../components/IconButton.jsx'
 import { SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
 import { Inbox } from '../features/inbox/Inbox.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
+import { Clock } from '../features/schedules/Clock.jsx'
 import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
 import { useCounts } from '../store/selectors.js'
 import { canStep, screenExists, useStore } from '../store/store.js'
@@ -13,33 +15,35 @@ import { TopBarEnd } from './TopBarEnd.jsx'
 import { overToggles, useSidebarShown } from './useNarrow.js'
 
 const EDGE_PADDING = 16
+const TIGHTER_BY = 28
 
 export function TopBar() {
   const counts = useCounts()
   const { system } = usePlatform()
   useEffect(() => void system.setBadge(counts.total), [system, counts.total])
   const installed = useAutoApplyUpdate()
-  const toggleInbox = useStore((s) => s.toggleInbox)
 
   const controlsInset = useCapability('windowControlsInset')
   const sc = useShortcut()
+  const { away, refs } = useGivingWay(TIGHTER_BY)
   return (
     <DragRegion
-      className="box-content flex h-header shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 pt-px relative has-data-[away=3]:gap-1"
+      className="box-content flex h-header shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 pt-px relative has-data-[away=3]:gap-1 has-data-[away=4]:gap-1"
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >
-      <span className="flex shrink-0 items-center gap-1.5">
+      <span className="mr-1 flex shrink-0 items-center gap-1.5">
         <SidebarToggle />
         <NavButtons />
       </span>
 
-      <span className="relative ml-1 flex min-w-min shrink-[9999]">
-        <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
+      <Clock away={away > 3} ref={refs.last} />
+      <span className="relative flex min-w-min shrink-[9999]">
+        <InboxPill counts={counts} onOpen={() => useStore.getState().toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
         <Inbox />
       </span>
 
-      <TopBarEnd installed={installed} />
+      <TopBarEnd installed={installed} away={away} refs={refs} />
     </DragRegion>
   )
 }

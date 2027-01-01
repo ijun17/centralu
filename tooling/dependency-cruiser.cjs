@@ -107,6 +107,7 @@ const FEATURES_LOW_TO_HIGH = [
   'pinned-miniapp',
   'session',
   'grid', 'inbox', 'settings', 'viewer',
+  'schedules',
   'git', 'project-view', 'sidebar',
   'assistant', 'evidence',
 ]

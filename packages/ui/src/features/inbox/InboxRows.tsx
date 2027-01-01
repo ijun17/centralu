@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { useLeavingRows } from '../../components/useLeavingRows.js'
 import { INBOX_HOLDS } from '../../store/names.js'
 import { useStore } from '../../store/store.js'
 import { FoldedGroup } from './FoldedGroup.jsx'
 import { InboxGroup } from './InboxGroup.jsx'
 import { answersRow, mailChains, type InboxRow } from './inboxList.js'
 import { MailRow, WaitingMailRow } from './MailRows.jsx'
-import { useLeavingCards } from './useLeavingCards.js'
 
 const GROUPS = [
   { title: 'Needs your answer', answers: true, testId: 'inbox-to-answer' },
@@ -31,7 +31,7 @@ export function InboxRows({
 }) {
   const mail = useStore((s) => s.mail)
   const loadOlderMail = useStore((s) => s.loadOlderMail)
-  const shownRows = useLeavingCards(list)
+  const shownRows = useLeavingRows(list, (row) => row.mail.id)
   const feed = mail?.feed ?? []
   const waiting = mail?.waiting
   const chains = useMemo(() => mailChains(feed, waiting), [feed, waiting])

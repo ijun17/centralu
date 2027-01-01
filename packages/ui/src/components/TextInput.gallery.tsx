@@ -3,7 +3,7 @@ import { TEXT_INPUT_FONTS, TEXT_INPUT_SIZES, TEXT_INPUT_SURFACES, TEXT_INPUT_TEX
 
 export default entry({
   name: 'TextInput',
-  also: ['TextField'],
+  also: ['TextField', 'FieldLabel', 'TextArea'],
   file: 'packages/ui/src/components/TextField.tsx',
   rows: { prop: 'size', values: TEXT_INPUT_SIZES, default: 'md' },
   columns: { prop: 'surface', values: TEXT_INPUT_SURFACES, default: 'floor' },
@@ -20,6 +20,8 @@ export default entry({
       meaning: 'The input under its label, a hint after a dot, and the problem below, tied by `aria-describedby`; the frame turns red only with `invalid`',
     },
     { name: 'className', meaning: 'Placement only, as with Button' },
+    { name: 'label (TextArea)', meaning: 'A text of several lines in a form, sent by the form’s own button; a message is a `TextComposer`' },
+    { name: 'hint (FieldLabel)', meaning: 'The line over a field that is not a TextField: a select, a `Segmented`' },
   ],
   rules: ['design-system.md §11', 'design-system.md §10'],
   do: [

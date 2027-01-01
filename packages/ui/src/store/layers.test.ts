@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { coveringLayerOpened, dialogOpen, isCovered } from './layers.js'
 
 describe('isCovered (#850 item 11)', () => {
-  const none = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: false, overlay: null, hostRequests: [] }
+  const none = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: false, schedulesOpen: false, overlay: null, hostRequests: [] }
   const each = [
     { openLayers: 1 },
     { openLayers: 2 },
@@ -10,6 +10,7 @@ describe('isCovered (#850 item 11)', () => {
     { settingsOpen: true },
     { usageOpen: true },
     { inboxOpen: true },
+    { schedulesOpen: true },
     { overlay: { kind: 'viewer' } },
     { hostRequests: [{ requestId: 'hr-1' }] },
   ]

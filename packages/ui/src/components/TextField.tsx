@@ -1,4 +1,4 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 
 export const TEXT_INPUT_SIZES = ['xs', 'sm', 'md'] as const
 export const TEXT_INPUT_TEXTS = ['xs', 'sm'] as const
@@ -50,6 +50,24 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
   )
 })
 
+export function FieldLabel({ hint, children }: { hint?: ReactNode; children: ReactNode }) {
+  return (
+    <span className="mb-1 block text-2xs text-ink-muted">
+      {children}
+      {hint && <span className="text-ink-faint"> · {hint}</span>}
+    </span>
+  )
+}
+
+export function TextArea({ label, ...rest }: { label: ReactNode } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className'>) {
+  return (
+    <label className="block">
+      <FieldLabel>{label}</FieldLabel>
+      <textarea rows={3} className={`${textInputClass({ text: 'sm' })} block w-full resize-none`} {...rest} />
+    </label>
+  )
+}
+
 export const TextField = forwardRef<
   HTMLInputElement,
   TextInputProps & {
@@ -64,10 +82,7 @@ export const TextField = forwardRef<
   const hasError = error !== undefined && error !== null && error !== false
   return (
     <label className={`block ${fieldClassName}`.trim()}>
-      <span className="mb-1 block text-2xs text-ink-muted">
-        {label}
-        {hint && <span className="text-ink-faint"> · {hint}</span>}
-      </span>
+      <FieldLabel hint={hint}>{label}</FieldLabel>
       <TextInput
         ref={ref}
         className={`w-full ${className}`.trim()}
