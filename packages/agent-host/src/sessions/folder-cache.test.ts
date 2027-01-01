@@ -69,11 +69,7 @@ let adapter: Adapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
-const held = (name: 'commandCache' | 'externalIndex') => {
-  const parts = mgr as unknown as { externals: object; toolQueries: object }
-  const owner = name === 'externalIndex' ? parts.externals : parts.toolQueries
-  return (owner as unknown as Record<typeof name, Map<string, unknown>>)[name].size
-}
+const held = () => (mgr.toolQueries as unknown as { commandCache: Map<string, unknown> }).commandCache.size
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-folder-cache-')))
@@ -104,7 +100,7 @@ describe('the sessions module writes its per-folder caches through remember (#39
       const { id } = await sessionIn(i)
       expect((await mgr.toolQueries.listCommands(id)).commands.map((c) => c.name)).toEqual(['from-disk'])
     }
-    expect(held('commandCache')).toBe(FOLDER_CACHE_KEYS)
+    expect(held()).toBe(FOLDER_CACHE_KEYS)
   })
 
   it('slash commands the tool answered', async () => {
@@ -127,14 +123,6 @@ describe('the sessions module writes its per-folder caches through remember (#39
       await savedIn(dir)
       expect(store.settings.loadCommands('claude', dir)).not.toBeNull()
     }
-    expect(held('commandCache')).toBe(FOLDER_CACHE_KEYS)
-  })
-
-  it("the index of a tool's stored conversations", async () => {
-    store.projects.addProject({ id: 'p', path: root, name: 'p', trusted: true })
-    const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null }
-    const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(m: typeof session, c: string): Promise<unknown> } }).externals.externalIndexOf(session, cwd)
-    for (let i = 0; i < FOLDERS; i++) expect(await indexOf(join(root, `f${i}`))).not.toBeNull()
-    expect(held('externalIndex')).toBe(FOLDER_CACHE_KEYS)
+    expect(held()).toBe(FOLDER_CACHE_KEYS)
   })
 })

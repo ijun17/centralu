@@ -181,6 +181,8 @@ export interface AgentAdapter {
 
   deleteExternalConversation?(externalId: string, cwd: string): Promise<void>
   canDeleteConversations?(): boolean
+  externalChangedAt?(externalId: string, cwd: string): Promise<number | null>
+
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
   listUsage?(): Promise<UsageSnapshot>

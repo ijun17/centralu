@@ -1,7 +1,6 @@
 import type { SessionStarts } from './port.js'
 import type { SessionAccess } from './session-access.js'
 import { importedSessionIds, isInputId, oneLineText, recordedRowKind, errorMessage } from '@cc/protocol'
-import { remember } from './folder-cache.js'
 import type { ExternalSession, SessionInfo, StoredMessage, ToolName } from '@cc/protocol'
 import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
 import { isCentraluNote } from '../adapters/input-receipts.js'
@@ -9,6 +8,7 @@ import { folderBeforeMove } from '../lifecycle/folder-move.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import { holdsConversation } from './session-facts.js'
+import { inTurn } from '../idle.js'
 import { isObj } from '../kernel/json-value.js'
 import { payloadText } from './transcript-view.js'
 
@@ -78,6 +78,8 @@ function linesNotHeld(stored: readonly StoredMessage[], history: readonly Histor
   return history.filter((h, i) => i >= from && !c.held.has(c.ids[i]) && !(h.standIn && c.held.has(`cut:${c.ids[i]}`)) && !ownNote(h) && !isSentHere(h))
 }
 
+const READ_OWED = 0
+
 const OWN_TURN_SLACK_MS = 10_000
 
 const TURN_ROWS: ReadonlySet<string> = new Set(['text', 'reasoning', 'tool_call', 'tool_result'])
@@ -102,8 +104,6 @@ export class ExternalConversations {
     private readonly own: () => ExternalConversationsOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
-
-  private readonly externalIndex = new Map<string, { ids: Map<string, number>; at: number }>()
 
   async listExternalSessions(
     projectId: string,
@@ -150,19 +150,29 @@ export class ExternalConversations {
     return turn?.ts ?? Number.NEGATIVE_INFINITY
   }
 
+  private readUpTo(sessionId: string): number | null {
+    const mark = this.host.store.settings.appSetting(externalSyncedKey(sessionId))
+    return mark === null ? null : Number(mark)
+  }
+
+  private markRead(sessionId: string, upTo: number): void {
+    this.host.store.settings.setAppSetting(externalSyncedKey(sessionId), String(upTo))
+  }
+
   async syncImportedHistory(info: Readonly<SessionInfo>, adapter: AgentAdapter): Promise<number> {
     const { externalId } = info
     if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
     if (this.own().starts.untrusted(info.projectId)) return 0
     const cwd = this.own().access.cwdFor(info)
 
-    const changedAt = (await this.externalIndexOf(info, cwd))?.get(externalId) ?? null
-    const key = externalSyncedKey(info.id)
-    if (changedAt !== null && changedAt <= Number(this.host.store.settings.appSetting(key) ?? '-1')) return 0
+    const readUpTo = this.readUpTo(info.id) ?? READ_OWED
+    this.markRead(info.id, READ_OWED)
+    const changedAt = await this.changedAt(info, cwd)
     const mark = () => {
-      if (changedAt !== null) this.host.store.settings.setAppSetting(key, String(changedAt))
+      if (changedAt !== null) this.markRead(info.id, changedAt)
     }
-    if (adapter.readCostsAProcess && changedAt !== null && changedAt <= this.ownLastTurn(info.id) + OWN_TURN_SLACK_MS) {
+    const own = adapter.readCostsAProcess ? this.ownLastTurn(info.id) + OWN_TURN_SLACK_MS : READ_OWED
+    if (changedAt !== null && changedAt <= Math.max(readUpTo, own)) {
       mark()
       return 0
     }
@@ -199,6 +209,7 @@ export class ExternalConversations {
     cwd: string,
   ): Promise<void> {
     if (!adapter.readExternalHistory) return
+    this.markRead(info.id, READ_OWED)
     let history: HistoryMessage[]
     try {
       history = await adapter.readExternalHistory(externalId, cwd, HISTORY_LIMIT)
@@ -231,31 +242,22 @@ export class ExternalConversations {
     this.host.emit({ type: 'session_title', sessionId: info.id, title: info.name, auto: true })
   }
 
-  stampExternalSynced(sessionId: string): void {
+  processRested(sessionId: string): void {
     const m = this.host.meta.get(sessionId)
-    if (!m?.externalId) return
-    if (!this.host.adapters.get(m.tool)?.capabilities.exclusiveWriter) return
-    this.host.store.settings.setAppSetting(externalSyncedKey(sessionId), String(Date.now()))
+    if (!m?.externalId || !this.host.adapters.get(m.tool)?.capabilities.exclusiveWriter) return
+    if (inTurn(m.state) || m.state === 'error' || this.readUpTo(sessionId) === READ_OWED) return
+    this.markRead(sessionId, Date.now())
   }
 
-  private async externalIndexOf(
-    m: SessionInfo,
-    cwd: string,
-  ): Promise<ReadonlyMap<string, number> | null> {
-    const tool = m.tool
-    const adapter = this.host.adapters.get(tool)
-    if (!adapter?.listExternalSessions || this.own().starts.untrusted(m.projectId)) return null
-
-    const key = `${tool}:${cwd}`
-    const cached = this.externalIndex.get(key)
-    if (cached && Date.now() - cached.at < 30_000) return cached.ids
+  private async changedAt(m: Readonly<SessionInfo>, cwd: string): Promise<number | null> {
+    const adapter = this.host.adapters.get(m.tool)
+    const id = m.externalId
+    const listed = async (folder: string) => (await adapter?.listExternalSessions?.(folder, EXTERNAL_LIST_LIMIT))?.find((r) => r.externalId === id)?.updatedAt
     try {
       const before = folderBeforeMove(cwd)
-      const list = adapter.listExternalSessions.bind(adapter)
-      const lists = await Promise.all([cwd, ...(before === null ? [] : [before])].map((f) => list(f, EXTERNAL_LIST_LIMIT)))
-      const ids = new Map(lists.flat().map((r) => [r.externalId, r.updatedAt]))
-      remember(this.externalIndex, key, { ids, at: Date.now() })
-      return ids
+      const times = await Promise.all([cwd, ...(before === null ? [] : [before])].map((f) => (id && adapter?.externalChangedAt ? adapter.externalChangedAt(id, f) : listed(f))))
+      const known = times.filter((t) => typeof t === 'number')
+      return known.length > 0 ? Math.max(...known) : null
     } catch {
       return null
     }

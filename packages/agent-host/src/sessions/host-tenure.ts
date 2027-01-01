@@ -37,7 +37,7 @@ export type HostTenureOwn = {
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'stop'>
   readonly events: Pick<SessionEvents, 'applyStateHint' | 'closeHandle' | 'settleState' | 'turnStarts'>
-  readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
+  readonly externals: Pick<ExternalConversations, 'processRested'>
   readonly handoffs: Pick<SessionHandoff, 'handoffFlow' | 'handoffNotes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'markTurnLost' | 'stopAll'>
@@ -136,6 +136,7 @@ export class HostTenure {
       const neverBegan = this.own().events.turnStarts.neverBegan(id)
       await this.own().processes.processesClosing.get(id)
       await this.own().events.closeHandle(id, h)
+      this.own().externals.processRested(id)
       if (!neverBegan() || standing.has(id)) return
       unbegun.add(id)
       const m = this.host.meta.get(id)
@@ -150,7 +151,6 @@ export class HostTenure {
       this.modules().updates.recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
     }
     for (const id of [...this.host.handles.keys()]) {
-      this.own().externals.stampExternalSynced(id)
       this.host.dropHandle(id)
     }
   }

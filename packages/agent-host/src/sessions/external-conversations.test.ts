@@ -79,27 +79,6 @@ function storedSession(extra: Partial<SessionInfo>): SessionInfo {
   return m
 }
 
-describe('listing a folder to catch up (#3321)', () => {
-  afterEach(() => vi.useRealTimers())
-
-  it('happens once within 30 s, whichever of its conversations asks, also one that is not in the list', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const h = host()
-    const claude = h.adapters.get('claude')!
-    const ext = externals(h)
-    listed = [row('x1'), row('x2')]
-    const catchUp = (externalId: string) => ext.syncImportedHistory(session(externalId, { externalId }), claude)
-    for (const id of ['x1', 'x2', 'younger-than-the-list', 'x1']) await catchUp(id)
-    expect(lists).toBe(1)
-    vi.advanceTimersByTime(29_999)
-    await catchUp('x2')
-    expect(lists).toBe(1)
-    vi.advanceTimersByTime(1)
-    await catchUp('x2')
-    expect(lists).toBe(2)
-  })
-})
-
 describe("an ACP tool's conversations, where each list or read is a process of the tool (#2479)", () => {
   class Acp extends AcpAdapter {
     readonly tool = 'opencode'
@@ -531,13 +510,28 @@ describe('the catch-up marker (#162)', () => {
     meta.set('a', session('a', { externalId: 'x1' }))
     meta.set('fresh', session('fresh'))
     const ext = externals()
-    ext.stampExternalSynced('a')
-    ext.stampExternalSynced('fresh')
+    ext.processRested('a')
+    ext.processRested('fresh')
     expect(store.settings.appSetting('external_synced:a')).toMatch(/^\d+$/)
     expect(store.settings.appSetting('external_synced:fresh')).toBeNull()
     exclusive = false
     meta.set('b', session('b', { externalId: 'x2' }))
-    ext.stampExternalSynced('b')
+    ext.processRested('b')
     expect(store.settings.appSetting('external_synced:b')).toBeNull()
+  })
+
+  it('asks a tool that can say it for the time of the one conversation, and lists no folder (#2792)', async () => {
+    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
+    const h = host()
+    const claude = h.adapters.get('claude')!
+    let changed = 5
+    Object.assign(claude, { externalChangedAt: async (id: string) => (id === 'x1' ? changed : null) })
+    const m = storedSession({ tool: 'claude' })
+    await externals(h).syncImportedHistory(m, claude)
+    await externals(h).syncImportedHistory(m, claude)
+    expect({ lists, reads }).toEqual({ lists: 0, reads: 1 })
+    changed = 6
+    await externals(h).syncImportedHistory(m, claude)
+    expect({ lists, reads }).toEqual({ lists: 0, reads: 2 })
   })
 })
