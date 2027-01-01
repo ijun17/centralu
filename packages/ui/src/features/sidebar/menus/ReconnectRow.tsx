@@ -71,6 +71,7 @@ export function ReconnectRow({
           <>
             Could not connect: {problem.title}
             {problem.fix ? `. ${problem.fix}` : ''}
+            {problem.more ? `. ${problem.more}` : ''}
           </>
         )}
       </div>

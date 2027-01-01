@@ -201,6 +201,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 
 | Helper | Signature | Module |
 |---|---|---|
+| `accessNote` | `(c: Pick<FullAccess, 'hubsName' \| 'replaced' \| 'gone'>): NamedMark \| null` | machines/machine-marks.ts |
 | `addPanel` | `(ids: readonly string[], id: string): string[]` | grid/layout.ts |
 | `agentStartQuestion` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | approval/approval.ts |
 | `appArrivalCandidates` | `(arrivals: readonly AppArrival[]): InboxCandidate[]` | inbox/inbox.ts |
@@ -226,11 +227,11 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `changeWaits` | `(change: StoppingChange, name: string, activity: HostActivity \| null \| undefined): string \| null` | machines/machines.ts |
 | `columnsFor` | `(width: number, height: number, count: number): number` | grid/layout.ts |
 | `countWaiting` | `(candidates: readonly InboxCandidate[]): WaitingCounts` | inbox/inbox.ts |
-| `elevatedNote` | `(m: Pick<MachineInfo, 'elevated' \| 'name' \| 'shell'>): { title: string; fix: string } \| null` | machines/machines.ts |
+| `elevatedNote` | `(m: Pick<MachineInfo, 'elevated' \| 'name' \| 'shell'>): NamedMark \| null` | machines/machine-marks.ts |
 | `explainGridSpan` | `(placement: GridSpan \| undefined, setting: GridSpan \| undefined, recommended: GridSpan \| undefined): { span: GridSpan; from: GridSpanSource }` | grid/span.ts |
 | `firstChoice` | `(choices: readonly MachineChoice[]): MachineChoice \| null` | machines/add-machine.ts |
-| `followHubLead` | `(autoApply: boolean): string \| null` | machines/machines.ts |
-| `followHubNote` | `(m: Pick<MachineInfo, 'followHub'>): string \| null` | machines/machines.ts |
+| `followHubLead` | `(autoApply: boolean): { text: string; more: string } \| null` | machines/machines.ts |
+| `followHubNote` | `(m: Pick<MachineInfo, 'followHub'>): ExplainedLine \| null` | machines/machines.ts |
 | `formatAgo` | `(when: number, now: number): string` | machines/machines.ts |
 | `formatClock` | `(at: number \| Date, opts: { seconds?: boolean } = {}): string` | clock/clock.ts |
 | `formatDay` | `(at: number \| Date, now: number \| Date = Date.now()): string` | clock/clock.ts |
@@ -238,9 +239,9 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `gridPanelKey` | `(p: GridPanel): string` | grid/panels.ts |
 | `gridSessionIds` | `(panels: readonly GridPanel[]): string[]` | grid/panels.ts |
 | `gridSpanRoom` | `(cols: number, height: number): GridSpan` | grid/span.ts |
-| `hostStartNote` | `(m: Pick<MachineInfo, 'hostStarted' \| 'status'>): string \| null` | machines/machines.ts |
+| `hostStartNote` | `(m: Pick<MachineInfo, 'hostStarted'>): NamedMark \| null` | machines/machine-marks.ts |
 | `initialSession` | `(init: Pick<SessionSummary, 'id' \| 'projectId' \| 'name' \| 'tool'> & Partial<SessionSummary>): SessionSummary` | session/reducer.ts |
-| `installNote` | `(m: Pick<MachineInfo, 'install' \| 'rollbackRefused'>): string \| null` | machines/machines.ts |
+| `installNote` | `(m: Pick<MachineInfo, 'install'>): { text: string; dev: NamedMark \| null } \| null` | machines/machines.ts |
 | `interruptNotice` | `(all: readonly BackgroundTask[]): string \| null` | session/background.ts |
 | `isAppArrivalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `isAway` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | machines/machines.ts |
@@ -249,7 +250,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `laneCount` | `(rows: GraphRow[]): number` | git/graph.ts |
 | `layoutCommits` | `(commits: GitCommit[]): GraphRow[]` | git/graph.ts |
 | `listedAlready` | `(before: SessionSummary, now: SessionSummary): boolean` | inbox/inbox.ts |
-| `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | machines/machines.ts |
+| `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): NamedMark \| null` | machines/machine-marks.ts |
 | `lossCame` | `(before: Pick<SessionSummary, 'interruption' \| 'lostInTurn'>, now: Interruption \| null \| undefined): boolean` | session/reducer.ts |
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
 | `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget' \| 'reach'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect'>>): MachineProblem \| null` | machines/machines.ts |

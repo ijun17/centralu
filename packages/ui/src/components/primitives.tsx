@@ -129,6 +129,7 @@ export function Tooltip({
     const close = (event: Event) => {
       const target = event.target
       const anchor = anchorRef.current
+      if (anchor?.contains(document.activeElement)) return
       if (
         target === window ||
         target === document ||
