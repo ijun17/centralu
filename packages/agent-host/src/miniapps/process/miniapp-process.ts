@@ -10,6 +10,7 @@ import { RollingFile } from '../../log-file.js'
 import { LineTail, lineSplitter, type LineSplitter } from '../../kernel/stream-text.js'
 import { ExitAfterDrain } from '../../exit-after-drain.js'
 import { resolveCommand, type ToolLaunch } from '../../tool-launch.js'
+import { raceTimeout } from '../../timing.js'
 import type { Redact } from './secrets.js'
 import { StreamTransport } from './stream-transport.js'
 
@@ -188,16 +189,10 @@ export class MiniappProcess {
     this.tools = listed.tools
   }
 
-  private waitExit(ms: number): Promise<boolean> {
-    if (!this.alive) return Promise.resolve(true)
-    return new Promise((resolve) => {
-      const t = setTimeout(() => resolve(false), ms)
-      t.unref()
-      this.exitWaiters.push(() => {
-        clearTimeout(t)
-        resolve(true)
-      })
-    })
+  private async waitExit(ms: number): Promise<boolean> {
+    if (!this.alive) return true
+    await raceTimeout(new Promise<void>((resolve) => this.exitWaiters.push(resolve)), ms, undefined)
+    return !this.alive
   }
 
   private async collectLeftovers(): Promise<void> {

@@ -174,6 +174,21 @@ describe.skipIf(process.platform === 'win32')('stopGroup', () => {
     stopGroup(ownGroup, 60_000)
     expect(fired).not.toHaveBeenCalled()
   })
+
+  it('ends a group deaf to SIGTERM once the grace has passed, though the process table could not be read at first', async () => {
+    const deaf = spawn('sh', ['-c', "trap '' TERM; echo up; while :; do sleep 1; done"], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    const ended = new Promise((resolve) => deaf.once('exit', (_code, signal) => resolve(signal)))
+    try {
+      await new Promise((resolve) => deaf.stdout.once('data', resolve))
+      vi.stubEnv('PATH', '/nonexistent')
+      stopGroup(deaf.pid!, 100)
+      vi.unstubAllEnvs()
+      expect(await ended).toBe('SIGKILL')
+    } finally {
+      vi.unstubAllEnvs()
+      if (deaf.exitCode === null && deaf.signalCode === null) process.kill(-deaf.pid!, 'SIGKILL')
+    }
+  })
 })
 
 describe('parsePs', () => {

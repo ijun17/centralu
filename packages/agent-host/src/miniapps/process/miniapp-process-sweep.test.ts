@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GroupedChild } from '../../dev-services/grouped-child.js'
+import { pidAlive } from '../../os/kill-tree.js'
 import { realOs } from '../../os/real.js'
 import { ownProcesses } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { sleepSync } from '../../timing.js'
+import { SLOW } from '../../../../../tooling/test-timing.js'
 import { MiniappProcess, EXIT_WAIT_MS } from './miniapp-process.js'
 
 const swept: GroupedChild[] = []
@@ -52,14 +55,14 @@ vi.mock('../../os/kill-tree.js', async (importOriginal) => ({
   stopTree: (handle: { pid?: number }) => void kills.push(handle.pid ?? 0),
 }))
 
-async function startStubborn() {
+async function startApp(mode: 'ignore-eof' | 'grandchild') {
   const dir = tempRoot('cc-app-stop-')
   made.push(dir)
   const log = os.paths.path.join(dir, 'fixture.jsonl')
   const appLog = os.paths.path.join(dir, 'app.log')
   const proc = await MiniappProcess.start({
     command: os.env.execPath,
-    args: [os.paths.fromFileUrl(new URL('../runtime/test-fixtures/app.mjs', import.meta.url)), '--log', log, '--mode', 'ignore-eof'],
+    args: [os.paths.fromFileUrl(new URL('../runtime/test-fixtures/app.mjs', import.meta.url)), '--log', log, '--mode', mode],
     cwd: dir,
     env: os.env.all(),
     logPath: appLog,
@@ -78,8 +81,26 @@ async function startStubborn() {
 }
 
 describe('stopping an app and waiting for its tree', () => {
+  it('leaves an app alone that ended within its time, though the host stood still past it', async () => {
+    const { proc, appLog, end } = await startApp('grandchild')
+    const pid = proc.child.pid!
+    try {
+      const stopped = proc.stop(100, { awaitTree: true })
+      setImmediate(() => {
+        const until = Date.now() + 5_000 * SLOW
+        while (pidAlive(pid) && Date.now() < until) sleepSync(10)
+        sleepSync(200)
+      })
+      await stopped
+      expect(kills).not.toContain(pid)
+      expect(os.files.readFileSync(appLog, 'utf8')).not.toContain('did not exit within')
+    } finally {
+      end()
+    }
+  })
+
   it('resolves only once the app has exited, even when that is after the stop gave up waiting for the kill', async () => {
-    const { proc, end } = await startStubborn()
+    const { proc, end } = await startApp('ignore-eof')
     try {
       let settled = false
       const stopped = proc.stop(0, { awaitTree: true }).then(() => (settled = true))
@@ -95,7 +116,7 @@ describe('stopping an app and waiting for its tree', () => {
   })
 
   it('goes on without an app that never exits once EXIT_WAIT_MS has passed, and says so in its log', async () => {
-    const { proc, appLog, end } = await startStubborn()
+    const { proc, appLog, end } = await startApp('ignore-eof')
     try {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const stopped = proc.stop(0, { awaitTree: true })
