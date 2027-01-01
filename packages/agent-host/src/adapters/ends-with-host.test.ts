@@ -143,17 +143,18 @@ describe('a CLI that must end with its host', () => {
       ].join('\n'),
     )
     const h = spawn(process.execPath, ['--import', 'tsx', host], { stdio: ['ignore', 'pipe', 'inherit'] })
+    started.push(h.pid!)
     const [held, server] = String(await new Promise((resolve) => h.stdout.once('data', resolve))).trim().split(' ').map(Number) as [number, number]
-    started.push(held, server, h.pid!)
+    started.push(held, server)
     h.kill('SIGKILL')
     expect(await goneWithin(held, 10_000)).toBe(true)
     expect(await goneWithin(server, 500)).toBe(false)
   })
 
-  it.skipIf(!unix)('sees, at a look asked for while another still reads, a helper started in between', async () => {
+  it.skipIf(!unix)('sees, at the looks asked for while another still reads, a helper started in between, with one more read', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const [read, goOn] = [join(dir, 'read'), join(dir, 'go-on')]
-    writeFileSync(join(dir, 'ps'), `#!/bin/sh\ntable=$(/bin/ps "$@")\ntouch ${read}\nuntil [ -e ${goOn} ]; do sleep 0.05; done\necho "$table"\n`, { mode: 0o755 })
+    writeFileSync(join(dir, 'ps'), `#!/bin/sh\ntable=$(/bin/ps "$@")\necho >> ${read}\nuntil [ -e ${goOn} ]; do sleep 0.05; done\necho "$table"\n`, { mode: 0o755 })
     const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `process.stdin.once('data', () => { ${helperCli} })`], env: process.env, endsWithHost: true })
     started.push(p.pid!)
     vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
@@ -163,10 +164,11 @@ describe('a CLI that must end with its host', () => {
     const helper = await helperPid(p.stdout)
     started.push(helper)
     const told = vi.spyOn(Reflect.get(p, 'child').stdio[3], 'write')
-    const looks = [early, p.noteTree()]
+    const looks = [early, p.noteTree(), p.noteTree(), p.noteTree()]
     writeFileSync(goOn, '')
     await Promise.all(looks)
     expect(told).toHaveBeenCalledWith(`+${helper}\n`)
+    expect(spawnSync('cat', [read]).stdout.toString()).toBe('\n\n')
   })
 
   it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted', async () => {

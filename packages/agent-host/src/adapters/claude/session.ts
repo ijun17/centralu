@@ -9,7 +9,7 @@ import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
 import type { AgentProcess, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
-import { lookBeforeEnd, startToolProcess, toolNotInstalled } from '../core/tool-process.js'
+import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
@@ -626,13 +626,12 @@ export class ClaudeSession implements SessionHandle {
     this.releaseAgents()
     if (this.query) {
       liveQueries.delete(this.query)
+      this.query.close()
       const ended = this.ended
       if (!this.launch.closing.has(ended)) {
         this.launch.closing.add(ended)
         void ended.then(() => this.launch.closing.delete(ended))
       }
-      await lookBeforeEnd(this.proc)
-      this.query.close()
     }
     this.ledger.lose(new Error('The session closed before the parent note finished'))
   }

@@ -110,10 +110,7 @@ async function startClaude(programs = '[startsAnother()]', extra = '') {
 type Running = Awaited<ReturnType<typeof running>>
 const ends = {
   archived: (s: Running) => s.rpc('agents.deleteSession', { sessionId: s.id }),
-  crashed: async (s: Running) => {
-    await s.agent().noteTree()
-    os.processes.signal(s.agent().pid!, 'SIGKILL')
-  },
+  crashed: async (s: Running) => os.processes.signal(s.agent().pid!, 'SIGKILL'),
 }
 
 describe.skipIf(process.platform === 'win32')('the programs an agent started, once its process has ended', () => {
@@ -128,7 +125,7 @@ describe.skipIf(process.platform === 'win32')('the programs an agent started, on
   it('ends the background command of a Claude Code that crashed', async () => {
     const s = await startClaude()
     const [command] = (await s.pids()) as [number]
-    os.processes.signal(s.agent().pid!, 'SIGKILL')
+    await ends.crashed(s)
     expect(await goneWithin(command, GONE_MS)).toBe(true)
   })
 
@@ -143,6 +140,7 @@ describe.skipIf(process.platform === 'win32')('the programs an agent started, on
     await s.agent().noteTree()
     os.processes.signal(s.agent().pid!, 'SIGUSR2')
     for (const command of commands) expect(await goneWithin(command, GONE_MS)).toBe(true)
+    await s.agent().noteTree()
     await ends[end](s)
     expect(await goneWithin(held, GONE_MS)).toBe(true)
     await quietFor(KILL_GRACE_MS)
