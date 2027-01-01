@@ -15,7 +15,7 @@ test('Attachments: attaching a file shows it in the list and rides along with th
   await expect(page.getByTestId('attachment-list')).toContainText('screenshot.png')
 
   await page.getByTestId('prompt-input').fill('take a look at this screen')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   const sent = await page.evaluate(() => (window as any).__mock.sentAttachments)
   expect(sent).toHaveLength(1)
@@ -26,13 +26,15 @@ test('Attachments: attaching a file shows it in the list and rides along with th
 test('Sending with only an attachment and no text works (D abnormal path: empty text)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
-  await expect(page.getByTestId('send')).toHaveCount(0)
   await page.getByTestId('attach-input').setInputFiles({
     name: 'a.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('x'),
   })
-  await expect(page.getByTestId('send')).toBeEnabled()
+  await expect(page.getByTestId('attachment-list')).toContainText('a.txt')
+  await expect(page.getByTestId('turn-stop')).toBeVisible()
+  await page.getByTestId('prompt-input').press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.sentAttachments.map((a: { name: string }) => a.name))).toEqual(['a.txt'])
 })
 
 test('Dragging and dropping also attaches a file', async ({ page }) => {
@@ -47,7 +49,7 @@ test('Dragging and dropping also attaches a file', async ({ page }) => {
   await page.getByTestId('input-dropzone').dispatchEvent('drop', { dataTransfer: dt })
 
   await expect(page.getByTestId('attachment-list')).toContainText('shot.png')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   const sent = await page.evaluate(() => (window as any).__mock.sentAttachments)
   expect(sent.at(-1).name).toBe('shot.png')
 })
@@ -105,7 +107,7 @@ test('Dropping anywhere in the panel, not just the composer, still attaches', as
     .dispatchEvent('drop', { dataTransfer: await dropFile(page, 'report.pdf') })
 
   await expect(page.getByTestId('attachment-list')).toContainText('report.pdf')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   const sent = await page.evaluate(() => (window as any).__mock.sentAttachments)
   expect(sent.at(-1).name).toBe('report.pdf')
 })
@@ -313,7 +315,7 @@ test('The composer height returns to one line after sending a message', async ({
   const grown = (await input.boundingBox())!.height
   expect(grown).toBeGreaterThan(oneLine + 20)
 
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   await expect(input).toHaveValue('')
 
   expect((await input.boundingBox())!.height).toBeCloseTo(oneLine, 0)
@@ -603,7 +605,7 @@ test('Nothing sends while an attachment is uploading, and it goes out with the t
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'task')
+  await newSession(page, 'alpha')
   await page.evaluate(() => {
     const w = window as any
     const save = w.__mock.attachments.save

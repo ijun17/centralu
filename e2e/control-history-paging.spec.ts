@@ -307,7 +307,7 @@ test('New messages added to a session loaded from history do not collide with ex
   }, id)
 
   await page.getByTestId('prompt-input').fill('a fresh message')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   await page.evaluate(
     (sid) =>
       (window as any).__mock.emit({

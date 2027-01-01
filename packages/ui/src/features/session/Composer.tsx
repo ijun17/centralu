@@ -205,7 +205,7 @@ export const Composer = memo(function Composer({
         buttons={
           <>
             <AttachButton take={takeFiles} onSecret={mail ? secret.open : undefined} />
-            <SendOrStop sessionId={sessionId} empty={empty} blocked={blocked} testId={mail ? 'mail-send' : 'send'} />
+            <SendOrStop sessionId={sessionId} blocked={blocked} testId={mail ? 'mail-send' : 'send'} />
           </>
         }
       >
