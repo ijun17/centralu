@@ -1,5 +1,5 @@
 import { linkedReportName, REPORT_FILE, writtenReports, type ReportEntry, type RpcResult } from '@cc/protocol'
-import type { ReportLinkRecords } from '../dev-services/store/messages.js'
+import type { ReportLinkRecords } from '../dev-services/store/report-links.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { Os, OsWatcher } from '../os/port.js'
 import type { HttpResponse } from '../transport/http.js'
