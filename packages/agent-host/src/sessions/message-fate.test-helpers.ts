@@ -173,6 +173,8 @@ export class CodexServer extends StandInTool {
     this.thread = `thread-${opts.sessionId}`
     opened(opts.sessionId, this)
   }
+  noteTree(): void {}
+
   private tell(method: string, params: Frame): void {
     this.handlers.onNotification({ method, params: { threadId: this.thread, ...params } })
   }
