@@ -84,7 +84,7 @@ describe('git in a project that is not trusted', () => {
     expect(planted.ran()).toContain('clean')
   }, 60_000 * SLOW)
 
-  it.each(['projects.gitStatus', 'projects.list'])('%s says the trust its git was read under, also when that is taken back meanwhile (#3553)', async (method) => {
+  it.each(['projects.gitStatus', 'projects.list'])('%s answers without git once trust is taken back, also when git was being read meanwhile (#3553)', async (method) => {
     const { rpc } = world
     const projectId = project.id
     await rpc('projects.setTrusted', { projectId, trusted: true })
@@ -104,8 +104,7 @@ describe('git in a project that is not trusted', () => {
     await vi.waitFor(() => expect(held).toHaveBeenCalled(), 20_000 * SLOW)
     await rpc('projects.setTrusted', { projectId, trusted: false })
     goOn()
-    expect([await reading].flat()).toMatchObject([{ trusted: true, git: { branch: 'main' } }])
-    expect([await rpc(method, { projectId })].flat()).toMatchObject([{ trusted: false, git: null }])
+    expect([await reading].flat()).toMatchObject([{ trusted: false, git: null }])
   }, 60_000 * SLOW)
 
   it('knows its worktrees again once trusted, also when its folder was moved before', async () => {
