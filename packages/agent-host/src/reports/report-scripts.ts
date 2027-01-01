@@ -92,15 +92,11 @@ export const CAPTURE_SCRIPT = `(function () {
     document.documentElement.style.setProperty('overflow', 'hidden', 'important')
     var from = Array.from(document.getElementsByTagName('canvas')), to = Array.from(clone.getElementsByTagName('canvas'))
     emptyBelow(Array.from(document.body.getElementsByTagName('*')), Array.from(clone.getElementsByTagName('body')[0].getElementsByTagName('*')))
-    for (var i = 0; i < from.length && i < to.length; i++) {
-      try {
-        var img = document.createElement('img')
-        img.src = from[i].toDataURL()
-        img.width = from[i].width
-        img.height = from[i].height
-        to[i].replaceWith(img)
-      } catch (e) {}
-    }
+    from.forEach(function (canvas, i) {
+      var shown = getComputedStyle(canvas)
+      to[i].replaceChildren()
+      to[i].style.cssText += ';width:' + shown.width + '!important;height:' + shown.height + '!important' + (shown.display === 'inline' ? ';display:inline-block' : '')
+    })
     Array.from(clone.getElementsByTagName('script')).forEach(function (s) { s.remove() })
     Array.from(clone.getElementsByTagName('img')).forEach(function (img) { img.decoding = 'sync' })
     clone.style.minHeight = H + 'px'
