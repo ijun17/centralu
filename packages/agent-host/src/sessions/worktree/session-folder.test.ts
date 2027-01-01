@@ -331,12 +331,25 @@ describe('the worktree of a session that is archived (#3468)', () => {
     expect(existsSync(join(elsewhere, 'a.txt'))).toBe(true)
   })
 
-  it('goes with its deleted project unless something in it would be lost', async () => {
+  it.each([[true], [false]])('goes with its deleted project unless something in it would be lost (still trusted: %s)', async (trusted) => {
     const [clean, dirty] = [await create(true), await create(true)]
     unsaved(dirty)
+    await wtRpc('projects.setTrusted', { projectId: project.id, trusted })
     await wtRpc('projects.delete', { projectId: project.id })
     expect([clean, dirty].map((s) => existsSync(s.worktree!.path))).toEqual([false, true])
     expect(await entry(dirty)).toMatchObject({ worktree: { path: dirty.worktree!.path } })
+    expect(await status(dirty)).toMatchObject({ dirty: true, changedFiles: 1 })
+    await wtRpc('trash.deleteWorktree', { sessionId: dirty.id })
+    expect(existsSync(dirty.worktree!.path)).toBe(false)
+  })
+
+  it('goes at once, its losses told before, also when trust in its project was taken back', async () => {
+    const s = await create(true)
+    unsaved(s)
+    await wtRpc('projects.setTrusted', { projectId: project.id, trusted: false })
+    expect(await status(s)).toMatchObject({ dirty: true, changedFiles: 1 })
+    expect(await archive(s, { worktree: 'delete' })).toEqual(DELETED)
+    expect([existsSync(s.worktree!.path), git(repo, 'worktree', 'list').split('\n').length]).toEqual([false, 1])
   })
 })
 

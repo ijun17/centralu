@@ -49,6 +49,7 @@ export type HousekeepingTexts = LookupTexts & {
   agentStatus(rows: readonly AgentStatusRow[]): string
   toolMissing: string
   models(name: string, r: RpcResult<'agents.models'>): string
+  gitUntrusted(label: string): string
   git(f: GitFacts): string
   queryMissing: string
   queryHidden: string
@@ -152,8 +153,10 @@ export class HousekeepingFlow {
       const found = this.modules().projects.findProject(all, named, this.texts)
       if ('error' in found) return { ok: false, error: found.error }
       const p = found.project
+      const label = projectPlace(p, all.machines)
+      if (!p.trusted) return { ok: true, text: this.texts.gitUntrusted(label) }
       const [status, origin] = await Promise.all([call('projects.gitStatus', { projectId: p.id }), call('projects.origin', { projectId: p.id }).catch(() => null)])
-      return { ok: true, text: this.texts.git({ label: projectPlace(p, all.machines), path: p.path, status, origin: origin?.origin ?? null }) }
+      return { ok: true, text: this.texts.git({ label, path: p.path, status, origin: origin?.origin ?? null }) }
     })
   }
 

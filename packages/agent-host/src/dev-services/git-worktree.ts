@@ -1,10 +1,9 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { rpcError } from '../kernel/rpc-error.js'
 import { execFailure } from './exec-error.js'
 import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
-import { cloneEnv, gitIn, type GitIn } from './git-exec.js'
-import { git, gitHeadSha, gitIgnoredPaths, gitRevParse, gitSummary, isRepo, type GitAt, type SummaryLimits } from './git.js'
+import { cloneEnv, gitOutsideRepositories, type GitIn } from './git-exec.js'
+import { gitHeadSha, gitIgnoredPaths, gitRevParse, gitSummary, isRepo, type SummaryLimits } from './git.js'
 import { removeData } from './data-folder.js'
 import { canonicalKey, canonicalPath, canonicalPathLater } from './path-guard.js'
 import { realOs } from '../os/real.js'
@@ -19,9 +18,6 @@ export async function gitWorktreeAdd(
   from?: string,
   existing = false,
 ): Promise<Worktree> {
-  if (!repo.trusted) {
-    throw rpcError('A worktree can only be created in a trusted project')
-  }
   await repo.run(existing ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(from ? [from] : [])], { timeout: GIT_WRITE_TIMEOUT_MS })
   return { path, branch }
 }
@@ -43,15 +39,13 @@ export type ForkFound = {
 const NO_COMMIT: ForkFound = { sha: null, ref: 'HEAD', fact: { how: 'noCommit' } }
 
 
-export const UNTRUSTED_NO_FETCH = "the project is not trusted, and a fetch runs the repository's network settings"
-
-async function commitCount(cwd: string, ...revisions: string[]): Promise<number | null> {
-  const n = (await git(cwd, ['rev-list', '--count', ...revisions]).catch(() => '')).trim()
+async function commitCount(repo: GitIn, ...revisions: string[]): Promise<number | null> {
+  const n = (await repo.run(['rev-list', '--count', ...revisions]).catch(() => '')).trim()
   return n ? Number(n) : null
 }
 
-async function configValue(cwd: string, key: string): Promise<string> {
-  return (await git(cwd, ['config', '--get', key]).catch(() => '')).trim()
+async function configValue(repo: GitIn, key: string): Promise<string> {
+  return (await repo.run(['config', '--get', key]).catch(() => '')).trim()
 }
 
 export async function resolveForkBase(
@@ -59,9 +53,8 @@ export async function resolveForkBase(
   trunk: string | null,
   opts: { timeoutMs?: number } = {},
 ): Promise<ForkFound> {
-  const repoCwd = repo.cwd
-  const remotes = (await git(repoCwd, ['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
-  const local = async (name: string) => (await gitRevParse(repoCwd, `refs/heads/${name}`)) ? name : null
+  const remotes = (await repo.run(['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
+  const local = async (name: string) => (await gitRevParse(repo, `refs/heads/${name}`)) ? name : null
   let branch: string | null = null
   let remote: string | null = null
   if (trunk) {
@@ -73,7 +66,7 @@ export async function resolveForkBase(
       branch = trunk
     }
   } else {
-    const head = (await git(repoCwd, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')).trim()
+    const head = (await repo.run(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')).trim()
     if (head.startsWith('origin/') && remotes.includes('origin')) {
       remote = 'origin'
       branch = head.slice('origin/'.length)
@@ -82,22 +75,20 @@ export async function resolveForkBase(
     }
   }
   if (!branch) {
-    const sha = await gitHeadSha(repoCwd)
+    const sha = await gitHeadSha(repo)
     if (!sha) return NO_COMMIT
     return { sha, ref: 'HEAD', fact: { how: 'noTrunk', sha } }
   }
-  if (!remote) remote = await gitBranchRemote(repoCwd, branch, remotes)
+  if (!remote) remote = await gitBranchRemote(repo, branch, remotes)
   const tracking = remote ? `refs/remotes/${remote}/${branch}` : null
   let why: string | null
   if (!remote || !tracking) {
     why = null
-  } else if (!repo.trusted) {
-    why = `Not fetched: ${UNTRUSTED_NO_FETCH}`
   } else {
     const fetched = await gitFetchBranch(repo, remote, branch, opts.timeoutMs)
     if ('why' in fetched) why = fetched.why
     else {
-      const onlyLocal = (await local(branch)) ? await commitCount(repoCwd, `${tracking}..refs/heads/${branch}`) : null
+      const onlyLocal = (await local(branch)) ? await commitCount(repo, `${tracking}..refs/heads/${branch}`) : null
       return {
         sha: fetched.sha,
         ref: `${remote}/${branch}`,
@@ -105,34 +96,33 @@ export async function resolveForkBase(
       }
     }
   }
-  const l = await gitRevParse(repoCwd, `refs/heads/${branch}`)
+  const l = await gitRevParse(repo, `refs/heads/${branch}`)
   const trackingName = remote ? `${remote}/${branch}` : null
-  const t = tracking ? await gitRevParse(repoCwd, tracking) : null
+  const t = tracking ? await gitRevParse(repo, tracking) : null
   let ref: string | null = null
   let sha: string | null = null
   if (l && t) {
-    const trackingIsNewer = await git(repoCwd, ['merge-base', '--is-ancestor', l, t]).then(() => true, () => false)
+    const trackingIsNewer = await repo.run(['merge-base', '--is-ancestor', l, t]).then(() => true, () => false)
     ;[ref, sha] = trackingIsNewer ? [trackingName, t] : [branch, l]
   } else if (l) [ref, sha] = [branch, l]
   else if (t) [ref, sha] = [trackingName, t]
   if (!ref || !sha) {
-    const head = await gitHeadSha(repoCwd)
+    const head = await gitHeadSha(repo)
     if (!head) return NO_COMMIT
     return { sha: head, ref: 'HEAD', fact: { how: 'fromHead', why, branch, sha: head }, ...(remote ? { unfetched: true } : {}) }
   }
-  const behindRemote = l && t && sha === l ? await commitCount(repoCwd, `refs/heads/${branch}..${tracking}`) : null
+  const behindRemote = l && t && sha === l ? await commitCount(repo, `refs/heads/${branch}..${tracking}`) : null
   const behind = behindRemote ? { behind: { there: `${remote}/${branch}`, n: behindRemote } } : {}
   return { sha, ref, fact: { how: 'fromLocal', why, ref, sha, ...behind }, ...(remote ? { unfetched: true } : {}) }
 }
 
-export async function gitBranchRemote(repoCwd: string, branch: string, remotes?: string[]): Promise<string | null> {
-  const all = remotes ?? (await git(repoCwd, ['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
-  const own = await configValue(repoCwd, `branch.${branch}.remote`)
+export async function gitBranchRemote(repo: GitIn, branch: string, remotes?: string[]): Promise<string | null> {
+  const all = remotes ?? (await repo.run(['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
+  const own = await configValue(repo, `branch.${branch}.remote`)
   return all.includes(own) ? own : all.includes('origin') ? 'origin' : all.length === 1 ? (all[0] ?? null) : null
 }
 
 export function gitFetchBranch(repo: GitIn, remote: string, branch: string, timeoutMs = FORK_FETCH_TIMEOUT_MS): Promise<{ sha: string } | { why: string }> {
-  if (!repo.trusted) return Promise.resolve({ why: UNTRUSTED_NO_FETCH })
   const flight = `${canonicalKey(repo.cwd)}\n${remote}\n${branch}`
   const running = fetchesInFlight.get(flight)
   if (running) return running
@@ -145,19 +135,18 @@ const fetchesInFlight = new Map<string, Promise<{ sha: string } | { why: string 
 const LOCAL_FETCH_FAILURE = /cannot lock ref|unable to write|unable to create|unpack-objects|index-pack|permission denied.*\.git|no space left/i
 
 async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutMs: number): Promise<{ sha: string } | { why: string }> {
-  const repoCwd = repo.cwd
   const tracking = `refs/remotes/${remote}/${branch}`
-  const key = `${canonicalKey(repoCwd)}\n${remote}`
+  const key = `${canonicalKey(repo.cwd)}\n${remote}`
   const failed = failedFetches.get(key)
   if (failed && Date.now() - failed.at < FETCH_RETRY_AFTER_MS) return { why: failed.why }
   try {
-    const own = (await configValue(repoCwd, 'core.sshCommand')) !== ''
+    const own = (await configValue(repo, 'core.sshCommand')) !== ''
     await repo.run(['fetch', '--no-tags', '--no-recurse-submodules', '--quiet', '--', remote, `+refs/heads/${branch}:${tracking}`], {
       timeout: timeoutMs,
       env: cloneEnv(process.env, own),
     })
     failedFetches.delete(key)
-    const sha = await gitRevParse(repoCwd, tracking)
+    const sha = await gitRevParse(repo, tracking)
     return sha ? { sha } : { why: `${remote} has no branch ${branch}` }
   } catch (e) {
     const f = execFailure(e)
@@ -171,21 +160,21 @@ async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutM
 export const FETCH_RETRY_AFTER_MS = 5 * 60_000
 const failedFetches = new Map<string, { at: number; why: string }>()
 
-export async function gitRemoteTips(repoCwd: string, remote: string, branch: string): Promise<string[]> {
-  const out = await git(repoCwd, ['log', '--walk-reflogs', '-n', '200', '--format=%H', `refs/remotes/${remote}/${branch}`]).catch(() => '')
+export async function gitRemoteTips(repo: GitIn, remote: string, branch: string): Promise<string[]> {
+  const out = await repo.run(['rev-list', '--walk-reflogs', '-n', '200', `refs/remotes/${remote}/${branch}`]).catch(() => '')
   return out.split('\n').map((line) => line.trim()).filter(Boolean)
 }
 
 export async function gitBranchMerged(
-  projectCwd: string,
+  repo: GitIn,
   branch: string,
   baseSha: string,
   trunk = 'HEAD',
 ): Promise<boolean> {
   try {
-    const tip = (await git(projectCwd, ['rev-parse', '--verify', `refs/heads/${branch}`])).trim()
+    const tip = (await repo.run(['rev-parse', '--verify', `refs/heads/${branch}`])).trim()
     if (!tip || tip === baseSha) return false
-    await git(projectCwd, ['merge-base', '--is-ancestor', '--', tip, trunk])
+    await repo.run(['merge-base', '--is-ancestor', '--', tip, trunk])
     return true
   } catch {
     return false
@@ -194,7 +183,7 @@ export async function gitBranchMerged(
 
 export async function gitValidBranchName(name: string): Promise<boolean> {
   try {
-    await git(process.cwd(), ['check-ref-format', '--branch', name])
+    await gitOutsideRepositories(['check-ref-format', '--branch', name])
     return true
   } catch {
     return false
@@ -203,77 +192,73 @@ export async function gitValidBranchName(name: string): Promise<boolean> {
 
 type Removable = { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean }
 
-export async function worktreeToRemove(repoCwd: string, path: string, { unlocked = false, worktreeRoot, leftoverOnly = false }: Removable = {}): Promise<WorktreeEntry | undefined> {
+export async function worktreeToRemove(repo: GitIn, path: string, { unlocked = false, worktreeRoot, leftoverOnly = false }: Removable = {}): Promise<WorktreeEntry | undefined> {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link, not a worktree; nothing was removed`)
   const { paths } = realOs()
-  const list = await Promise.all((await gitWorktreeList(repoCwd)).map(async (w) => ({ ...w, real: await canonicalPathLater(w.path) })))
+  const list = await Promise.all((await gitWorktreeList(repo)).map(async (w) => ({ ...w, real: await canonicalPathLater(w.path) })))
   const real = await canonicalPathLater(path)
   const root = worktreeRoot === undefined ? null : await canonicalPathLater(worktreeRoot)
   const entry = list.find((w) => paths.key(w.real) === paths.key(real))
   if (entry?.main) throw new Error(`${path} is a repository of its own, not a worktree`)
-  if (entry && leftoverOnly) throw new Error(`git still lists ${path} as a worktree of ${repoCwd}; nothing was removed (git worktree remove takes it if it is not wanted)`)
+  if (entry && leftoverOnly) throw new Error(`git still lists ${path} as a worktree of ${repo.cwd}; nothing was removed (git worktree remove takes it if it is not wanted)`)
   if (entry?.locked && !unlocked) throw new Error(`${path} is a locked worktree; unlock it first`)
   const below = (top: string, p: string) => paths.key(top) !== paths.key(p) && paths.inside(top, p)
   const held = list.find((w) => w !== entry && below(real, w.real))
   if (held) throw new Error(`${path} holds ${held.path}, which git lists as a checkout`)
   const leftover = root !== null && below(root, real) && relative(root, real).split(sep).length === 2
   if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.real, real)))) {
-    throw new Error(`${path} is not a worktree of ${repoCwd}`)
+    throw new Error(`${path} is not a worktree of ${repo.cwd}`)
   }
   return entry
 }
 
 export async function gitWorktreeRemove(
-  repoCwd: string,
+  repo: GitIn,
   path: string,
   { resumable = false, recheck, remove, ...removable }: Removable & { resumable?: boolean; recheck?: () => Promise<unknown>; remove?: () => Promise<void> } = {},
 ): Promise<void> {
-  const entry = await worktreeToRemove(repoCwd, path, removable)
+  const entry = await worktreeToRemove(repo, path, removable)
   if (remove) await remove()
   else {
-    await (resumable ? removeWhileGitCanTell(path, recheck) : removeData(path)).catch((e: Error) => {
+    await (resumable ? removeWhileGitCanTell(repo.at(path), recheck) : removeData(path)).catch((e: Error) => {
       throw new Error(`${path} was removed only in part, and what is left stays there: ${e.message}`)
     })
   }
-  if (entry) await git(repoCwd, ['worktree', 'remove', '--force', '--force', entry.path])
+  if (entry) await repo.run(['worktree', 'remove', '--force', '--force', entry.path])
 }
 
-async function removeWhileGitCanTell(path: string, recheck?: () => Promise<unknown>): Promise<void> {
+async function removeWhileGitCanTell(checkout: GitIn, recheck?: () => Promise<unknown>): Promise<void> {
+  const path = checkout.cwd
   const removeInside = async (names: string[]) => {
     for (const target of names.map((name) => resolve(path, name))) {
       if (realOs().paths.inside(canonicalPath(path), canonicalPath(dirname(target)))) await removeData(target)
     }
   }
-  await removeInside(await gitIgnoredPaths(path).catch(() => []))
+  await removeInside(await gitIgnoredPaths(checkout).catch(() => []))
   await recheck?.()
   await removeInside(existsSync(path) ? (await realOs().files.promises.readdir(path)).filter((n) => n !== '.git') : [])
   await removeData(path)
 }
 
-export function gitUnpublishedCommits(repoCwd: string, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {
-  return commitCount(repoCwd, head, `refs/heads/${branch}`, '--not', '--remotes', ...pushed, '--end-of-options', trunk, '--')
+export function gitUnpublishedCommits(repo: GitIn, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {
+  return commitCount(repo, head, `refs/heads/${branch}`, '--not', '--remotes', ...pushed, '--end-of-options', trunk, '--')
 }
 
-export function gitCommitsOnlyHere(checkout: string, clone: boolean): Promise<number | null> {
+export function gitCommitsOnlyHere(checkout: GitIn, clone: boolean): Promise<number | null> {
   return commitCount(checkout, ...(clone ? ['--all', '--not', '--remotes'] : ['HEAD', '--not', '--branches', '--tags', '--remotes']))
 }
 
-export async function gitBranchDelete(repo: GitAt, branch: string): Promise<void> {
-  await git(repo, ['branch', '-D', branch])
+export async function gitBranchDelete(repo: GitIn, branch: string): Promise<void> {
+  await repo.run(['branch', '-D', branch])
 }
 
 export async function gitWorktreeDirty(
-  at: GitAt,
+  at: GitIn,
   limits: SummaryLimits = {},
 ): Promise<{ dirty: boolean; changedFiles: number; more?: true; unknown?: true }> {
-  const { cwd: path, trusted } = gitIn(at)
   const summary = await gitSummary(at, limits)
   if (summary.unknown || summary.denied) return { dirty: true, changedFiles: 0, unknown: true }
-  let changedFiles = summary.changedFiles
-  if (!trusted && summary.isRepo) {
-    const staged = await git(path, ['ls-files', '--stage', '-z']).catch(() => '')
-    changedFiles += staged.split('\0').filter((line) => line.startsWith('160000 ')).length
-  }
+  const { changedFiles } = summary
   return { dirty: changedFiles > 0, changedFiles, ...(summary.more ? { more: true as const } : {}) }
 }
 
@@ -281,9 +266,9 @@ export const UNPUBLISHED_UNKNOWN = 'may hold commits no remote has (it could not
 
 export type WorktreeEntry = { path: string; branch: string | null; main: boolean; locked: boolean }
 
-export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]> {
-  if (!(await isRepo(repoCwd))) return []
-  const out = await git(repoCwd, ['worktree', 'list', '--porcelain'])
+export async function gitWorktreeList(repo: GitIn): Promise<WorktreeEntry[]> {
+  if (!(await isRepo(repo))) return []
+  const out = await repo.run(['worktree', 'list', '--porcelain'])
   return out.split('\n\n').filter((block) => block.startsWith('worktree ')).map((block, i) => {
     const lines = block.split('\n').map((line) => line.trim())
     const branch = lines.find((line) => line.startsWith('branch refs/heads/'))
@@ -296,8 +281,8 @@ export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]>
   })
 }
 
-export async function gitOwnerOf(worktree: string): Promise<string | null> {
-  if (!existsSync(join(worktree, '.git'))) return null
+export async function gitOwnerOf(worktree: GitIn): Promise<string | null> {
+  if (!existsSync(join(worktree.cwd, '.git'))) return null
   return (await gitWorktreeList(worktree).catch(() => []))[0]?.path ?? null
 }
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cloneEnv, runGit, stopGitChildren } from './git-exec.js'
+import { boundGit, cloneEnv, gitOutsideRepositories, stopGitChildren } from './git-exec.js'
 import { stopTreesWindows } from '../os/kill-tree.js'
 import { memoryOs } from '../os/memory.js'
 import { realOs } from '../os/real.js'
@@ -16,7 +16,7 @@ describe('input to a git that does not read it', () => {
     const onUncaught = (e: unknown) => void uncaught.push(e)
     process.on('uncaughtException', onUncaught)
     try {
-      await expect(runGit(notARepo, ['commit', '-F', '-'], { input: 'x'.repeat(8 * 1024 * 1024), ...(fileOutput ? { outputFile: join(notARepo, 'output') } : {}) })).rejects.toThrow()
+      await expect(boundGit(notARepo).run(['commit', '-F', '-'], { input: 'x'.repeat(8 * 1024 * 1024), ...(fileOutput ? { outputFile: join(notARepo, 'output') } : {}) })).rejects.toThrow()
       await new Promise((r) => setTimeout(r, 100))
       expect(uncaught.map((e) => (e as NodeJS.ErrnoException).code)).toEqual([])
       if (fileOutput) expect(readFileSync(join(notARepo, 'output'), 'utf8')).toBe('')
@@ -27,13 +27,28 @@ describe('input to a git that does not read it', () => {
   })
 })
 
+describe('git asked outside every repository', () => {
+  it('answers nothing from the repository the host happens to run in', async () => {
+    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-outside-')))
+    const within = vi.spyOn(process, 'cwd').mockReturnValue(repo)
+    try {
+      await boundGit(repo).run(['init', '-q'])
+      await boundGit(repo).run(['config', 'test.where', 'here'])
+      await expect(gitOutsideRepositories(['config', '--get', 'test.where'])).rejects.toThrow()
+    } finally {
+      within.mockRestore()
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('git output written directly to a file', () => {
   it('does not impose the stdout buffer limit on repository listings', async () => {
     const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-output-')))
     try {
-      await runGit(repo, ['init', '-q'])
+      await boundGit(repo).run(['init', '-q'])
       const outputFile = join(repo, 'output')
-      await expect(runGit(repo, ['rev-parse', '--absolute-git-dir'], { maxBuffer: 1, outputFile })).resolves.toBe('')
+      await expect(boundGit(repo).run(['rev-parse', '--absolute-git-dir'], { maxBuffer: 1, outputFile })).resolves.toBe('')
       const actual = realpathSync.native(readFileSync(outputFile, 'utf8').trim()).replaceAll('\\', '/')
       const expected = realpathSync.native(join(repo, '.git')).replaceAll('\\', '/')
       expect(actual).toBe(expected)
@@ -64,7 +79,7 @@ describe.skipIf(process.platform !== 'win32')('git that is not installed', () =>
     vi.stubEnv('PATH', bin)
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     __forgetPrograms()
-    await expect(runGit(project, ['status'])).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(boundGit(project).run(['status'])).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })
 
@@ -108,7 +123,7 @@ describe('stopping the git calls while the process table hangs (#3060)', () => {
       const roots = children.flatMap(({ pid }) => (pid === undefined ? [] : [{ pid, startedHidden: true, endRoot: () => {} }]))
       await stopTreesWindows(roots, { listProcesses: () => new Promise(() => {}), taskkill: () => {}, endParentsFirst: treeEnding })
     })
-    void runGit('/', ['commit'], { allowRepoPrograms: true }).catch(() => {})
+    void boundGit('/').run(['commit']).catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     void stopGitChildren().then(() => happened.push('returned'))
     return { happened, treeEnding, endGit }

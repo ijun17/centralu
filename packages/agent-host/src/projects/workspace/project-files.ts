@@ -32,16 +32,19 @@ import type { Store } from '../../dev-services/store.js'
 export type ProjectFilesHost = {
   rootOf(projectId: string | null): string
   trusted(projectId: string | null): boolean
+  requireTrusted(projectId: string, boundary: string, askedBy?: string): void
   session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'folder' | 'worktree'> | undefined
   readonly store: Pick<Store, 'sessions' | 'trash'>
   emit(e: NormalizedEvent): void
 }
 
 export type Workspace = {
-  readonly git: GitIn
+  readonly git: GitIn | null
   files(rel: string): Promise<FsEntry[]>
   search(query: string, limit?: number): Promise<FileHit[]>
 }
+
+const READING = 'reading its git state'
 
 export class ProjectFiles {
   private readonly watchers = new DirWatchers((projectId, dirs) => this.host.emit({ type: 'fs_changed', projectId, dirs }))
@@ -67,56 +70,65 @@ export class ProjectFiles {
   }
 
   workspace(projectId: string | null, folder = this.host.rootOf(projectId)): Workspace {
-    const git = boundGit(folder, this.host.trusted(projectId))
-    return { git, files: (rel) => listDir(git, rel), search: (query, limit) => searchFiles(git, query, limit) }
+    const git = this.host.trusted(projectId) ? boundGit(folder) : null
+    return { git, files: (rel) => listDir(folder, git, rel), search: (query, limit) => searchFiles(folder, git, query, limit) }
   }
 
-  projectOrigin(projectId: string): Promise<string | null> {
-    return gitOriginUrl(this.workspace(projectId).git)
+  gitFor(projectId: string, boundary: string, { folder = this.host.rootOf(projectId), askedBy }: { folder?: string; askedBy?: string } = {}): GitIn {
+    this.host.requireTrusted(projectId, boundary, askedBy)
+    return boundGit(folder)
+  }
+
+  madeHere(folder: string): GitIn {
+    return boundGit(folder)
+  }
+
+  async projectOrigin(projectId: string): Promise<string | null> {
+    return gitOriginUrl(this.gitFor(projectId, READING))
   }
 
   async projectRemote(projectId: string): Promise<{ isRepo: boolean; origin: string | null }> {
-    if (!(await isRepo(this.host.rootOf(projectId)))) return { isRepo: false, origin: null }
-    return { isRepo: true, origin: await this.projectOrigin(projectId) }
+    const git = this.gitFor(projectId, READING)
+    return (await isRepo(git)) ? { isRepo: true, origin: await gitOriginUrl(git) } : { isRepo: false, origin: null }
   }
 
-  gitStatusFiles(projectId: string) {
-    return gitStatusFiles(this.workspace(projectId).git)
+  async gitStatusFiles(projectId: string) {
+    return gitStatusFiles(this.gitFor(projectId, READING))
   }
-  gitDiff(projectId: string, path: string, staged?: boolean) {
-    return gitDiff(this.workspace(projectId).git, path, { staged })
+  async gitDiff(projectId: string, path: string, staged?: boolean) {
+    return gitDiff(this.gitFor(projectId, READING), path, { staged })
   }
   async gitLog(projectId: string, limit?: number) {
-    const commits = await gitLog(this.host.rootOf(projectId), limit)
+    const commits = await gitLog(this.gitFor(projectId, READING), limit)
     const trashed = this.host.store.trash.trashedIds()
     return attachCommitSessions(commits, this.host.store.sessions.commitSessions(projectId), (sid) =>
       this.host.session(sid)?.name ?? (trashed.has(sid) ? '(archived)' : undefined),
     )
   }
-  gitCommitDetail(projectId: string, sha: string) {
-    return gitCommitDetail(this.workspace(projectId).git, sha)
+  async gitCommitDetail(projectId: string, sha: string) {
+    return gitCommitDetail(this.gitFor(projectId, READING), sha)
   }
-  gitBranches(projectId: string) {
-    return gitBranches(this.host.rootOf(projectId))
+  async gitBranches(projectId: string) {
+    return gitBranches(this.gitFor(projectId, READING))
   }
-  gitIgnoredEntries(projectId: string) {
-    return gitIgnoredEntries(this.workspace(projectId).git)
+  async gitIgnoredEntries(projectId: string) {
+    return gitIgnoredEntries(this.gitFor(projectId, READING))
   }
   gitCheckout(projectId: string, branch: string, dryRun?: boolean) {
-    const { git } = this.workspace(projectId)
-    return this.gitWrites.run(projectId, (signal) => gitCheckout(git, branch, { dryRun, signal }))
+    return this.gitWrite(projectId, 'switching its branch', (git, signal) => gitCheckout(git, branch, { dryRun, signal }))
   }
   gitStage(projectId: string, paths: string[], unstage?: boolean) {
-    const cwd = this.host.rootOf(projectId)
-    return this.gitWrites.run(projectId, (signal) => gitStage(cwd, paths, unstage, signal))
+    return this.gitWrite(projectId, 'staging', (git, signal) => gitStage(git, paths, unstage, signal))
   }
   gitCommit(projectId: string, message: string) {
-    const cwd = this.host.rootOf(projectId)
-    return this.gitWrites.run(projectId, (signal) => gitCommit(cwd, message, signal))
+    return this.gitWrite(projectId, 'committing', (git, signal) => gitCommit(git, message, signal))
   }
   gitPush(projectId: string) {
-    const cwd = this.host.rootOf(projectId)
-    return this.gitWrites.run(projectId, (signal) => gitPush(cwd, signal))
+    return this.gitWrite(projectId, 'pushing', gitPush)
+  }
+  private async gitWrite<T>(projectId: string, boundary: string, write: (git: GitIn, signal: AbortSignal) => Promise<T>): Promise<T> {
+    const git = this.gitFor(projectId, boundary)
+    return this.gitWrites.run(projectId, (signal) => write(git, signal))
   }
   gitCancel(projectId: string): { cancelled: boolean } {
     return { cancelled: this.gitWrites.cancel(projectId) }
@@ -142,7 +154,7 @@ export class ProjectFiles {
     const exists = await Promise.all(paths.map((p) => isFileIn(folder, p)))
     const missing = paths.filter((_, i) => !exists[i])
     if (missing.length === 0) return { exists }
-    const hits = await filesEndingWith(this.workspace(projectId, folder).git, missing)
+    const hits = await filesEndingWith(folder, this.workspace(projectId, folder).git, missing)
     const tails = await Promise.all(hits.map(async (paths) => (await Promise.all(paths.map((p) => isFileIn(folder, p)))).includes(true)))
     let next = 0
     return { exists: exists.map((found) => found || (tails[next++] ?? false)) }

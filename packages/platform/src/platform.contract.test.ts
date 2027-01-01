@@ -533,6 +533,14 @@ describe.each([
       expect((await sessionNamed(s.id))!.name).toBe('two lines')
     })
 
+    it('answers no git state of a project before trust, and answers it after', async () => {
+      const p = await h.platform.projects.add({ path: repo })
+      const seen = async () => [(await h.platform.projects.list()).find((x) => x.id === p.id)?.git, (await h.platform.projects.gitStatus({ projectId: p.id })).git]
+      expect([p.git, ...(await seen())]).toEqual([null, null, null])
+      await h.platform.projects.setTrusted({ projectId: p.id, trusted: true })
+      expect(await seen()).toEqual([expect.objectContaining({ isRepo: true }), expect.objectContaining({ isRepo: true })])
+    })
+
     it('a new empty project starts trusted, with no repository, and every window hears of it', async () => {
       events.length = 0
       const made = await h.platform.projects.create({ name: 'fresh', parent })
@@ -616,7 +624,7 @@ describe.each([
     })
 
     it('a commit with nothing staged fails and says why', async () => {
-      const r = await h.platform.projects.add({ path: repo })
+      const r = await trustedProject(h.platform.projects, repo)
       expect(r.name).toBe(basename(repo))
       const res = await h.platform.git.commit({ projectId: r.id, message: 'nothing here' })
       expect(res.ok).toBe(false)

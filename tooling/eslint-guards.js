@@ -133,7 +133,7 @@ const hiddenChildren = guard(
 )
 
 const GIT_STARTERS = new Set(['execFile', 'execFileSync', 'spawn', 'spawnSync', 'exec', 'execSync'])
-const gitStart = guard('git-start', { git: 'git is started here by name: go through runGit in dev-services/git-exec.ts, which locks it before trust (#407)' }, (_context, add) => ({
+const gitStart = guard('git-start', { git: 'git is started here by name: go through ProjectFiles, which gives none before trust' }, (_context, add) => ({
   CallExpression(node) {
     const callee = nameOf(node.callee)
     const first = plain(unwrap(node.arguments[0]))
@@ -148,14 +148,7 @@ const agentStart = guard('agent-start', { start: 'an agent process is started he
 }))
 
 const moduleName = (n) => (n.type === 'Identifier' ? n.name : n.value)
-const BIND = "a read takes a project's workspace (ProjectFiles.workspace), which binds its trust (#407)"
-const repoPrograms = guard('repo-programs', { set: `allowRepoPrograms is set here: ${BIND}`, bind: `boundGit is called here: ${BIND}` }, (_context, add) => ({
-  Property(node) {
-    if (node.parent.type === 'ObjectExpression' && keyOf(node) === 'allowRepoPrograms') add(node, 'set')
-  },
-  AssignmentExpression(node) {
-    if (node.left.type === 'MemberExpression' && nameOf(node.left) === 'allowRepoPrograms') add(node, 'set')
-  },
+const repoPrograms = guard('repo-programs', { bind: "boundGit is called here: git runs in a project's folder only once it is trusted, so take it from ProjectFiles (workspace, gitFor, madeHere)" }, (_context, add) => ({
   CallExpression(node) {
     if (nameOf(node.callee) === 'boundGit') add(node, 'bind')
   },

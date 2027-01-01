@@ -1,6 +1,7 @@
 import type { HostTenure } from './port.js'
 import type { SessionCore } from './session-core.js'
 import { gitBranchMerged, gitOwnerOf } from '../dev-services/git-worktree.js'
+import type { GitIn } from '../dev-services/git.js'
 import type { BranchPr } from '../projects/workspace/port.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -10,7 +11,7 @@ export type MergeChecksOwn = {
   readonly tenure: Pick<HostTenure, 'disposing'>
 }
 
-type PrLookup = (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
+type PrLookup = (repo: GitIn, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
 
 export class MergeChecks {
   constructor(
@@ -52,14 +53,16 @@ export class MergeChecks {
     for (const m of [...this.host.meta.values()]) {
       if (this.own().tenure.disposing) return
       if (m.projectId !== projectId || !m.worktree?.base || m.worktreeMerged) continue
-      const owner = await gitOwnerOf(m.worktree.path)
+      const { git } = this.modules().projects.files.workspace(projectId, m.worktree.path)
+      const owner = git && (await gitOwnerOf(git))
       if (!owner) continue
-      let merged = await gitBranchMerged(owner, m.worktree.branch, m.worktree.base, trunk).catch(() => false)
+      const repo = git.at(owner)
+      let merged = await gitBranchMerged(repo, m.worktree.branch, m.worktree.base, trunk).catch(() => false)
       if (!merged && this.ghAvailable && !this.own().tenure.disposing) {
         const now = Date.now()
         if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.prPollMs) {
           this.prCheckedAt.set(m.id, now)
-          const pr = await (this.prLookup ?? this.modules().projects.branchPr)(owner, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
+          const pr = await (this.prLookup ?? this.modules().projects.branchPr)(repo, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
           if (pr === 'unavailable') {
             this.ghAvailable = false
             console.error('[worktree] gh not found — PR detection off for this run (local merge detection unaffected)')

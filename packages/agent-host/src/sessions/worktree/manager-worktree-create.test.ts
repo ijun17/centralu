@@ -1,3 +1,4 @@
+import { trustedProject } from '../trusted-project.test-helpers.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, constants as fsConstants, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -92,7 +93,7 @@ describe('worktree sessions', () => {
   it('does not create one and states the reason when it is not a git repository', async () => {
     const plainDir = join(root, 'not-a-repo')
     mkdirSync(plainDir)
-    const p2 = (await wtRpc('projects.add', { path: plainDir })) as { id: string }
+    const p2 = await trustedProject(wtRpc, plainDir)
 
     await expect(
       wtRpc('agents.createSession', { projectId: p2.id, cwd: plainDir, tool: 'claude', worktree: true }),

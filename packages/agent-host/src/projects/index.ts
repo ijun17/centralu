@@ -19,7 +19,7 @@ export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: ProjectsDeps): SessionProjects {
   const registry = new ProjectRegistry(deps.host, () => workspace.files)
-  const workspace = wireWorkspace({ host: { ...deps.files, rootOf: (projectId) => registry.cwdOf(projectId), trusted: (projectId) => registry.projectTrusted(projectId) } })
+  const workspace = wireWorkspace({ host: { ...deps.files, rootOf: (projectId) => registry.cwdOf(projectId), trusted: (projectId) => registry.projectTrusted(projectId), requireTrusted: (...asked) => registry.requireTrusted(...asked) } })
   return {
     registry,
     creation: new ProjectCreation(deps.host, registry),

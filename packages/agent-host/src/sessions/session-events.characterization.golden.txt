@@ -40,6 +40,7 @@ turnContinue.armAfter({"callId":"c1","ok":true,"output":"[main abc1234] x","sess
 record.persistMessage({"callId":"c1","ok":true,"output":"[main abc1234] x","sessionId":"id1","summary":"[main abc1234] x","type":"tool_result"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
 store.messages.toolCall("id1", "c1", )
 cwdFor("<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
+projects.files.workspace("id2", "<tmp>")
 store.sessions.upsertSession("<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
 emit({"callId":"c1","ok":true,"output":"[main abc1234] x","seq":3,"sessionId":"id1","summary":"[main abc1234] x","type":"tool_result"})
 compactEvent({"callId":"c1","ok":true,"output":"[main abc1234] x","sessionId":"id1","summary":"[main abc1234] x","type":"tool_result"}, false)

@@ -116,7 +116,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `plainLine` | `(body: string, max: number): string` | plain-line.ts |
 | `plainLines` | `(body: string, lines: number, max: number): string` | plain-line.ts |
 | `presetIdRefusal` | `(id: string): string` | theme.ts |
-| `projectAddQuestion` | `(d: { name: string path: string machine?: string git: boolean origin: string \| null }): string` | entities/approvals.ts |
+| `projectAddQuestion` | `(d: { name: string; path: string; machine?: string }): string` | entities/approvals.ts |
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |

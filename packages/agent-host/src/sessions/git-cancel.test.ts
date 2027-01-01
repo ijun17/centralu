@@ -10,6 +10,7 @@ import { settle } from '../dev-services/process-tree.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost } from '../test-host.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
@@ -37,7 +38,7 @@ describe('git.cancel (#1007)', () => {
     store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>()
     const rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters)
-    const { id: projectId } = (await rpc('projects.add', { path: root })) as { id: string }
+    const { id: projectId } = await trustedProject(rpc, root)
 
     expect(await rpc('git.cancel', { projectId })).toEqual({ cancelled: false })
     const commit = rpc('git.commit', { projectId, message: 'one' })

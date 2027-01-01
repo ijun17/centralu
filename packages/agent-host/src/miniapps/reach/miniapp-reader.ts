@@ -12,10 +12,10 @@ export type MiniappReaderDeps = {
     readonly store: Pick<Store, 'projects' | 'messages' | 'trash'>
   }
   readonly asksPerson: () => ReadonlySet<string>
-  readonly workspace: ProjectFiles['workspace']
+  readonly gitFor: ProjectFiles['gitFor']
 }
 
-export function miniappReader({ host, asksPerson, workspace }: MiniappReaderDeps): ResourceReader {
+export function miniappReader({ host, asksPerson, gitFor }: MiniappReaderDeps): ResourceReader {
   return new ResourceReader({
     sessions: () => host.listSessions(),
     projects: () => host.store.projects.listProjects(),
@@ -29,7 +29,7 @@ export function miniappReader({ host, asksPerson, workspace }: MiniappReaderDeps
     git: async (projectId) => {
       const project = host.store.projects.listProjects().find((p) => p.id === projectId)
       if (!project) throw new Error('the project of this mini app is gone')
-      const { git } = workspace(project.id, project.path)
+      const git = gitFor(project.id, 'reading its git state', { folder: project.path })
       return gitStatusForMiniapp(await gitSummary(git), () => gitStatusFiles(git))
     },
   })

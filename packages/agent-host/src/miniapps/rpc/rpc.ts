@@ -21,7 +21,7 @@ type MiniappsContext = {
   readonly apps: Pick<SessionAppWiring, 'appReach'>
   readonly appsModule: { readonly sessions: Pick<MiniappSessions, 'checkApp'> }
   readonly inputs: Pick<TurnInputs, 'sendFromApp'>
-  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'>; readonly files: Pick<SessionProjects['files'], 'workspace'> }
+  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'>; readonly files: Pick<SessionProjects['files'], 'gitFor'> }
   externalApps?: Miniapps
   usedIn?: UsedIn
   views?: ViewHost
@@ -182,7 +182,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
       const project = (await projects.registry.listProjects()).find((x) => x.id === projectId)
       const app = apps.list().find((a) => sameApp(a, { appId, projectId }))
       if (!project || !app) throw rpcError(noSuchAppText({ projectId, appId }))
-      const { repo, commits } = await gitLogFolder(projects.files.workspace(project.id, project.path).git, app.dir, 20)
+      const { repo, commits } = await gitLogFolder(projects.files.gitFor(project.id, 'reading its history', { folder: project.path }), app.dir, 20)
       return { kind: 'git' as const, repo, commits }
     },
   }),

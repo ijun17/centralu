@@ -251,7 +251,7 @@ describe('worktree sessions: provisioning and merges', () => {
 
     const askedIn: string[] = []
     wtMgr.merges.prPollMs = 0
-    wtMgr.merges.prLookup = async (cwd) => (askedIn.push(realpathSync.native(cwd)), null)
+    wtMgr.merges.prLookup = async (at) => (askedIn.push(realpathSync.native(at.cwd)), null)
     await wtMgr.merges.refreshMergedWorktrees(project.id)
 
     expect(wtMgr.table.sessionOf(s.id).worktreeMerged).toBe(false)

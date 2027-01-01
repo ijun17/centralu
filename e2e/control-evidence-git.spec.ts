@@ -121,6 +121,7 @@ test('The Git tab is disabled when the project is not a git repository', async (
       name: 'nogit',
       defaultTool: 'claude',
       git: null,
+      trusted: true,
     })
     await store.getState().addProject('/tmp/nogit')
   })

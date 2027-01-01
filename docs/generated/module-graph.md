@@ -42,7 +42,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/link | base/os | 6 |
 | base/link | base/store | 4 |
 | base/link | base/transport | 9 |
-| base/os | base/kernel | 10 |
+| base/os | base/kernel | 8 |
 | base/os | base/lifecycle | 8 |
 | base/store | base/kernel | 33 |
 | base/store | base/os | 7 |
@@ -120,7 +120,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | base/kernel | 19 |
 | projects | base/lifecycle | 6 |
 | projects | base/link | 2 |
-| projects | base/os | 22 |
+| projects | base/os | 20 |
 | projects | base/store | 1 |
 | projects | miniapps/main | 1 |
 | projects | projects/workspace | 5 |
@@ -130,7 +130,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | window | 2 |
 | projects/workspace | base/kernel | 2 |
 | projects/workspace | base/link | 2 |
-| projects/workspace | base/os | 11 |
+| projects/workspace | base/os | 12 |
 | projects/workspace | base/store | 1 |
 | projects/workspace | projects | 1 |
 | reports | base/agents | 1 |
@@ -143,7 +143,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/kernel | 44 |
 | sessions | base/lifecycle | 17 |
 | sessions | base/link | 5 |
-| sessions | base/os | 15 |
+| sessions | base/os | 16 |
 | sessions | base/store | 4 |
 | sessions | base/transport | 4 |
 | sessions | mail | 2 |

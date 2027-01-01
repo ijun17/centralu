@@ -4,12 +4,14 @@ import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from 'node:os'
 import { changedFileCount } from '@cc/protocol'
 import { join } from 'node:path'
-import { GIT_DIFF_MAX_CHARS, gitBranches, gitCommitDetail, gitDiff, gitIgnoredEntries, gitLog, gitLogPath, gitStatusFiles, gitSummary, isRepo } from './git.js'
+import { GIT_DIFF_MAX_CHARS, gitBranches, gitCommitDetail, gitCommitsSince, gitDiff, gitIgnoredEntries, gitLog, gitLogPath, gitStatusFiles, gitSummary, isRepo } from './git.js'
 import { gitCheckout, gitCommit, gitPush, gitStage } from './git-write.js'
 import { gitWorktreeDirty } from './git-worktree.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { linkDir } from '../link.test-helpers.js'
 import { boundGit } from './git-exec.js'
+import { plantedRepo } from './planted-repo.test-helpers.js'
+import { removeTree } from '../temp-dir.test-helpers.js'
 
 const dirs: string[] = []
 const repo = () => {
@@ -81,10 +83,10 @@ describe('gitStatusFiles — porcelain v2', () => {
     git('commit', '-q', '-m', 'init')
     git('mv', 'old.txt', 'new name.txt')
 
-    const files = await gitStatusFiles(d)
+    const files = await gitStatusFiles(boundGit(d))
     expect(files).toEqual([{ path: 'new name.txt', staged: true, status: 'R' }])
     expect(files.some((f) => f.path.includes('old.txt'))).toBe(false)
-    await expect(gitStage(d, files.map((f) => f.path))).resolves.toBeUndefined()
+    await expect(gitStage(boundGit(d), files.map((f) => f.path))).resolves.toBeUndefined()
   })
 
   it('an ordinary change (1) comes out unchanged', async () => {
@@ -94,7 +96,7 @@ describe('gitStatusFiles — porcelain v2', () => {
     git('commit', '-q', '-m', 'init')
     writeFileSync(join(d, 'a.txt'), 'v2\n')
 
-    const files = await gitStatusFiles(d)
+    const files = await gitStatusFiles(boundGit(d))
     expect(files).toEqual([{ path: 'a.txt', staged: false, status: 'M' }])
   })
 })
@@ -122,7 +124,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
       `printf '# branch.oid 0\\0# branch.head main\\0'; i=0; while :; do printf '? new/%s-%0200d\\0' $i 0; i=$((i+1)); done`,
     )
     try {
-      const summary = await gitSummary(boundGit(d, true), { cap: 1000 })
+      const summary = await gitSummary(boundGit(d), { cap: 1000 })
       expect(summary).toEqual({ isRepo: true, branch: 'main', changedFiles: 1000, more: true })
     } finally {
       restore()
@@ -134,10 +136,10 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus('exec sleep 30')
     try {
-      const summary = await gitSummary(boundGit(d, true), { timeoutMs: 500 })
+      const summary = await gitSummary(boundGit(d), { timeoutMs: 500 })
       expect(summary.isRepo).toBe(true)
       expect(summary.unknown).toBe(true)
-      expect((await gitWorktreeDirty(boundGit(d, true), { timeoutMs: 500 })).dirty).toBe(true)
+      expect((await gitWorktreeDirty(boundGit(d), { timeoutMs: 500 })).dirty).toBe(true)
     } finally {
       restore()
     }
@@ -147,13 +149,13 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     const { d, git } = repo()
     git('commit', '-q', '--allow-empty', '-m', 'init')
     git('config', 'core.repositoryformatversion', '99')
-    await expect(isRepo(d)).rejects.toThrow(/repo version/)
-    await expect(gitStatusFiles(d)).rejects.toThrow(/repo version/)
-    await expect(gitLog(d)).rejects.toThrow(/repo version/)
+    await expect(isRepo(boundGit(d))).rejects.toThrow(/repo version/)
+    await expect(gitStatusFiles(boundGit(d))).rejects.toThrow(/repo version/)
+    await expect(gitLog(boundGit(d))).rejects.toThrow(/repo version/)
     const plain = mkdtempSync(join(tmpdir(), 'cc-git-plain-'))
     try {
-      expect(await isRepo(plain)).toBe(false)
-      expect(await gitStatusFiles(plain)).toEqual([])
+      expect(await isRepo(boundGit(plain))).toBe(false)
+      expect(await gitStatusFiles(boundGit(plain))).toEqual([])
     } finally {
       rmSync(plain, { recursive: true, force: true })
     }
@@ -161,16 +163,16 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
 
   it('a repository with no commits has an empty history, the whole repository or a path', async () => {
     const { d } = repo()
-    expect(await gitLog(d)).toEqual([])
-    expect(await gitLogPath(d, 'sub')).toEqual({ repo: true, commits: [] })
+    expect(await gitLog(boundGit(d))).toEqual([])
+    expect(await gitLogPath(boundGit(d), 'sub')).toEqual({ repo: true, commits: [] })
   })
 
   it('stops at the cap with real git, and says there is more', async () => {
     const { d } = repo()
     mkdirSync(join(d, 'many'))
     for (let i = 0; i < 30; i++) writeFileSync(join(d, 'many', `f${i}.ts`), '')
-    expect(await gitSummary(d, { cap: 10 })).toMatchObject({ isRepo: true, changedFiles: 10, more: true })
-    expect((await gitSummary(d, { cap: 30 })).more).toBeUndefined()
+    expect(await gitSummary(boundGit(d), { cap: 10 })).toMatchObject({ isRepo: true, changedFiles: 10, more: true })
+    expect((await gitSummary(boundGit(d), { cap: 30 })).more).toBeUndefined()
   })
 
   it.skipIf(!posix)('reads git in English: a translated "not a git repository" is still no repository', async () => {
@@ -182,7 +184,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     const previous = process.env.LC_ALL
     process.env.LC_ALL = 'ko_KR.UTF-8'
     try {
-      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
+      expect(await gitSummary(boundGit(d))).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
     } finally {
       if (previous === undefined) delete process.env.LC_ALL
       else process.env.LC_ALL = previous
@@ -195,7 +197,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     dirs.push(d)
     const restore = fakeStatus(`echo 'fatal: gitfile does not point to a valid repository: ${d}/.git' >&2; exit 128`)
     try {
-      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
+      expect(await gitSummary(boundGit(d))).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
     } finally {
       restore()
     }
@@ -208,7 +210,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     dirs.push(seen)
     const restore = fakeStatus(`echo "$GIT_OPTIONAL_LOCKS" > '${seen}'; printf '# branch.head main\\0'; exit 0`)
     try {
-      await gitSummary(boundGit(d, true))
+      await gitSummary(boundGit(d))
       expect(readFileSync(seen, 'utf8').trim()).toBe('0')
     } finally {
       restore()
@@ -220,7 +222,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus(`sleep 20 & printf '# branch.head main\\0? a.ts\\0'; exit 0`)
     try {
-      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
+      expect(await gitSummary(boundGit(d))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
     } finally {
       restore()
     }
@@ -231,7 +233,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus(`sleep 20 & printf '# branch.head main\\0'; i=0; while :; do printf '? new/%s\\0' $i; i=$((i+1)); done`)
     try {
-      expect(await gitSummary(boundGit(d, true), { cap: 10 })).toEqual({ isRepo: true, branch: 'main', changedFiles: 10, more: true })
+      expect(await gitSummary(boundGit(d), { cap: 10 })).toEqual({ isRepo: true, branch: 'main', changedFiles: 10, more: true })
     } finally {
       restore()
     }
@@ -242,7 +244,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus(`printf '# branch.head main\\0? \\352\\260'; sleep 0.3; printf '\\200.ts\\0? \\352\\260\\200.ts\\0'; exit 0`)
     try {
-      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
+      expect(await gitSummary(boundGit(d))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
     } finally {
       restore()
     }
@@ -253,8 +255,8 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus(`echo 'fatal: cannot open .git/index: Operation not permitted' >&2; exit 128`)
     try {
-      expect((await gitSummary(boundGit(d, true))).denied).toBe(true)
-      expect((await gitWorktreeDirty(boundGit(d, true))).dirty).toBe(true)
+      expect((await gitSummary(boundGit(d))).denied).toBe(true)
+      expect((await gitWorktreeDirty(boundGit(d))).dirty).toBe(true)
     } finally {
       restore()
     }
@@ -263,7 +265,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
   it('is still "not a repository" for a folder that is not one', async () => {
     const d = mkdtempSync(join(tmpdir(), 'cc-not-git-'))
     dirs.push(d)
-    expect(await gitSummary(d)).toMatchObject({ isRepo: false, changedFiles: 0 })
+    expect(await gitSummary(boundGit(d))).toMatchObject({ isRepo: false, changedFiles: 0 })
   })
 
   it('counts a file staged for removal and still on disk once, as the panel does', async () => {
@@ -272,8 +274,8 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('add', '.')
     git('commit', '-qm', 'init')
     git('rm', '-q', '--cached', 'a.ts')
-    expect(changedFileCount(await gitStatusFiles(d))).toBe(1)
-    expect((await gitSummary(d)).changedFiles).toBe(1)
+    expect(changedFileCount(await gitStatusFiles(boundGit(d)))).toBe(1)
+    expect((await gitSummary(boundGit(d))).changedFiles).toBe(1)
   })
 })
 
@@ -290,30 +292,10 @@ describe('the changed-file count (#850 item 10)', () => {
     writeFileSync(join(d, 'new', 'x.ts'), 'x\n')
     writeFileSync(join(d, 'new', 'y.ts'), 'y\n')
 
-    const files = await gitStatusFiles(d)
+    const files = await gitStatusFiles(boundGit(d))
     expect(files).toHaveLength(4)
     expect(changedFileCount(files)).toBe(3)
-    expect((await gitSummary(d)).changedFiles).toBe(3)
-  })
-})
-
-describe('untrusted repository status', () => {
-  it('disables fsmonitor until the project is trusted', async () => {
-    const { d, git } = repo()
-    const marker = join(d, 'fsmonitor-ran')
-    const hook = join(d, 'fsmonitor.sh')
-    const posixPath = (p: string) => p.replaceAll('\\', '/')
-    writeFileSync(hook, `#!/bin/sh\nprintf ran >> "${posixPath(marker)}"\nprintf '2\\n'\n`)
-    chmodSync(hook, 0o755)
-    git('config', 'core.fsmonitor', posixPath(hook))
-
-    const untrusted = boundGit(d, false)
-    expect((await gitSummary(untrusted)).isRepo).toBe(true)
-    expect(await gitStatusFiles(untrusted)).toEqual(expect.any(Array))
-    expect(existsSync(marker)).toBe(false)
-
-    expect((await gitSummary(boundGit(d, true))).isRepo).toBe(true)
-    expect(existsSync(marker)).toBe(true)
+    expect((await gitSummary(boundGit(d))).changedFiles).toBe(3)
   })
 })
 
@@ -327,7 +309,7 @@ describe('git path containment', () => {
     mkdirSync(sub, { recursive: true })
     writeFileSync(join(d, 'outside.txt'), 'outside\n')
 
-    await expect(gitDiff(sub, '../outside.txt')).rejects.toThrow(/outside the project/i)
+    await expect(gitDiff(boundGit(sub), '../outside.txt')).rejects.toThrow(/outside the project/i)
   })
 
   it('names the project root as the root, not as outside the project (#134)', async () => {
@@ -336,7 +318,7 @@ describe('git path containment', () => {
     git('add', '.')
     git('commit', '-q', '-m', 'init')
     for (const root of ['.', d, 'sub/..']) {
-      await expect(gitDiff(d, root)).rejects.toThrow('Path is the project root, not a file in it')
+      await expect(gitDiff(boundGit(d), root)).rejects.toThrow('Path is the project root, not a file in it')
     }
   })
 
@@ -347,10 +329,10 @@ describe('git path containment', () => {
 
     const argv = recordGitArgv()
     try {
-      const diff = await gitDiff(d, name)
+      const diff = await gitDiff(boundGit(d), name)
       expect(diff.diff).toContain('content')
-      await expect(gitStage(d, [name])).resolves.toBeUndefined()
-      expect(await gitStatusFiles(d)).toEqual([{ path: name, staged: true, status: 'A' }])
+      await expect(gitStage(boundGit(d), [name])).resolves.toBeUndefined()
+      expect(await gitStatusFiles(boundGit(d))).toEqual([{ path: name, staged: true, status: 'A' }])
     } finally {
       argv.restore()
     }
@@ -373,8 +355,8 @@ describe('git path containment', () => {
     writeFileSync(join(outside, 'secret.txt'), 'secret\n')
     linkDir(outside, join(d, 'linked-out'))
 
-    await expect(gitDiff(d, 'linked-out/secret.txt')).rejects.toThrow(/outside the project/i)
-    await expect(gitStage(d, ['linked-out/secret.txt'])).rejects.toThrow(/outside the project/i)
+    await expect(gitDiff(boundGit(d), 'linked-out/secret.txt')).rejects.toThrow(/outside the project/i)
+    await expect(gitStage(boundGit(d), ['linked-out/secret.txt'])).rejects.toThrow(/outside the project/i)
   })
 
 
@@ -383,8 +365,8 @@ describe('git path containment', () => {
     writeFileSync(join(d, 'a.txt'), 'a\n')
     writeFileSync(join(d, 'b.txt'), 'b\n')
 
-    await expect(gitDiff(d, ':(glob)*.txt')).rejects.toThrow(/invalid git path/i)
-    await expect(gitStage(d, [':(glob)*.txt'])).rejects.toThrow(/invalid git path/i)
+    await expect(gitDiff(boundGit(d), ':(glob)*.txt')).rejects.toThrow(/invalid git path/i)
+    await expect(gitStage(boundGit(d), [':(glob)*.txt'])).rejects.toThrow(/invalid git path/i)
   })
 
   it('treats wildcard-looking paths literally instead of as git pathspec globs', async () => {
@@ -396,10 +378,10 @@ describe('git path containment', () => {
     writeFileSync(join(d, 'a.txt'), 'changed\n')
     writeFileSync(join(d, 'b.txt'), 'changed\n')
 
-    const diff = await gitDiff(d, '*.txt')
+    const diff = await gitDiff(boundGit(d), '*.txt')
     expect(diff.diff).toBe('')
-    await expect(gitStage(d, ['*.txt'])).rejects.toThrow(/pathspec/i)
-    expect(await gitStatusFiles(d)).toEqual([
+    await expect(gitStage(boundGit(d), ['*.txt'])).rejects.toThrow(/pathspec/i)
+    expect(await gitStatusFiles(boundGit(d))).toEqual([
       { path: 'a.txt', staged: false, status: 'M' },
       { path: 'b.txt', staged: false, status: 'M' },
     ])
@@ -408,7 +390,7 @@ describe('git path containment', () => {
   it('rejects stage paths outside the project', async () => {
     const { d } = repo()
 
-    await expect(gitStage(d, ['../outside.txt'])).rejects.toThrow(/outside the project/i)
+    await expect(gitStage(boundGit(d), ['../outside.txt'])).rejects.toThrow(/outside the project/i)
   })
 })
 
@@ -423,7 +405,7 @@ describe('a .. past a symlink cannot reveal an outside file\'s content (#119)', 
     linkDir(join(d, 'sub', 'deep'), join(d, 'link'))
     linkDir(outside, join(d, 'evil'))
 
-    await expect(gitDiff(d, 'link/../evil/secret.txt')).rejects.toThrow(/outside the project/i)
+    await expect(gitDiff(boundGit(d), 'link/../evil/secret.txt')).rejects.toThrow(/outside the project/i)
   })
 })
 
@@ -447,7 +429,7 @@ describe('branches with a remote (#175)', () => {
 
   it('sorts local and remote by the full ref, and drops the remote HEAD alias', async () => {
     const { d } = withOrigin()
-    const list = await gitBranches(d)
+    const list = await gitBranches(boundGit(d))
     expect(list.map((b) => [b.name, b.remote])).toEqual([
       ['feature/login', false],
       ['main', false],
@@ -459,7 +441,7 @@ describe('branches with a remote (#175)', () => {
 
   it('picking a remote branch makes a tracking branch instead of detaching HEAD', async () => {
     const { d, git } = withOrigin()
-    await expect(gitCheckout(d, 'origin/release')).resolves.toEqual({ ok: true, conflicts: [] })
+    await expect(gitCheckout(boundGit(d), 'origin/release')).resolves.toEqual({ ok: true, conflicts: [] })
     expect(git('symbolic-ref', '--short', 'HEAD').trim()).toBe('release')
     expect(git('rev-parse', '--abbrev-ref', 'release@{upstream}').trim()).toBe('origin/release')
   })
@@ -468,17 +450,17 @@ describe('branches with a remote (#175)', () => {
     const { d, git } = withOrigin()
     git('update-ref', 'refs/heads/-n0', 'HEAD')
     git('symbolic-ref', 'HEAD', 'refs/heads/-n0')
-    expect(await gitPush(d)).toEqual({ ok: true })
-    expect((await gitBranches(d)).find((b) => b.current)).toMatchObject({ name: '-n0', upstream: 'origin/-n0' })
+    expect(await gitPush(boundGit(d))).toEqual({ ok: true })
+    expect((await gitBranches(boundGit(d))).find((b) => b.current)).toMatchObject({ name: '-n0', upstream: 'origin/-n0' })
   })
 
   it('a branch named like an option is switched to, not run as one', async () => {
     const { d, git } = withOrigin()
     git('update-ref', 'refs/heads/-f', 'HEAD')
     writeFileSync(join(d, 'f.txt'), 'unsaved agent work\n')
-    expect((await gitBranches(d)).map((b) => b.name)).toContain('-f')
+    expect((await gitBranches(boundGit(d))).map((b) => b.name)).toContain('-f')
 
-    await expect(gitCheckout(d, '-f')).resolves.toEqual({ ok: true, conflicts: [] })
+    await expect(gitCheckout(boundGit(d), '-f')).resolves.toEqual({ ok: true, conflicts: [] })
     expect(readFileSync(join(d, 'f.txt'), 'utf8')).toBe('unsaved agent work\n')
     expect(git('symbolic-ref', '--short', 'HEAD').trim()).toBe('-f')
   })
@@ -492,7 +474,7 @@ describe('Korean file names in git output (#176)', () => {
     git('commit', '-q', '-m', 'init')
     writeFileSync(join(d, '한글파일.md'), 'v2\n')
 
-    const { diff } = await gitDiff(d, '한글파일.md')
+    const { diff } = await gitDiff(boundGit(d), '한글파일.md')
     expect(diff.split('\n')[0]).toBe('diff --git a/한글파일.md b/한글파일.md')
   })
 })
@@ -515,7 +497,7 @@ describe('commit detail and commit errors (#160)', () => {
     git('merge', '-q', '--no-edit', 'side')
     const merge = git('rev-parse', 'HEAD').toString().trim()
 
-    const detail = await gitCommitDetail(d, merge)
+    const detail = await gitCommitDetail(boundGit(d), merge)
     expect(detail.files).toEqual(['b.txt'])
     expect(detail.diff).toContain('+++ b/b.txt')
   })
@@ -526,7 +508,7 @@ describe('commit detail and commit errors (#160)', () => {
     git('add', '.')
     git('commit', '-q', '-m', 'init')
 
-    const r = await gitCommit(d, 'my message')
+    const r = await gitCommit(boundGit(d), 'my message')
     expect(r.ok).toBe(false)
     expect(r.message).toMatch(/nothing to commit/)
   })
@@ -536,7 +518,7 @@ describe('the diff cap counts characters and is one named value (#134)', () => {
   it('maxChars cuts at that many characters even when the bytes are several times more', async () => {
     const { d } = repo()
     writeFileSync(join(d, '한글.txt'), '가나다라마바사아자차카타파하\n'.repeat(200))
-    const { diff, truncated } = await gitDiff(d, '한글.txt', { maxChars: 1_000 })
+    const { diff, truncated } = await gitDiff(boundGit(d), '한글.txt', { maxChars: 1_000 })
     expect(truncated).toBe(true)
     expect(diff.length).toBe(1_000)
     expect(Buffer.byteLength(diff, 'utf8')).toBeGreaterThan(2_000)
@@ -546,13 +528,13 @@ describe('the diff cap counts characters and is one named value (#134)', () => {
     const { d, git } = repo()
     const big = Array.from({ length: 40_000 }, (_, i) => `line-${String(i).padStart(6, '0')}`).join('\n') + '\n'
     writeFileSync(join(d, 'big.txt'), big)
-    const working = await gitDiff(d, 'big.txt')
+    const working = await gitDiff(boundGit(d), 'big.txt')
     expect(working).toMatchObject({ truncated: true })
     expect(working.diff.length).toBe(GIT_DIFF_MAX_CHARS)
     git('add', '.')
     git('commit', '-q', '-m', 'big')
     const sha = git('rev-parse', 'HEAD').toString().trim()
-    const detail = await gitCommitDetail(d, sha)
+    const detail = await gitCommitDetail(boundGit(d), sha)
     expect(detail.truncated).toBe(true)
     expect(detail.diff.length).toBe(GIT_DIFF_MAX_CHARS)
   })
@@ -576,10 +558,32 @@ describe('the sizes of ignored entries', () => {
     delete process.env.NoDefaultCurrentDirectoryInExePath
     let entries
     try {
-      entries = await gitIgnoredEntries(d)
+      entries = await gitIgnoredEntries(boundGit(d))
     } finally {
       if (noCwd !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = noCwd
     }
     expect(entries.find((e) => e.path === 'build/')?.bytes).toBeGreaterThanOrEqual(1500)
+  })
+})
+
+describe('reads that must not ask more than they need', () => {
+  it('a log checks no signature, whatever the repository says', async () => {
+    const r = plantedRepo()
+    try {
+      expect((await gitLogPath(boundGit(r.dir), 'a.txt')).commits.map((c) => c.subject)).toEqual(['signed', 'init'])
+      expect(r.ran()).toEqual([])
+    } finally {
+      await removeTree(r.root)
+    }
+  })
+
+  it('looking for the commits a command named asks no remote for one that is not here', async () => {
+    const r = plantedRepo()
+    try {
+      expect(await gitCommitsSince(boundGit(r.dir), 1_600_000_000_000, [r.signed, 'f'.repeat(40)])).toEqual([r.signed])
+      expect(r.ran()).toEqual([])
+    } finally {
+      await removeTree(r.root)
+    }
   })
 })

@@ -143,9 +143,9 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
       machine: 'Remote box',
       exists: true,
       folder: true,
-      git: true,
-      origin: 'https://example.com/me/site.git',
-      text: `Add the existing folder ${site} on Remote box as the project site? It is a git repository (origin https://example.com/me/site.git).`,
+      git: false,
+      origin: null,
+      text: `Add the existing folder ${site} on Remote box as the project site?`,
     })
     expect(remote.store.projects.listProjects()).toEqual([])
     expect(hub.store.projects.listProjects()).toEqual([])

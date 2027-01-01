@@ -34,5 +34,5 @@ export type SessionProjects = {
 export type ProjectsDeps = {
   readonly host: ProjectRegistryHost & ProjectCreationHost & ProjectDeletionHost & TrustFlowHost
   readonly apps: () => ProjectApps
-  readonly files: Omit<ProjectFilesHost, 'rootOf' | 'trusted'>
+  readonly files: Omit<ProjectFilesHost, 'rootOf' | 'trusted' | 'requireTrusted'>
 }
