@@ -320,7 +320,11 @@ test('a link whose report is gone is not asked for again when the list of report
     const asked: string[] = ((window as any).__asked = [])
     reports.resolve = async (link: { path: string }) => (asked.push(link.path), resolve(link))
   })
-  await page.evaluate(() => (window as any).__store.getState().refreshReports())
+  await page.evaluate(() => {
+    const store = (window as any).__store
+    store.setState({ reportsAsked: true })
+    return store.getState().refreshReports()
+  })
   await say(page, `Written: ${ROOT}/2026-12-15-costs/index.html`)
   await emitEvent(page, 0, { type: 'turn_complete' })
   await expect(page.getByTestId('said-at').last()).toBeVisible()
