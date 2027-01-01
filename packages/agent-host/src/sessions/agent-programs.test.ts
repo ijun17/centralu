@@ -1,4 +1,3 @@
-import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
@@ -9,12 +8,14 @@ import { spawnLocalAgent, type LocalAgentProcess, type LocalSpawnSpec } from '..
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
+import { realOs } from '../os/real.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost } from '../test-host.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { SLOW, quietFor } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 vi.setConfig({ testTimeout: 30_000 * SLOW })
+const os = realOs()
 const GONE_MS = 8_000 * SLOW
 
 const PROGRAM = [
@@ -62,7 +63,7 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   let program!: Promise<number>
   let looks!: MockInstance<LocalAgentProcess['noteTree']>
   const spawn = (spec: LocalSpawnSpec) => {
-    agent = spawnLocalAgent({ ...spec, command: process.execPath, args: ['-e', script], env: process.env })
+    agent = spawnLocalAgent({ ...spec, command: os.env.execPath, args: ['-e', script], env: process.env })
     program = helperPid(agent.stderr!)
     looks = vi.spyOn(agent, 'noteTree')
     started.push(ownCli(agent))
@@ -71,17 +72,17 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   const createSession = (opts: CreateSessionOpts, emit: EventSink) => real.createSession({ ...opts, spawn }, emit)
   const adapter = new Proxy(real, { get: (target, key) => (key === 'createSession' ? createSession : Reflect.get(target, key, target)) })
   const adapters = new Map([[tool, adapter]])
-  const mgr = testHost(store, adapters, () => {}, undefined, { worktreeRoot: tmpdir() })
+  const mgr = testHost(store, adapters, () => {}, undefined, { worktreeRoot: os.env.temp })
   const rpc = createRpcHandler(mgr, adapters)
-  const project = (await trustedProject(rpc, tmpdir())) as { id: string }
-  const { id } = (await rpc('agents.createSession', { projectId: project.id, cwd: tmpdir(), tool })) as { id: string }
+  const project = (await trustedProject(rpc, os.env.temp)) as { id: string }
+  const { id } = (await rpc('agents.createSession', { projectId: project.id, cwd: os.env.temp, tool })) as { id: string }
   return { mgr, rpc, id, agent: () => agent, looks: () => looks.mock.results, program: async () => (started.push(await program), program) }
 }
 
 class InstalledOpenCode extends AcpAdapter {
   readonly tool = 'opencode'
   constructor() {
-    super({ ...openCodeProfile({ version: async () => '2.7.0' }), launch: async () => ({ command: process.execPath, args: [] }), installedVersion: async () => '2.7.0' })
+    super({ ...openCodeProfile({ version: async () => '2.7.0' }), launch: async () => ({ command: os.env.execPath, args: [] }), installedVersion: async () => '2.7.0' })
   }
 }
 
@@ -95,12 +96,12 @@ describe.skipIf(process.platform === 'win32')('the programs an agent holds, once
   })
 
   it('ends the background command of a Claude Code that crashed', async () => {
-    const s = await running('claude', new ClaudeAdapter({ executable: () => process.execPath, startGapMs: 0 }), CLAUDE)
+    const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), CLAUDE)
     await s.rpc('agents.send', { sessionId: s.id, text: 'start the server' })
     const command = await s.program()
     await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.backgroundTasks).toHaveLength(1), 10_000 * SLOW)
     await Promise.all(s.looks().map((l) => l.value))
-    process.kill(s.agent().pid!, 'SIGKILL')
+    os.processes.signal(s.agent().pid!, 'SIGKILL')
     expect(await goneWithin(command, GONE_MS)).toBe(true)
   })
 
@@ -116,7 +117,7 @@ describe.skipIf(process.platform === 'win32')('the programs an agent holds, once
       "Promise.all([...commands, held].map(pidOf)).then((pids) => console.log([...pids, ...commands.map((c) => c.pid)].join(' ')))",
       "process.stdin.on('data', () => commands.forEach((c) => c.stdin.end()))",
     ].join('\n')
-    const agent = spawnLocalAgent({ command: process.execPath, args: ['-e', script], env: process.env, endsWithHost: true })
+    const agent = spawnLocalAgent({ command: os.env.execPath, args: ['-e', script], env: process.env, endsWithHost: true })
     started.push(ownCli(agent))
     const [withAmpersand, inOwnGroup, held, ...commands] = String(await new Promise((resolve) => agent.stdout.once('data', resolve))).trim().split(' ').map(Number) as [number, number, number, number, number]
     started.push(withAmpersand, inOwnGroup, held, ...commands)
@@ -125,9 +126,9 @@ describe.skipIf(process.platform === 'win32')('the programs an agent holds, once
     expect(told).not.toHaveBeenCalled()
     agent.stdin.write('the commands return')
     for (const command of commands) expect(await goneWithin(command, GONE_MS)).toBe(true)
-    process.kill(agent.pid!, 'SIGKILL')
+    os.processes.signal(agent.pid!, 'SIGKILL')
     expect(await goneWithin(held, GONE_MS)).toBe(true)
-    await new Promise((r) => setTimeout(r, KILL_GRACE_MS))
+    await quietFor(KILL_GRACE_MS)
     expect([withAmpersand, inOwnGroup].map(alive)).toEqual([true, true])
   })
 })
