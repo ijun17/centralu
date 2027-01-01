@@ -117,6 +117,7 @@ export function wireHost(deps: HostDeps): Host {
         events,
         tools: sessions.tools,
         selfCompaction: sessions.context.selfCompaction,
+        turnContinue: sessions.turnContinue,
         get closing() {
           return tenure.disposing
         },

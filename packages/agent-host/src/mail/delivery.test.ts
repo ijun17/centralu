@@ -80,10 +80,10 @@ describe('delivery', () => {
     expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
   })
 
-  it('that always fails is tried once, then once a minute, also when each failure changes the session, and while a card is open in it (#3612)', async () => {
-    for (const [changes, card] of [[false, false], [true, false], [true, true]]) {
+  it('that always fails is tried once, then once a minute, also when each failure changes the session, and while it waits for an answer (#3612)', async () => {
+    for (const [changes, waits] of [[false, false], [true, false], [true, true]]) {
       const w = world()
-      if (card) w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: 'card' })
+      if (waits) w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: 'wait' })
       w.behaviour.fail = new Error('the tool refused it')
       w.behaviour.failing = (id) => changes && w.to(id).length < 200 && w.delivery.poke(id)
       send(w, 'Merge it.')

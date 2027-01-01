@@ -9,7 +9,7 @@ import { HOUR_MS } from '../kernel/time-constants.js'
 export type ReceiverState =
   | { kind: 'gone' }
   | { kind: 'busy'; why: 'turn' }
-  | { kind: 'ready'; live: boolean; quiet: boolean; joins?: 'turn' | 'card'; stoppedAt?: number }
+  | { kind: 'ready'; live: boolean; quiet: boolean; joins?: 'turn' | 'wait'; stoppedAt?: number }
 
 export class MailNotAtRest extends Error {
   constructor() {
