@@ -151,7 +151,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `themeFileJsonSchema` | `(): Record<string, unknown>` | theme.ts |
 | `themeSlug` | `(name: string): string` | theme.ts |
 | `titleHoldsInput` | `(s: Pick<ToolSummary, 'tool' \| 'title'>): boolean` | centralu-calls.ts |
-| `toolCallLine` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>): string` | centralu-calls.ts |
 | `toolUsable` | `({ state, signIn }: Pick<ToolSetup, 'state' \| 'signIn'>): boolean` | entities/tools.ts |
 | `transition` | `(from: SessionState, event: NormalizedEvent): TransitionResult` | session-state.ts |
 | `trimmed` | `(v: unknown): string \| undefined` | tolerant.ts |

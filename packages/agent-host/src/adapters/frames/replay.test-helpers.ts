@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import type { NormalizedEvent } from '@cc/protocol'
+import { centraluCallLabel, centraluCallOf, centraluCallTitle, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { REPORTS_FOLDER } from '../contract/system-prompt.js'
 
@@ -269,6 +269,14 @@ export function callOrder(events: readonly NormalizedEvent[]): string[] {
   }
   for (const id of called) if (results.get(id) !== 1) wrong.push(`${id}: ${results.get(id) ?? 0} results`)
   return wrong
+}
+
+export function callLine(s: Pick<ToolSummary, 'tool' | 'title' | 'centralu'>): string {
+  const c = centraluCallOf(s)
+  if (!c) return s.title
+  const title = centraluCallTitle(s, c)
+  const label = centraluCallLabel(c)
+  return title ? `${label}: ${title}` : label
 }
 
 export const of = <T extends NormalizedEvent['type']>(events: readonly NormalizedEvent[], type: T) => events.filter((e): e is Extract<NormalizedEvent, { type: T }> => e.type === type)

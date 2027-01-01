@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { emitEvent, newSession, QUESTIONS, setup } from './fixtures/control.js'
+import { emitEvent, newSession, nextFrames, QUESTIONS, setup } from './fixtures/control.js'
+import { openFolds } from './fixtures/folds.js'
 
 type Row = Record<string, unknown>
 const user = (seq: number, text = 'question'): Row => ({ kind: 'user', seq, storedSeq: seq, text })
@@ -318,4 +319,21 @@ test('a press while the rows still fade out opens the run again, it never waits'
   await page.waitForTimeout(400)
   await expect(line).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId('tool-card')).toHaveCount(1)
+})
+
+test('a reply that goes on after a run is closed, in a conversation shorter than the screen, is followed to its end', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'look into it')
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  await emitEvent(page, 0, { type: 'reasoning_delta', text: 'Checking the edge case' })
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'It starts here.' })
+  await openFolds(page)
+  await expect(page.getByTestId('msg-reasoning')).toBeVisible()
+  await page.getByTestId('fold-line').click()
+  await expect(page.getByTestId('msg-reasoning')).toHaveCount(0)
+  for (let i = 0; i < 40; i++) {
+    await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: `\n\nLine ${i}` })
+    await nextFrames(page)
+  }
+  await expect(page.getByText('Line 39', { exact: true })).toBeInViewport()
 })
