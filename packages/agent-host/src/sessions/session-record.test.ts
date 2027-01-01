@@ -115,7 +115,7 @@ it('a path a reply names is looked for in the index, and by a walk only when the
 it('a reply links every report the window finds in it, and no other', () => {
   const at = '/w/reports/2026-12-15-plan/index.html'
   const found = [
-    `${at}에 있습니다`, `**${at}**`, `**${at}.**`, `“${at}”`, `**“${at}”**`, `「${at}」`, `${at}.`, `${at}。次`, `${at}:12`, `${at}#costs`, `[the plan](${at})`, `[**${at}**](${at})`, `See ${at}`, `\`${at}\``, `<${at}>`, `(${at})`,
+    `${at}에 있습니다`, `**${at}**`, `**${at}.**`, `“${at}”`, `**“${at}”**`, `「${at}」`, `‘${at}’`, `『${at}』`, `（${at}）`, `${at}.`, `${at}.Now the tests.`, `${at}。次`, `${at}:12`, `${at}#costs`, `[the plan](${at})`, `[**${at}**](${at})`, `See ${at}`, `\`${at}\``, `<${at}>`, `(${at})`,
   ]
   const others: [string, string[]][] = [
     ['[x](file:///w/reports/2026-12-15-a%20b/index.html)', ['file:///w/reports/2026-12-15-a%20b/index.html']],
@@ -129,6 +129,8 @@ it('a reply links every report the window finds in it, and no other', () => {
     for (const path of new Set([at, ...links])) expect(rec.repliesName('s', path, linksReport), `${path} in ${text}`).toBe(links.includes(path))
   }
   expect(rec.repliesName('s', '', linksReport)).toBe(false)
+  for (const piece of ['See ', `**${at}**`]) rec.persistMessage(delta(piece), m)
+  expect(rec.repliesName('s', at, linksReport), 'while the reply is written').toBe(true)
 })
 
 describe("Claude's progress notes, from its stream and from its log (#3113)", () => {

@@ -38,7 +38,7 @@ export function linkedReportName(path: string): string | null {
 
 const PATH_STOP = /(?:[\s()<>"'`[\]]+|^)[*“‘「『（]*/
 
-const REPORT_END = /index\.html(?![._-]?[A-Za-z0-9])/
+const REPORT_END = /index\.html(?![._-]?[a-z0-9])/
 
 const PATH_MAX_CHARS = 4096
 
