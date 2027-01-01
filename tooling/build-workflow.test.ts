@@ -1279,7 +1279,7 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04 1/2)', 'host tests, remote Node (ubuntu-24.04 2/2)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
-  it("runs each shard's share of the host's tests", () => {
+  it("runs each shard's share of the host's tests, which are the whole set where there is one shard", () => {
     const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
     expect(tests.run).toBe('pnpm exec vitest run packages/agent-host packages/protocol packages/common tooling/launcher- tooling/key-pairing-vector --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default')
     expect(remote['timeout-minutes']).toBe(20)
