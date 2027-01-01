@@ -117,7 +117,7 @@ export class RunRow {
   }
 
   close(status: Exclude<MiniappRunRow['status'], 'running'>, error: string | null, result: CallToolResult | null = null): void {
-    if (this.closed || !this.ledger) return
+    if (this.closed || !this.ledger || (status === 'ok' && !this.described)) return
     this.closed = true
     this.open()
     const t0 = this.head.createdAt
