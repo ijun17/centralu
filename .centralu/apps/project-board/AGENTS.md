@@ -942,18 +942,20 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
 ## What others wrote (#3606)
 
 `outside-tools.mjs`, over one reader (`threadsSince` in `github.mjs`): issues and pull requests by newest update, each with its
-last 20 comments and, for a pull request, its last 20 reviews (a review comment belongs to a review; GitHub lists reviews only per
-pull request, so the REST lists of comments would miss them). Ours are the words of the project's owner and of the account `gh` is
+last 100 comments and, for a pull request, its last 100 reviews (a review comment belongs to a review; GitHub lists reviews only per
+pull request, so the REST lists of comments would miss them). A thread touched while several pages are read moves to the front, so
+the front is read again after them. Ours are the words of the project's owner and of the account `gh` is
 logged in as; a bot's words count for nobody.
 
 - **`waiting_threads`** lists the threads whose last word is someone else's. It is worked out from GitHub at each call and kept
   nowhere. Our comment, review or reaction on that last word is the answer. Closing is none: a thread can be closed by a landing
-  nobody read the last comment for. It covers what was touched in the last `days` (30), and its answer says so.
-- **`look_outside`** reads what was written since the last look and posts it as one notice, one line per item (20 at most, then a
+  nobody read the last comment for. A reaction on an inline comment of a review does not count, only one on the review. It covers what was touched in the last `days` (30), and its answer says so.
+- **`look_outside`** reads what was written since the last look and posts it as one notice, one line per person and thread (30 at most, then a
   count), through the queue's events and `tellSessions`. With `tellMe: true` the calling session is the one told, in place of the
-  one before; news the one before never got goes to it. The board makes the same look itself on the queue's tick, at start and at most
-  every 10 minutes, and only when a session asked. It does not keep the app running for it: what comes while the app is stopped is
-  told at the next look.
+  one before. News that could not be delivered is taken back (`since` goes back to where that look began) and nobody is told until a
+  session asks; that session gets it. The board makes the same look itself on the queue's tick, at start and at most
+  every 10 minutes, and only when a session asked. It does not keep the app running for it: without queue work the app stops
+  after 5 minutes, and what comes then is told at the next look.
 - **State**: `outside` in the queue's file, `{ to, since }`. The event and the new `since` are one write, so no item is told twice or
   lost between them; a failed read leaves `since`. A look ends a minute ago, for what GitHub shows late.
 - **A stranger's text is data**: a notice has the login, the link and the title (one line, 80 characters, quotes and control characters

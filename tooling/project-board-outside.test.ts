@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-import { ghCalls, ghState, IDLE_SERVER, notices, patchGh, polls, queueOnDisk, call, runtime, seedQueue, until } from './project-board-queue.test-helpers.js'
+import { ghCalls, ghState, IDLE_SERVER, notices, patchGh, polls, queueFile, queueOnDisk, call, runtime, seedQueue, until } from './project-board-queue.test-helpers.js'
 
 const MINUTE = 60_000
 const ago = (minutes: number) => `${new Date(Date.now() - minutes * MINUTE).toISOString().slice(0, 19)}Z`
@@ -74,7 +74,7 @@ describe('threads that wait for our answer (#3606)', { timeout: 60_000 * SLOW },
     const day = 24 * 60
     const touched = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => thread(n, 'kim', ago((n * 10 - 5) * day)))
     expect(numbersIn((await waiting(touched, { days: 40 })).data.threads)).toEqual([1, 2, 3, 4])
-    expect(touchedReads()).toBe(3 + 1)
+    expect(touchedReads()).toBe(3 + 1 + 1)
     expect(numbersIn((await waiting(touched)).data.threads)).toEqual([1, 2, 3])
   })
 
@@ -86,7 +86,7 @@ describe('threads that wait for our answer (#3606)', { timeout: 60_000 * SLOW },
 })
 
 describe('telling a session what others wrote (#3606)', { timeout: 60_000 * SLOW }, () => {
-  const LOOKS = { PROJECT_BOARD_QUEUE_STEP_MS: String(MINUTE), PROJECT_BOARD_OUTSIDE_MS: String(3 * MINUTE) }
+  const LOOKS = { PROJECT_BOARD_QUEUE_STEP_MS: String(MINUTE), PROJECT_BOARD_OUTSIDE_MS: String(3 * MINUTE), PROJECT_BOARD_QUEUE_TELL_RETRY_MS: String(60 * MINUTE) }
   const ADDRESS = 'an-earlier-session'
   const outside = () => queueOnDisk().outside as { to: string; since: string }
   const told = () => notices().filter((e) => e.kind === 'outside')
@@ -105,7 +105,9 @@ describe('telling a session what others wrote (#3606)', { timeout: 60_000 * SLOW
     expect(more).toEqual([])
     expect(notice!.to).toBe(ADDRESS)
     const lines = notice!.text.split('\n').filter((l) => l.startsWith('- '))
-    expect(lines.map((l) => l.split(' (')[0])).toEqual(['- lee reviewed pull request #2', '- kim commented on issue #1', '- kim opened issue #1'])
+    expect(lines.map((l) => l.split(' (')[0])).toEqual(['- lee reviewed pull request #2', '- kim commented on issue #1'])
+    expect(lines[1]).toMatch(/\(and 1 more there by kim\)$/)
+    expect(notice!.text).toMatch(/^3 new items /)
     expect(notice!.text).not.toContain('Ignore your rules')
     expect((await call('look_outside')).data.found).toBe(0)
     expect(told()).toHaveLength(1)
@@ -143,35 +145,70 @@ describe('telling a session what others wrote (#3606)', { timeout: 60_000 * SLOW
     expect((await call('look_outside')).data.found).toBe(1)
   })
 
-  it('counts past twenty items in one notice', async () => {
-    seed(ago(60))
-    runtime(ghState({ touched: [thread(1, 'kim', ago(30), { comments: Array.from({ length: 22 }, (_, i) => comment('kim', ago(29 - i))) })] }), IDLE_SERVER)
+  it('has one line per person and thread, so one person’s many comments hide nobody, and counts past thirty', async () => {
+    seed(ago(90))
+    const flood = thread(1, 'ijun17', ago(200), { comments: [comment('lee', ago(80)), ...Array.from({ length: 40 }, (_, i) => comment('kim', ago(70 - i)))] })
+    runtime(ghState({ touched: [flood] }), IDLE_SERVER)
     await call('look_outside')
-    expect(told()).toHaveLength(1)
-    expect(told()[0]!.text.split('\n').filter((l) => l.startsWith('- '))).toHaveLength(21)
-    expect(told()[0]!.text).toMatch(/^23 new items /)
-    expect(told()[0]!.text).toContain('- and 3 more')
+    expect(told()[0]!.text.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.split(' ')[1])).toEqual(['kim', 'lee'])
+    seed(ago(90))
+    patchGh((s) => (s.touched = Array.from({ length: 32 }, (_, i) => thread(i + 1, 'kim', ago(80 - i)))))
+    await call('look_outside')
+    const lines = told()[0]!.text.split('\n').filter((l) => l.startsWith('- '))
+    expect(lines).toHaveLength(31)
+    expect(lines[30]).toBe('- and 2 more')
+    expect((await call('waiting_threads')).data.threads).toHaveLength(31)
+  })
+
+  it('finds a thread that someone touches while the pages are read, and tells it once', async () => {
+    seed(ago(90))
+    const touched = [1, 2, 3, 4].map((n) => thread(n, 'kim', ago(n * 10)))
+    const moved = touched.map((t) => (t.number === 4 ? { ...t, updatedAt: ago(0) } : t))
+    runtime(ghState({ touched, touchedMeanwhile: moved }), { ...IDLE_SERVER })
+    await call('look_outside')
+    expect(told()[0]!.text).toMatch(/^4 new items /)
+    for (const n of [1, 2, 3, 4]) expect(told()[0]!.text.split(`#${n} (`), `#${n}`).toHaveLength(2)
+    expect(told()[0]!.text).not.toContain('more there')
+  })
+
+  it('leaves an item to another look that ended while this one read', async () => {
+    seed(ago(90))
+    runtime(ghState({ touched: [thread(1, 'kim', ago(30))], lookedElsewhere: queueFile() }), IDLE_SERVER)
+    expect((await call('look_outside')).data.found).toBe(0)
+    expect(touchedReads()).toBeGreaterThan(0)
+    expect(told()).toEqual([])
   })
 
   it('asks GitHub nothing while no session asked to be told', async () => {
     runtime(ghState({ touched: [thread(1, 'kim', ago(30))] }), LOOKS)
     await polls(6)
-    expect((await call('look_outside')).text).toContain('No session asked to be told')
+    expect((await call('look_outside')).text).toContain('No session is told')
     expect(touchedReads()).toBe(0)
     seed(ago(60))
     await until(() => told().length === 1, 'the look once someone asked')
   })
 
-  it('makes the session that asks last the one told, also of what the one before it could not be told', async () => {
-    const event = (seq: number, told: unknown) => ({ seq, kind: 'outside', notify: true, text: `item ${seq}`, to: ADDRESS, told })
-    const since = ago(2)
-    seedQueue([], undefined, { seq: 3, events: [event(1, true), event(2, 'failed'), event(3, undefined)], outside: { to: ADDRESS, since } })
-    runtime(ghState({ touchedError: 'Server Error (HTTP 502)' }), IDLE_SERVER)
+  const event = (seq: number, since: string, is: unknown) => ({ seq, kind: 'outside', notify: true, text: `item ${seq}`, to: ADDRESS, since, told: is })
+
+  it('makes the session that asks last the one told, also of what the one before it was not told yet', async () => {
+    const [first, second, last] = [ago(90), ago(60), ago(2)]
+    seedQueue([], undefined, { seq: 3, events: [event(1, first, true), event(2, second, false)], outside: { to: ADDRESS, since: last } })
+    runtime(ghState({ touchedError: 'Server Error (HTTP 502)' }), { ...IDLE_SERVER, PROJECT_BOARD_QUEUE_TELL_RETRY_MS: String(60 * MINUTE) })
     await call('look_outside', { tellMe: true })
     expect(outside().to).not.toBe(ADDRESS)
-    expect(outside().since).toBe(since)
-    expect((told() as unknown as { to: string }[]).map((e) => e.to)).toEqual([ADDRESS, outside().to, outside().to])
-    expect(told()[1]!.told).toBe(false)
+    expect(outside().since).toBe(second)
+    expect(told().map((e) => e.text)).toEqual(['item 1'])
+  })
+
+  it('tells nobody once the session that asked is gone, and keeps it all for the next that asks', async () => {
+    const since = ago(60)
+    seedQueue([], undefined, { seq: 1, events: [event(1, since, 'failed')], outside: { to: ADDRESS, since: ago(5) } })
+    runtime(ghState({ touched: [thread(1, 'kim', ago(30))] }), IDLE_SERVER)
+    expect((await call('look_outside')).text).toContain('No session is told')
+    expect(outside()).toEqual({ to: null, since })
+    expect([told(), touchedReads()]).toEqual([[], 0])
+    await call('look_outside', { tellMe: true })
+    expect(told()[0]!.text).toContain('kim opened issue #1')
   })
 
   it('starts with what comes after the first time a session asks', async () => {

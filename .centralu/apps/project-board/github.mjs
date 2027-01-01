@@ -666,26 +666,27 @@ const touchedQuery = (list, reviews = '') => `query($owner: String!, $name: Stri
   repository(owner: $owner, name: $name) {
     touched: ${list}(first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { number title state updatedAt at: createdAt ${WORD} comments(last: 20) { nodes { at: createdAt ${WORD} } } ${reviews} }
+      nodes { number title state updatedAt at: createdAt ${WORD} comments(last: 100) { nodes { at: createdAt ${WORD} } } ${reviews} }
     }
   }
 }`
-const TOUCHED = [touchedQuery('issues'), touchedQuery('pullRequests', `reviews(last: 20) { nodes { at: submittedAt ${WORD} } }`)]
+const TOUCHED = [touchedQuery('issues'), touchedQuery('pullRequests', `reviews(last: 100) { nodes { at: submittedAt ${WORD} } }`)]
 
 export async function threadsSince(repo, since) {
   checkRepo(repo)
   const [owner, name] = repo.split('/')
+  const readPage = async (query, after) => {
+    const { viewer, repository } = await graphql(query, { owner, name, after })
+    const { nodes, pageInfo } = repository.touched
+    const threads = nodes.filter((t) => t.updatedAt >= since).map((t) => [t.number, { ...t, viewer: viewer.login }])
+    return { threads, next: threads.length === nodes.length && pageInfo.hasNextPage ? pageInfo.endCursor : null }
+  }
   const readAll = async (query) => {
-    const threads = []
-    let after
-    do {
-      const { viewer, repository } = await graphql(query, { owner, name, after })
-      const { nodes, pageInfo } = repository.touched
-      const recent = nodes.filter((t) => t.updatedAt >= since)
-      threads.push(...recent.map((t) => [t.number, { ...t, viewer: viewer.login }]))
-      after = recent.length === nodes.length && pageInfo.hasNextPage ? pageInfo.endCursor : null
-    } while (after)
-    return threads
+    const first = await readPage(query)
+    const pages = [first]
+    while (pages.at(-1).next) pages.push(await readPage(query, pages.at(-1).next))
+    if (first.next) pages.push(await readPage(query))
+    return pages.flatMap((p) => p.threads)
   }
   return [...new Map((await Promise.all(TOUCHED.map(readAll))).flat()).values()]
 }

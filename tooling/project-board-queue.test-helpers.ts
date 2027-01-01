@@ -311,6 +311,15 @@ if (args[0] === 'issue' && args[1] === 'view') {
     const kind = query.includes('pullRequests(') ? 'PullRequest' : 'Issue'
     const list = (st.touched ?? []).filter((t) => t.__typename === kind).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
     const from = Number(v.after ?? 0)
+    // lookedElsewhere: the queue file, in which another look ends while this one reads
+    if (st.lookedElsewhere) {
+      const fs = require('node:fs')
+      const q = JSON.parse(fs.readFileSync(st.lookedElsewhere, 'utf8'))
+      q.outside.since = new Date().toISOString()
+      fs.writeFileSync(st.lookedElsewhere, JSON.stringify(q))
+    }
+    // touchedMeanwhile: what the threads are once the first page was read
+    if (st.touchedMeanwhile && kind === 'Issue') { st.touched = st.touchedMeanwhile; delete st.touchedMeanwhile; save() }
     data({ viewer: { login: st.viewer ?? 'ijun17' }, repository: { touched: { nodes: list.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < list.length, endCursor: String(from + 2) } } } })
   } else if (query.includes('issueOrPullRequest')) {
     data({ repository: { issueOrPullRequest: { __typename: 'Issue', id: 'content-' + v.number, number: v.number, title: 'Issue ' + v.number, url: 'https://github.com/ijun17/centralu/issues/' + v.number } } })
