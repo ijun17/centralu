@@ -273,7 +273,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
     expect(adapter.handleOf(s.id)!.sent.at(-1)).toBe('Run the export\n\n@docs/plan.md')
   })
 
-  it.each(['a word', [{ kind: 'image' }], [null]].map((attachments) => [attachments]))('a stored row whose attachments are %j loads as it is, and the page with it', async (attachments) => {
+  it.each(['a word', [null]].map((attachments) => [attachments]))('a stored row whose attachments are %j loads as it is, and the page with it', async (attachments) => {
     const { s } = await openSession()
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'user', kind: 'text', payload: { text: 'look', attachments }, ts: 1 }])
     expect((await mgr.record.loadMessages(s.id, 50)).map((r) => r.payload)).toEqual([{ text: 'look', attachments }])

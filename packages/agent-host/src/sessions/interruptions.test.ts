@@ -843,6 +843,7 @@ describe('a message the process closed on (#3111)', () => {
     h.emit({ type: 'state_change', sessionId: id, state: 'working' })
     a.mgr.table.writeSession(a.mgr.table.sessionOf(id), { interruption: { reason: 'reconnecting', at: 5, undelivered: true } })
     await a.mgr.processes.restartSession(id)
+    expect(events).toContainEqual(expect.objectContaining({ type: 'state_change', sessionId: id, reason: 'process_closed' }))
     expect(info(a, id).interruption).toMatchObject({ reason: 'interrupted', undelivered: true })
   })
 

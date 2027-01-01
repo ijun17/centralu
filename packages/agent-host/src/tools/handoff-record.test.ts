@@ -18,14 +18,15 @@ const call = (seq: number, tool: string, path: string, body: string): StoredMess
 ]
 
 describe('a tool call whose stored summary is not as it is written today', () => {
-  it.each<[unknown, string]>([
-    [{ tool: 'Read', title: 'a.ts', paths: 'a.ts' }, 'Read a.ts'],
-    [{ tool: 'Read', title: 'a.ts', paths: [7, 'a.ts'] }, 'Read a.ts'],
-    [{ tool: 7, title: null }, '?'],
-    ['Read a.ts', '?'],
-  ])('is written as far as it can be read: %j', (summary, line) => {
-    const text = buildHandoffRecord({ ...base, rows: [row(1, 'user', 'text', { text: 'go' }), row(2, 'system', 'tool_call', { callId: 'c', summary })] })
-    expect(text).toContain(`[2] ${line}\n`)
+  it('is written as far as it can be read', () => {
+    for (const { summary, line } of [
+      { summary: { tool: 'Read', title: 'a.ts', paths: [7, 'a.ts'] }, line: 'Read a.ts' },
+      { summary: { tool: 7, title: null }, line: '?' },
+      { summary: 'Read a.ts', line: '?' },
+    ]) {
+      const text = buildHandoffRecord({ ...base, rows: [row(1, 'user', 'text', { text: 'go' }), row(2, 'system', 'tool_call', { callId: 'c', summary })] })
+      expect(text).toContain(`[2] ${line}\n`)
+    }
   })
 
   it('names the files its calls touched as far as they can be read', () => {

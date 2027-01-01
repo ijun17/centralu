@@ -78,19 +78,14 @@ async function working(make: () => AgentAdapter) {
   return { host, id, ask, outcome, sweep: () => void delivery.process(addressOf(id), true) }
 }
 
-it.each(ADAPTERS)('%s: a restart in a turn is no Stop, so the mail it had not read goes to the new process', async (_, make) => {
-  const { host, id, ask, outcome } = await working(make)
-  await ask()
-  await host.processes.restartSession(id)
-  expect(await outcome()).toEqual({ given: true, held: false, told: false })
-})
-
-it.each(ADAPTERS)('%s: a restart that ends a turn the person had stopped leaves it stopped', async (_, make) => {
-  const { host, id, ask, outcome } = await working(make)
-  await ask()
-  host.inputs.interrupt(id)
-  await host.processes.restartSession(id)
-  expect(await outcome()).toEqual({ given: false, held: true, told: true })
+it.each(ADAPTERS)('%s: a restart in a turn is a Stop only if the person had pressed it; if not, the mail it had not read goes to the new process', async (_, make) => {
+  for (const pressed of [false, true]) {
+    const { host, id, ask, outcome } = await working(make)
+    await ask()
+    if (pressed) host.inputs.interrupt(id)
+    await host.processes.restartSession(id)
+    expect(await outcome()).toEqual({ given: !pressed, held: pressed, told: pressed })
+  }
 })
 
 it('a mail that Codex refuses in a turn leaves the turn running, also for the host, and is given again when that turn is over', async () => {
@@ -112,7 +107,7 @@ it('a mail that Codex refuses in a turn leaves the turn running, also for the ho
   expect(await outcome()).toEqual({ given: true, held: false, told: false })
 })
 
-it.each([['fails', true], ['fails', false], ['is refused', true], ['is refused', false]] as const)('a mail whose turn %s every time, first given with a turn running: %s, goes once more when that turn is over, then at the sweep only', async (how, runs) => {
+const failsEveryTime = async (how: 'fails' | 'is refused', runs: boolean) => {
   const { id, ask, sweep } = await working(() => new CodexAdapter())
   const codex = tools.get(id) as CodexServer
   if (!runs) codex.end()
@@ -140,4 +135,9 @@ it.each([['fails', true], ['fails', false], ['is refused', true], ['is refused',
     await failing()
     expect(await failing()).toBe((runs ? 2 : 1) + minute)
   }
+}
+
+it.each(['fails', 'is refused'] as const)('a mail whose turn %s every time goes again at the sweep only, and once more before it when the turn it was given in is over', async (how) => {
+  await failsEveryTime(how, true)
+  await failsEveryTime(how, false)
 })
