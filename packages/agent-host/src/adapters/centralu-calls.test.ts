@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { centraluCallOf, mcpNameParts, titleHoldsInput, toolCallLine, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
+import { centraluCallOf, mcpNameParts, titleHoldsInput, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
 import { toolSummary } from './claude/normalize.js'
 import { normalizeNotification } from './codex/normalize.js'
 import type { SessionApps } from './contract/session-apps.js'
 import { EVENTS_OF, receivedFrames, type Frame } from './frames/readers.test-helpers.js'
-import { of } from './frames/replay.test-helpers.js'
+import { callLine, of } from './frames/replay.test-helpers.js'
 import { firstLine, followCentraluCalls, keepAttachedAppMarks } from './tool-titles.js'
 
 const codex = (server: string, tool: string, args: unknown): ToolSummary =>
@@ -192,12 +192,12 @@ describe('reading a mark (#730)', () => {
     expect(mcpNameParts('mcp__claude_ai_Notion__notion-search')).toEqual({ server: 'claude_ai_Notion', tool: 'notion-search' })
   })
 
-  it("a session's preview says what a Centralu call did; an ordinary call's stays its title", () => {
-    expect(toolCallLine(toolSummary('mcp__centralu__sessions', { action: 'start', args: { task: 'write the parser' } }))).toBe('Started a session: write the parser')
-    expect(toolCallLine(toolSummary('mcp__centralu__mail', { action: 'read' }))).toBe('Read mail')
-    expect(toolCallLine(toolSummary('Bash', { command: 'ls' }))).toBe('ls')
-    expect(toolCallLine(toolSummary('mcp__centralu__find_apps', {}))).toBe('Find mini apps')
-    expect(toolCallLine(toolSummary('mcp__centralu__miniapp', { action: 'help' }))).toBe('Mini app')
+  it("a Centralu call's label and title say what it did; an ordinary call keeps its title", () => {
+    expect(callLine(toolSummary('mcp__centralu__sessions', { action: 'start', args: { task: 'write the parser' } }))).toBe('Started a session: write the parser')
+    expect(callLine(toolSummary('mcp__centralu__mail', { action: 'read' }))).toBe('Read mail')
+    expect(callLine(toolSummary('Bash', { command: 'ls' }))).toBe('ls')
+    expect(callLine(toolSummary('mcp__centralu__find_apps', {}))).toBe('Find mini apps')
+    expect(callLine(toolSummary('mcp__centralu__miniapp', { action: 'help' }))).toBe('Mini app')
   })
 })
 
