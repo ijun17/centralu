@@ -9,7 +9,6 @@ import type {
   SessionActivity,
   SessionGoal,
   SessionState,
-  TokenUsage,
 } from '@cc/protocol/client'
 import { stepSessionState } from './state-machine.js'
 
@@ -27,7 +26,6 @@ export type SessionSummary = {
   live: boolean
   pendingApproval: { requestId: string; detail: ApprovalDetail } | null
   pendingQuestions: { requestId: string; questions: Question[] }[]
-  usage: TokenUsage | null
   context: { used: number; window: number; exactness: 'exact' | 'estimate' } | null
   limit: { resumeAt?: string; usedPercent?: number; windowMins?: number; credits?: boolean } | null
   touchedPaths: string[]
@@ -58,7 +56,7 @@ export type SessionSummary = {
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {
   return {
     autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0,
-    live: true, pendingApproval: null, pendingQuestions: [], usage: null, context: null,
+    live: true, pendingApproval: null, pendingQuestions: [], context: null,
     limit: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
     worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinking: false, plan: null, kind: 'worker' as const,
     appId: null,
@@ -116,8 +114,6 @@ function afterEvent(s: SessionSummary, event: NormalizedEvent, now: number): Ses
         ...next,
         pendingApproval: s.pendingApproval?.requestId === event.requestId ? null : s.pendingApproval,
       }
-    case 'usage_update':
-      return { ...next, usage: event.tokens }
     case 'context_update':
     case 'conversation_reset':
       return { ...next, context: nextContext(s.context, event) }

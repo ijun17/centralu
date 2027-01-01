@@ -7,7 +7,7 @@ import { canMerge, NO_PERMISSION } from './ci.mjs'
 import { config, QUEUE } from './config.mjs'
 import { itemsLeftProblems } from './close-tools.mjs'
 import { asksCloses, asksFor, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
-import { GitHubError, markDraft, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
+import { GitHubError, markDraft, onlyOurs, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
 import { answering, serially } from './handlers.mjs'
 import { BATCH_ACTIVE, batchLine } from './batch.mjs'
 import { ACTIVE, dequeue, enqueue, findItem, itemLine, longSubject, longSubjectText, prePrAsk, queueOrder, SUBJECT_MAX } from './queue.mjs'
@@ -15,6 +15,7 @@ import { readPrePr } from './pre-pr.mjs'
 import { closedIssues, closesProblems, multiClosingWarnings, VERIFIED_HEADING, vitestCounts } from './rules.mjs'
 import { backFromReview, closedOnBoard, intoDone, intoReview } from './statuses.mjs'
 import { sweepWhenDue } from './sweep-tools.mjs'
+import { lookWhenDue } from './outside-tools.mjs'
 import { becauseLines, judgeBranch, labelTier, notAutoText, recordVerified } from './queue-integrate.mjs'
 import { codeAge, staleWarning } from './code-age.mjs'
 import { guardStatus, onBoardMoves, STEP_ON_READ, WORKING, queueBusy, queueRef, readQueue, startDriver, updateQueue } from './queue-driver.mjs'
@@ -84,6 +85,7 @@ export function startQueue() {
       holdWhileWork()
       const telling = tellSessions(at)
       sweepWhenDue(at)
+      void lookWhenDue(at)
       return STEP_ON_READ ? telling : undefined
     },
   })
@@ -172,6 +174,7 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   const p = await readPr(top.repo, top.number)
   const problems = []
   if (p.state !== 'OPEN') problems.push(`${top.ref} is ${String(p.state).toLowerCase()}, not open.`)
+  if (!(await onlyOurs([p], (x) => x.author?.login)).length) problems.push(`${top.ref} was opened by ${p.author?.login ?? 'ghost'}, and the queue lands only what the board's own accounts opened. Leave it open and tell the person, who can merge it by hand.`)
   if (p.isDraft) problems.push(`${top.ref} is a draft; mark it ready for review first.`)
   if (p.state === 'OPEN' && !(await readPrePr(top.repo, p.headRefOid))) problems.push(`${top.ref}'s head ${short(p.headRefOid)} has no pre-pr status: pnpm pre-pr has not passed on it through open_pr or pre_pr. ${prePrAsk(top.ref, p.headRefOid)}`)
   const lowerPrs = []
@@ -297,7 +300,7 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
 }
 
 async function integrateWrites({ repo, name, defaultBranch, title, sections, verified, owner, j, body }) {
-  const open = (await prsWithHead(repo, name)).find((p) => p.state === 'OPEN' && !p.isCrossRepository) ?? null
+  const open = (await prsWithHead(repo, name)).find((p) => p.state === 'OPEN') ?? null
   if (open && open.baseRefName !== defaultBranch)
     return refused(`#${open.number} is open from ${name} into ${open.baseRefName}, not ${defaultBranch}; the integrator lands nothing stacked. Close it, or land it with queue_merge.`, { kind: 'stacked', pr: open.number })
   const labelled = open ? labelTier(open.labels) : null

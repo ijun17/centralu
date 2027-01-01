@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { CANCELED_NOTE, LOST_RUNNER_NOTE, shutdownAt } from './run-failure.mjs'
 import { short } from './util.mjs'
 import { doneStatus } from './ci.mjs'
+import { isOurs } from './ours.mjs'
 import { now as clock } from './clock.mjs'
 
 const GH_TIMEOUT_MS = 30_000
@@ -311,7 +312,7 @@ export async function readRepo(repo) {
   return { permissions: r.permissions ?? {}, defaultBranch: r.default_branch ?? 'main' }
 }
 
-const PR_FIELDS = 'number,title,body,state,isDraft,mergeable,headRefOid,headRefName,baseRefName,isCrossRepository,url,mergeCommit'
+const PR_FIELDS = 'number,title,body,state,isDraft,mergeable,headRefOid,headRefName,baseRefName,isCrossRepository,url,mergeCommit,author'
 
 export const QUEUE_PR_FIELDS = `${PR_FIELDS},mergeStateStatus,labels`
 
@@ -460,14 +461,14 @@ async function issueView(repo, number, fields) {
 
 export async function readIssueText(repo, number) {
   const j = await issueView(repo, number, 'body,comments,state')
-  const comments = (j.comments ?? []).map((c) => c?.body ?? '').filter((b) => !b.startsWith(GUARD_NOTE))
+  const comments = (j.comments ?? []).filter((c) => isOurs(c?.author?.login, c?.viewerDidAuthor)).map((c) => c?.body ?? '').filter((b) => !b.startsWith(GUARD_NOTE))
   return { text: [j.body ?? '', ...comments].join('\n\n'), state: j.state ?? null }
 }
 
 export async function listOpenIssues(repo) {
   checkRepo(repo)
   const pages = parseJson(await runGh(['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100`]))
-  return (pages ?? []).flat().filter((i) => i && !i.pull_request && Number.isInteger(i.number)).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((l) => l?.name).filter((n) => typeof n === 'string') }))
+  return (pages ?? []).flat().filter((i) => i && !i.pull_request && Number.isInteger(i.number)).map((i) => ({ number: i.number, author: i.user?.login, labels: (i.labels ?? []).map((l) => l?.name).filter((n) => typeof n === 'string') }))
 }
 
 export async function readIssue(repo, number) {
@@ -601,14 +602,14 @@ export const THREAD_MAX_COMMENTS = 1000
 const COMMENTS = `comments(last: ${THREAD_PAGE}, before: $before) {
   totalCount
   pageInfo { hasPreviousPage startCursor }
-  nodes { id url body createdAt author { login } }
+  nodes { id url body createdAt viewerDidAuthor author { login } }
 }`
 const THREAD_QUERY = `query($owner: String!, $name: String!, $number: Int!, $before: String) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { number title url state stateReason body createdAt author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
-      ... on PullRequest { number title url state isDraft merged body createdAt author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
+      ... on Issue { number title url state stateReason body createdAt viewerDidAuthor author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
+      ... on PullRequest { number title url state isDraft merged body createdAt viewerDidAuthor author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
     }
   }
 }`
@@ -641,7 +642,7 @@ export async function readThread(repo, number, { max = THREAD_MAX_COMMENTS } = {
   const comments = pages
     .flat()
     .slice(-max)
-    .map((n) => ({ id: n.id, url: n.url ?? null, author: n.author?.login ?? 'ghost', createdAt: n.createdAt ?? null, body: n.body ?? '' }))
+    .map((n) => ({ id: n.id, url: n.url ?? null, author: n.author?.login ?? 'ghost', ours: isOurs(n.author?.login, n.viewerDidAuthor), createdAt: n.createdAt ?? null, body: n.body ?? '' }))
   return {
     type: item.__typename === 'PullRequest' ? 'pull' : 'issue',
     repository: repo,
@@ -652,12 +653,42 @@ export async function readThread(repo, number, { max = THREAD_MAX_COMMENTS } = {
     stateReason: item.stateReason ?? null,
     draft: item.isDraft === true,
     author: item.author?.login ?? 'ghost',
+    ours: isOurs(item.author?.login, item.viewerDidAuthor),
     createdAt: item.createdAt ?? null,
     body: item.body ?? '',
     labels: (item.labels?.nodes ?? []).map((l) => l?.name).filter(Boolean),
     comments,
     totalComments: Math.max(total, comments.length),
   }
+}
+
+const WORD = '__typename viewerDidAuthor author { __typename login } url reactionGroups { viewerHasReacted }'
+const touchedQuery = (list, reviews = '') => `query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    touched: ${list}(first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title state updatedAt at: createdAt ${WORD} comments(last: 100) { nodes { at: createdAt ${WORD} } } ${reviews} }
+    }
+  }
+}`
+const TOUCHED = [touchedQuery('issues'), touchedQuery('pullRequests', `reviews(last: 100) { nodes { at: submittedAt ${WORD} } }`)]
+
+export async function threadsSince(repo, since) {
+  checkRepo(repo)
+  const [owner, name] = repo.split('/')
+  const readPage = async (query, after) => {
+    const { nodes, pageInfo } = (await graphql(query, { owner, name, after })).repository.touched
+    const threads = nodes.filter((t) => t.updatedAt >= since).map((t) => [t.number, t])
+    return { threads, next: threads.length === nodes.length && pageInfo.hasNextPage ? pageInfo.endCursor : null }
+  }
+  const readAll = async (query) => {
+    const first = await readPage(query)
+    const pages = [first]
+    while (pages.at(-1).next) pages.push(await readPage(query, pages.at(-1).next))
+    if (first.next) pages.push(await readPage(query))
+    return pages.flatMap((p) => p.threads)
+  }
+  return [...new Map((await Promise.all(TOUCHED.map(readAll))).flat()).values()]
 }
 
 export async function readRepoFile(repo, path, ref) {
@@ -723,7 +754,7 @@ export async function createIssue(repo, { title, body, labels }) {
 
 export async function recentIssues(repo) {
   checkRepo(repo)
-  return await restJson(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=100`)
+  return onlyOurs(await restJson(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=100`), (i) => i.user?.login)
 }
 
 export async function setIssueClosed(repo, number, reason) {
@@ -739,9 +770,9 @@ export async function setPrBase(repo, number, base) {
 export async function prsWithHead(repo, branch) {
   checkRepo(repo)
   if (!REF.test(String(branch))) return []
-  const out = await runGh(['pr', 'list', '-R', repo, '--head', branch, '--state', 'all', '--limit', '10', '--json', 'number,state,isDraft,headRefName,baseRefName,headRefOid,mergeCommit,isCrossRepository,labels'])
+  const out = await runGh(['pr', 'list', '-R', repo, '--head', branch, '--state', 'all', '--limit', '100', '--json', 'author,number,state,isDraft,headRefName,baseRefName,headRefOid,mergeCommit,isCrossRepository,labels'])
   const list = parseJson(out)
-  return Array.isArray(list) ? list.sort((a, b) => b.number - a.number) : []
+  return Array.isArray(list) ? (await onlyOurs(list.filter((p) => !p.isCrossRepository), (p) => p.author?.login)).sort((a, b) => b.number - a.number) : []
 }
 
 export async function postComment(repo, number, body) {
@@ -764,6 +795,11 @@ export async function viewerLogin() {
   const user = await restJson('user')
   if (!user?.login) throw new GitHubError('github', 'GitHub did not say which account gh is using.')
   return user.login
+}
+
+export async function onlyOurs(list, loginOf) {
+  const viewer = list.every((x) => isOurs(loginOf(x))) ? null : await viewerLogin()
+  return list.filter((x) => isOurs(loginOf(x), loginOf(x) === viewer))
 }
 
 export async function editComment(repo, id, body) {

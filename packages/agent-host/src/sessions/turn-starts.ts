@@ -11,7 +11,7 @@ export class TurnStarts {
   private readonly running = new Map<string, { by: TurnBy | null; inputs: Input[] }>()
 
   constructor(
-    private readonly wordsIn: (sessionId: string, row: number) => string | null,
+    private readonly takeBack: (sessionId: string, row: number) => string | null,
     private readonly say: (e: NormalizedEvent) => void,
   ) {}
 
@@ -55,7 +55,7 @@ export class TurnStarts {
       if (turn && !closed) turn.inputs = turn.inputs.filter((i) => i !== input)
       return input.row ?? []
     }).sort((a, b) => a - b)
-    const said = undeliveredNotice(sessionId, back.length, when, back.flatMap((row) => this.wordsIn(sessionId, row) ?? []), closed)
+    const said = undeliveredNotice(sessionId, back.length, when, back.flatMap((row) => this.takeBack(sessionId, row) ?? []), closed)
     if (said) this.say(said)
   }
 

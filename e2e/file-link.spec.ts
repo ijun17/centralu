@@ -40,6 +40,20 @@ test('a backticked path opens the file; prose with a slash in it does not', asyn
   await expect(page.getByTestId('code-viewer')).toContainText('second line')
 })
 
+test('a file that is not there is asked once while the paragraph that names it is written', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'work')
+  await agentSays(page, 'I looked for `src/gone.ts`')
+  const answer = page.getByTestId('msg-assistant')
+  const code = await answer.locator('code').elementHandle()
+  for (const word of [' in', ' every', ' folder', ' and', ' found', ' nothing']) {
+    await agentSays(page, word)
+    await expect(answer).toContainText(word)
+  }
+  expect(await page.evaluate(() => (window as any).__mock.existsAsked.flatMap((ask: { paths: string[] }) => ask.paths))).toEqual(['src/gone.ts'])
+  expect(await code.evaluate((el) => el.isConnected)).toBe(true)
+})
+
 test('viewer Open in IDE uses a host-resolved absolute path and reports resolve failures', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await seedFiles(page, { 'src/a.ts': 'first line\nsecond line' })

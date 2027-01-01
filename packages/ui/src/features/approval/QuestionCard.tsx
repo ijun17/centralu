@@ -124,7 +124,7 @@ export function QuestionCard({
                     {q.header}
                   </span>
                 )}
-                <span className="text-md leading-tight text-ink">{q.question}</span>
+                <span className="whitespace-pre-line text-md leading-tight text-ink">{q.question}</span>
                 {q.multiSelect && <span className="shrink-0 text-2xs text-ink-faint">multiple allowed</span>}
               </div>
               <div className="flex flex-col gap-1">
@@ -150,18 +150,20 @@ export function QuestionCard({
                   )
                 })}
 
-                <button
-                  type="button"
-                  data-testid="question-other"
-                  onClick={() => toggleOther(qi, q.multiSelect)}
-                  className={`rounded-field border px-3 py-2 text-left transition-colors ${
-                    otherOn[qi]
-                      ? 'border-ink-signal bg-surface-selected'
-                      : 'border-line hover:bg-surface-selected/50'
-                  }`}
-                >
-                  <div className="text-sm text-ink-faint">Other — write your own</div>
-                </button>
+                {!q.choicesOnly && (
+                  <button
+                    type="button"
+                    data-testid="question-other"
+                    onClick={() => toggleOther(qi, q.multiSelect)}
+                    className={`rounded-field border px-3 py-2 text-left transition-colors ${
+                      otherOn[qi]
+                        ? 'border-ink-signal bg-surface-selected'
+                        : 'border-line hover:bg-surface-selected/50'
+                    }`}
+                  >
+                    <div className="text-sm text-ink-faint">Other — write your own</div>
+                  </button>
+                )}
 
                 {otherOn[qi] && (
                   <textarea
@@ -192,7 +194,7 @@ export function QuestionCard({
             : tabbed
               ? `${answered.filter(Boolean).length} of ${questions.length} answered`
               : quick
-                ? 'Click an option to answer, or write your own'
+                ? `Click an option to answer${questions[0]?.choicesOnly ? '' : ', or write your own'}`
                 : 'Choose an option'}
         </span>
       </WaitingFooter>

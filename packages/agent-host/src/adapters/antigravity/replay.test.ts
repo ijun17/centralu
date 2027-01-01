@@ -144,7 +144,7 @@ describe('Antigravity 1.6.5, replayed', () => {
     expect(peers[0]!.lines[0]).toMatchObject({ method: 'initialize', params: { clientCapabilities: { terminal: false, elicitation: { form: {} } } } })
     expect(of(events, 'question_request').map((q) => q.questions)).toEqual([
       [
-        { question: 'Which fruit?', header: '', multiSelect: false, options: ['Apple', 'Pear'].map((label) => ({ label, description: '' })) },
+        { question: 'The agent has 2 questions.\nWhich fruit?', header: '', multiSelect: false, options: ['Apple', 'Pear'].map((label) => ({ label, description: '' })) },
         { question: 'Which toppings?', header: '', multiSelect: true, options: ['Nuts', 'Honey', 'Cream'].map((label) => ({ label, description: '' })) },
       ],
     ])

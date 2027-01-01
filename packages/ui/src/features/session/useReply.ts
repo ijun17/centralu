@@ -96,7 +96,6 @@ export function useReplying(sessionId: string, inputRef: RefObject<HTMLTextAreaE
     if (heldBack(answered ? 'This mail is already answered. Close the reply, then send' : secretNotAdded(entering.entry))) return false
     setSendingTo(to.id)
     inputRef.current?.focus({ preventScroll: true })
-    useStore.getState().setDraft(sessionId, EMPTY_DRAFT)
     patchReply(to, () => ({ secrets: [], entry: null }))
     void giveReply(to, { text, attachments, secrets: held }).then((ok) => {
       setSendingTo(null)

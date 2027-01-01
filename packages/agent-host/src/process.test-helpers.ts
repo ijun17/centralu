@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { eventually } from '../../../tooling/test-timing.js'
 import { pidAlive } from './os/kill-tree.js'
@@ -8,6 +8,8 @@ export const fileHolding = <T>(file: string, parse: (text: string) => T, ms = 10
 export const pidIn = (file: string, ms?: number): Promise<number> => fileHolding(file, (text) => (/^\d+\s*$/.test(text) ? Number(text) : 0), ms)
 
 export const alive = (pid: number): boolean => pidAlive(pid)
+
+export const parentOf = (pid: number): number => Number(spawnSync('ps', ['-o', 'ppid=', '-p', String(pid)]).stdout)
 
 export async function processIn(cwd: string): Promise<() => Promise<void>> {
   const child = spawn(process.execPath, ['-e', 'process.stdout.write("up"); setInterval(() => {}, 1000)'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] })

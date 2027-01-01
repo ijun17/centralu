@@ -26,7 +26,8 @@ export function composerTarget(
   hasAttachments: boolean,
 ): 'answer' | 'drops' | 'none' {
   if (open.length === 0) return 'none'
-  return open.length === 1 && open[0]!.questions.length === 1 && !hasAttachments ? 'answer' : 'drops'
+  const [only, ...more] = open.flatMap((card) => card.questions)
+  return only && !more.length && !only.choicesOnly && !hasAttachments ? 'answer' : 'drops'
 }
 
 export function closedQuestionsText(questions: string[]): string {

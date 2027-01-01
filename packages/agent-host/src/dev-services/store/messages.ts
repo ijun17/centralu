@@ -161,6 +161,10 @@ export class MessageRecords {
     this.db.prepare(SAVE_MESSAGE).run(m.sessionId, m.seq, m.role, m.kind, JSON.stringify(m.payload), m.ts)
   }
 
+  markUndelivered(sessionId: string, seq: number): void {
+    this.db.prepare(`UPDATE messages SET payload = json_set(payload, '$.undelivered', json('true')) WHERE session_id = ? AND seq = ? AND json_valid(payload)`).run(sessionId, seq)
+  }
+
   appendSubagentMessage(
     sessionId: string,
     parentCallId: string,

@@ -290,6 +290,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(framed_pages_make_no_calls())
         .manage(supervisor.clone())
         .manage(QuitApproved(quit_approved.clone()))
         .invoke_handler(tauri::generate_handler![
@@ -332,7 +333,7 @@ pub fn run() {
         .setup({
             let sup = supervisor.clone();
             move |app| {
-                animate_without_waking_the_app(app);
+                turn_webkit_features_off(app);
                 sup.start(app.handle().clone());
                 sidecar::ending::install(app.handle());
                 #[cfg(target_os = "macos")]

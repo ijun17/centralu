@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest'
 import { parseDocument } from 'yaml'
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
-import { BATCH_RUN, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
+import { BATCH_RUN, nextBranch, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS } from './os-tests.js'
-import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, landingBatch, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
   .split('\n').filter((line) => !line.trim().startsWith('#')).join('\n')
@@ -91,6 +91,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       'host-tests-remote-node': 'remote_node',
       keeper: 'host',
       'keeper-linux': 'host',
+      'next-answers': 'next_answers',
     })
     expect(jobs.some((j) => j.id === 'e2e-skipped')).toBe(false)
     expect(job('e2e').body).toMatch(/^ {4}if: needs\.changes\.outputs\.full == 'true' \|\| \(needs\.changes\.outputs\.batch == 'true' && needs\.changes\.outputs\.code == 'true'\)$/m)
@@ -306,7 +307,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
   it("gives every job that does real work a time limit near its slowest green run, the e2e shards 25 minutes (the browser install's 9 at worst, #1503, and 13 for the tests)", () => {
     const limit = (id: string) => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(job(id).body)?.[1])
     const working = jobs.filter((j) => j.id !== 'changes' && !/^ {6}- run: echo /m.test(j.body) && !/^ {4}steps:\n {6}- run: echo [^\n]*\n*$/.test(j.body))
-    expect(working.map((j) => j.id).sort()).toEqual(['bundle', 'e2e', 'e2e-chromium', 'e2e-report', 'fail-fast', 'host-tests-remote-node', 'keeper', 'keeper-linux', 'macos-tests', 'macos-tests-result', 'ux-tasks', 'verify', 'verify-tests', 'windows-tests', 'windows-tests-unit'])
+    expect(working.map((j) => j.id).sort()).toEqual(['bundle', 'e2e', 'e2e-chromium', 'e2e-report', 'fail-fast', 'host-tests-remote-node', 'keeper', 'keeper-linux', 'macos-tests', 'macos-tests-result', 'next-answers', 'ux-tasks', 'verify', 'verify-tests', 'windows-tests', 'windows-tests-unit'])
     for (const j of working) expect(limit(j.id), j.id).toBeGreaterThan(0)
     expect(limit('e2e')).toBe(25)
     expect(limit('e2e-chromium')).toBe(25)
@@ -440,6 +441,15 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(job('verify').body).not.toMatch(/run cancel|\/cancel/)
     expect(job('verify-tests').body).not.toMatch(/run cancel|\/cancel/)
     expect(job('changes').body).toMatch(/^ {6}fail_fast: \$\{\{ steps\.classify\.outputs\.fail_fast \}\}$/m)
+  })
+
+  it('ends a run whose commit the next one answers for as cancelled, which no reader of main takes for green or red', () => {
+    const body = job('next-answers').body
+    expect(gate(body)?.slice(1)).toEqual(['next_answers', 'true'])
+    expect(body).toMatch(/^ {4}permissions:\n {6}actions: write\n {4}steps:/m)
+    expect(body).toMatch(/gh run cancel \$\{\{ github\.run_id \}\} --repo \$\{\{ github\.repository \}\} \|\| true; exec sleep 600$/m)
+    expect(body).toMatch(/^ {4}timeout-minutes: 2$/m)
+    expect(job('changes').body).toMatch(/^ {6}next_answers: \$\{\{ steps\.classify\.outputs\.next_answers \}\}$/m)
   })
 
   it('gives each matrix job the files gate a stand-in with the same checks, run on the other answer only', () => {
@@ -580,7 +590,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', changed: '', e2e_affected: 'off' })
     expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'false', host: 'false', host_tests: 'false', remote_node: 'false', code: 'false', changed: '', e2e_affected: 'off' })
     const gates = new Set([...workflow.matchAll(/needs\.changes\.outputs\.(\w+) == '(true|false)'/g)].map((m) => m[1]))
-    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)).filter((k) => k !== 'changed'), 'fail_fast'].sort())
+    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)).filter((k) => k !== 'changed'), 'fail_fast', 'next_answers'].sort())
     for (const key of Object.keys(outputs('full', host))) expect(workflow, key).toContain(`      ${key}: \${{ steps.classify.outputs.${key} }}\n`)
   })
 
@@ -636,6 +646,33 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     }
   })
 
+  it('lets the next commit answer for one of main in the middle of a batch, by the tree the batch had there', () => {
+    const f = fixture()
+    const answers = () => landingBatch(f.dir, 'main', 'refs/heads/queue')
+    const land = (n: number) => f.commit({ [`docs/${n}.md`]: `${n}` }, `landing ${n}`)
+    try {
+      for (const n of [1, 2, 3]) {
+        f.git('checkout', '-q', '-b', `pull-${n}`, 'main')
+        land(n)
+      }
+      const branch = nextBranch({ batchSeq: 6, batches: [] })
+      expect(branch).toMatch(/^queue\//)
+      f.git('checkout', '-q', '-b', branch, 'main')
+      for (const n of [1, 2, 3]) f.git('merge', '-q', '--no-ff', '-m', `batch ${n}`, `pull-${n}`)
+      f.git('commit', '-q', '--allow-empty', '-m', 'a pull request that adds nothing any more')
+      f.git('checkout', '-q', 'main')
+      expect(answers()).toBeUndefined()
+      land(1)
+      expect(answers()).toBe(`refs/heads/${branch}`)
+      land(2)
+      expect(answers()).toBe(`refs/heads/${branch}`)
+      land(3)
+      expect(answers()).toBeUndefined()
+    } finally {
+      f.done()
+    }
+  })
+
   it('judges a stacked pull request by the whole stack, not by its own layer', () => {
     const f = fixture()
     try {
@@ -657,14 +694,14 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     const f = fixture()
     const script = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
     const event = `${f.dir}-event.json`
-    const answer = (everything = '', draft = false, tier = '') => {
+    const answer = (everything = '', draft = false, tier = '', attempt = '1') => {
       const out = `${f.dir}-github-output.txt`
       writeFileSync(out, '')
       writeFileSync(event, JSON.stringify({ pull_request: { draft } }))
-      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier }, stdio: 'pipe' })
+      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier, GITHUB_RUN_ATTEMPT: attempt }, stdio: 'pipe' })
       return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=')))
     }
-    const none = { batch: 'off', changed: '', e2e_affected: 'off' }
+    const none = { batch: 'off', changed: '', e2e_affected: 'off', next_answers: 'false' }
     const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', remote_node: 'off', code: 'off', ...none, fail_fast: 'false' }
     const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', ...none, fail_fast: 'false' }
     try {
@@ -679,13 +716,17 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       f.git('checkout', '-q', 'docs')
       f.commit({ 'tooling/x.ts': 'export {}' }, 'a tool')
       f.merge('docs', 'main')
-      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', remote_node: 'false', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true' }
+      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', remote_node: 'false', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true', next_answers: 'false' }
       expect(answer('true', false, 'quick')).toEqual(batch)
       expect(answer('false', false, 'quick')).toEqual(batch)
       f.git('checkout', '-q', 'main')
       f.commit({ 'docs/b.md': 'docs' }, 'docs on main')
       f.git('update-ref', 'refs/remotes/origin/main', 'main')
       expect(answer()).toEqual(all)
+      f.git('update-ref', 'refs/remotes/origin/queue/batch-7', f.git('commit-tree', '-p', f.git('commit-tree', '-p', 'main~1', '-m', 'the first', 'main^{tree}'), '-m', 'the last', 'main~1^{tree}'))
+      expect(answer()).toEqual({ ...Object.fromEntries(Object.keys(all).map((k) => [k, 'off'])), changed: '', fail_fast: 'false', next_answers: 'true' })
+      expect(answer('', false, '', '2')).toEqual(all)
+      expect(answer('true')).toEqual(all)
     } finally {
       f.done()
       rmSync(`${f.dir}-github-output.txt`, { force: true })
@@ -1380,7 +1421,7 @@ describe("the jobs that start the app, a host or a keeper keep away from the per
       if (!runsOn.startsWith(system)) return 0
       return Object.entries(matrix).filter(([k]) => k !== 'include' && k !== 'exclude').reduce((n, [, v]) => n * (Array.isArray(v) ? v.length : 1), 1)
     }
-    const together = Object.entries(fullWorkflow.jobs).filter(([id, j]) => j.needs === 'changes' && id !== 'full-tier' && !id.endsWith('-skipped'))
+    const together = Object.entries(fullWorkflow.jobs).filter(([id, j]) => j.needs === 'changes' && !['full-tier', 'next-answers'].includes(id) && !id.endsWith('-skipped'))
     const asked = (system: string) => together.reduce((n, [, j]) => n + count(j, system), 0)
     expect(asked('macos-')).toBe(5)
     expect(asked('')).toBe(41)

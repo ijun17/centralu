@@ -87,6 +87,10 @@ export const Composer = memo(function Composer({
     },
     [patchDraft, recall],
   )
+  const emptyBox = () => {
+    setRecall(null)
+    patchDraft((cur) => (recall ? { ...cur, attachments: [] } : EMPTY_DRAFT))
+  }
   const setAttachments = useCallback(
     (next: (prev: ChatAttachment[]) => ChatAttachment[]) => patchDraft((cur) => ({ ...cur, attachments: next(cur.attachments) })),
     [patchDraft],
@@ -126,8 +130,7 @@ export const Composer = memo(function Composer({
   const pick = (item: Suggestion) => {
     const gui = item.value.endsWith(' ') ? null : guiCommandFor(item.value)
     if (gui) {
-      setRecall(null)
-      setDraft(sessionId, EMPTY_DRAFT)
+      emptyBox()
       gui.run({ sessionId })
       return
     }
@@ -173,18 +176,16 @@ export const Composer = memo(function Composer({
         if (blocked) return
         const t = text.trim()
         if (mail) {
-          if (reply(mail, t, attachments)) setRecall(null)
+          if (reply(mail, t, attachments)) emptyBox()
           return
         }
         const gui = attachments.length === 0 ? guiCommandFor(t) : null
         if (gui) {
-          setRecall(null)
-          setDraft(sessionId, EMPTY_DRAFT)
+          emptyBox()
           gui.run({ sessionId })
           return
         }
-        setRecall(null)
-        setDraft(sessionId, EMPTY_DRAFT)
+        emptyBox()
         clearNotice()
         void send(sessionId, t, attachments)
       }}
@@ -205,7 +206,7 @@ export const Composer = memo(function Composer({
         buttons={
           <>
             <AttachButton take={takeFiles} onSecret={mail ? secret.open : undefined} />
-            <SendOrStop sessionId={sessionId} empty={empty} blocked={blocked} testId={mail ? 'mail-send' : 'send'} />
+            <SendOrStop sessionId={sessionId} blocked={blocked} testId={mail ? 'mail-send' : 'send'} />
           </>
         }
       >

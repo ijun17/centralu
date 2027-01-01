@@ -122,8 +122,9 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const pid = this.child.pid
     if (pid === undefined || this.ended || !this.grouped) return Promise.resolve()
     this.noting = noteGroups(pid, this.groups)
-      .then((groups) => {
+      .then((below) => {
         if (this.ended) return
+        const groups = this.stdin.writableEnded ? new Set([...this.groups, ...below]) : below
         this.tellWatch(this.groups, groups)
         this.groups = groups
         if (groups.size === 0) this.stopGroupClock()

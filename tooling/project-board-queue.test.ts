@@ -1652,6 +1652,12 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     ])
   })
 
+  it('queues a pull request only when one of the board’s own accounts opened it', async () => {
+    runtime(ghState({ viewer: 'helper', prs: { '77': ghPr(77, { author: { login: 'someone' } }), '78': ghPr(78, { author: { login: 'helper' } }) } }), IDLE_SERVER)
+    expect((await call('queue_merge', { pr: 77 })).text).toBe("Not queued: #77 was opened by someone, and the queue lands only what the board's own accounts opened. Leave it open and tell the person, who can merge it by hand.")
+    expect((await call('queue_merge', { pr: 78 })).isError).toBe(false)
+  })
+
   it('refuses to queue for an account without maintain or admin, a draft, or a PR stacked on a branch not given as a lower', async () => {
     runtime(ghState({ permissions: { push: true } }))
     const r = await call('queue_merge', { pr: 77 })
@@ -2145,7 +2151,7 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
   })
 
   it('tells a batch whose run never finishes once, through the queue driver, and keeps it in CI', async () => {
-    runtime(ghState({ on: { 'dispatch:queue/batch-1': { runs: { [`batch-${SHA}`]: [ghRun(null, 1, `batch-${SHA}`, { id: 950, head_branch: 'queue/batch-1' })] } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
+    runtime(ghState({ on: { 'dispatch:queue/batch-1': { runs: { [`batch-${SHA}`]: [ghRun(null, 1, `batch-${SHA}`, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch' })] } } } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until(() => notices().some((e) => e.kind === 'stall'), 'a stall told')
     await polls(6)

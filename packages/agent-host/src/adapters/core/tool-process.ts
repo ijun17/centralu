@@ -61,11 +61,15 @@ export function logToolStderr(proc: AgentProcess, label: string): void {
   })
 }
 
+export async function endInput(proc: AgentProcess | null, end: () => void, graceMs = STOP_GRACE_MS): Promise<void> {
+  if (proc?.noteTree && graceMs > 0) await raceTimeout(proc.noteTree(), graceMs / 4, undefined)
+  end()
+}
+
 export async function stopToolProcess(proc: AgentProcess, opts: { graceMs?: number; exited?: boolean } = {}): Promise<void> {
   const graceMs = opts.graceMs ?? STOP_GRACE_MS
   const askedAt = performance.now()
-  if (proc.noteTree && graceMs > 0 && !opts.exited) await raceTimeout(proc.noteTree(), graceMs / 4, undefined)
-  proc.stdin.end()
+  await endInput(proc, () => proc.stdin.end(), opts.exited ? 0 : graceMs)
   const gone = opts.exited === true || (await waitForExit(proc, graceMs - (performance.now() - askedAt)))
   if (!gone) proc.kill('SIGKILL')
 }

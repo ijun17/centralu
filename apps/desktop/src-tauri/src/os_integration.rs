@@ -176,16 +176,28 @@ fn keep_nothing_of_closed_screens() {
     }
 }
 
-pub(crate) fn animate_without_waking_the_app(app: &tauri::App) {
+pub(crate) fn framed_pages_make_no_calls<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("framed-pages")
+        .js_init_script_on_all_frames("delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
+        .build()
+}
+
+#[cfg(target_os = "macos")]
+const WAKES_THE_APP_TO_ANIMATE: &str = "ThreadedTimeBasedAnimationsEnabled";
+
+#[cfg(target_os = "macos")]
+const CALLS_OF_A_FRAMED_PAGE: [&str; 2] = ["PeerConnectionEnabled", "LinkPreconnect"];
+
+pub(crate) fn turn_webkit_features_off(app: &tauri::App) {
     #[cfg(target_os = "macos")]
     {
         use tauri::Manager;
         let Some(window) = app.get_webview_window("main") else { return };
-        let _ = window.with_webview(|webview| unsafe { leave_animations_to_the_render_server(&*webview.inner().cast()) });
+        let _ = window.with_webview(|webview| unsafe { turn_off(&*webview.inner().cast()) });
 
-        unsafe fn leave_animations_to_the_render_server(view: &objc2::runtime::AnyObject) {
+        unsafe fn turn_off(view: &objc2::runtime::AnyObject) {
             use objc2::{class, msg_send, rc::Retained, runtime::{AnyObject, Sel}, sel};
-            use objc2_foundation::{ns_string, NSArray, NSString};
+            use objc2_foundation::{NSArray, NSString};
             let knows = |object: &AnyObject, name: Sel| -> bool { msg_send![object, respondsToSelector: name] };
             let configuration: Retained<AnyObject> = msg_send![view, configuration];
             let preferences: Retained<AnyObject> = msg_send![&*configuration, preferences];
@@ -196,7 +208,8 @@ pub(crate) fn animate_without_waking_the_app(app: &tauri::App) {
             let features: Retained<NSArray<AnyObject>> = msg_send![class, _features];
             for feature in features.iter().filter(|feature| knows(feature, sel!(key))) {
                 let key: Retained<NSString> = msg_send![&*feature, key];
-                if key.isEqualToString(ns_string!("ThreadedTimeBasedAnimationsEnabled")) {
+                let key = key.to_string();
+                if key == WAKES_THE_APP_TO_ANIMATE || CALLS_OF_A_FRAMED_PAGE.contains(&key.as_str()) {
                     let _: () = msg_send![&*preferences, _setEnabled: false, forFeature: &*feature];
                 }
             }
@@ -347,6 +360,19 @@ pub(crate) fn focus_window(app: AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod framed_page_tests {
+    #[test]
+    fn a_page_in_a_frame_makes_no_calls_of_its_own() {
+        let made = include_str!("os_integration.rs").split("fn framed_pages_make_no_calls").nth(1).expect("the function");
+        let made = &made[..made.find("\n}\n").expect("its end")];
+        for part in [".js_init_script_on_all_frames(", "delete window.RTCPeerConnection;", "delete window.webkitRTCPeerConnection;"] {
+            assert!(made.contains(part), "{made}");
+        }
+        assert!(include_str!("lib.rs").contains(".plugin(framed_pages_make_no_calls())"), "the window has it");
     }
 }
 

@@ -159,6 +159,8 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const body = JSON.parse(stdin)
   write(['status', path.split('/statuses/')[1], body.state, body.context, body.description])
   out({ id: 1, state: body.state })
+} else if (args[0] === 'api' && args[1] === 'user') {
+  out({ login: st.viewer ?? 'ijun17' })
 } else if (path === R) {
   out({ permissions: st.permissions, default_branch: 'main' })
 } else if (path && path.includes('/protection/required_status_checks')) {
@@ -241,7 +243,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   // A pull request the queue opens itself (the integrator's record, #1259): open, and readable as any other
   const body = JSON.parse(stdin)
   const number = 600 + Object.keys(st.prs ?? {}).filter((n) => Number(n) >= 600).length
-  st.prs = { ...st.prs, [number]: { number, title: body.title, body: body.body, state: 'OPEN', isDraft: body.draft === true, mergeable: 'MERGEABLE', mergeStateStatus: body.draft === true ? 'DRAFT' : 'CLEAN', labels: [], headRefOid: (st.prHeads ?? {})[body.head] ?? 'revert-' + number, headRefName: body.head, baseRefName: body.base, isCrossRepository: false, url: 'https://github.com/ijun17/centralu/pull/' + number, mergeCommit: null } }
+  st.prs = { ...st.prs, [number]: { number, title: body.title, body: body.body, state: 'OPEN', isDraft: body.draft === true, mergeable: 'MERGEABLE', mergeStateStatus: body.draft === true ? 'DRAFT' : 'CLEAN', labels: [], headRefOid: (st.prHeads ?? {})[body.head] ?? 'revert-' + number, headRefName: body.head, baseRefName: body.base, isCrossRepository: false, author: { login: 'ijun17' }, url: 'https://github.com/ijun17/centralu/pull/' + number, mergeCommit: null } }
   write(['pr-create', body.head, body.title])
   out({ number, html_url: 'https://github.com/ijun17/centralu/pull/' + number })
 } else if (path && /\/issues\/\d+\/labels$/.test(path)) {
@@ -250,7 +252,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   out([])
 } else if (path && path.startsWith(R + '/issues?state=all')) {
   if (st.issuesDown === 'after' && st.issues) fail('Server Error (HTTP 502)')
-  out((st.issues ?? []).map((i, n) => ({ number: 501 + n, title: i.title, body: i.body })).reverse())
+  out((st.issues ?? []).map((i, n) => ({ number: 501 + n, title: i.title, body: i.body, user: { login: i.by ?? 'ijun17' } })).reverse())
 } else if (path === R + '/issues' && args.includes('POST')) {
   const body = JSON.parse(stdin)
   if (st.issuesDown === 'before') fail('Server Error (HTTP 502)')
@@ -278,8 +280,8 @@ if (args[0] === 'issue' && args[1] === 'view') {
 } else if (path && args.includes('DELETE')) {
   write(['delete', path.split('/heads/')[1]])
 } else if (path && path.startsWith(R + '/issues?state=open')) {
-  // The open issues a board sweep reads (#2899): st.openIssues = [{ number, labels }]
-  out([(st.openIssues ?? []).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((name) => ({ name })) }))])
+  // The open issues a board sweep reads (#2899): st.openIssues = [{ number, labels, by? }]
+  out([(st.openIssues ?? []).map((i) => ({ number: i.number, user: { login: i.by ?? 'ijun17' }, labels: (i.labels ?? []).map((name) => ({ name })) }))])
 } else if (args[0] === 'api' && args[1] === 'graphql') {
   // The project board (#2899): st.board = [{ number, state, status, type?: 'pull', archived? }], one Status field
   const v = {}
@@ -305,6 +307,22 @@ if (args[0] === 'issue' && args[1] === 'view') {
     st.board = board
     write(['board-add', String(n)])
     data({ addProjectV2ItemById: { item: { id: 'item-' + n } } })
+  } else if (query.includes('touched:')) {
+    // What others wrote (#3606): st.touched, newest update first, two to a page; st.touchedError fails the read
+    if (st.touchedError) fail(st.touchedError)
+    const kind = query.includes('pullRequests(') ? 'PullRequest' : 'Issue'
+    const list = (st.touched ?? []).filter((t) => t.__typename === kind).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+    const from = Number(v.after ?? 0)
+    // lookedElsewhere: the queue file, in which another look ends while this one reads
+    if (st.lookedElsewhere) {
+      const fs = require('node:fs')
+      const q = JSON.parse(fs.readFileSync(st.lookedElsewhere, 'utf8'))
+      q.outside.since = new Date().toISOString()
+      fs.writeFileSync(st.lookedElsewhere, JSON.stringify(q))
+    }
+    // touchedMeanwhile: what the threads are once the first page was read
+    if (st.touchedMeanwhile && kind === 'Issue') { st.touched = st.touchedMeanwhile; delete st.touchedMeanwhile; save() }
+    data({ repository: { touched: { nodes: list.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < list.length, endCursor: String(from + 2) } } } })
   } else if (query.includes('issueOrPullRequest')) {
     data({ repository: { issueOrPullRequest: { __typename: 'Issue', id: 'content-' + v.number, number: v.number, title: 'Issue ' + v.number, url: 'https://github.com/ijun17/centralu/issues/' + v.number } } })
   } else if (query.includes('projectV2(number')) {
@@ -358,6 +376,7 @@ export const ghPr = (number: number, extra: Record<string, unknown> = {}) => ({
   headRefName: `feat/b${number}`,
   baseRefName: 'main',
   isCrossRepository: false,
+  author: { login: 'ijun17' },
   url: `https://github.com/${R}/pull/${number}`,
   mergeCommit: null,
   ...extra,
@@ -485,10 +504,10 @@ export const batchesOnDisk = () => (queueOnDisk().batches ?? []) as any[]
 export const batchEvents = () => (queueOnDisk().events as { kind: string; text: string }[]).filter((e) => e.kind === 'batch').map((e) => e.text)
 export const short2 = (w: any[]) => w.slice(0, 2).join(' ')
 
-export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>) {
+export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>, rest: Record<string, unknown> = {}) {
   const dir = join(root, 'data', 'app-data', 'p1', 'project-board')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, ...(guard ? { guard } : {}) }))
+  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, ...(guard ? { guard } : {}), ...rest }))
 }
 
 export const landed = (commit: string, guard?: Record<string, unknown>) =>

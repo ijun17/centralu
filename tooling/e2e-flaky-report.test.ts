@@ -131,7 +131,7 @@ export function gh(args, { env }) {
   writeFileSync(asked, JSON.stringify([...JSON.parse(readFileSync(asked, 'utf8')), args]))
   const issue = JSON.parse(readFileSync(env.FLAKY_REPORT_ISSUE, 'utf8'))
   if (issue.fail) return { code: 1, stdout: '', stderr: issue.fail }
-  return { code: 0, stdout: JSON.stringify({ body: issue.body, comments: (issue.comments ?? []).map((body) => ({ body })), state: issue.state ?? 'OPEN' }), stderr: '' }
+  return { code: 0, stdout: JSON.stringify({ body: issue.body, comments: (issue.comments ?? []).map((body) => ({ body, author: { login: 'ijun17' } })), state: issue.state ?? 'OPEN' }), stderr: '' }
 }
 `,
   )

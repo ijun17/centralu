@@ -31,6 +31,8 @@ export type Scenario = {
   run(d: Driver): Promise<void>
 }
 
+export const UNREAD_ID = '00000009-0000-4000-8000-ce47a1ce47a1'
+
 const ended = (e: NormalizedEvent) => e.type === 'turn_complete' || e.type === 'error' || (e.type === 'state_change' && e.state === 'waiting_input')
 const turn = async (d: Driver, text: string, opts?: { compact?: boolean; attachments?: readonly Attachment[] }) => {
   d.session().send(text, opts)
@@ -153,6 +155,21 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'message-unread',
+    tools: CLI_TOOLS,
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 3000)" . Then say done.')
+      await d.waitFor('the command', (e) => e.type === 'tool_call')
+      d.session().send('Say joined too.', { id: UNREAD_ID })
+      await new Promise(setImmediate)
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
+      await turn(d, 'Say ok.')
+      const over = (e: NormalizedEvent) => e.type === 'tool_result'
+      if (!d.events.some(over)) await d.waitFor('the end of the command', over)
+    },
+  },
+  {
     name: 'big-output',
     tools: CLI_TOOLS,
     async run(d) {
@@ -182,7 +199,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'question-form',
-    tools: ['antigravity'],
+    tools: ['antigravity', 'opencode'],
     async run(d) {
       d.session().send('Ask me with your question tool, in one call: which fruit (Apple or Pear), and which toppings (Nuts, Honey, Cream; several allowed). Then say what I chose.')
       const card = await d.waitFor('a question card', (e) => e.type === 'question_request')
@@ -193,6 +210,16 @@ export const SCENARIOS: readonly Scenario[] = [
         { question: toppings!.question, answers: ['Nuts', 'Cream', 'a little salt'] },
       ])
       await d.waitFor('the end of the turn', ended)
+    },
+  },
+  {
+    name: 'question-stopped',
+    tools: ['opencode'],
+    async run(d) {
+      d.session().send('Ask me with your question tool which fruit: Apple or Pear.')
+      await d.waitFor('a question card', (e) => e.type === 'question_request')
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
     },
   },
   {

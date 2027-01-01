@@ -24,6 +24,7 @@ export const INITIALIZE_PARAMS = {
     fs: { readTextFile: false, writeTextFile: false },
     terminal: false,
     session: { compaction: {} },
+    elicitation: { form: {} },
   },
 }
 

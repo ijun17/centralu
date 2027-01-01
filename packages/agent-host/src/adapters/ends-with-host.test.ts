@@ -8,7 +8,7 @@ import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, spawnLocalAgent } from './local-process.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
-import { pidIn } from '../process.test-helpers.js'
+import { parentOf, pidIn } from '../process.test-helpers.js'
 
 const unix = process.platform !== 'win32'
 vi.setConfig({ testTimeout: 30_000 * SLOW })
@@ -166,6 +166,43 @@ describe('a CLI that must end with its host', () => {
     await Promise.all(looks)
     expect(told).toHaveBeenCalledWith(`+${helper}\n`)
     expect(spawnSync('cat', [read]).stdout.toString()).toBe('\n\n')
+  })
+
+  it.skipIf(!unix)('ends, with it, what it held when its input was closed, though a look that began before reads its programs only as they fall apart', async () => {
+    const cli = [
+      "const { spawn } = require('node:child_process')",
+      `const between = spawn(process.execPath, ['-e', ${JSON.stringify(`${helperCli}; process.stdin.on('end', () => process.exit(0)).resume()`)}], { stdio: ['pipe', 'inherit', 'ignore'], detached: true })`,
+      "process.stdin.on('end', () => between.stdin.end()).resume()",
+      'setInterval(() => {}, 1000)',
+    ].join('\n')
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', cli], env: process.env, endsWithHost: true })
+    const helper = await helperPid(p.stdout)
+    started.push(helper, p.pid!)
+    await p.noteTree()
+    const between = parentOf(helper)
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    writeFileSync(join(dir, 'ps'), `#!/bin/sh\nwhile kill -0 ${between} 2>/dev/null; do sleep 0.05; done\nexec /bin/ps "$@"\n`, { mode: 0o755 })
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
+    const look = p.noteTree()
+    p.stdin.end()
+    await look
+    process.kill(p.pid!, 'SIGKILL')
+    expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
+  })
+
+  it.skipIf(!unix)('ends, with it, a helper that only a look still reading when the input was closed has seen', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const closed = join(dir, 'closed')
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `${helperCli}; process.stdin.on('end', () => require('node:fs').writeFileSync(${JSON.stringify(closed)}, ''))`], env: process.env, endsWithHost: true })
+    const helper = await helperPid(p.stdout)
+    started.push(helper, p.pid!)
+    writeFileSync(join(dir, 'ps'), `#!/bin/sh\nwhile [ ! -e ${closed} ]; do sleep 0.05; done\nexec /bin/ps "$@"\n`, { mode: 0o755 })
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
+    const look = p.noteTree()
+    p.stdin.end()
+    await look
+    process.kill(p.pid!, 'SIGKILL')
+    expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
 
   it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted, though it ends at once itself', async () => {

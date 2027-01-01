@@ -17,6 +17,32 @@ describe('a user line in a sessions read says who wrote it', () => {
   })
 })
 
+describe('a message the agent never got (#3603)', () => {
+  const marker = (seq: number, payload: Record<string, unknown>): StoredMessage => ({ ...row(seq, payload), role: 'system', kind: 'marker' })
+
+  it('is followed by a line that says so, with its words', () => {
+    const said = { type: 'notice', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered' }
+    const lines = sessionLines([row(1, { text: 'go' }), row(2, { text: 'and the docs' }), marker(3, { ...said, undelivered: ['and the docs'] }), marker(4, said), row(5, { text: 'next' })])
+    expect(lines.map((l) => [l.seq, l.fields.role, l.fields.text])).toEqual([
+      [1, 'user', 'go'],
+      [2, 'user', 'and the docs'],
+      [3, 'notice', `${said.text}\nand the docs`],
+      [5, 'user', 'next'],
+    ])
+  })
+
+  it('is marked itself, before its text, whoever wrote it (#3615)', () => {
+    const fromApp = { appId: 'x', projectId: null, name: 'Slider' }
+    const lines = sessionLines([row(1, { text: 'mine', undelivered: true }), row(2, { text: 'the view', fromApp, undelivered: true }), row(3, { text: 'go on' })])
+    const ts = '2026-10-21 09:30'
+    expect(lines.map((l) => JSON.stringify(l.fields))).toEqual([
+      JSON.stringify({ ts, role: 'user', note: 'not delivered', text: 'mine' }),
+      JSON.stringify({ ts, role: 'user', fromApp: 'Slider', note: 'not delivered', text: 'the view' }),
+      JSON.stringify({ ts, role: 'user', text: 'go on' }),
+    ])
+  })
+})
+
 describe('the budget of one read (#1480)', () => {
   const lines = (n: number, size: number) => sessionLines(Array.from({ length: n }, (_, i) => row(i + 1, { text: `${i + 1}`.padEnd(size, 'x') })))
   const parsed = (out: string[]) => out.map((l) => JSON.parse(l) as { text?: string; note?: string; shown?: string })

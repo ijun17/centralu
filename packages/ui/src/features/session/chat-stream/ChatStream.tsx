@@ -22,7 +22,7 @@ import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
 import { useMissingRows } from './useMissingRows.js'
-import { useStreamedRow } from '../chatRows.js'
+import { useChatRows, useStreamedRow } from '../chatRows.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { DOCK_FADE, DOCK_ROOM } from '../MessageDock.jsx'
 import { EDGE_FADE_PX, useEdgeFade } from '../../../components/useEdgeFade.js'
@@ -31,7 +31,11 @@ import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
 import { forgetUnlistedSizes, rowKeys, trackEnd, writeScroll } from '../scroll.js'
 
-export function ChatStream({
+export function SessionChat(props: Omit<ComponentProps<typeof ChatStream>, 'chat'>) {
+  return <ChatStream {...props} chat={useChatRows(props.sessionId)} />
+}
+
+function ChatStream({
   scrollRef,
   chat: loaded,
   pending,

@@ -36,7 +36,6 @@ export class CodexSession implements SessionHandle {
   private client: CodexClient
   private threadId: string | null = null
   private readonly ledger: MidTurnLedger
-  private inputGroups = new Map<string, MidTurnInput[]>()
   private openingTurn: string | null = null
   private startInputs: readonly string[] | null = null
   private compactTurn = false
@@ -101,7 +100,6 @@ export class CodexSession implements SessionHandle {
       releaseCards: () => this.releaseCards(),
       turnOver: () => opts.apps?.callEnded(),
       connectionEnded: () => {
-        this.inputGroups.clear()
         for (const e of this.childThreads.children.release('Ended with the session process')) this.emit(e)
       },
       close: () => this.close(),
@@ -200,9 +198,8 @@ export class CodexSession implements SessionHandle {
       const opening = p.turnId !== undefined && p.turnId === this.openingTurn
       if (opening) this.openingTurn = null
       if (p.item?.type === 'userMessage' && p.item.clientId && p.turnId) {
-        const group = this.inputGroups.get(p.item.clientId)
+        const group = this.ledger.named(p.item.clientId)
         if (group) {
-          this.inputGroups.delete(p.item.clientId)
           if (this.ledger.taken(group, p.turnId)) this.threadWritten()
           if (opening) this.announceStart(inputIdsOf(group))
         }
@@ -283,6 +280,10 @@ export class CodexSession implements SessionHandle {
     this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id)
   }
 
+  tellsReads(): boolean {
+    return true
+  }
+
   queuedInputs(): number {
     return this.ledger.waiting
   }
@@ -310,7 +311,6 @@ export class CodexSession implements SessionHandle {
     }
     if (command) return { answer: command.request }
     const clientId = inputs.find((i) => i.receipt)?.receipt?.id ?? inputIdsOf(inputs)[0]
-    if (clientId) this.inputGroups.set(clientId, [...inputs])
     const answer = this.client
       .request('turn/start', {
         threadId: this.threadId,
@@ -319,11 +319,8 @@ export class CodexSession implements SessionHandle {
         ...this.turnSettings(),
       })
       .then((res) => {
-        if (this.ledger.taken(inputs, turnIdOf(res))) this.threadWritten()
-      })
-      .catch((err: unknown) => {
-        if (clientId) this.inputGroups.delete(clientId)
-        throw err
+        this.ledger.handed(inputs, turnIdOf(res))
+        this.threadWritten()
       })
     return { answer }
   }

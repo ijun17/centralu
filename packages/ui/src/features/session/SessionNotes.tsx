@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
-import type { SessionSummary } from '@cc/core'
 import { CONTINUE_WORDS, continuable, turnStop, type CardFacts, type Interruption, type SessionState, type ToolName, type TurnStop } from '@cc/protocol/client'
 import { lastTurnRefusedModel, useStore, type AppState } from '../../store/store.js'
-import { isFolderMissing, useMachineName, useToolMeta } from '../../store/selectors.js'
+import { isFolderMissing, useMachineName, useToolMeta, type PaneSession } from '../../store/selectors.js'
 import { worksInProjectFolder } from '../../store/names.js'
 import { handoffBarred } from '../../store/sessions/handoff.js'
 import { turnStopLabel } from '../../components/primitives.jsx'
@@ -16,7 +15,7 @@ import { AutoContinueWait } from './AutoContinueWait.jsx'
 
 const NOTE = 'mb-2 px-3 py-1.5 text-xs'
 
-type NotedSession = CardFacts & Pick<SessionSummary, 'id' | 'projectId' | 'worktree'> & { state: SessionState; live: boolean; interruption?: Interruption | null }
+type NotedSession = CardFacts & Pick<PaneSession, 'id' | 'projectId' | 'worktree'> & { state: SessionState; live: boolean; interruption?: Interruption | null }
 
 export type AsleepNote = 'waking' | 'project' | 'folder' | 'conversation' | 'failed'
 
@@ -117,7 +116,7 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
   )
 }
 
-function asleepWords(kind: AsleepNote, session: SessionSummary, tool: string, barred: string | null): [what: string, then: string] {
+function asleepWords(kind: AsleepNote, session: PaneSession, tool: string, barred: string | null): [what: string, then: string] {
   switch (kind) {
     case 'waking':
       return ['', 'Waking session…']
@@ -134,7 +133,7 @@ function asleepWords(kind: AsleepNote, session: SessionSummary, tool: string, ba
   }
 }
 
-export function DormantNote({ session, note }: { session: SessionSummary; note: AsleepNote | null }) {
+export function DormantNote({ session, note }: { session: PaneSession; note: AsleepNote | null }) {
   const { shown, leaving } = usePresence(note !== null)
   const kind = useHeld(note)
   const error = useStore((s) => s.wakeError[session.id])
@@ -170,7 +169,7 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
   )
 }
 
-function HandoffButton({ session }: { session: SessionSummary }) {
+function HandoffButton({ session }: { session: PaneSession }) {
   const own = useOwnHeir(session)
   const busy = useStore((s) => !!s.replacing[session.id])
   const [asking, setAsking] = useState(false)

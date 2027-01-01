@@ -3,7 +3,7 @@ import { applyBackgroundTasks, nextContext, pausedOnBackground, type BackgroundT
 import { realOs } from '../../os/real.js'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
-import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
+import { drive, scenariosFor, UNREAD_ID } from '../frames/scenarios.test-helpers.js'
 import { centraluAnswers, claudeCodec, withoutAllowedAsks } from './own-answers.test-helpers.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
@@ -14,7 +14,7 @@ afterEach(() => vi.unstubAllEnvs())
 const { files, paths } = realOs()
 const { join } = paths.path
 
-type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
+type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[]; dropped: string[] }
 
 async function replay(dir: string, name: string, edit?: (recording: Recording) => void): Promise<Replayed> {
   const recording = withoutAllowedAsks(loadRecording(recordedFolders(CLAUDE_RECORDINGS).find((f) => f.dir === dir)!.file(name)))
@@ -29,13 +29,15 @@ async function replay(dir: string, name: string, edit?: (recording: Recording) =
   const { spawn: replayed, state, peers } = replaySpawner(recording, claudeCodec(cwd, recording, scenario.session?.() ?? {}))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
+  const dropped: string[] = []
+  const inputs = { took: () => {}, lost: () => {}, dropped: (ids: readonly string[]) => void dropped.push(...ids) }
   const adapter = replayedClaudeAdapter()
   const events = await drive(adapter, scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'claude',
-    session: { ...CLAUDE_REPLAY_SESSION, spawn },
+    session: { ...CLAUDE_REPLAY_SESSION, spawn, inputs },
     replay: state,
   }).finally(() => folder.remove())
-  return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started }
+  return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started, dropped }
 }
 
 for (const { dir, names: recorded } of recordedFolders(CLAUDE_RECORDINGS)) {
@@ -129,6 +131,12 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     expect(of(events, 'error')).toEqual([])
     expect(events.filter((e) => e.type === 'state_change' && e.reason === 'interrupted')).toHaveLength(1)
     expect(ended(events)).toBe(1)
+  })
+
+  it('message-unread: a message the CLI cancelled at the Stop comes back, and the next turn is without it (#3603)', async () => {
+    const { dropped, events } = await run('message-unread')
+    expect(dropped).toEqual([UNREAD_ID])
+    expect([events.filter((e) => e.type === 'state_change' && e.reason === 'interrupted').length, ended(events), said(events)]).toEqual([1, 1, 'ok'])
   })
 
   it('background: the task is live while the turn ends, ends on its own as completed, and the CLI wakes the model with a second turn', async () => {

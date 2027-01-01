@@ -46,7 +46,7 @@ export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
 
 export type LimitSaid = { words: string; limit: UsageLimit }
 
-export type AcpQuestions = { callId: string; questions: Question[]; reply(answers: QuestionAnswer[] | null): unknown }
+export type AcpQuestions = { callId?: string; questions: Question[]; reply(answers: QuestionAnswer[] | null): unknown }
 
 export type TurnLine = { conversation: string; how: 'started' | 'delivered' | 'ended'; at: number }
 

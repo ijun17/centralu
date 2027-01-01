@@ -115,6 +115,13 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
     expect((await call('sweep_board', {})).text).toBe('The board is in step: no open issue is missing from it, and every closed issue and merged pull request on it is Done.')
   })
 
+  it("sweeps an issue of the owner or of gh's account in as Ready, and one of any other account as Needs decision", async () => {
+    runtime(ghState({ viewer: 'board-bot', openIssues: [{ number: 10 }, { number: 11, by: 'board-bot' }, { number: 12, by: 'visitor' }, { number: 13, by: 'visitor', labels: ['bug'] }], board: [] }), STATUSES)
+    const r = await call('sweep_board', {})
+    expect(r.isError, r.text).toBe(false)
+    expect([10, 11, 12, 13].map(statusOf)).toEqual(['Ready', 'Ready', 'Needs decision', 'Needs decision'])
+  })
+
   it('sweeps once a day by itself while the app runs, not at its first start', async () => {
     runtime(ghState({ ...pending(), openIssues: [{ number: 10 }], board: [] }), { ...STATUSES, PROJECT_BOARD_SWEEP_MS: '1000' })
     await until(() => filesNamed(join(root, 'data'), 'board-sweep.json').length > 0, 'the first start on record')

@@ -1,4 +1,4 @@
-import type { SessionSummary } from '@cc/core'
+import type { PaneSession } from '../../store/selectors.js'
 import { useStore } from '../../store/store.js'
 import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -6,7 +6,7 @@ import { ConfirmHandoff } from './ConfirmHandoff.jsx'
 
 export type AssistantAsk = 'handoff' | 'reset'
 
-export function AssistantDialogs({ session, ask, onDone }: { session: SessionSummary; ask: AssistantAsk; onDone: () => void }) {
+export function AssistantDialogs({ session, ask, onDone }: { session: PaneSession; ask: AssistantAsk; onDone: () => void }) {
   if (ask === 'reset') {
     return (
       <ConfirmResetAssistant

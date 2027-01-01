@@ -505,6 +505,8 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
   it('turns the pull request a new one is stacked on into a draft, and leaves one on main alone', async () => {
     patchState((s) => {
       s.prs['5'] = pr(5, { headRefName: 'feat/low' })
+      s.prs['9'] = pr(9, { headRefName: 'feat/low', isCrossRepository: true })
+      s.prs['10'] = pr(10, { headRefName: 'feat/low', author: { login: 'someone' } })
       s.prs['6'] = pr(6, { headRefName: 'feat/lower-draft', isDraft: true })
     })
     runtime()

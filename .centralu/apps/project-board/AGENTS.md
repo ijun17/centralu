@@ -66,7 +66,7 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
 - The queue driver does not import the board's tools: `startQueue` hands it the two moves (`onBoardMoves`). A
   move that fails is caught up by the daily sweep.
 - **`sweep_board`** (`dryRun?`; `sweep-tools.mjs`): every open issue of the repository not on the board, archived
-  items counting as on it, is added as Ready (the decision status with `proposal`), and every closed issue or merged
+  items counting as on it, is added as Ready (the decision status with `proposal`, or when it is not ours, as in "The board's own records"), and every closed issue or merged
   pull request on it that is not Done goes to Done (a pull request closed unmerged stays as it is). The server runs it
   once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
   kept in `board-sweep.json` in the data folder; the first start only writes that down).
@@ -735,9 +735,8 @@ the required set: it judges main's runs by their conclusion.
   When its files reach every job, CI runs the full tier and main's push run on the batch's tree runs no job (`passedOnTree`);
   otherwise the run does not pass `full tier`, main's push run after the landing runs every job (#2625), and the main guard
   is the net for what the batch left out. `b.tier` is the tier the run reported, unset until it has.
-- **A batch's earlier landing does not keep main's run** (#2729): once the next one is in main, `landNext` cancels the push
-  run on the commit main was at before it, which holds the runners the batch's last run and the next batch wait for. Only a
-  landing this step made itself does that: when the merge was already done, main is at the new commit.
+- **A batch's earlier landing costs no run of main** (#2729): main's own run on it ends itself before a job starts
+  (docs/releasing.md "A commit the next one answers for"). It reads the batch's branch for that, so the branch stays until the last landing.
 - **A batch on a tree a full run already passed runs no job** (#3034). CI decides it (`passedOnTree`, docs/releasing.md "A
   tree a full run already passed"), only because `BATCH_RUN` asks with `skip_passed`. `ranNoJob` (batch.mjs) sees it:
   `changes` passed and every other check is skipped. Such a batch never lands by its own checks, only through `standIn`
@@ -787,7 +786,7 @@ reported, until main is green again), `reruns`.
 
 - **Main's state** (`mainVerdict`): build.yml's push runs on the default branch, newest first. A run
   that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`);
-  the queue cancels that of a batch's earlier landing; and one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
+  that of a batch's earlier landing cancels itself before a job starts; and one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
   commit has a finished full run: the next one that finishes speaks for it. One
   still running (or cancelled) says nothing; the newest that passed is `green`; the newest
   that failed, when newer than it, is the red to look into.
@@ -938,6 +937,44 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
   never lands a draft, and the record is one until this code squashes it (above), so it cannot land a record.
 - Tests: `tooling/project-board-queue-integrate.test.ts` ("the integrator …"), with a real git checkout whose main
   carries this repository's judge and rules, and the fake `gh`.
+
+## What others wrote (#3606)
+
+`outside-tools.mjs`, over one reader (`threadsSince` in `github.mjs`): issues and pull requests by newest update, each with its
+last 100 comments and, for a pull request, its last 100 reviews (a review comment belongs to a review; GitHub lists reviews only per
+pull request, so the REST lists of comments would miss them). A thread touched while several pages are read moves to the front, so
+the front is read again after them. Ours is as in "The board's own records"; a
+bot's words count for nobody.
+
+- **`waiting_threads`** lists the threads whose last word is someone else's. It is worked out from GitHub at each call and kept
+  nowhere. Our comment, review or reaction on that last word is the answer. Closing is none: a thread can be closed by a landing
+  nobody read the last comment for. A reaction on an inline comment of a review does not count, only one on the review, and of reactions only
+  those of the account `gh` is logged in as. It covers what was touched in the last `days` (30), and its answer says so; the newest 30 are listed, then a count.
+- **`look_outside`** reads what was written since the last look and posts it as one notice, one line per person and thread (30 at most, then a
+  count), through the queue's events and `tellSessions`. With `tellMe: true` the calling session is the one told, in place of the
+  one before. News that could not be delivered is taken back at the next look (`since` goes back to where that look began) and tried
+  again with it, so neither a session that is away for a while nor the next one that asks misses it. Seldom, a handover tells an item twice. The board makes the same look itself on the queue's tick, at start and at most
+  every 10 minutes, and only when a session asked. It does not keep the app running for it: without queue work the app stops
+  after 5 minutes, and what comes then is told at the next look.
+- **State**: `outside` in the queue's file, `{ to, since }`. The event and the new `since` are one write, so no item is told twice or
+  lost between them; a failed read leaves `since`. A look ends a minute ago, for what GitHub shows late.
+- **A stranger's text is data**: a notice has the login, the link and the title (one line, 80 characters, quotes and control characters
+  out), says whose title it is, and has no body text.
+- Not told: edits, commits pushed to a pull request, comments on a commit. `PROJECT_BOARD_OUTSIDE_MS` (the 10 minutes) is for tests only.
+
+## The board's own records
+
+Some of what the board and its agents write on GitHub is read back as a record. A record counts only when one of our accounts wrote
+it: the project's owner, or the account `gh` is logged in as. `isOurs` (`ours.mjs`) is that rule, and `onlyOurs` (`github.mjs`) asks it
+where GitHub's answer does not say who `gh` is. Asked for the guard's issue about a red main, the decision summary and the decision
+after it, the issues `sweep_board` adds as Ready, the comment an answer is marked recorded with, the comments of the known intermittent failures issue, and what
+`waiting_threads` and `look_outside` call ours. A pull request counts only when one of our accounts opened it, from a branch of this
+repository: `prsWithHead` gives no other, and `queue_merge` takes
+only one of ours as what lands (a stack's top, whose text becomes the commit). `read_discussion` marks every other text "(not ours)", and
+indents what follows a text's first line, so each entry starts at the margin. A new reader of a record asks it too.
+
+A batch is judged on the run the queue started for it (`workflow_dispatch`) and on no other of the same branch. Labels, commit statuses
+and runs started by hand need no question: GitHub lets only accounts with a role in the repository make them.
 
 ## Which tool for which task (#957)
 
@@ -1181,7 +1218,7 @@ push run of CI is fully green, the full tier included (or `commit`).
   mark_answer_recorded), `close-tools.mjs` (close_issue), `contribute-tools.mjs` (comment, edit_comment, file_issue,
   open_pr, pre_pr, commit_check, rebase_stack), `ci-tools.mjs` (ci_status,
   mark_ready, read_failed_job), `queue-tools.mjs` (queue_merge, integrate, merge_queue, unqueue), `help-tools.mjs` (help),
-  `release-tools.mjs` (release_status, release), `words-tools.mjs` (private_words,
+  `outside-tools.mjs` (waiting_threads, look_outside), `release-tools.mjs` (release_status, release), `words-tools.mjs` (private_words,
   edit_private_words).
 - What the families share: `config.mjs` (project.json, read once at start), `board.mjs` (the cached
   board, an item's line in answers, `itemOf` for every reference), `threads.mjs` (the reader's cached
@@ -1217,6 +1254,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `added-words.mjs` — the private words a pushed change adds, for `open_pr`, `pre_pr` and `integrate` (#2787).
 - `pre-pr.mjs` — open_pr's and pre_pr's run of the repository's `scripts/pre-pr.mjs` (main's copy, as fetched for the call) on the pushed branches, and the `pre-pr` status's one definition.
 - `release.mjs`, `versions.mjs` — the release procedure, and the version rules (pure).
+- `ours.mjs` — which words on GitHub are ours, and the sentence said beside all others.
 - `cache.mjs`, `util.mjs` — the short cache the board and the threads share, and small helpers
   (`sleep`, `mapLimit`, `short`, `plural`) the modules share (pure).
 - `ui/index.html` — the screen. Change it. It is read on every open, so edits show without a restart.
