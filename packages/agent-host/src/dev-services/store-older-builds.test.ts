@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from './store.js'
+import type { MigrationStep } from './store/migrations/context.js'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -24,6 +25,12 @@ function olderStore(version: number): string {
 }
 
 const LATEST = new Store().latestKnownVersion
+
+class UpToStep90 extends Store {
+  protected override migrationSteps(): MigrationStep[] {
+    return super.migrationSteps().filter((s) => s.to <= 90)
+  }
+}
 
 describe.each([39, 47])('a store the v%i build wrote', (version) => {
   it('migrates to the newest schema and keeps its projects, sessions, conversation and rules', async () => {
@@ -242,5 +249,45 @@ describe('what started a turn, across a rollback (v84, #2816)', () => {
     store.messages.appendMessages([said(2)])
     expect(turnBy()).toBeNull()
     db.close()
+  })
+})
+
+describe('a mini app’s runs, across a step back to the oldest build that may open the store (v94)', () => {
+  it('a build that ends at step 90 opens it without a step, records a run with the statements of beta.117, reads every run, and no run is lost on the way back', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-runs-once-'))
+    dirs.push(dir)
+    const file = join(dir, 'store.db')
+    const begun = (store: Store, id: string, createdAt: number) => {
+      store.appRuns.beginAppRun({
+        id, projectId: 'p1', appId: 'notes', kind: 'tool', tool: 'list', callerKind: 'view', callerSessionId: null, parentRunId: null,
+        status: 'running', durationMs: null, argsDigest: 'd', argsSummary: 'a', error: null, createdAt, sessionId: null,
+      })
+      store.appRuns.endAppRun(id, { status: 'ok', durationMs: 3, error: null })
+    }
+    const ids = (store: Store) => store.appRuns.listAppRuns('p1', 'notes', 50).map((r) => `${r.id} ${r.status}`)
+
+    const first = new Store(file)
+    begun(first, 'newest-1', 1)
+    expect(first.minReaderVersion).toBe(90)
+    first.close()
+
+    const back = new UpToStep90(file)
+    expect([back.latestKnownVersion, back.migrationsRun]).toEqual([90, 0])
+    const { db } = back as unknown as { db: Database.Database }
+    db.prepare(
+      `INSERT INTO miniapp_runs (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, parent_run_id,
+                               status, duration_ms, args_digest, args_summary, error, created_at, session_id)
+         VALUES ('beta.117', 'p1', 'notes', 'tool', 'list', 'view', NULL, NULL, 'running', NULL, 'd', 'a', NULL, 2, NULL)`,
+    ).run()
+    db.prepare(`UPDATE miniapp_runs SET status = 'ok', duration_ms = 3 WHERE id = 'beta.117'`).run()
+    expect(ids(back)).toEqual(['beta.117 ok', 'newest-1 ok'])
+    expect(db.prepare(`SELECT id FROM app_runs`).all()).toEqual([])
+    back.close()
+
+    const again = new Store(file)
+    expect(again.migrationsRun).toBe(0)
+    begun(again, 'newest-2', 3)
+    expect(ids(again)).toEqual(['newest-2 ok', 'beta.117 ok', 'newest-1 ok'])
+    again.close()
   })
 })
