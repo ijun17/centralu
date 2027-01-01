@@ -312,7 +312,7 @@ export async function readRepo(repo) {
   return { permissions: r.permissions ?? {}, defaultBranch: r.default_branch ?? 'main' }
 }
 
-const PR_FIELDS = 'number,title,body,state,isDraft,mergeable,headRefOid,headRefName,baseRefName,isCrossRepository,url,mergeCommit'
+const PR_FIELDS = 'number,title,body,state,isDraft,mergeable,headRefOid,headRefName,baseRefName,isCrossRepository,url,mergeCommit,author'
 
 export const QUEUE_PR_FIELDS = `${PR_FIELDS},mergeStateStatus,labels`
 
@@ -754,7 +754,7 @@ export async function createIssue(repo, { title, body, labels }) {
 
 export async function recentIssues(repo) {
   checkRepo(repo)
-  return await restJson(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=100`)
+  return onlyOurs(await restJson(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=100`), (i) => i.user?.login)
 }
 
 export async function setIssueClosed(repo, number, reason) {
@@ -770,9 +770,9 @@ export async function setPrBase(repo, number, base) {
 export async function prsWithHead(repo, branch) {
   checkRepo(repo)
   if (!REF.test(String(branch))) return []
-  const out = await runGh(['pr', 'list', '-R', repo, '--head', branch, '--state', 'all', '--limit', '10', '--json', 'number,state,isDraft,headRefName,baseRefName,headRefOid,mergeCommit,isCrossRepository,labels'])
+  const out = await runGh(['pr', 'list', '-R', repo, '--head', branch, '--state', 'all', '--limit', '100', '--json', 'author,number,state,isDraft,headRefName,baseRefName,headRefOid,mergeCommit,isCrossRepository,labels'])
   const list = parseJson(out)
-  return Array.isArray(list) ? list.filter((p) => !p.isCrossRepository).sort((a, b) => b.number - a.number) : []
+  return Array.isArray(list) ? (await onlyOurs(list.filter((p) => !p.isCrossRepository), (p) => p.author?.login)).sort((a, b) => b.number - a.number) : []
 }
 
 export async function postComment(repo, number, body) {
@@ -797,7 +797,10 @@ export async function viewerLogin() {
   return user.login
 }
 
-export const isByUs = async (login) => isOurs(login) || login === (await viewerLogin())
+export async function onlyOurs(list, loginOf) {
+  const viewer = list.every((x) => isOurs(loginOf(x))) ? null : await viewerLogin()
+  return list.filter((x) => isOurs(loginOf(x), loginOf(x) === viewer))
+}
 
 export async function editComment(repo, id, body) {
   checkRepo(repo)

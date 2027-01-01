@@ -2,7 +2,7 @@ import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { answerFor, commentIdOf, deleteAnswer, markRecorded, saveAnswer, unrecorded } from './answers.mjs'
 import { board, byPriority, detailInput, fieldsOf, itemInput, itemOf, itemsAnswer, matches, refOf, refreshInput } from './board.mjs'
 import { config } from './config.mjs'
-import { GitHubError, isByUs, readComment, resolveOption } from './github.mjs'
+import { GitHubError, onlyOurs, readComment, resolveOption } from './github.mjs'
 import { answering, forView, serially } from './handlers.mjs'
 import { decisionSummary } from './markdown.mjs'
 import { answer, linesAnswer, reason } from './reply.mjs'
@@ -87,7 +87,7 @@ async function markOwnerAnswer({ item, url }) {
   const problems = []
   if (!c || c.number !== want.number) problems.push(`GitHub has no comment ${id.id} on ${ref}.`)
   else {
-    if (!(await isByUs(c.author))) problems.push(`The comment is by ${c.author}: a decision is recorded with comment, from the account gh is logged in as.`)
+    if (!(await onlyOurs([c], (w) => w.author)).length) problems.push(`The comment is by ${c.author}: a decision is recorded with comment, from the account gh is logged in as.`)
     if (!/Decision \(owner, \d{4}-\d{2}-\d{2}\)/.test(c.body)) problems.push('The comment does not hold "Decision (owner, YYYY-MM-DD)", the form a decision is recorded in (CONTRIBUTING.md).')
     problems.push(...englishProblems(c.body, 'The comment'))
   }

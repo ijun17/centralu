@@ -46,6 +46,16 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(writes().filter((w) => w[0].startsWith('rerun'))).toEqual([])
   })
 
+  it('judges a batch on the run it started, and on no other of the same branch', async () => {
+    const other = { ...batchRun('failure'), id: 951, event: 'pull_request', check_suite_id: 6001 }
+    const base = batchState()
+    runtime({ ...base, on: { ...base.on, 'dispatch:queue/batch-1': { runs: { [BATCH_HEAD]: [batchRun('success'), other] }, checks: { [BATCH_HEAD]: [...batchChecks('success'), suiteCheck('verify', 'failure', 71, 6001)] } } } })
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await call('queue_merge', { pr: 78, owner: 'tester' })
+    await until((x) => stateOf(x, 77) === 'merged' && stateOf(x, 78) === 'merged', 'both to land')
+    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual(['queue/batch-1'])
+  })
+
   it('tests the rest again on the new main, blaming nobody, when main is not the tree the batch had before the next one', async () => {
     runtime(batchState({ mainDrift: [77] }))
     await call('queue_merge', { pr: 77, owner: 'tester' })

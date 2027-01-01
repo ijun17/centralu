@@ -1,4 +1,4 @@
-import { createIssue, isByUs, recentIssues } from './github.mjs'
+import { createIssue, recentIssues } from './github.mjs'
 import { config } from './config.mjs'
 import { pushEvent } from './queue.mjs'
 import { numberKey, short } from './util.mjs'
@@ -75,9 +75,7 @@ export async function actOnRed({ red, why = '' }, { now = clock(), ref, update, 
   if (!renew()) return null
   const repo = config.repository
   update((q) => (q.guard = { ...(q.guard ?? {}), acting: { red: red.red, found: { red, why } } }))
-  const named = (await recentIssues(repo)).filter((i) => i.title?.startsWith(TITLE) && i.body?.includes(red.red))
-  const ours = await Promise.all(named.map((i) => isByUs(i.user?.login)))
-  const filed = named.find((_i, n) => ours[n])
+  const filed = (await recentIssues(repo)).find((i) => i.title?.startsWith(TITLE) && i.body?.includes(red.red))
   const issue = filed ?? (await createIssue(repo, redIssue({ red, why })))
   const at = new Date(now).toISOString()
   update((q) => {

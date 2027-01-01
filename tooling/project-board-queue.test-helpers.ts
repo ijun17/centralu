@@ -243,7 +243,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   // A pull request the queue opens itself (the integrator's record, #1259): open, and readable as any other
   const body = JSON.parse(stdin)
   const number = 600 + Object.keys(st.prs ?? {}).filter((n) => Number(n) >= 600).length
-  st.prs = { ...st.prs, [number]: { number, title: body.title, body: body.body, state: 'OPEN', isDraft: body.draft === true, mergeable: 'MERGEABLE', mergeStateStatus: body.draft === true ? 'DRAFT' : 'CLEAN', labels: [], headRefOid: (st.prHeads ?? {})[body.head] ?? 'revert-' + number, headRefName: body.head, baseRefName: body.base, isCrossRepository: false, url: 'https://github.com/ijun17/centralu/pull/' + number, mergeCommit: null } }
+  st.prs = { ...st.prs, [number]: { number, title: body.title, body: body.body, state: 'OPEN', isDraft: body.draft === true, mergeable: 'MERGEABLE', mergeStateStatus: body.draft === true ? 'DRAFT' : 'CLEAN', labels: [], headRefOid: (st.prHeads ?? {})[body.head] ?? 'revert-' + number, headRefName: body.head, baseRefName: body.base, isCrossRepository: false, author: { login: 'ijun17' }, url: 'https://github.com/ijun17/centralu/pull/' + number, mergeCommit: null } }
   write(['pr-create', body.head, body.title])
   out({ number, html_url: 'https://github.com/ijun17/centralu/pull/' + number })
 } else if (path && /\/issues\/\d+\/labels$/.test(path)) {
@@ -376,6 +376,7 @@ export const ghPr = (number: number, extra: Record<string, unknown> = {}) => ({
   headRefName: `feat/b${number}`,
   baseRefName: 'main',
   isCrossRepository: false,
+  author: { login: 'ijun17' },
   url: `https://github.com/${R}/pull/${number}`,
   mergeCommit: null,
   ...extra,

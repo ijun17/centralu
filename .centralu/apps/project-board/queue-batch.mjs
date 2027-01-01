@@ -291,7 +291,7 @@ async function runCi(b, ctx) {
     const r = await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, b.head)
     required = { names: r.names, unresolved: r.unresolved }
   }
-  const scoped = await readWorkflowChecks(repo, b.head, { workflows: CI.workflows, branch: b.branch })
+  const scoped = await readWorkflowChecks(repo, b.head, { workflows: CI.workflows, event: 'workflow_dispatch', branch: b.branch })
   const checks = evaluateChecks({ required: required.names, reported: scoped.reported, alsoReported: required.unresolved.length > 0 })
   const runs = latestRuns(scoped.runs, { headRefName: b.branch })
   const n = `Batch ${b.branch}`

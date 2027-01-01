@@ -7,7 +7,7 @@ import { canMerge, NO_PERMISSION } from './ci.mjs'
 import { config, QUEUE } from './config.mjs'
 import { itemsLeftProblems } from './close-tools.mjs'
 import { asksCloses, asksFor, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
-import { GitHubError, markDraft, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
+import { GitHubError, markDraft, onlyOurs, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
 import { answering, serially } from './handlers.mjs'
 import { BATCH_ACTIVE, batchLine } from './batch.mjs'
 import { ACTIVE, dequeue, enqueue, findItem, itemLine, longSubject, longSubjectText, prePrAsk, queueOrder, SUBJECT_MAX } from './queue.mjs'
@@ -174,6 +174,7 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   const p = await readPr(top.repo, top.number)
   const problems = []
   if (p.state !== 'OPEN') problems.push(`${top.ref} is ${String(p.state).toLowerCase()}, not open.`)
+  if (!(await onlyOurs([p], (x) => x.author?.login)).length) problems.push(`${top.ref} was opened by ${p.author?.login ?? 'ghost'}, and the board lands only what its own accounts opened. Close it and open one from the branch with open_pr.`)
   if (p.isDraft) problems.push(`${top.ref} is a draft; mark it ready for review first.`)
   if (p.state === 'OPEN' && !(await readPrePr(top.repo, p.headRefOid))) problems.push(`${top.ref}'s head ${short(p.headRefOid)} has no pre-pr status: pnpm pre-pr has not passed on it through open_pr or pre_pr. ${prePrAsk(top.ref, p.headRefOid)}`)
   const lowerPrs = []

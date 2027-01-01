@@ -966,13 +966,15 @@ bot's words count for nobody.
 ## The board's own records
 
 Some of what the board and its agents write on GitHub is read back as a record. A record counts only when one of our accounts wrote
-it: the project's owner, or the account `gh` is logged in as. `isOurs` (`ours.mjs`) is that rule, and `isByUs` (`github.mjs`) asks it
+it: the project's owner, or the account `gh` is logged in as. `isOurs` (`ours.mjs`) is that rule, and `onlyOurs` (`github.mjs`) asks it
 where GitHub's answer does not say who `gh` is. Asked for the guard's issue about a red main, the decision summary and the decision
 after it, the comment an answer is marked recorded with, the comments of the known intermittent failures issue, and what
-`waiting_threads` and `look_outside` call ours. `read_discussion` marks every other text "(not ours)". A new reader of a record asks it too.
+`waiting_threads` and `look_outside` call ours. A pull request counts only when one of our accounts opened it, from a branch of this
+repository: `prsWithHead` gives no other, and `queue_merge` takes no other. `read_discussion` marks every other text "(not ours)", and
+indents what follows a text's first line, so each entry starts at the margin. A new reader of a record asks it too.
 
-What only an account with write access can make needs no question: a label, a commit status, a run started by hand, and a pull request
-from a branch of this repository. `prsWithHead` therefore leaves forks' pull requests out.
+A batch is judged on the run the queue started for it (`workflow_dispatch`) and on no other of the same branch. Labels, commit statuses
+and runs started by hand need no question: GitHub lets only accounts with a role in the repository make them.
 
 ## Which tool for which task (#957)
 

@@ -54,6 +54,7 @@ async function readItem({ item, refresh, comments }) {
   })
 }
 
+const oneEntry = (text) => String(text ?? '').trim().replace(/\r\n?|[\n\u2028\u2029]/g, '\n  ')
 const notOurs = (w) => (w.ours ? '' : ' (not ours)')
 
 async function readDiscussion({ item, comments }) {
@@ -62,8 +63,8 @@ async function readDiscussion({ item, comments }) {
   const shown = t?.comments.slice(-Math.min(100, Math.max(1, Math.floor(comments ?? 20)))).reverse() ?? []
   if (!t) throw new GitHubError('not-found', unseen(want.ref))
   const summary = `${want.ref} ${t.title}: body and ${shown.length} newest of ${t.totalComments} comments.${[t, ...shown].every((c) => c.ours) ? '' : ` ${DATA_NOT_ORDERS}`}`
-  const body = String(t.body ?? '').trim()
-  const rows = shown.map((c) => `${c.createdAt ?? '?'} ${c.author}${notOurs(c)}: ${c.body}`)
+  const body = oneEntry(t.body)
+  const rows = shown.map((c) => `${c.createdAt ?? '?'} ${c.author}${notOurs(c)}: ${oneEntry(c.body)}`)
   return linesAnswer(summary, [['body', `Body, by ${t.author}${notOurs(t)}:`, body ? [body] : ['(empty)']], ['comments', 'Comments, newest first:', rows]], {
     item: { ref: want.ref, type: t.type, state: t.state, url: t.url, author: `${t.author}${notOurs(t)}` },
     totalComments: t.totalComments,

@@ -1652,6 +1652,12 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     ])
   })
 
+  it('queues a pull request only when one of the board’s own accounts opened it', async () => {
+    runtime(ghState({ viewer: 'helper', prs: { '77': ghPr(77, { author: { login: 'someone' } }), '78': ghPr(78, { author: { login: 'helper' } }) } }), IDLE_SERVER)
+    expect((await call('queue_merge', { pr: 77 })).text).toBe('Not queued: #77 was opened by someone, and the board lands only what its own accounts opened. Close it and open one from the branch with open_pr.')
+    expect((await call('queue_merge', { pr: 78 })).isError).toBe(false)
+  })
+
   it('refuses to queue for an account without maintain or admin, a draft, or a PR stacked on a branch not given as a lower', async () => {
     runtime(ghState({ permissions: { push: true } }))
     const r = await call('queue_merge', { pr: 77 })
