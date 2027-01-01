@@ -275,6 +275,8 @@ test('reopening a session whose last turn runs past one page pins its question w
   }, id)
   await expect(page.getByTestId('msg-assistant').last()).toHaveText('step 150')
   await expect(page.getByTestId('sticky-user')).toContainText('Fix the build')
+  await rowsMeasured(page, page.getByTestId('chat-stream'))
+  expect(await distanceFromBottom(page.getByTestId('chat-stream'))).toBeLessThan(2)
   expect(await page.evaluate((sid) => (window as any).__store.getState().chat[sid].some((i: { kind: string }) => i.kind === 'user'), id)).toBe(false)
 })
 
@@ -390,6 +392,22 @@ for (const [input, { heard, up }] of Object.entries(INPUTS_UP))
       await rowsMeasured(page, stream)
       expect(await top()).toBe(there)
     })
+
+for (const opens of [true, false])
+  test(`a wheel turn ${opens ? 'while a conversation opens' : 'in a conversation opened before'} moves it by the whole turn (#3576)`, async ({ page }) => {
+    await setup(page, { projects: ['/tmp/alpha'] })
+    const id = await newSession(page, 'alpha', 'one')
+    await seedLongChat(page, id)
+    await newSession(page, 'alpha', 'two')
+    const stream = page.getByTestId('chat-stream')
+    await stream.hover()
+    await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), id)
+    if (!opens) await rowsMeasured(page, stream)
+    await page.mouse.wheel(0, -400)
+    await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(10)
+    await rowsMeasured(page, stream)
+    expect(Math.abs((await distanceFromBottom(stream)) - 400)).toBeLessThan(2)
+  })
 
 type Spot = { index: number; into: number }
 

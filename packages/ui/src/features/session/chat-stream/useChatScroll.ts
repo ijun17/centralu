@@ -66,7 +66,7 @@ export function useChatScroll({
   const closingIn = useRef<ChatItem[] | null>(null)
   const toEnd = useCallback((el: HTMLElement) => {
     el.scrollTop = el.scrollHeight
-    return (lastTop.current = el.scrollTop)
+    lastTop.current = el.scrollTop
   }, [])
   const toEndUnlessPressed = useCallback(
     (el: HTMLElement): boolean => {
@@ -132,7 +132,7 @@ export function useChatScroll({
   const endLanding = useCallback(() => {
     const el = scrollRef.current
     cancelAnimationFrame(landing.current)
-    if (el && stillLanding.current) end.settle(el, isAtEnd(el) || end.place() === 'end')
+    if (el && stillLanding.current) end.settle(el, isAtEnd(el))
     stillLanding.current = false
     tellStore()
     setSettling(false)
@@ -281,39 +281,23 @@ export function useChatScroll({
     }
     landed.current = true
 
-    if (end.place() !== 'end') {
-      const anchor = useStore.getState().scrollAnchor[sessionId]
-      if (!anchor) return
-      landOnRow(() => chatRef.current.findIndex((c) => c.seq === anchor.seq), (row) => row.start + anchor.offset)
-      return
-    }
-
-    let mine = -1
-    land((el) => {
-      if (mine >= 0 && el.scrollTop < mine - MOVED_UP_SLACK) return false
-      mine = toEnd(el)
-      if (isAtBottom(el)) setSettling(false)
-      return true
-    })
-  }, [sessionId, chat, searchTarget, end, scrollRef, toEnd, land, landOnRow, setSettling])
+    const anchor = end.place() === 'end' ? null : useStore.getState().scrollAnchor[sessionId]
+    if (anchor) landOnRow(() => chatRef.current.findIndex((c) => c.seq === anchor.seq), (row) => row.start + anchor.offset)
+  }, [sessionId, chat, searchTarget, end, scrollRef, landOnRow])
 
   useEffect(() => {
     const el = scrollRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const resized = new ResizeObserver(() => {
-      if (!stillLanding.current) followRef.current(el)
+    const resized = new ResizeObserver((changed) => {
+      const folding = writtenSinceFold.current !== null && !changed.some(({ target }) => target === el)
+      if (!stillLanding.current && !folding) followRef.current(el)
     })
     resized.observe(el)
+    if (el.firstElementChild) resized.observe(el.firstElementChild)
     return () => resized.disconnect()
   }, [scrollRef])
 
   const totalSize = virtualizer.getTotalSize()
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el || !stillLanding.current || end.place() !== 'end' || el.scrollTop < lastTop.current - MOVED_UP_SLACK) return
-    toEnd(el)
-  }, [totalSize, scrollRef, end, toEnd])
-
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
