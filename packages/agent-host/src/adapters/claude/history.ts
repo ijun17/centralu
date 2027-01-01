@@ -24,6 +24,7 @@ type SdkSessionInfo = {
 type SdkSessionMessage = { type?: unknown; uuid?: unknown; message?: unknown; origin?: unknown }
 type SessionApi = {
   listSessions?: (o?: Record<string, unknown>) => Promise<SdkSessionInfo[]>
+  getSessionInfo?: (id: string, o?: Record<string, unknown>) => Promise<SdkSessionInfo | undefined>
   getSessionMessages?: (id: string, o?: Record<string, unknown>) => Promise<SdkSessionMessage[]>
   deleteSession?: (id: string, o?: Record<string, unknown>) => Promise<void>
 }
@@ -67,6 +68,11 @@ export async function listClaudeSessions(cwd: string, limit: number): Promise<Ex
     })
   }
   return out
+}
+
+export async function claudeChangedAt(externalId: string, cwd: string): Promise<number | null> {
+  const row = await (await sessionApi())?.getSessionInfo?.(externalId, { dir: cwd })
+  return finite(row?.lastModified) ?? null
 }
 
 const COMPACT_SUMMARY = /^This session is being continued from a previous conversation that ran out of context\./
