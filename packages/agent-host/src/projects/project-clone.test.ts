@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { boundGit } from '../dev-services/git-exec.js'
@@ -91,11 +90,11 @@ describe('the branch a new place starts from', () => {
   it('is the default one only when git says the clone has none of those asked for, not when git does not answer (#3579)', async () => {
     const root = tempRoot('cc-place-base-')
     onTestFinished(() => removeTree(root))
-    const source = join(root, 'source')
+    const source = namedFolder(root, 'source')
     fixtureGit(root, ['init', '-q', '-b', 'main', source])
     fixtureGit(source, ['commit', '-q', '--allow-empty', '-m', 'one'])
     fixtureGit(source, ['branch', 'release'])
-    const clone = join(root, 'clone')
+    const clone = namedFolder(root, 'clone')
     fixtureGit(root, ['clone', '-q', source, clone])
     const silent = gitSilentOn(/refs\/remotes\/origin\/release/)
     await expect(startBranch(clone, 'centralu/a', ['none', 'release'])).rejects.toThrow(SILENT)
