@@ -319,6 +319,7 @@ export function boardReaderTests(): void {
       await expect(answer).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(v.locator('#answer-text')).toHaveValue('B')
+      await expect(v.locator('#answer-text')).toBeFocused()
       await page.keyboard.press('Control+Enter')
       await expect(v.locator('#answer-saved')).toBeFocused()
       await page.keyboard.press('Escape')

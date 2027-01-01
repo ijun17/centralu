@@ -1,4 +1,5 @@
 import { build, version as esbuildVersion } from 'esbuild'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +11,7 @@ const PKG = resolve(HERE, '..')
 const ROOT = resolve(PKG, '../..')
 const SRC = join(PKG, 'app-runtime', 'src')
 const DEST = join(PKG, 'app-template', 'runtime')
+const SHIPPED = join(PKG, 'src', 'miniapps', 'views', 'shipped-bridges.ts')
 
 export const PINS = {
   esbuild: '0.28.2',
@@ -173,6 +175,12 @@ function licenses(inputs) {
   return text
 }
 
+function shippedWith(outDir) {
+  const built = createHash('sha256').update(readFileSync(join(outDir, VIEW), 'utf8').trimEnd()).digest('hex')
+  const known = new Set([...readFileSync(SHIPPED, 'utf8').match(/[0-9a-f]{64}/g), built])
+  return `export const SHIPPED_BRIDGES: readonly string[] = [\n${[...known].map((sum) => `  '${sum}',\n`).join('')}]\n`
+}
+
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`
 
 checkPins()
@@ -194,6 +202,7 @@ if (process.argv.includes('--check')) {
         console.error(`[app-runtime] map.${key} differs at [${i}]: built ${JSON.stringify(a[i])?.slice(0, 200)}, committed ${JSON.stringify(b[i])?.slice(0, 200)}`)
       }
     }
+    if (shippedWith(tmp) !== readFileSync(SHIPPED, 'utf8')) stale.push(relative(PKG, SHIPPED))
     if (stale.length) fail(`the committed runtime is not what this source builds (${stale.join(', ')}) — run: pnpm build:app-runtime`)
     console.log(`[app-runtime] up to date: ${OUTPUTS.join(', ')}`)
   } finally {
@@ -202,6 +211,7 @@ if (process.argv.includes('--check')) {
 } else {
   mkdirSync(DEST, { recursive: true })
   await buildInto(DEST)
+  writeFileSync(SHIPPED, shippedWith(DEST))
   for (const f of OUTPUTS) {
     const buf = readFileSync(join(DEST, f))
     console.log(`[app-runtime] ${f.padEnd(32)} ${kib(buf.length).padStart(10)}  gzip ${kib(gzipSync(buf).length).padStart(10)}`)
