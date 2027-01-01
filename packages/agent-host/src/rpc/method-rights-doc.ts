@@ -21,7 +21,7 @@ export function renderMethodRightsDoc(): string {
   ]
   const named = (m: string) => `\`${m}\``
   for (const c of CLASSES) {
-    const plain = rows.filter(([, r]) => r === c.name || (c.name === 'everyday' && typeof r === 'object' && r.asks === undefined)).map(([m]) => m)
+    const plain = rows.filter(([, r]) => r === c.name || (c.name === 'everyday' && typeof r === 'object' && r.asks === undefined && r.window === undefined)).map(([m]) => m)
     out.push(`## ${c.name}`, '', `With the limited credential: ${c.says}.`, '')
     if (c.name === 'asks') {
       const some = rows.flatMap(([m, r]) => (typeof r === 'object' && r.when !== undefined ? [[m, r.when] as const] : []))

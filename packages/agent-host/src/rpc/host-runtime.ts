@@ -135,7 +135,7 @@ export function windowHost(deps: WindowHostDeps) {
       followsHub: (machineId) => deps.links.followsHub(machineId),
       updateAtRest: () => deps.updateAtRest(),
       changeRefused: (caller, target) => members.tools.changeRefused(caller, target),
-      isAssistant: (sessionId) => members.tools.roleOf(sessionId) === 'assistant',
+      ordinarySession: (sessionId) => members.tools.ordinarySession(sessionId),
     },
     onShowing: (count) => requests.showingChanged(count),
     knowsSession: (sessionId) => members.table.sessionInfo(sessionId) !== undefined,

@@ -6,7 +6,7 @@ export type Rights =
   | {
       readonly asks?: (params: unknown, host: RightsHost | null) => boolean
       readonly when?: string
-      readonly window?: { readonly names: (params: unknown, host: RightsHost | null) => boolean; readonly when: string }
+      readonly window?: { readonly refuses: (params: unknown, host: RightsHost | null) => boolean; readonly when: string }
       readonly own?: { readonly refuses: (params: unknown, session: string, host: RightsHost | null) => boolean; readonly when: string }
     }
   | 'window'
@@ -17,7 +17,7 @@ export type RightsHost = {
   followsHub(machineId: string): boolean
   updateAtRest(): boolean
   changeRefused(caller: string, target: string): boolean
-  isAssistant(sessionId: string): boolean
+  ordinarySession(sessionId: string): boolean
 }
 
 export const createAbove = (params: unknown): boolean => {
@@ -42,7 +42,7 @@ export const SETTINGS_NOT_BELOW = {
   when: 'it sets the model, effort, service tier or verbosity of its own session or one not below it: only a session above it changes those',
 }
 export const SWITCH_TOOL_RIGHTS: Rights = {
-  window: { names: (params, host) => host === null || host.isAssistant(str(asObj(params).sessionId)), when: "it names the Assistant's session" },
+  window: { refuses: (params, host) => !host?.ordinarySession(str(asObj(params).sessionId)), when: "it names an Assistant's session, or one that is not listed" },
   own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' },
 }
 
@@ -80,7 +80,7 @@ export function limitedRight(
   if (rights === undefined) return 'unknown'
   if (typeof rights !== 'object') return rights
   if (session !== undefined && rights.own?.refuses(params, session, host)) return 'own'
-  if (rights.window?.names(params, host)) return 'window'
+  if (rights.window?.refuses(params, host)) return 'window'
   return rights.asks?.(params, host) ? 'asks' : 'everyday'
 }
 

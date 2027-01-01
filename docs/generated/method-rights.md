@@ -31,7 +31,6 @@ With the limited credential: runs.
 - `agents.skillProposals`
 - `agents.sleepPolicy`
 - `agents.stopBackgroundTask`
-- `agents.switchTool`
 - `agents.usage`
 - `agents.versions`
 - `agents.worktreeStatus`
@@ -225,7 +224,7 @@ With the limited credential: refused, never a card: the person's own answers and
 
 Refused only for some parameters (everyday otherwise):
 
-- `agents.switchTool`, when it names the Assistant's session
+- `agents.switchTool`, when it names an Assistant's session, or one that is not listed
 
 ## link
 

@@ -56,8 +56,9 @@ export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ o
   const on = (machine: string | null | undefined): string => (machine ? ` on the linked machine ${quoted(machine)}` : '')
   let machineNamed = false
   try {
-    if (typeof p.sessionId === 'string') {
-      const s = (await list('sessions.list', Named)).find((r) => r.id === p.sessionId)
+    const sessionId = p.sessionId ?? asObj(p.handoff).fromSessionId
+    if (typeof sessionId === 'string') {
+      const s = (await list('sessions.list', Named)).find((r) => r.id === sessionId)
       if (!s) return { ok: false, why: 'it names a session this computer does not have' }
       parts.push(`the session ${quoted(s.name)}${on(s.machine)}`)
       machineNamed ||= !!s.machine
