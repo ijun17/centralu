@@ -190,6 +190,21 @@ describe('a CLI that must end with its host', () => {
     expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
 
+  it.skipIf(!unix)('ends, with it, a helper that only a look still reading when the input was closed has seen', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const closed = join(dir, 'closed')
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `${helperCli}; process.stdin.on('end', () => require('node:fs').writeFileSync(${JSON.stringify(closed)}, ''))`], env: process.env, endsWithHost: true })
+    const helper = await helperPid(p.stdout)
+    started.push(helper, p.pid!)
+    writeFileSync(join(dir, 'ps'), `#!/bin/sh\nwhile [ ! -e ${closed} ]; do sleep 0.05; done\nexec /bin/ps "$@"\n`, { mode: 0o755 })
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
+    const look = p.noteTree()
+    p.stdin.end()
+    await look
+    process.kill(p.pid!, 'SIGKILL')
+    expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
+  })
+
   it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted, though it ends at once itself', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')

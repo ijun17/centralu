@@ -621,8 +621,9 @@ export class ClaudeSession implements SessionHandle {
     if (!this.turnStart.receipts) this.opts.inputs?.took(this.writtenUpTo(this.turnInput))
     this.gated.length = 0
     this.raceRetry.cancel()
-    this.cards.releaseQuestions('Session closed')
     this.releaseAgents()
+    const { notify } = this
+    this.notify = null
     const query = this.query
     if (query) {
       liveQueries.delete(query)
@@ -632,10 +633,11 @@ export class ClaudeSession implements SessionHandle {
         void ended.then(() => this.launch.closing.delete(ended))
       }
       await endInput(this.proc, () => {
-        this.notify?.()
+        notify?.()
         query.close()
       })
     }
+    this.cards.releaseQuestions('Session closed')
     this.ledger.lose(new Error('The session closed before the parent note finished'))
   }
 

@@ -5,7 +5,7 @@ import type { AcpProfile } from '../adapters/acp/profile.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
-import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { alive, goneWithin, killLeftovers, ownCli } from '../adapters/fake-agent-cli.test-helpers.js'
 import { grokProfile } from '../adapters/grok/index.js'
 import { spawnLocalAgent, type LocalAgentProcess, type LocalSpawnSpec } from '../adapters/local-process.js'
@@ -62,6 +62,7 @@ function hears(m) {
 
 const IN_BACKGROUND = "say({ type: 'system', subtype: 'background_tasks_changed', session_id, uuid: m.uuid, tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'a server' }] })"
 const AT_REST = "(say({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id, uuid: m.uuid, usage: {} }), say({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id, uuid: m.uuid }))"
+const ASKING = "say({ type: 'control_request', request_id: 'q1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 'toolu_1', input: { questions: [{ question: 'Which one?', header: 'One', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } } })"
 const TALKING = "setInterval(() => say({ type: 'system', subtype: 'status', status: null, session_id, uuid: m.uuid }), 1)"
 
 const claude = (programs: string, then: string) => `${PROGRAM}
@@ -87,6 +88,7 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   let agent!: LocalAgentProcess
   let pids!: Promise<number[]>
   let looks!: MockInstance<LocalAgentProcess['noteTree']>
+  let handle!: SessionHandle
   const spawn = (spec: LocalSpawnSpec) => {
     agent = spawnLocalAgent({ ...spec, command: os.env.execPath, args: ['-e', script], env: process.env })
     pids = new Promise((resolve) => agent.stderr!.once('data', (d) => resolve(String(d).trim().split(' ').map(Number))))
@@ -95,12 +97,12 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
     started.push(ownCli(agent))
     return agent
   }
-  const createSession = (opts: CreateSessionOpts, emit: EventSink) => real.createSession({ ...opts, spawn }, emit)
+  const createSession = async (opts: CreateSessionOpts, emit: EventSink) => (handle = await real.createSession({ ...opts, spawn }, emit))
   const adapter = new Proxy(real, { get: (target, key) => (key === 'createSession' ? createSession : Reflect.get(target, key, target)) })
   const mgr = testHost(store, new Map([[tool, adapter]]), () => {}, undefined, { worktreeRoot: os.env.temp })
   const project = await trustedProject(mgr, os.env.temp)
   const { id } = await mgr.starts.createSession({ projectId: project.id, cwd: os.env.temp, tool })
-  return { mgr, id, agent: () => agent, looks: () => looks.mock.results, pids: () => pids }
+  return { mgr, id, handle: () => handle, agent: () => agent, looks: () => looks.mock.results, pids: () => pids }
 }
 
 class Installed extends AcpAdapter {
@@ -154,6 +156,24 @@ describe.skipIf(process.platform === 'win32')('the programs an agent started, on
     expect(alive(server)).toBe(true)
     await ends.archived(s)
     expect(await goneWithin(server, GONE_MS)).toBe(true)
+  })
+
+  it('ends the MCP server of a Claude Code that gets a message while it closes', async () => {
+    const s = await claudeAtRest()
+    const [server] = (await s.pids()) as [number]
+    const closing = s.handle().dispose()
+    s.handle().send('too late', { quiet: true })
+    await closing
+    expect(await goneWithin(server, GONE_MS)).toBe(true)
+  })
+
+  it('tells a Claude Code that is closed nothing about the question it still asks', async () => {
+    const s = await asksClaude(ASKING, undefined, "process.stdin.on('data', (d) => String(d).includes('\"q1\"') && process.stderr.write('told'))")
+    await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.state).toBe('waiting_approval'), 10_000 * SLOW)
+    const agent = s.agent()
+    await ends.archived(s)
+    expect(await goneWithin(agent.pid!, GONE_MS)).toBe(true)
+    expect(agent.stderrTail()).not.toContain('told')
   })
 
   it('ends the background command of a Claude Code that crashed', async () => {
