@@ -203,3 +203,21 @@ test('With multiple questions, sent text closes them, and a line records which (
   await expect(page.getByTestId('chat-stream')).toContainText('Questions closed')
   await expect(page.getByTestId('chat-stream')).toContainText('"What should we have for lunch?", "What about something to drink?"')
 })
+
+test('A question that takes only its choices has no "Other", keeps its line breaks, and the message box says that a message closes it', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'q')
+  const only = { ...QUESTIONS[0]!, question: 'Lunch is at noon.\nWhat should we have?', choicesOnly: true }
+  await emitEvent(page, 0, { type: 'question_request', requestId: 'q1', questions: [only] })
+
+  const card = page.getByTestId('question-card')
+  await expect(card.getByTestId('question-option')).toHaveCount(2)
+  await expect(card.getByTestId('question-other')).toHaveCount(0)
+  await expect(card).toContainText('Click an option to answer')
+  await expect(card).not.toContainText('write your own')
+  expect(await card.getByText('Lunch is at noon.').evaluate((el) => (el as HTMLElement).innerText)).toBe(only.question)
+  await expect(page.getByTestId('prompt-input')).toHaveAttribute('placeholder', /closes the question card/i)
+
+  await card.getByTestId('question-option').filter({ hasText: 'Ramen' }).click()
+  await expect(page.getByTestId('chat-stream')).toContainText('Answer received: Ramen')
+})

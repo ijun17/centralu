@@ -108,6 +108,7 @@ export const Question = z.object({
   header: z.string().default(''),
   options: z.array(QuestionOption),
   multiSelect: z.boolean().default(false),
+  choicesOnly: z.boolean().optional(),
 })
 export type Question = z.infer<typeof Question>
 

@@ -342,7 +342,8 @@ class AcpAgent extends StandInTool {
     this.opens(card, this.peer.ask('elicitation/create', {
       sessionId: `ses-${this.sessionId}`,
       toolCallId: card,
-      requestedSchema: { properties: { q1: { title: 'Which?', oneOf: [{ const: '1', title: 'A' }] } } },
+      message: 'Questions',
+      requestedSchema: { properties: { q1: { type: 'string', title: 'Which?', oneOf: [{ const: '1', title: 'A' }] } } },
     }))
   }
   crash(): void {

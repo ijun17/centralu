@@ -14,6 +14,7 @@ export const ACP_METHODS = [
   'session/update',
   'session/request_permission',
   'session/set_config_option',
+  'elicitation/create',
 ] as const
 
 export const ACP_UPDATE_KINDS: readonly string[] = [...KNOWN_UPDATES].filter((name) => !name.includes('/'))
@@ -23,6 +24,9 @@ export const ACP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ListSessionsResponse: ['sessions', 'nextCursor'],
   SessionInfo: ['sessionId', 'cwd', 'title', 'updatedAt'],
   SessionCapabilities: ['list'],
+  CreateElicitationRequest: ['message'],
+  ElicitationFormMode: ['requestedSchema'],
+  StringPropertySchema: ['title', 'description', 'oneOf'],
 }
 
 export function missingFields(schema: unknown): string[] {

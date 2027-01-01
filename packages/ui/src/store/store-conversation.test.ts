@@ -808,6 +808,7 @@ describe('an open question and the composer (#174)', () => {
     expect(composerTarget([], false)).toBe('none')
     expect(composerTarget([q('r1', 'Which DB?')], false)).toBe('answer')
     expect(composerTarget([q('r1', 'Which DB?')], true)).toBe('drops')
+    expect(composerTarget([{ requestId: 'r1', questions: [{ ...q('r1', 'Which DB?').questions[0]!, choicesOnly: true }] }], false)).toBe('drops')
     expect(composerTarget([q('r1', 'Which DB?', 'Which port?')], false)).toBe('drops')
     expect(composerTarget([q('r1', 'Which DB?'), q('r2', 'Which port?')], false)).toBe('drops')
   })

@@ -25,6 +25,7 @@ import {
   workTasks,
   Interruption,
   NormalizedEvent,
+  Question,
   PROTOCOL_VERSION,
   parseClientFrame,
   parseEventLenient,
@@ -243,6 +244,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
         ],
         multiSelect: false,
       },
+      { question: 'Warm or cold?', header: '', options: [{ label: 'Warm', description: '' }], multiSelect: false, choicesOnly: true },
     ],
   },
   { type: 'question_resolved', sessionId: 's1', requestId: 'q1' },
@@ -623,6 +625,14 @@ describe('golden: every v1 event type', () => {
     const covered = new Set(GOLDEN_EVENTS_V1.map((e) => (e as { type: string }).type))
     const declared = NormalizedEvent.options.map((o) => o.shape.type.value as string)
     expect([...new Set(declared)].sort()).toEqual([...covered].sort())
+  })
+})
+
+describe('a question that takes only its choices', () => {
+  const asked = { question: 'Which fruit?', header: '', options: [{ label: 'Pear', description: '' }], multiSelect: false }
+  it('says so on the wire, and a question without the field takes own words as before', () => {
+    expect(Question.parse({ ...asked, choicesOnly: true })).toEqual({ ...asked, choicesOnly: true })
+    expect(Question.parse(asked)).toEqual(asked)
   })
 })
 
