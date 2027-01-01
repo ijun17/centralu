@@ -130,35 +130,40 @@ describe('one entry per call', () => {
 describe('a read a screen makes itself', () => {
   const VIEW = { kind: 'view' } as const
   const read = { mode: 'none', tool: 'run_agent' }
+  const calls = () => runs().filter((r) => r.kind === 'tool').map((r) => [r.tool, r.callerKind, r.status]).reverse()
 
   it('leaves no run when it ends well, the first call of a stopped mini app included', async () => {
     make()
     for (let i = 0; i < 2; i++) expect((await rt.call(ref, 'ask_broker_read', read, VIEW)).status).toBe('ok')
-    expect(runs().filter((r) => r.kind === 'tool')).toEqual([])
+    expect(calls()).toEqual([])
   })
 
-  it('leaves its run when an agent or another mini app asks for it, or when the tool is not marked as reading only', async () => {
+  it('leaves none beside the runs of the same read by an agent or another mini app, and of tools marked as changing something or not marked', async () => {
     make()
-    const session = await rt.call(ref, 'ask_broker_read', read, { kind: 'session', sessionId: 's1' })
-    const unmarked = await rt.call(ref, 'ask_broker', read, VIEW)
+    await rt.call(ref, 'ask_broker_read', read, VIEW)
+    await rt.call(ref, 'ask_broker_read', read, { kind: 'session', sessionId: 's1' })
+    await rt.call(ref, 'ask_broker', read, VIEW)
     const ac = new AbortController()
     const parent = rt.call(ref, 'slow', {}, VIEW, { signal: ac.signal })
     const parentId = await sentRun()
     expect(byId(parentId)).toMatchObject({ callerKind: 'view', status: 'running' })
-    const app = await rt.call(ref, 'ask_broker_read', read, { kind: 'app', parentRunId: parentId })
+    await rt.call(ref, 'ask_broker_read', read, { kind: 'app', parentRunId: parentId })
     ac.abort()
     await parent
-    expect([session, unmarked, app].map((o) => byId(o.runId)).map((r) => [r.tool, r.callerKind, r.status])).toEqual([
+    expect(calls()).toEqual([
       ['ask_broker_read', 'session', 'ok'],
       ['ask_broker', 'view', 'ok'],
+      ['slow', 'view', 'cancelled'],
       ['ask_broker_read', 'app', 'ok'],
     ])
   })
 
-  it('leaves its run with what was asked and answered when it fails', async () => {
+  it('leaves only the one that failed, with what was asked and answered', async () => {
     make()
+    await rt.call(ref, 'ask_broker_read', read, VIEW)
     const failed = await rt.call(ref, 'ask_broker_read', { mode: 'unknown' }, VIEW)
-    expect(byId(failed.runId)).toMatchObject({ callerKind: 'view', status: 'error', argsSummary: '{"mode":"unknown"}', failure: { args: '{"mode":"unknown"}' } })
+    expect(byId(failed.runId)).toMatchObject({ callerKind: 'view', status: 'error', argsSummary: '{"mode":"unknown"}', failure: { args: '{"mode":"unknown"}', result: expect.stringContaining('Input validation error') } })
+    expect(calls()).toEqual([['ask_broker_read', 'view', 'error']])
   })
 
   it('leaves none while it runs, and one with its own start when it is cancelled; what it asked of Centralu is listed without it', async () => {

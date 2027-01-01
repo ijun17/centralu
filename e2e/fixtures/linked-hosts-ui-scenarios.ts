@@ -248,10 +248,12 @@ export function linkedHostsUiTests(): void {
 
       await test.step('this computer’s notes keeps its own runs: none of their calls', async () => {
         await page.getByTestId(`app-row-${OUR_NOTES}`).click()
-        await expect(appView(page, OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
+        const view = appView(page, OUR_NOTES)
+        await expect(view.locator('#count')).toHaveText('0', { timeout: 30_000 })
+        await view.locator('#increment').click()
+        await expect(view.locator('#count')).toHaveText('1')
         await page.getByTestId(`pinned-app-${OUR_NOTES}`).getByTestId('pinned-runs-toggle').click()
-        await expect.poll(async () => (await tools(OUR_NOTES).allTextContents()).length).toBeGreaterThan(0)
-        expect((await tools(OUR_NOTES).allTextContents()).filter((t) => t === 'increment')).toEqual([])
+        await expect(tools(OUR_NOTES)).toHaveText(['increment'])
       })
     })
   })
