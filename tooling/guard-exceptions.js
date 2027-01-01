@@ -39,7 +39,7 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/adapters/fake-agent-cli.test-helpers.ts': 1,
     'packages/agent-host/src/adapters/local-process-sweep.test.ts': 1,
     'packages/agent-host/src/adapters/local-process.test.ts': 2,
-    'packages/agent-host/src/app-views.test.ts': 3,
+    'packages/agent-host/src/app-views.test.ts': 1,
     'packages/agent-host/src/dev-services/git-exec.test.ts': 1,
     'packages/agent-host/src/dev-services/process-tree.test-helpers.ts': 1,
     'packages/agent-host/src/drain.test.ts': 2,
@@ -57,7 +57,6 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/miniapps/runtime/check.test.ts': 1,
     'packages/agent-host/src/miniapps/runtime/miniapp-template.test.ts': 2,
     'packages/agent-host/src/miniapps/runtime/reload.test.ts': 2,
-    'packages/agent-host/src/miniapps/views/inline-views.test.ts': 1,
     'packages/agent-host/src/os/kill-tree.test.ts': 3,
     'packages/agent-host/src/os/real.test.ts': 1,
     'packages/agent-host/src/preferences/themes.test.ts': 1,
@@ -114,7 +113,7 @@ export const EXCEPTIONS = {
   },
   'git-start': {
     'packages/agent-host/src/dev-services/git-exec.ts': {
-      reason: 'The one place that starts git (runGit): every other file goes through it, so a new call is locked before trust by default (#407)',
+      reason: 'The one place that starts git: every other file asks ProjectFiles for it, which gives none before trust',
     },
     'packages/agent-host/src/machines/remote-install.mjs': {
       reason: "Runs on another machine, on its own Node, and imports nothing of the host: a dev build there checks the maintainer's working copy with the git on that machine's PATH (#1036, devBuild)",
@@ -133,13 +132,9 @@ export const EXCEPTIONS = {
     },
   },
   'repo-programs': {
-    'packages/agent-host/src/dev-services/git-write.ts': {
-      count: 1,
-      reason: 'A write the person asks for runs hooks and filters as plain git does, trusted or not, a limit docs/security.md §8.3 states',
-    },
     'packages/agent-host/src/projects/project-clone.ts': {
-      count: 1,
-      reason: 'A clone: the repository has no configuration or hooks of its own yet',
+      count: 3,
+      reason: 'A clone the person asked for, and the folder git just made for it: the repository has no configuration or hooks of its own yet',
     },
   },
   'no-hand-coded-error': {

@@ -15,14 +15,21 @@ vi.mock('./git-exec.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./git-exec.js')>()
   return {
     ...real,
-    runGit: (cwd: string, args: string[], opts: import('./git-exec.js').RunGitOptions = {}) => {
-      if (opts.allowRepoPrograms) asked.set(args[0]!, opts.timeout)
-      return real.runGit(cwd, args, { timeout: READ_BOUND_MS, ...opts })
+    boundGit: (cwd: string): import('./git-exec.js').GitIn => {
+      const at = real.boundGit(cwd)
+      return {
+        ...at,
+        run: (args, opts = {}) => {
+          asked.set(args[0]!, opts.timeout)
+          return at.run(args, { timeout: READ_BOUND_MS, ...opts })
+        },
+      }
     },
   }
 })
 
 const { gitCommit, gitPush, gitStage } = await import('./git-write.js')
+const { boundGit } = await import('./git-exec.js')
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
@@ -45,10 +52,10 @@ describe('a write outlasts the bound of a read (#980)', () => {
     git(root, 'config', 'user.name', 'test')
     git(root, 'config', 'commit.gpgsign', 'false')
     writeFileSync(join(root, 'a.txt'), 'a\n')
-    await gitStage(root, ['a.txt'])
+    await gitStage(boundGit(root), ['a.txt'])
     sleepingHook(root, 'pre-commit')
 
-    expect(await gitCommit(root, 'first')).toEqual({ ok: true })
+    expect(await gitCommit(boundGit(root), 'first')).toEqual({ ok: true })
     expect(git(root, 'log', '--format=%s').trim()).toBe('first')
   })
 
@@ -66,7 +73,7 @@ describe('a write outlasts the bound of a read (#980)', () => {
     git(repo, 'remote', 'add', 'origin', remote)
     sleepingHook(repo, 'pre-push')
 
-    expect(await gitPush(repo)).toEqual({ ok: true })
+    expect(await gitPush(boundGit(repo))).toEqual({ ok: true })
     expect(git(remote, 'log', '--format=%s').trim()).toBe('first')
   })
 
@@ -83,9 +90,9 @@ describe('a write outlasts the bound of a read (#980)', () => {
     git(repo, 'remote', 'add', 'origin', remote)
     writeFileSync(join(repo, 'a.txt'), 'a\n')
     asked.clear()
-    await gitStage(repo, ['a.txt'])
-    expect(await gitCommit(repo, 'first')).toEqual({ ok: true })
-    expect(await gitPush(repo)).toEqual({ ok: true })
+    await gitStage(boundGit(repo), ['a.txt'])
+    expect(await gitCommit(boundGit(repo), 'first')).toEqual({ ok: true })
+    expect(await gitPush(boundGit(repo))).toEqual({ ok: true })
 
     for (const sub of ['add', 'commit', 'push']) expect(asked.get(sub), sub).toBe(GIT_WRITE_TIMEOUT_MS)
   })

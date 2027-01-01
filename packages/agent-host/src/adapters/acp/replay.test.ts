@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { toolCallLine, type NormalizedEvent } from '@cc/protocol'
+import type { NormalizedEvent } from '@cc/protocol'
 import { openCodeProfile } from '../opencode/index.js'
 import { grokProfile } from '../grok/index.js'
 import { AcpAdapter } from './adapter.js'
 import type { AcpProfile } from './profile.js'
-import { callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
+import { callLine, callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
@@ -435,7 +435,7 @@ for (const dir of readdirSync(RECORDINGS)) {
       it("centralu-miniapp: each of Centralu's own calls has its row, the mini app's named by the mini app, and the failed one says so", async () => {
         const { events } = await replay(dir, 'centralu-miniapp')
         const ok = new Map(of(events, 'tool_result').map((r) => [r.callId, r.ok]))
-        expect(of(events, 'tool_call').map((c) => [toolCallLine(c.summary), ok.get(c.callId)])).toEqual([
+        expect(of(events, 'tool_call').map((c) => [callLine(c.summary), ok.get(c.callId)])).toEqual([
           ['Mail', true],
           ['Looked for sessions: Docs', true],
           ['weather: forecast: {"city":"Paris"}', true],

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -205,12 +206,12 @@ export function linkedHostsUiTests(): void {
         expect(opens).toHaveLength(4)
         expect(new Set(opens.map((c) => c.params.openKey)).size).toBe(4)
         expect(calls.filter((c) => c.method === 'miniapps.recoverView')).toEqual([])
-        for (const { params } of opens) {
-          const { lease: _lease, ...query } = params
-          const recovered = await hubCall(pair.hub.port, 'miniapps.recoverView', query) as { instanceId: string }
-          const key = `${params.projectId}/${params.appId}`
-          const src = await page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').getAttribute('src')
-          expect(src).toContain(`/views/${recovered.instanceId}/`)
+        for (const { params: { appId, projectId } } of opens) {
+          const query = { appId, projectId, openKey: randomUUID() }
+          const { instanceId } = await hubCall(pair.hub.port, 'miniapps.openView', query) as { instanceId: string }
+          expect(instanceId.startsWith(`${MACHINE}.`)).toBe(projectId !== 'p-hub')
+          expect(await hubCall(pair.hub.port, 'miniapps.recoverView', query)).toMatchObject({ instanceId })
+          await hubCall(pair.hub.port, 'miniapps.closeView', { instanceId })
         }
       })
     })
@@ -568,7 +569,7 @@ export function linkedHostsUiTests(): void {
         await addMachine(page, 'Old protocol', `direct:${pair.remotePort}:protocol=999`)
         const row = page.getByTestId('machine-row-old-protocol')
         await expect(row).toHaveAttribute('data-status', 'versions_differ', { timeout: 15_000 })
-        await expect(page.getByTestId('machine-versions-text-old-protocol')).toContainText('They cannot talk to each other until this computer is updated.')
+        await expect(page.getByTestId('machine-versions-text-old-protocol')).toContainText('Update this computer to connect')
         await page.getByTestId('machine-remove-old-protocol').click()
         await page.getByTestId('machine-remove-yes-old-protocol').click()
         await expect(row).toHaveCount(0)
@@ -583,7 +584,7 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machines-add-confirm').click()
         const row = page.getByTestId('machine-row-own-command')
         await expect(row).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
-        await expect(page.getByTestId('machine-versions-text-own-command')).toContainText(`older than this computer's ${newer}. Update it there, or keep it as it is`)
+        await expect(page.getByTestId('machine-versions-text-own-command')).toContainText(`older than this computer's ${newer}`)
         await expect(page.getByTestId('machine-update-command-own-command')).toHaveText(`npm i -g centralu@${newer}`)
         await expect(page.getByTestId('machine-update-remote-own-command')).toHaveCount(0)
         await page.getByTestId('machine-remove-own-command').click()
@@ -597,7 +598,7 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machines-add-target').fill(`direct:${pair.remotePort}`)
         await page.getByTestId('machines-add-confirm').click()
         await expect(page.getByTestId('machine-row-remote-box')).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
-        await expect(page.getByTestId('machine-versions-text-remote-box')).toContainText(`older than this computer's ${newer}. Update it, or keep it as it is`)
+        await expect(page.getByTestId('machine-versions-text-remote-box')).toContainText(`older than this computer's ${newer}`)
         await expect(page.getByTestId('machine-update-command-remote-box')).toHaveCount(0)
         await expect(page.getByTestId('machine-update-remote-remote-box')).toHaveText(`Update Remote box to ${newer}`)
         await page.getByTestId('machine-update-remote-remote-box').click()

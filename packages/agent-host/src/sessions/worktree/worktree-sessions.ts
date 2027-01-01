@@ -108,14 +108,12 @@ export class WorktreeSessions {
   ): Promise<{ worktree: Worktree; setupProblems: string[]; base: ForkBase; branchWasThere: boolean }> {
     let worktree: Worktree
     let base: ForkBase
-    const repo = this.modules().projects.files.workspace(params.projectId, params.cwd).git
+    const path = this.worktreePathFor(params.projectId, id)
+    const repo = this.modules().projects.files.gitFor(params.projectId, 'checking out a worktree', { folder: params.cwd, askedBy: params.askedBy })
     const summary = await gitSummary(repo)
     if (!summary.isRepo || summary.denied) {
       throw rpcError(summary.denied ? 'Cannot read this git repository — grant folder access and try again' : 'Worktrees need a git repository. This directory is not one.')
     }
-    const path = this.worktreePathFor(params.projectId, id)
-    const untrusted = repo.trusted ? null : this.modules().projects.registry.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
-    if (untrusted) throw rpcError(untrusted, 'refused', { data: { reason: 'untrusted_project' } })
     const requested = params.worktreeBranch?.trim()
     if (requested && !(await gitValidBranchName(requested))) {
       throw rpcError(`Not a valid branch name: ${requested}`)
@@ -149,9 +147,9 @@ export class WorktreeSessions {
     }
     let setupProblems: string[]
     try {
-      setupProblems = await this.setUp(params.cwd, worktree, params.projectId, repo.trusted)
+      setupProblems = await this.setUp(params.cwd, worktree, params.projectId)
     } catch (err) {
-      const left = await this.discardNewWorktree(params.cwd, worktree, params.projectId, taken?.existing)
+      const left = await this.discardNewWorktree(params.cwd, worktree, taken?.existing)
       const cause = errorMessage(err)
       throw rpcError(`Could not set up the worktree: ${cause}${left.length ? ` (${leftText(left)})` : ''}`, 'internal', { data: { step: 'worktree_setup', cause, left } satisfies StartFailed })
     }
@@ -159,28 +157,27 @@ export class WorktreeSessions {
   }
 
   private async takeBranch(repo: GitIn, projectId: string, branch: string): Promise<TakenBranch | null> {
-    const cwd = repo.cwd
-    const remote = await gitBranchRemote(cwd, branch)
+    const remote = await gitBranchRemote(repo, branch)
     const fetched = !remote ? { why: null } : await gitFetchBranch(repo, remote, branch)
     const onRemote = 'sha' in fetched ? fetched.sha : null
     const there = `${remote}/${branch}`
-    const local = await gitRevParse(cwd, `refs/heads/${branch}`)
+    const local = await gitRevParse(repo, `refs/heads/${branch}`)
     if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, fact: { how: 'fetched', there, sha: onRemote } } : null
     const trunk = this.modules().projects.registry.trunkOf(projectId) ?? 'HEAD'
-    const pushed = remote ? await gitRemoteTips(cwd, remote, branch) : []
-    const unpushed = onRemote && onRemote !== local ? await gitUnpublishedCommits(cwd, local, branch, trunk, pushed) : 0
+    const pushed = remote ? await gitRemoteTips(repo, remote, branch) : []
+    const unpushed = onRemote && onRemote !== local ? await gitUnpublishedCommits(repo, local, branch, trunk, pushed) : 0
     if (unpushed !== 0) {
       throw rpcError(`The local ${branch} has ${unpushed ?? 'an unknown number of'} commit(s) that ${there} does not, so it was not moved to ${there}. Push or remove them, then start again.`)
     }
-    await this.freeBranch(cwd, projectId, branch, trunk, pushed)
+    await this.freeBranch(repo, projectId, branch, trunk, pushed)
     if (!onRemote) return { sha: local, ref: branch, existing: true, fact: { how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }, ...(remote ? { unfetched: true as const } : {}) }
     if (onRemote === local) return { sha: local, ref: branch, existing: true, fact: { how: 'asRemote', branch, there, sha: local } }
     await repo.run(['branch', '--force', branch, onRemote], { timeout: GIT_WRITE_TIMEOUT_MS })
     return { sha: onRemote, ref: there, existing: true, fact: { how: 'fetched', there, sha: onRemote, moved: { branch, was: local } } }
   }
 
-  private async freeBranch(cwd: string, projectId: string, branch: string, trunk: string, pushed: string[]): Promise<void> {
-    const holder = (await gitWorktreeList(cwd)).find((w) => w.branch === branch)
+  private async freeBranch(repo: GitIn, projectId: string, branch: string, trunk: string, pushed: string[]): Promise<void> {
+    const holder = (await gitWorktreeList(repo)).find((w) => w.branch === branch)
     if (!holder) return
     const where = `${branch} is checked out at ${holder.path}`
     const id = basename(holder.path)
@@ -202,15 +199,15 @@ export class WorktreeSessions {
       const folder = worktreeFolderState(holder.path)
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
-        const { git } = this.modules().projects.files.workspace(projectId, holder.path)
+        const git = repo.at(holder.path)
         const uncommitted = uncommittedWork(await gitWorktreeDirty(git)) || (await gitWorkHiddenFromStatus(git))
         if (uncommitted) throw kept(uncommitted)
-        const head = await gitRevParse(holder.path, 'HEAD')
-        const unpublished = head ? await gitUnpublishedCommits(cwd, head, branch, trunk, pushed) : null
+        const head = await gitRevParse(git, 'HEAD')
+        const unpublished = head ? await gitUnpublishedCommits(repo, head, branch, trunk, pushed) : null
         if (unpublished === null) throw kept(UNPUBLISHED_UNKNOWN)
         if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
       }
-      await gitWorktreeRemove(cwd, holder.path, { worktreeRoot: this.host.worktreeRoot })
+      await gitWorktreeRemove(repo, holder.path, { worktreeRoot: this.host.worktreeRoot })
     })
     console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
   }
@@ -227,18 +224,19 @@ export class WorktreeSessions {
     }
   }
 
-  discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
+  discardNewWorktree(cwd: string, worktree: Worktree, keepBranch = false): Promise<LeftBehind[]> {
     const { path } = worktree
     const refused = (why: string) => notRemoved([{ what: 'worktree', name: path, cause: `it ${why}` }])
-    return this.holdingFolder(basename(path), path, refused, () => this.discardHeld(cwd, worktree, projectId, keepBranch))
+    return this.holdingFolder(basename(path), path, refused, () => this.discardHeld(cwd, worktree, keepBranch))
   }
 
-  private async discardHeld(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {
+  private async discardHeld(cwd: string, worktree: Worktree, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {
     this.unstarted.removing(basename(worktree.path))
     const left: LeftBehind[] = []
-    await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot, resumable: true, recheck }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
+    const repo = this.modules().projects.files.madeHere(worktree.path).at(cwd)
+    await gitWorktreeRemove(repo, worktree.path, { worktreeRoot: this.host.worktreeRoot, resumable: true, recheck }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
     if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
-    else if (!recheck || !left.length) await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
+    else if (!recheck || !left.length) await gitBranchDelete(repo, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
     if (left.length) return notRemoved(left)
     this.unstarted.forget(basename(worktree.path))
     return left
@@ -250,7 +248,7 @@ export class WorktreeSessions {
     return join(this.host.worktreeRoot, projectId, sessionId)
   }
 
-  async setUp(projectCwd: string | null, worktree: Pick<Worktree, 'path' | 'branch'>, projectId: string, trusted: boolean): Promise<string[]> {
+  async setUp(projectCwd: string | null, worktree: Pick<Worktree, 'path' | 'branch'>, projectId: string): Promise<string[]> {
     const until = Date.now() + PROVISION_MS
     const setup = this.host.store.projects.worktreeSetup(projectId) ?? { copyFiles: [], command: '' }
     const problems: string[] = []
@@ -294,7 +292,7 @@ export class WorktreeSessions {
       }
     }
 
-    const deps = await prepareWorktreeDependencies(projectCwd ?? worktree.path, worktree.path, { trusted, until }).catch((err: Error) => [
+    const deps = await prepareWorktreeDependencies(projectCwd ?? worktree.path, worktree.path, until).catch((err: Error) => [
       `dependencies skipped (${worktree.branch}): ${err.message}`,
     ])
     for (const line of deps) problem(line)

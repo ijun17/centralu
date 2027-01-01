@@ -67,6 +67,8 @@ describe('miniapps.versions', () => {
     await expect(rpc('miniapps.restoreVersion', { appId: 'notes', projectId, id: v.commits[1]!.sha })).rejects.toThrow(
       "A project mini app's versions are its git history; restore it with git",
     )
+    await rpc('projects.setTrusted', { projectId, trusted: false })
+    await expect(rpc('miniapps.versions', { appId: 'notes', projectId })).rejects.toThrow(/is not trusted, so reading its history is refused/)
   })
 
   it('a non-repository project is repo: false with an empty list, and a root app outside a repository is snapshots', async () => {

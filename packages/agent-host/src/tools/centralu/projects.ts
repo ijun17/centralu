@@ -51,7 +51,7 @@ export const PROJECTS = [
     name: 'add_project',
     about:
       'Adds a folder that already exists, on this computer or a linked machine, as a project. The person approves it on a card ' +
-      'showing the machine, the full path and whether it is a git repository; you are told when they answer. A missing path, a file ' +
+      'showing the machine and the full path; you are told when they answer. A missing path, a file ' +
       'or a folder that is already a project is refused first.',
     asks: (a) => `to add ${trustedJsonText(a.path)} as a project`,
     args: z.object({
@@ -95,6 +95,7 @@ export const PROJECTS = [
 ]
 
 export const PROJECT_HOUSEKEEPING_TEXTS = {
+  gitUntrusted: (label) => `${label} is not trusted, so its git state is not read. set_project_trust asks the person to trust it.`,
   git: ({ label, path, status, origin }) => {
     const g = status.git
     if (status.unreachable) return `${label}: its machine cannot be reached just now, so its git state is not known.`

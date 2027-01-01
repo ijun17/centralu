@@ -8,6 +8,7 @@ import { omitKey } from './patch.js'
 import { coalescedRead } from './single-flight.js'
 import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
+import { evidencePanelStands } from './screens.js'
 import { assistantPanelShown } from './assistant-sessions.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
@@ -187,6 +188,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   openGit(path, staged) {
     set((s) => ({ overlay: { kind: 'git', path: path ?? null, staged, sub: 'changes', pick: nextPick(s.overlay) } }))
+    if (!path && evidencePanelStands(get())) get().setPanelTab('git')
   },
 
   openCommit(sha) {

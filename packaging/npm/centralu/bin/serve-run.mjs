@@ -3,7 +3,7 @@ import { writeFileSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { isAlive, say } from './serve-util.mjs'
-import { SERVE_STATE_FILE, SERVE_PID_FILE, readStopped, markStarting, clearStarting, serveDataDir, ensureServeState, recordServePort, rotateServeToken, heldHere, isWriter, lockHolder, lockHolderPid, storeWork, holderWho, removeServePid, pairServe, pairKeyServe, dropVerifierUnder, revokeServe } from './serve-files.mjs'
+import { SERVE_STATE_FILE, SERVE_LOG_FILE, SERVE_PID_FILE, readStopped, markStarting, clearStarting, serveDataDir, ensureServeState, recordServePort, rotateServeToken, heldHere, isWriter, lockHolder, lockHolderPid, storeWork, holderWho, removeServePid, pairServe, pairKeyServe, dropVerifierUnder, revokeServe } from './serve-files.mjs'
 import { DEFAULT_SERVE_PORT } from './serve-port.mjs'
 import { keepLauncher, installInfo } from './serve-install.mjs'
 import { protocolVersionOf, connectionLine, hostEnv, hostCommand, readyPort, probeHost, probeKeyProof, serveFrom, keyLine, takesKeyHellos } from './serve-host.mjs'
@@ -134,9 +134,11 @@ export async function runServe({ env, home, entry, version, cliPath, port: asked
       say(`could not write ${SERVE_PID_FILE}: ${e.message}`)
     }
   }
+  const reason = []
   createInterface({ input: child.stdout }).on('line', (line) => {
     const p = readyPort(line)
-    if (p === null || ready) return
+    if (p === null) return void reason.push(line)
+    if (ready) return
     ready = true
     clearStarting(dataDir)
     if (p !== port) say(`127.0.0.1:${port} is in use by another program; started on ${p} instead (kept for the next start)`)
@@ -177,8 +179,11 @@ export async function runServe({ env, home, entry, version, cliPath, port: asked
           say(`the host did not start. ${dataDir} belongs to another Centralu host (pid ${holder.pid}), ${holderWho(holder.by)}. Quit it, or point CC_DATA_DIR at another folder.`)
         }
       }
-      if (logFd !== null) say(`the host exited (${signal ?? code})`)
-      resolve(code ?? (signal ? 1 : 0))
+      child.once('close', () => {
+        const why = reason.length > 0 ? `: ${reason.join('\n')}` : ready ? '' : ` without saying why; its output is in ${join(dataDir, SERVE_LOG_FILE)}`
+        if (logFd !== null) say(`the host exited (${signal ?? code})${why}`)
+        resolve(code ?? (signal ? 1 : 0))
+      })
     })
   })
 }

@@ -89,6 +89,7 @@ export class Qualifier {
     return {
       ...rest,
       ...ours,
+      git: p.trusted === true ? p.git : null,
       id: this.maybeId(p.id),
       worktreeManager: isObj(manager) ? { ...manager, sessionId: this.maybeId(manager.sessionId) } : manager,
       machine: this.machine,

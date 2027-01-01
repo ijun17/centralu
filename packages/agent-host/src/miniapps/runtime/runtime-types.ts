@@ -67,6 +67,7 @@ export type RuntimeDeps = {
   watchFlushMs?: number
   timing?: Partial<RuntimeTiming>
   env?: NodeJS.ProcessEnv
+  openViews?: () => readonly { app: MiniappRef }[]
   emitChanged?: (ref: MiniappRef, cause?: MiniappCaller | null) => void
   runs?: RunLedger
   emitRunsChanged?: (ref: MiniappRef) => void

@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers'
+
 export const timeOfDay = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
 
 export const dayText = (at: number): string => new Date(at).toISOString().slice(0, 10)
@@ -40,17 +42,13 @@ export function unrefTimer(fn: () => void, ms: number): ReturnType<typeof setTim
   return t
 }
 
-export function withTimeout<T>(p: Promise<T>, ms: number, label: string | ((ms: number) => string | Error) = 'A call'): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([
-    p,
-    new Promise<T>((_, reject) => {
-      timer = unrefTimer(() => {
-        const said = typeof label === 'string' ? `${label} did not finish within ${durationText(ms)}` : label(ms)
-        reject(typeof said === 'string' ? new Error(said) : said)
-      }, ms)
-    }),
-  ]).finally(() => clearTimeout(timer))
+const LATE = Symbol('late')
+
+export async function withTimeout<T>(p: Promise<T>, ms: number, label: string | ((ms: number) => string | Error) = 'A call'): Promise<T> {
+  const first = await raceTimeout(p, ms, LATE)
+  if (first !== LATE) return first
+  const said = typeof label === 'string' ? `${label} did not finish within ${durationText(ms)}` : label(ms)
+  throw typeof said === 'string' ? new Error(said) : said
 }
 
 export function raceTimeout<T, F>(p: Promise<T>, ms: number, fallback: F): Promise<T | F> {
@@ -58,7 +56,7 @@ export function raceTimeout<T, F>(p: Promise<T>, ms: number, fallback: F): Promi
   return Promise.race([
     p,
     new Promise<F>((resolve) => {
-      timer = unrefTimer(() => resolve(fallback), ms)
+      timer = unrefTimer(() => setImmediate(() => resolve(fallback)), ms)
     }),
   ]).finally(() => clearTimeout(timer))
 }

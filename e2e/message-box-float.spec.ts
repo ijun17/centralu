@@ -92,6 +92,7 @@ test('in the narrowest grid panel every control stays whole in the one row, and 
     [a] as const,
   )
   const panel = page.getByTestId(`grid-panel-${a}`)
+  await expect.poll(() => panel.evaluate((el) => innerWidth - el.getBoundingClientRect().width)).toBeLessThan(20)
   await expect(panel.getByTestId('context-gauge')).toContainText('23%')
   const { outer, row } = await panel.evaluate((el) => {
     const at = (id: string) => {

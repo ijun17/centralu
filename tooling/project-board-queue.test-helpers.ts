@@ -114,7 +114,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
 } else if (path === R + '/git/refs' && args.includes('POST')) {
   if (st.branchError) fail(st.branchError)
   const body = JSON.parse(stdin)
-  if ((st.refs ?? []).includes(body.ref)) fail('Reference already exists (HTTP 422)')
+  if ((st.heads ?? {})[body.ref.replace('refs/heads/', '')]) fail('Reference already exists (HTTP 422)')
   write(['branch', body.ref.replace('refs/heads/', ''), body.sha])
   st.heads = { ...st.heads, [body.ref.replace('refs/heads/', '')]: st.main && st.main.sha === body.sha ? st.main : { sha: body.sha, tree: 'tree-' + body.sha } }
   save()

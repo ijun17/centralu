@@ -1,3 +1,5 @@
+import { errorMessage } from '@cc/protocol'
+import { errnoCode } from '../os/errors.js'
 import { realOs } from '../os/real.js'
 
 export const START_ORDER = [
@@ -35,6 +37,10 @@ export class StartSequence {
     this.began.push(this.now())
   }
 
+  get current(): StartStep | undefined {
+    return this.order[this.began.length - 1]
+  }
+
   done(): string {
     if (this.began.length !== this.order.length) {
       throw new Error(`host start ended before "${this.order[this.began.length]}" (lifecycle/start.ts)`)
@@ -53,6 +59,10 @@ export class StartSequence {
 export const hostStdout = {
   line: (text: string): void => void process.stdout.write(`${text}\n`),
   final: (text: string): void => void realOs().files.writeSync(1, `${text}\n`),
+}
+
+export function whyStartFailed(e: unknown, sqliteFile: () => string): string {
+  return errnoCode(e)?.startsWith('SQLITE_') ? `Could not use ${sqliteFile()}: ${errorMessage(e)}` : errorMessage(e)
 }
 
 export type RefusalIo = {

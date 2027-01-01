@@ -73,6 +73,12 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   windows and hubs up to 0.1.0-beta.136, which offer to move a project's folder on that computer to its trash only with
   them. This build reads neither. Both go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
   `links/linked-project-trash.test.ts`.
+- **`git: false` and `origin: null` in the answer to `projects.inspect` and on a `project_add` card** are sent for windows
+  and hubs up to 0.1.0-beta.138, which require both and say on the card whether the folder is a git repository. This
+  build reads neither. Both go once `MIN_SUPPORTED_VERSION` is a later build. Guard: `sessions/add-project.test.ts`,
+  `links/links-settings.test.ts`.
+- **`git` of a project that is not trusted** is null in this build's lists. A linked computer up to 0.1.0-beta.138 still
+  sends it, and the hub drops it (`links/qualifier.ts`). Guard: `links/router.test.ts`.
 - **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
   0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
   a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
@@ -138,8 +144,9 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    every build that writes the old form alone may read the new form first. UNGUARDED.
    The mini app names of step 86 are the exception: the triggers of step 87 copy a write under either name to the other,
    whichever build made it, so the code reads and writes the mini app names only. Guard: `store-step-86.test.ts`,
-   `store-step-87.test.ts`. The key of a user-folder mini app's panel keeps `app:`, because a build at step 86 looks it up
-   by that key when it makes the folder a project. Guard: `store-step-87.test.ts`.
+   `store-step-87.test.ts`. Step 94 ended that for the tables of runs and emptied the old ones, which no build that may
+   open the store reads. Guard: `store-step-94.test.ts`. The key of a user-folder mini app's panel keeps `app:`, because a
+   build at step 86 looks it up by that key when it makes the folder a project. Guard: `store-step-87.test.ts`.
    To a build at step 86 off is an empty "Used in" list: turning a mini app on there makes its own project the whole
    list. UNGUARDED.
    The folders `app-data`, `app-logs` and `app-versions` keep their old names until the contract step renames them.

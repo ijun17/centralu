@@ -1,13 +1,13 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { wireJoin } from '@cc/protocol'
-import { gitIn, type GitAt, type GitIn } from './git-exec.js'
+import type { GitIn } from './git-exec.js'
 
 const MAX_FILES = 20_000
 const TTL_MS = 15_000
 const WALK_DEPTH = 6
 
-type Index = { files: string[]; at: number }
+type Index = { files: string[]; at: number; byGit: boolean }
 const cache = new Map<string, Index>()
 
 export function invalidateFileIndex(root?: string): void {
@@ -58,14 +58,13 @@ async function walk(root: string): Promise<string[]> {
   return out
 }
 
-async function indexOf(g: GitIn): Promise<string[]> {
-  const root = g.cwd
+async function indexOf(root: string, git: GitIn | null): Promise<string[]> {
   const now = Date.now()
   const hit = cache.get(root)
-  if (hit && now - hit.at < TTL_MS) return hit.files
+  if (hit && hit.byGit === !!git && now - hit.at < TTL_MS) return hit.files
   for (const [r, index] of cache) if (now - index.at >= TTL_MS) cache.delete(r)
-  const files = (await gitFiles(g)) ?? (await walk(root))
-  cache.set(root, { files, at: Date.now() })
+  const files = (git && (await gitFiles(git))) ?? (await walk(root))
+  cache.set(root, { files, at: Date.now(), byGit: !!git })
   return files
 }
 
@@ -117,8 +116,8 @@ function subsequenceScore(haystack: string, needle: string): number | null {
 
 const TAIL_HITS = 8
 
-export async function filesEndingWith(at: GitAt, refs: readonly string[]): Promise<string[][]> {
-  const files = (await indexOf(gitIn(at))).map((path) => ({ path, compared: `/${comparable(path)}` }))
+export async function filesEndingWith(root: string, git: GitIn | null, refs: readonly string[]): Promise<string[][]> {
+  const files = (await indexOf(root, git)).map((path) => ({ path, compared: `/${comparable(path)}` }))
   return refs.map((ref) => {
     const tail = `/${comparable(ref)}`
     const hits: string[] = []
@@ -131,8 +130,8 @@ export async function filesEndingWith(at: GitAt, refs: readonly string[]): Promi
   })
 }
 
-export async function searchFiles(at: GitAt, query: string, limit = 20): Promise<FileHit[]> {
-  const files = await indexOf(gitIn(at))
+export async function searchFiles(root: string, git: GitIn | null, query: string, limit = 20): Promise<FileHit[]> {
+  const files = await indexOf(root, git)
   const q = comparable(query.trim())
 
   const scored: { path: string; s: number }[] = []

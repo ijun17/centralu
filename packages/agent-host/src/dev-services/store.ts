@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { shippedPath } from '../os.js'
 import type { Os } from '../os/port.js'
 import { realOs } from '../os/real.js'
+import { SQLITE_CACHE } from '../os/worker-reads.js'
 import { AppRunRecords } from './store/app-runs.js'
 import { KeptRuns } from './store/kept-runs.js'
 import { ChildOwnershipRecords } from './store/child-ownership.js'
@@ -87,6 +88,7 @@ export class Store extends MigrationRunner {
       this.db.pragma('foreign_keys = ON')
       this.db.pragma('synchronous = FULL')
       this.db.pragma('busy_timeout = 5000')
+      this.db.pragma(SQLITE_CACHE)
       this.db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT}`)
       const build = () => {
         this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))

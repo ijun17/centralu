@@ -88,7 +88,7 @@ export class AgentStartFlow {
   private projectSeat(caller: SessionInfo, project: { id: string; path: string }, opts: StartAgentOpts, by: Pick<NewSession, 'askedBy' | 'startTexts'>): AgentSeat {
     const home = project.id === caller.projectId
     return {
-      ...(opts.worktree || opts.branch ? { branch: (basis) => this.choices.agentWorktreeBranch(project, opts, basis) } : {}),
+      ...(opts.worktree || opts.branch ? { branch: (basis) => this.choices.agentWorktreeBranch(caller.id, project, opts, basis) } : {}),
       ready: async (branch) => ({
         session: {
           ...by,
@@ -127,8 +127,6 @@ export class AgentStartFlow {
     if (!canStart(found)) return { error: startTexts.startCannotTake(adapter.descriptor.label, found.detail) }
     const given = givenAgentName(asked.name)
     const basis = given ?? distinguishingText(asked.task, caller.siblings)
-    const branched = await seat.branch?.(basis)
-    if (branched && 'error' in branched) return branched
 
     let child: SessionInfo
     let setupProblems: string[] = []
@@ -136,6 +134,8 @@ export class AgentStartFlow {
     let seatNote: string | undefined
     let name: string | undefined
     try {
+      const branched = await seat.branch?.(basis)
+      if (branched && 'error' in branched) return branched
       const { session, note: said } = await seat.ready(branched?.branch)
       seatNote = said
       name = given ?? (session.worktree ? undefined : agentName(basis))

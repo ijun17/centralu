@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { chooseDataDir } from '../src/data-dir.js'
-import { runGit } from '../src/dev-services/git-exec.js'
+import { boundGit } from '../src/dev-services/git-exec.js'
 import { LinkedMachineRecords } from '../src/dev-services/store/linked-machines.js'
 import { SettingsRecords } from '../src/dev-services/store/settings.js'
 import { devUpdateRemote } from './dev-build.js'
@@ -47,7 +47,7 @@ export function findMachine(dataDir: string, name: string): MachineRecord {
 export async function resolveCommit(ref: string, cwd: string): Promise<string> {
   if (!ref || ref.startsWith('-')) throw new Error(`Not a commit: ${ref || '(none)'}`)
   try {
-    return (await runGit(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim()
+    return (await boundGit(cwd).run(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim()
   } catch {
     throw new Error(`${ref} is no commit this working copy knows; fetch it first`)
   }

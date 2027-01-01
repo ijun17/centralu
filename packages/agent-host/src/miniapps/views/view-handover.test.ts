@@ -17,10 +17,9 @@ function settings(): HandoverSettings & { values: Map<string, string> } {
   }
 }
 
-function host(retain: ViewSource['retain'] = () => () => {}): ViewHost {
+function host(): ViewHost {
   const source: ViewSource = {
     readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
-    retain,
   }
   return new ViewHost({
     allowedOrigins: ['http://127.0.0.1:5174'],
@@ -82,18 +81,15 @@ describe('the view hand-over record', () => {
     await next.dispose()
   })
 
-  it('a failed keyed open remembers the failure but releases the app immediately', async () => {
-    const release = vi.fn()
-    const first = host(() => release)
+  it('a failed keyed open remembers the failure', async () => {
+    const first = host()
     const id = first.open(NOTES, 'ui://notes/board', 1).instanceId
     const key = 'aabbccdd-1234-4567-8123-aabbccddeeff'
     const home = vi.fn(async () => { throw new Error('Failed after writing') })
     await expect(first.rememberHome(id, key, home)).rejects.toThrow('Failed after writing')
-    expect(release).toHaveBeenCalledTimes(1)
     await expect(first.homeOpen(NOTES, key, 2)).rejects.toThrow('Failed after writing')
     expect(home).toHaveBeenCalledTimes(1)
     await first.dispose()
-    expect(release).toHaveBeenCalledTimes(1)
   })
 
   it('an element that is not a view is skipped, and the rest of the record still reopens', () => {

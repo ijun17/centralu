@@ -533,6 +533,35 @@ describe.each([
       expect((await sessionNamed(s.id))!.name).toBe('two lines')
     })
 
+    it('answers no git state of a project before trust, and answers it after', async () => {
+      const p = await h.platform.projects.add({ path: repo })
+      const seen = async () => [(await h.platform.projects.list()).find((x) => x.id === p.id)?.git, (await h.platform.projects.gitStatus({ projectId: p.id })).git]
+      expect([p.git, ...(await seen())]).toEqual([null, null, null])
+      await h.platform.projects.setTrusted({ projectId: p.id, trusted: true })
+      expect(await seen()).toEqual([expect.objectContaining({ isRepo: true }), expect.objectContaining({ isRepo: true })])
+    })
+
+    it('refuses every git call before trust, in the same words', async () => {
+      const { git } = h.platform
+      const { id: projectId } = await h.platform.projects.add({ path: repo })
+      const calls: [string, Promise<unknown>][] = [
+        ['reading its git state', git.status({ projectId })],
+        ['reading its git state', git.diff({ projectId, path: 'a.txt' })],
+        ['reading its git state', git.log({ projectId })],
+        ['reading its git state', git.commitDetail({ projectId, sha: 'abc1234' })],
+        ['reading its git state', git.branches({ projectId })],
+        ['reading its git state', git.ignoredEntries({ projectId })],
+        ['switching its branch', git.checkout({ projectId, branch: 'main', dryRun: true })],
+        ['staging', git.stage({ projectId, paths: ['a.txt'] })],
+        ['committing', git.commit({ projectId, message: 'x' })],
+        ['pushing', git.push({ projectId })],
+      ]
+      const said = await Promise.allSettled(calls.map(([, call]) => call))
+      expect(said.map((r) => (r.status === 'rejected' ? { code: r.reason.code, message: r.reason.message } : r))).toEqual(
+        calls.map(([boundary]) => ({ code: 'refused', message: expect.stringMatching(new RegExp(`^Project "[^"]+" is not trusted, so ${boundary} is refused — trust it from the project menu\\.$`)) })),
+      )
+    })
+
     it('a new empty project starts trusted, with no repository, and every window hears of it', async () => {
       events.length = 0
       const made = await h.platform.projects.create({ name: 'fresh', parent })
@@ -616,7 +645,7 @@ describe.each([
     })
 
     it('a commit with nothing staged fails and says why', async () => {
-      const r = await h.platform.projects.add({ path: repo })
+      const r = await trustedProject(h.platform.projects, repo)
       expect(r.name).toBe(basename(repo))
       const res = await h.platform.git.commit({ projectId: r.id, message: 'nothing here' })
       expect(res.ok).toBe(false)

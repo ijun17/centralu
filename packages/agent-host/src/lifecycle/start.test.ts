@@ -44,7 +44,11 @@ describe('the start order', () => {
 describe('the start sequence', () => {
   it('lets the steps through in order', () => {
     const s = new StartSequence()
-    for (const step of START_ORDER) s.at(step)
+    expect(s.current).toBeUndefined()
+    for (const step of START_ORDER) {
+      s.at(step)
+      expect(s.current).toBe(step)
+    }
     expect(() => s.done()).not.toThrow()
   })
 

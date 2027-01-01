@@ -285,8 +285,8 @@ file and polls; `queue-tools.mjs` has the tools.
   from 1 minute doubling to 15, shown in `merge_queue`.
 - **Where it lives**: `merge-queue.json` in the app's data folder, read and written whole and
   synchronously for each change, so it survives the server restarting. A file that does not read
-  stops the driver, said once in the app's log, then tried again with a growing wait. Centralu stops an app with no
-  open screen and no call after 5 minutes unless it says it is busy (packages/agent-host/app-template/AGENTS.md "Background work"): the manifest declares
+  stops the driver, said once in the app's log, then tried again with a growing wait. Centralu stops an app that
+  got no call for 5 minutes, also while its screen is open, unless it says it is busy (packages/agent-host/app-template/AGENTS.md "Background work"): the manifest declares
   `uses.background`, and this server holds busy exactly while the queue has an item waiting or in CI, or a batch
   with its end to do (not one needing attention: it waits on a session, and one forgotten would keep the app polling
   for good) (`queueBusy`, after every tick and every change a tool makes; the row's Stop icon says "Running: merge queue, N
@@ -614,7 +614,8 @@ and the tick drives the running batch before any item, under the same lease. A b
 - **Building**: each member is read again (still open, not a draft, not DIRTY, the same head, a squash subject within 72
   characters: a title edited after the poll that made it a candidate sends it back to its own poll, #1593). A
   branch `queue/batch-<n>` is made at the default branch (never moved: one that exists ends the
-  batch), and each head is merged into it in order on GitHub (`POST /merges`); one that conflicts
+  batch, and the next takes the next name; a branch GitHub refuses for any other reason counts as an error of the batch:
+  after three, its members are tried alone, then their sessions are told in GitHub's words), and each head is merged into it in order on GitHub (`POST /merges`); one that conflicts
   goes back to the queue and is tried alone once on that head; so does one GitHub will not merge
   into it for another reason (a 404 or 422, a head gone, already in main). **A lost answer is not a
   refusal** (#1961, as #1958 for a squash): a `POST /merges` that fails on the connection ("EOF") or with a 5xx

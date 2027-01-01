@@ -325,6 +325,7 @@ function ProbeProblem({ probe }: { probe: MachineProbe }) {
     <div className="text-xs leading-body" data-testid="machines-add-probe-problem">
       <p className="text-ink">{problem.title}</p>
       {problem.fix && <p className="mt-0.5 text-ink-muted">{withCode(problem.fix)}</p>}
+      {problem.more && <p className="mt-0.5 text-ink-muted">{problem.more}</p>}
     </div>
   )
 }

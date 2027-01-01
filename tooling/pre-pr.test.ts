@@ -876,9 +876,11 @@ describe('a tool that runs out of time is stopped with everything it started (#1
     const { spawn } = await import('node:child_process')
     const lead = spawn(process.execPath, [fileURLToPath(new URL('../scripts/run-limited.mjs', import.meta.url)), '600000', process.execPath, join(dir, 'main.js')], { detached: true, stdio: 'ignore' })
     try {
-      for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 100))
-      const pid = Number(readFileSync(pidFile, 'utf8'))
+      const written = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : 0)
+      for (let i = 0; i < 100 && !written(); i++) await new Promise((r) => setTimeout(r, 100))
+      const pid = written()
       process.kill(-lead.pid!, 'SIGKILL')
+      expect(pid).toBeGreaterThan(0)
       const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
       for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100))
       expect(alive()).toBe(false)

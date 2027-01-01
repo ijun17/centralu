@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fixtureGit, tempRoot } from '../temp-dir.test-helpers.js'
 
@@ -7,12 +7,11 @@ export type PlantedRepo = {
   root: string
   signed: string
   ran: () => string[]
-  leaveToRemote: (...objects: string[]) => void
 }
 
 const HOOKS = ['post-index-change', 'post-checkout', 'reference-transaction'] as const
 
-export function plantedRepo(opts: { processFilter?: boolean } = {}): PlantedRepo {
+export function plantedRepo(): PlantedRepo {
   const root = tempRoot('cc-planted-')
   const src = join(root, 'src')
   const dir = join(root, 'copy')
@@ -93,7 +92,6 @@ export function plantedRepo(opts: { processFilter?: boolean } = {}): PlantedRepo
     writeFileSync(path, `#!/bin/sh\nprintf ran > "${posix(join(markers, `hook-${hook}`))}"\n`)
     chmodSync(path, 0o755)
   }
-  if (opts.processFilter) git('config', 'filter.batch.process', script('process', 'exit 1'))
 
   cpSync(src, dir, { recursive: true })
   const later = new Date(Date.now() + 60_000)
@@ -102,12 +100,5 @@ export function plantedRepo(opts: { processFilter?: boolean } = {}): PlantedRepo
   writeFileSync(join(dir, 'new.txt'), 'untracked\n')
   writeFileSync(join(dir, 'ignored.log'), 'ignored\n')
   if (readdirSync(markers).length > 0) throw new Error(`the fixture ran its own programs: ${readdirSync(markers).join(', ')}`)
-
-  const leaveToRemote = (...objects: string[]) => {
-    for (const object of objects) {
-      const id = fixtureGit(dir, ['rev-parse', object]).trim()
-      rmSync(join(dir, '.git', 'objects', id.slice(0, 2), id.slice(2)))
-    }
-  }
-  return { dir, root, signed, ran: () => readdirSync(markers).sort(), leaveToRemote }
+  return { dir, root, signed, ran: () => readdirSync(markers).sort() }
 }

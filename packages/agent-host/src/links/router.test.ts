@@ -231,6 +231,17 @@ describe('the hub router', () => {
     expect(m1.lastKnown('projects')).toEqual([{ id: 'p1', path: '/srv/p1', name: 'p1', git }])
   })
 
+  it('shows no git of a linked project that is not trusted, which an older computer still sends', async () => {
+    const { router, localAnswers, m1 } = rig()
+    localAnswers['projects.list'] = []
+    const git = { isRepo: true, branch: 'main', changedFiles: 2 }
+    const rows = [{ id: 'p1', trusted: true, git }, { id: 'p2', trusted: false, git }]
+    m1.answers['projects.list'] = rows
+    m1.answers['projects.gitStatus'] = rows[1]
+    expect(await router.handle('projects.list', {})).toMatchObject([{ id: 'm1.p1', git }, { id: 'm1.p2', git: null }])
+    expect(await router.handle('projects.gitStatus', { projectId: 'm1.p2' })).toMatchObject({ id: 'm1.p2', git: null })
+  })
+
   it('keeps hub calls on the hub whatever their parameters name', async () => {
     const { router, local, m1 } = rig()
     await router.handle('grid.set', { panels: [{ kind: 'session', sessionId: 'm1.s1' }] })
@@ -1170,7 +1181,7 @@ describe('the hub router', () => {
       m1.down = { waitsForPerson: true }
       return router.handle('agents.interrupt', { sessionId: 'm1.s' }, ctx).catch((e: Error) => e.message)
     }
-    const toAgent = 'Machine m1 is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect), then try again'
+    const toAgent = 'Machine m1 is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines), then try again'
 
     it('tells an agent to ask the person, in the words linked-sessions gives it', async () => {
       expect(await refusal()).toBe(toAgent)

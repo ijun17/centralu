@@ -3,7 +3,7 @@ import { gitWorkHiddenFromStatus } from '../../dev-services/git-hidden-work.js'
 import { gitCommitsOnlyHere, gitLinkOf, gitOwnerOf, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, worktreeToRemove } from '../../dev-services/git-worktree.js'
 import { lossesText, type Losses } from '../../kernel/tool-answers.js'
 import { canonicalPath } from '../../dev-services/path-guard.js'
-import { runGit } from '../../dev-services/git-exec.js'
+import type { GitIn } from '../../dev-services/git.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { realOs } from '../../os/real.js'
 import type { FolderUser } from '../session-access.js'
@@ -45,7 +45,7 @@ export class SessionFolders {
     const s = meta.get(sessionId) ?? store.trash.trashedSession(sessionId)?.session
     const made = this.madeFor(s?.folder)
     if (!s || !made || !realOs().files.existsSync(made.path)) return null
-    const branch = s.worktree?.branch ?? (await runGit(made.checkout, ['branch', '--show-current']).catch(() => '')).trim()
+    const branch = s.worktree?.branch ?? (await this.gitIn(made.checkout).run(['branch', '--show-current']).catch(() => '')).trim()
     const stays = await this.stays(made, sessionId)
     return { path: made.checkout, branch, ...(await this.losses(made)), ...(stays ? { stays } : {}) }
   }
@@ -113,24 +113,29 @@ export class SessionFolders {
     const inUse = this.inUse(made, except)
     if (inUse) return `it ${inUse}`
     if (!made.place) {
-      const kept = async (repository: string | null) => void (repository && (await worktreeToRemove(repository, made.path, { worktreeRoot: this.d.host.worktreeRoot })))
+      const kept = async (repository: GitIn | null) => void (repository && (await worktreeToRemove(repository, made.path, { worktreeRoot: this.d.host.worktreeRoot })))
       return this.repositoryOf(made).then(kept).then(() => null, (e: unknown) => errorMessage(e).trim())
     }
-    const tree = (await gitWorktreeList(made.checkout)).find((w) => !w.main && realOs().files.existsSync(w.path))
+    const tree = (await gitWorktreeList(this.gitIn(made.checkout))).find((w) => !w.main && realOs().files.existsSync(w.path))
     const open = tree ? null : this.users().find((u) => u.projectId === made.id && u.id !== except)
     return tree ? `a worktree of it is at ${tree.path}` : open ? `“${open.name}” is a session of it` : null
   }
 
-  private async repositoryOf(made: Made): Promise<string | null> {
+  private gitIn(folder: string): GitIn {
+    return this.d.modules().projects.files.madeHere(folder)
+  }
+
+  private async repositoryOf(made: Made): Promise<GitIn | null> {
     const link = gitLinkOf(made.path)
     if (link === 'broken' || (link === 'none' && !this.d.host.store.projects.listProjects().some((p) => p.id === made.projectId && realOs().files.existsSync(p.path)))) return null
-    return (await gitOwnerOf(made.path)) ?? this.d.modules().projects.registry.cwdOf(made.projectId)
+    const git = this.gitIn(made.path)
+    return git.at((await gitOwnerOf(git)) ?? this.d.modules().projects.registry.cwdOf(made.projectId))
   }
 
   private async losses(made: Made): Promise<Losses> {
-    const { git } = this.d.modules().projects.files.workspace(made.projectId, made.checkout)
+    const git = this.gitIn(made.checkout)
     const beside = made.place && realOs().files.readdirSync(made.path).length > 1
-    const read = beside || gitLinkOf(made.checkout) === 'none' ? null : await Promise.all([gitWorktreeDirty(git), gitWorkHiddenFromStatus(git), gitCommitsOnlyHere(made.checkout, made.place)]).catch(() => null)
+    const read = beside || gitLinkOf(made.checkout) === 'none' ? null : await Promise.all([gitWorktreeDirty(git), gitWorkHiddenFromStatus(git), gitCommitsOnlyHere(git, made.place)]).catch(() => null)
     const [files, hidden, count] = read ?? []
     if (!files || hidden || count == null) return { dirty: true, changedFiles: 0, unknown: true }
     return { ...files, ...(count ? { commits: { count, on: made.place ? 'no_remote' : 'no_branch' } } : {}) }

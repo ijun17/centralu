@@ -36,9 +36,9 @@ export class AgentChoices {
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
-  async agentWorktreeBranch(project: { id: string; path: string }, opts: StartAgentOpts, basis = opts.task): Promise<{ branch: string } | { error: string }> {
-    const summary = await gitSummary(this.modules().projects.files.workspace(project.id, project.path).git)
-    if (!summary.isRepo) return { error: this.host.startTexts.notGitRepo }
+  async agentWorktreeBranch(askedBy: string, project: { id: string; path: string }, opts: StartAgentOpts, basis: string): Promise<{ branch: string } | { error: string }> {
+    const git = this.modules().projects.files.gitFor(project.id, 'checking out a worktree', { folder: project.path, askedBy })
+    if (!(await gitSummary(git)).isRepo) return { error: this.host.startTexts.notGitRepo }
     const asked = opts.branch?.trim()
     if (asked) return (await gitValidBranchName(asked)) ? { branch: asked } : { error: this.host.startTexts.badBranch(asked) }
     return { branch: agentBranch(basis, randomUUID()) }

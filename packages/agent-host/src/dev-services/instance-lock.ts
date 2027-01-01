@@ -112,7 +112,7 @@ function takeOwnership(path: string): Database.Database | null {
     db.close()
     const code = errnoCode(err)
     if (code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED') return null
-    throw Object.assign(new Error(`Cannot check who owns this data folder (${path}): ${errorMessage(err)}`), { cause: err })
+    throw err
   }
   held.add(db)
   return db

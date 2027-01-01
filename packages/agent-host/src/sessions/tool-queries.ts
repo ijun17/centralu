@@ -13,7 +13,7 @@ import { withTimeout } from '../timing.js'
 import { isSignedOut } from '../kernel/rpc-error.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
-import { liveTools, type SessionCore } from './session-core.js'
+import { type SessionCore } from './session-core.js'
 import { LimitReads, type LimitsRead } from './limit-reads.js'
 import type { SessionsModules } from './other-modules.js'
 import { sameByList, type SameModel } from './start-agent.js'
@@ -52,7 +52,7 @@ export class ToolQueries {
 
   private readonly commandCache = new Map<string, CommandInfo[]>()
 
-  private readonly limits = new LimitReads((tool, own) => void this.modules().usage.recorder.snapshot(tool, own))
+  readonly limits = new LimitReads((tool, own) => void this.modules().usage.recorder.snapshot(tool, own))
 
   async listCommands(sessionId: string): Promise<{ ready: boolean; commands: CommandInfo[] }> {
     const m = this.host.meta.get(sessionId)
@@ -88,7 +88,7 @@ export class ToolQueries {
     const label = adapter?.descriptor.label ?? tool
     if (!adapter) return { supported: false, reason: `${tool} does not support usage queries`, usage: null, cache }
     const none = { supported: false, reason: noLimitsReason(label), notReported: true, usage: null, cache }
-    const quiet = opts.poll === true && !liveTools(this.host).includes(tool)
+    const quiet = opts.poll === true && !this.limits.owed.has(tool)
     const withLocal = async <A extends object>(answer: A) => {
       const local = await this.localAnswer(tool, adapter, opts.settle, quiet)
       return local ? { ...answer, ...local } : answer
@@ -124,7 +124,7 @@ export class ToolQueries {
   ): Promise<{ usage: UsageSnapshot; provisional?: true } | null> {
     if (!adapter.localUsage) return null
     try {
-      const local = await adapter.localUsage({ settle, quiet, seed: this.localTotalsSeed(tool) })
+      const local = await adapter.localUsage({ settle, quiet, seed: this.localTotalsSeed(tool), onRun: () => this.limits.owed.delete(tool) })
       this.keepLocalTotals(tool, local)
       const usage: UsageSnapshot = { plan: null, windows: [], daily: [], ...(local.totals ? { totals: local.totals } : {}) }
       return { usage, ...(local.provisional ? { provisional: true as const } : {}) }

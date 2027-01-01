@@ -1,6 +1,7 @@
 import { isObj } from '../../kernel/json-value.js'
 import { execFailure } from '../../dev-services/exec-error.js'
 import { programPath } from '../../tool-launch.js'
+import type { GitIn } from '../../dev-services/git.js'
 import { realOs } from '../../os/real.js'
 
 const OK = { timeout: 10_000, maxBuffer: 32 * 1024 * 1024 }
@@ -25,12 +26,12 @@ export type BranchPr = {
 }
 
 export async function gitBranchPr(
-  projectCwd: string,
+  repo: GitIn,
   branch: string,
   signal?: AbortSignal,
   timeoutMs = OK.timeout,
 ): Promise<BranchPr | 'unavailable' | null> {
-  const j = await ghPrView(projectCwd, branch, ['number', 'state', 'url', 'headRefOid'], signal, timeoutMs)
+  const j = await ghPrView(repo.cwd, branch, ['number', 'state', 'url', 'headRefOid'], signal, timeoutMs)
   if (j === 'unavailable') return 'unavailable'
   if (!j || typeof j.number !== 'number' || typeof j.state !== 'string' || typeof j.url !== 'string') return null
   return {

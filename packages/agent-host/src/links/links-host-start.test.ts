@@ -64,6 +64,7 @@ describe('a hub linked to another host (#82)', () => {
       const starts: number[] = []
       const gaveUp: number[] = []
       const statuses: string[] = []
+      const saidToWait: string[] = []
       const tunnel = Object.assign(
         directTunnel(() => {
           if (o.asleep?.()) throw new Error('ssh could not reach box: ssh: connect to host box port 22: Operation timed out')
@@ -87,6 +88,7 @@ describe('a hub linked to another host (#82)', () => {
         broadcast: (e) => {
           if (e.type !== 'machine_status') return
           statuses.push(e.machine.status)
+          if (!e.machine.reach.reachable && e.machine.reach.waitsForPerson) saidToWait.push(e.machine.status)
           if (o.dieAfterHello && e.machine.status === 'connected' && host) {
             const h = host
             host = null
@@ -101,7 +103,7 @@ describe('a hub linked to another host (#82)', () => {
       }, RELEASE)
       cleanups.push(() => links.stop())
       links.start()
-      return { links, starts, gaveUp, statuses, asks: () => asks, row: () => links.list()[0]! }
+      return { links, starts, gaveUp, statuses, saidToWait, asks: () => asks, row: () => links.list()[0]! }
     }
 
     it('starts a host that keeps stopping right after its hello at most three times, then says stopped and starts none until Start', async () => {
@@ -176,6 +178,7 @@ describe('a hub linked to another host (#82)', () => {
       await eventually(() => l.row().status === 'connected')
       expect(l.starts).toHaveLength(1)
       expect(l.links.startHeldBack('m1')).toBeNull()
+      expect(l.saidToWait).toEqual([])
     })
 
     it('starts the backoff over only once a host has stayed up a while, not at its hello', async () => {

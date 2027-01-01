@@ -95,6 +95,7 @@ describe('what a session that comes up stores and says, in order', () => {
     await w.start({ resumeExternalId: 'ext-past', importHistory: true })
     expect(w.log).toEqual([
       ...newSession('ext-past'),
+      'write external_synced',
       'write user text, assistant text',
       'write session externalId=ext-past',
       'session_title',

@@ -35,9 +35,9 @@ export class MiniappSessions {
   constructor(
     private readonly host: MiniappSessionsHost,
     private readonly mail: () => MiniappsMail,
-    workspace: ProjectFiles['workspace'],
+    gitFor: ProjectFiles['gitFor'],
   ) {
-    this.reader = miniappReader({ host, asksPerson: () => mail().view.asksPerson(), workspace })
+    this.reader = miniappReader({ host, asksPerson: () => mail().view.asksPerson(), gitFor })
   }
 
   editableApp(cwd: string, word?: string): EditableMiniapp {

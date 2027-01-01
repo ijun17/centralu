@@ -1,58 +1,57 @@
 import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { execFailure } from './exec-error.js'
-import { gitIn, isGitCancelled, runGit, type GitAt } from './git-exec.js'
+import { isGitCancelled, type GitIn } from './git-exec.js'
 import { assertCanonicalGitPath, gitBranches, gitRevParse, gitStatusFiles, isRepo, literalPathspec } from './git.js'
 
-function gitWrite(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
-  return runGit(cwd, args, { allowRepoPrograms: true, timeout: GIT_WRITE_TIMEOUT_MS, signal })
+function gitWrite(at: GitIn, args: string[], signal?: AbortSignal): Promise<string> {
+  return at.run(args, { timeout: GIT_WRITE_TIMEOUT_MS, signal })
 }
 
 export type GitWriteResult = { ok: boolean; message?: string; cancelled?: true }
 
 export async function gitCheckout(
-  at: GitAt,
+  at: GitIn,
   branch: string,
   opts: { dryRun?: boolean; signal?: AbortSignal } = {},
 ): Promise<GitWriteResult & { conflicts: string[] }> {
-  const cwd = gitIn(at).cwd
-  if (!(await isRepo(cwd))) return { ok: false, conflicts: [], message: 'Not a git repository' }
+  if (!(await isRepo(at))) return { ok: false, conflicts: [], message: 'Not a git repository' }
   if (opts.dryRun) {
     const dirty = (await gitStatusFiles(at)).filter((f) => f.status !== '?').map((f) => f.path)
     return { ok: dirty.length === 0, conflicts: [...new Set(dirty)] }
   }
   try {
-    const local = await gitRevParse(cwd, `refs/heads/${branch}`)
-    const remote = !local && (await gitRevParse(cwd, `refs/remotes/${branch}`))
-    await gitWrite(cwd, ['switch', ...(remote ? ['--track'] : []), '--end-of-options', branch], opts.signal)
+    const local = await gitRevParse(at, `refs/heads/${branch}`)
+    const remote = !local && (await gitRevParse(at, `refs/remotes/${branch}`))
+    await gitWrite(at, ['switch', ...(remote ? ['--track'] : []), '--end-of-options', branch], opts.signal)
     return { ok: true, conflicts: [] }
   } catch (e) {
     return { ...failed(e), conflicts: [] }
   }
 }
 
-export async function gitStage(cwd: string, paths: string[], unstage = false, signal?: AbortSignal): Promise<void> {
+export async function gitStage(at: GitIn, paths: string[], unstage = false, signal?: AbortSignal): Promise<void> {
   if (paths.length === 0) return
-  const safePaths = await Promise.all(paths.map((path) => assertCanonicalGitPath(cwd, path)))
+  const safePaths = await Promise.all(paths.map((path) => assertCanonicalGitPath(at.cwd, path)))
   const pathspecs = safePaths.map(literalPathspec)
-  await gitWrite(cwd, unstage ? ['restore', '--staged', '--', ...pathspecs] : ['add', '--', ...pathspecs], signal)
+  await gitWrite(at, unstage ? ['restore', '--staged', '--', ...pathspecs] : ['add', '--', ...pathspecs], signal)
 }
 
-export async function gitCommit(cwd: string, message: string, signal?: AbortSignal): Promise<GitWriteResult> {
+export async function gitCommit(at: GitIn, message: string, signal?: AbortSignal): Promise<GitWriteResult> {
   try {
-    await gitWrite(cwd, ['commit', '-m', message], signal)
+    await gitWrite(at, ['commit', '-m', message], signal)
     return { ok: true }
   } catch (e) {
     return failed(e)
   }
 }
 
-export async function gitPush(cwd: string, signal?: AbortSignal): Promise<GitWriteResult> {
+export async function gitPush(at: GitIn, signal?: AbortSignal): Promise<GitWriteResult> {
   try {
-    const branches = await gitBranches(cwd)
+    const branches = await gitBranches(at)
     const current = branches.find((b) => b.current)
     if (!current) return { ok: false, message: 'Current branch is unknown (detached HEAD)' }
     const args = current.upstream ? ['push'] : ['push', '--set-upstream', 'origin', `refs/heads/${current.name}`]
-    await gitWrite(cwd, args, signal)
+    await gitWrite(at, args, signal)
     return { ok: true }
   } catch (e) {
     return failed(e)

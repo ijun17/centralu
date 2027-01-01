@@ -81,7 +81,7 @@ describe('list_miniapp_versions and restore_miniapp_version', () => {
   it('says a project app has no snapshots: its history is git, and restoring is done there', async () => {
     const dir = join(root, 'proj')
     plantMiniapp(join(dir, ...PROJECT_MINIAPPS), 'inner')
-    const p = (await rpc('projects.add', { path: dir })) as ProjectInfo
+    const p = await trustedProject(rpc, dir)
     rt.refresh()
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_miniapp_versions', { miniapp: 'inner', project: p.id })).text).toMatch(/is not in a git repository|No commit has touched|recent commits/)

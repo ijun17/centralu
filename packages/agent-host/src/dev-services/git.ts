@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import { assertExistingPath, isMissingPathError } from './path-guard.js'
 import { realOs } from '../os/real.js'
 import type { GitBranch, GitCommit, GitFileStatus } from '@cc/protocol'
-import { gitIn, type GitAt, type GitIn } from './git-exec.js'
+import type { GitIn } from './git-exec.js'
 import { duSizes, walkedSizes } from './entry-sizes.js'
 import { traitsFor } from '../os.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -16,15 +16,11 @@ export type GitSummary = {
   more?: true
   unknown?: true
 }
-export type { GitAt, GitBranch, GitCommit, GitFileStatus, GitIn }
+export type { GitBranch, GitCommit, GitFileStatus, GitIn }
 
-export function git(at: GitAt, args: string[]): Promise<string> {
-  return gitIn(at).run(args)
-}
-
-export async function isRepo(cwd: string): Promise<boolean> {
+export async function isRepo(at: GitIn): Promise<boolean> {
   try {
-    await git(cwd, ['rev-parse', '--git-dir'])
+    await at.run(['rev-parse', '--git-dir'])
     return true
   } catch (e) {
     if (notARepository(e)) return false
@@ -41,7 +37,7 @@ const SUMMARY_CAP = 10_000
 
 export type SummaryLimits = { cap?: number; timeoutMs?: number }
 
-export async function gitSummary(at: GitAt, limits: SummaryLimits = {}): Promise<GitSummary> {
+export async function gitSummary(at: GitIn, limits: SummaryLimits = {}): Promise<GitSummary> {
   const cap = limits.cap ?? SUMMARY_CAP
   let branch = '(detached)'
   const paths = new Set<string>()
@@ -61,7 +57,7 @@ export async function gitSummary(at: GitAt, limits: SummaryLimits = {}): Promise
     else if (!paths.has(entry.split(' ').slice(fields).join(' '))) more = true
   }
   try {
-    await gitIn(at).stream(
+    await at.stream(
       ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
       (entry) => {
         take(entry.toString('utf8'))
@@ -79,9 +75,9 @@ export async function gitSummary(at: GitAt, limits: SummaryLimits = {}): Promise
   }
 }
 
-export async function gitStatusFiles(at: GitAt): Promise<GitFileStatus[]> {
-  if (!(await isRepo(gitIn(at).cwd))) return []
-  const stdout = await git(at, ['status', '--porcelain=v2', '-z', '--untracked-files=all'])
+export async function gitStatusFiles(at: GitIn): Promise<GitFileStatus[]> {
+  if (!(await isRepo(at))) return []
+  const stdout = await at.run(['status', '--porcelain=v2', '-z', '--untracked-files=all'])
   const out: GitFileStatus[] = []
 
   const tokens = stdout.split('\0')
@@ -146,12 +142,12 @@ export function literalPathspec(path: string): string {
 export const GIT_DIFF_MAX_CHARS = 400_000
 
 export async function gitDiff(
-  at: GitAt,
+  at: GitIn,
   path: string,
   opts: { staged?: boolean; maxChars?: number } = {},
 ): Promise<{ diff: string; truncated: boolean; binary: boolean }> {
-  const cwd = gitIn(at).cwd
-  if (!(await isRepo(cwd))) return { diff: '', truncated: false, binary: false }
+  const { cwd } = at
+  if (!(await isRepo(at))) return { diff: '', truncated: false, binary: false }
   const safePath = await assertCanonicalGitPath(cwd, path)
   const args = ['diff', '--no-color', '--no-ext-diff']
   if (opts.staged) args.push('--cached')
@@ -159,13 +155,13 @@ export async function gitDiff(
 
   let stdout: string
   try {
-    stdout = await git(at, args)
+    stdout = await at.run(args)
   } catch {
     return { diff: '', truncated: false, binary: false }
   }
   if (!stdout.trim() && !opts.staged) {
     try {
-      stdout = await git(at, ['diff', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', safePath])
+      stdout = await at.run(['diff', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', safePath])
     } catch (e) {
       stdout = execFailure(e).stdout ?? ''
     }
@@ -177,9 +173,9 @@ export async function gitDiff(
   return { diff: binary ? '' : truncated ? stdout.slice(0, max) : stdout, truncated, binary }
 }
 
-export async function gitLogPath(at: GitAt, rel = '', limit = 20): Promise<{ repo: boolean; commits: GitCommit[] }> {
-  const { cwd } = gitIn(at)
-  if (!(await isRepo(cwd))) return { repo: false, commits: [] }
+export async function gitLogPath(at: GitIn, rel = '', limit = 20): Promise<{ repo: boolean; commits: GitCommit[] }> {
+  const { cwd } = at
+  if (!(await isRepo(at))) return { repo: false, commits: [] }
   const SEP = '\x1f'
   let path: string[]
   try {
@@ -189,9 +185,9 @@ export async function gitLogPath(at: GitAt, rel = '', limit = 20): Promise<{ rep
   }
   let stdout: string
   try {
-    stdout = await git(at, ['log', '--no-show-signature', '--topo-order', `-n${limit}`, `--pretty=format:%H${SEP}%h${SEP}%s${SEP}%an${SEP}%at${SEP}%P`, ...path])
+    stdout = await at.run(['log', '--no-show-signature', '--topo-order', `-n${limit}`, `--pretty=format:%H${SEP}%h${SEP}%s${SEP}%an${SEP}%at${SEP}%P`, ...path])
   } catch (e) {
-    if ((await gitHeadSha(cwd)) === null) return { repo: true, commits: [] }
+    if ((await gitHeadSha(at)) === null) return { repo: true, commits: [] }
     throw e
   }
   return {
@@ -208,57 +204,57 @@ export async function gitLogPath(at: GitAt, rel = '', limit = 20): Promise<{ rep
 
 export const gitLogFolder = (at: GitIn, folder: string, limit = 20) => gitLogPath(at, relative(at.cwd, folder), limit)
 
-export async function gitLog(cwd: string, limit = 50): Promise<GitCommit[]> {
-  return (await gitLogPath(cwd, '', limit)).commits
+export async function gitLog(at: GitIn, limit = 50): Promise<GitCommit[]> {
+  return (await gitLogPath(at, '', limit)).commits
 }
 
-export async function gitCommitDetail(at: GitAt, sha: string): Promise<{ files: string[]; diff: string; truncated: boolean }> {
-  if (!(await isRepo(gitIn(at).cwd))) return { files: [], diff: '', truncated: false }
+export async function gitCommitDetail(at: GitIn, sha: string): Promise<{ files: string[]; diff: string; truncated: boolean }> {
+  if (!(await isRepo(at))) return { files: [], diff: '', truncated: false }
   const show = ['show', '--diff-merges=first-parent', '--pretty=format:']
-  const files = (await git(at, [...show, '--name-only', '--end-of-options', sha])).split('\n').filter(Boolean)
-  const raw = await git(at, [...show, '--no-color', '--end-of-options', sha])
+  const files = (await at.run([...show, '--name-only', '--end-of-options', sha])).split('\n').filter(Boolean)
+  const raw = await at.run([...show, '--no-color', '--end-of-options', sha])
   const max = GIT_DIFF_MAX_CHARS
   return { files, diff: raw.slice(0, max), truncated: raw.length > max }
 }
 
-export async function gitOriginUrl(at: GitAt): Promise<string | null> {
+export async function gitOriginUrl(at: GitIn): Promise<string | null> {
   try {
-    return (await git(at, ['config', '--get', 'remote.origin.url'])).trim() || null
+    return (await at.run(['config', '--get', 'remote.origin.url'])).trim() || null
   } catch {
     return null
   }
 }
 
-export async function gitHeadSha(cwd: string): Promise<string | null> {
-  if (!(await isRepo(cwd))) return null
+export async function gitHeadSha(at: GitIn): Promise<string | null> {
+  if (!(await isRepo(at))) return null
   try {
-    return (await git(cwd, ['rev-parse', 'HEAD'])).trim() || null
+    return (await at.run(['rev-parse', 'HEAD'])).trim() || null
   } catch {
     return null
   }
 }
 
-export async function gitCommitsSince(cwd: string, since: number, named: readonly string[]): Promise<string[]> {
-  const made = await gitIn(cwd).run(['rev-list', '--no-walk', '--ignore-missing', `--since=@${Math.floor(since / 1000)}`, '--stdin'], { input: named.join('\n') })
+export async function gitCommitsSince(at: GitIn, since: number, named: readonly string[]): Promise<string[]> {
+  const made = await at.run(['rev-list', '--no-walk', '--ignore-missing', `--since=@${Math.floor(since / 1000)}`, '--stdin'], { input: named.join('\n'), env: { GIT_NO_LAZY_FETCH: '1' } })
   return made.split('\n').filter(Boolean)
 }
 
-export async function gitRevParse(at: GitAt, ref: string): Promise<string | null> {
+export async function gitRevParse(at: GitIn, ref: string): Promise<string | null> {
   try {
-    return (await git(at, ['rev-parse', '--verify', `${ref}^{commit}`])).trim() || null
+    return (await at.run(['rev-parse', '--verify', `${ref}^{commit}`])).trim() || null
   } catch {
     return null
   }
 }
 
-export async function gitIgnoredPaths(at: GitAt): Promise<string[]> {
-  const raw = await git(at, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
+export async function gitIgnoredPaths(at: GitIn): Promise<string[]> {
+  const raw = await at.run(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
   return raw.split('\0').filter(Boolean)
 }
 
-export async function gitIgnoredEntries(at: GitAt, limit = 50): Promise<{ path: string; bytes: number | null }[]> {
-  const cwd = gitIn(at).cwd
-  if (!(await isRepo(cwd))) return []
+export async function gitIgnoredEntries(at: GitIn, limit = 50): Promise<{ path: string; bytes: number | null }[]> {
+  const { cwd } = at
+  if (!(await isRepo(at))) return []
   const paths = (await gitIgnoredPaths(at).catch(() => [])).filter((p) => !p.endsWith('.DS_Store'))
   if (paths.length === 0) return []
 
@@ -271,9 +267,9 @@ export async function gitIgnoredEntries(at: GitAt, limit = 50): Promise<{ path: 
     .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
 }
 
-export async function gitBranches(cwd: string): Promise<GitBranch[]> {
-  if (!(await isRepo(cwd))) return []
-  const stdout = await git(cwd, ['branch', '--all', '--format=%(refname)\x1f%(HEAD)\x1f%(upstream:short)'])
+export async function gitBranches(at: GitIn): Promise<GitBranch[]> {
+  if (!(await isRepo(at))) return []
+  const stdout = await at.run(['branch', '--all', '--format=%(refname)\x1f%(HEAD)\x1f%(upstream:short)'])
   const out: GitBranch[] = []
   for (const line of stdout.split('\n')) {
     const [ref = '', head = '', upstream = ''] = line.split('\x1f')

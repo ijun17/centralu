@@ -2,7 +2,7 @@ import { gitRemoteKey } from '@cc/protocol'
 import { durationText } from '../timing.js'
 import { execFailure } from '../dev-services/exec-error.js'
 import { gitRevParse } from '../dev-services/git.js'
-import { cloneEnv, runGit } from '../dev-services/git-exec.js'
+import { boundGit, cloneEnv, gitOutsideRepositories, type GitIn } from '../dev-services/git-exec.js'
 import { rpcError } from '../kernel/rpc-error.js'
 
 const CLONE_TIMEOUT_MS = 10 * 60_000
@@ -41,9 +41,7 @@ export function cloneFailure(e: unknown, url: string, branch?: string): string {
   return `git clone failed${last ? `: ${last.replace(/^fatal:\s*/, '').replace(/(:\/\/)[^/@\s]+@/g, '$1')}` : '.'}`
 }
 
-const inFreshClone = (cwd: string, args: string[], env?: Record<string, string>) => runGit(cwd, args, { allowRepoPrograms: true, timeout: CLONE_TIMEOUT_MS, ...(env ? { env } : {}) })
-
-async function onOrigin(clone: string, branches: readonly (string | undefined)[]): Promise<string | null> {
+async function onOrigin(clone: GitIn, branches: readonly (string | undefined)[]): Promise<string | null> {
   for (const name of branches) {
     const branch = name?.replace(/^origin\//, '')
     if (branch && (await gitRevParse(clone, `refs/remotes/origin/${branch}`))) return branch
@@ -51,16 +49,19 @@ async function onOrigin(clone: string, branches: readonly (string | undefined)[]
   return null
 }
 
-export async function startBranch(clone: string, branch: string, bases: readonly (string | undefined)[]): Promise<string | null> {
+export async function startBranch(cloned: string, branch: string, bases: readonly (string | undefined)[]): Promise<{ from: string | null; checkedOut: string; forkedAt: string; base: string }> {
+  const clone = boundGit(cloned)
+  const read = async (...args: string[]) => (await clone.run(['rev-parse', ...args])).trim()
+  const checkedOut = (await read('--symbolic-full-name', 'HEAD')).replace(/^refs\/heads\//, '')
   const from = await onOrigin(clone, bases)
-  await inFreshClone(clone, ['switch', '--no-track', '--create', branch, ...(from ? [`refs/remotes/origin/${from}`] : [])])
-  return from
+  await clone.run(['switch', '--no-track', '--create', branch, ...(from ? [`refs/remotes/origin/${from}`] : [])], { timeout: CLONE_TIMEOUT_MS })
+  return { from, checkedOut, forkedAt: await read('HEAD'), base: `${from ?? checkedOut} at ${await read('--short', 'HEAD')}` }
 }
 
 export async function cloneInto(url: string, into: string, cwd: string, branch?: string): Promise<void> {
-  const own = (await runGit(cwd, ['config', '--get', 'core.sshCommand']).catch(() => '')).trim() !== ''
+  const own = (await gitOutsideRepositories(['config', '--get', 'core.sshCommand']).catch(() => '')).trim() !== ''
   try {
-    await inFreshClone(cwd, cloneArgs(url, into, branch), cloneEnv(process.env, own))
+    await boundGit(cwd).run(cloneArgs(url, into, branch), { timeout: CLONE_TIMEOUT_MS, env: cloneEnv(process.env, own) })
   } catch (e) {
     throw rpcError(cloneFailure(e, url, branch))
   }

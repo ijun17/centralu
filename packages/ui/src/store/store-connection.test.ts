@@ -149,9 +149,10 @@ describe('the first screen (#3188)', () => {
       const answers: ((p: never) => void)[] = []
       vi.spyOn(mock.projects, 'gitStatus').mockImplementation(() => new Promise((r) => void answers.push(r)))
       const [first, second] = [1, 2].map(() => readProjectGit(id, useStore.setState, useStore.getState))
-      answers[1]!({ git: newer } as never)
+      const row = useStore.getState().projects[id]!
+      answers[1]!({ ...row, git: newer } as never)
       await second
-      answers[0]!({ git: older } as never)
+      answers[0]!({ ...row, git: older } as never)
       await first
       return useStore.getState().projects[id]!.git
     }
@@ -653,20 +654,18 @@ describe('merging the session list on reconnect (U4)', () => {
     expect(st.history['u4-vanished']).toBeUndefined()
   })
 
-  it('local derived state (like preview) survives the merge', async () => {
+  it('what only events said (like the files a session touched) survives the merge', async () => {
     const mock = new MockPlatform()
     mock.heldSessions.set('u4-s2', sessionInfo('u4-s2'))
     await useStore.getState().attach(mock)
-    useStore.getState().dispatchEvent(delta('u4-s2', 'reply that was in progress'))
-    expect(useStore.getState().sessions['u4-s2']!.preview).not.toBe('')
-    const preview = useStore.getState().sessions['u4-s2']!.preview
+    useStore.getState().dispatchEvent({ type: 'files_touched', sessionId: 'u4-s2', paths: ['/tmp/a.ts'] })
 
     mock.heldSessions.get('u4-s2')!.name = 'merge-complete marker'
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(useStore.getState().sessions['u4-s2']!.name).toBe('merge-complete marker'))
 
-    expect(useStore.getState().sessions['u4-s2']!.preview).toBe(preview)
+    expect(useStore.getState().sessions['u4-s2']!.touchedPaths).toEqual(['/tmp/a.ts'])
   })
 
   it('a deleted session that was focused also has its focus released', async () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { HostActivity, MachineInfo, MachineVersions } from '@cc/protocol'
 import { MIN_SUPPORTED_VERSION } from '@cc/protocol/client'
-import { autostartRow, awayNote, elevatedNote, followHubLead, followHubNote, hostStartNote, installNote, isAway, isMirrored, logonNote, machineAway, MACHINE_STATUS_LABEL, machineProblem, operationNote, changeStops, changeWaits, versionPrompt } from './machines.js'
+import { accessNote, elevatedNote, hostStartNote, logonNote } from './machine-marks.js'
+import { autostartRow, awayNote, followHubLead, followHubNote, installNote, isAway, isMirrored, machineAway, MACHINE_STATUS_LABEL, machineProblem, operationNote, changeStops, changeWaits, versionPrompt } from './machines.js'
 
 const machine = (patch: Partial<MachineInfo> = {}): MachineInfo => ({
   id: 'box',
@@ -118,8 +119,15 @@ describe('a link error in plain words (#82)', () => {
     const win = (status: MachineInfo['status'], error: string | null) => machineProblem(machine({ status, error, shell: 'powershell' }))
     expect(win('unreachable', 'Centralu is not installed on Box')?.fix).toBe('Install it there with `npm.cmd i -g centralu`, then run `centralu.cmd serve` once')
     expect(win('not_running', null)?.fix).toMatch(/^Run `centralu\.cmd serve --detach`/)
-    expect(win('refused', null)?.fix).toBe('Restart `centralu.cmd serve` there, then reconnect')
     expect(problem('unreachable', 'Centralu is not installed on Box')?.fix).toBe('Install it there with `npm i -g centralu`, then run `centralu serve` once')
+  })
+
+  it('a machine that refused the link says what comes next by whether anything is planned, and why behind Details (#3541)', () => {
+    const refused = (patch: Partial<MachineInfo>) => machineProblem(machine({ status: 'refused', error: "Box withdrew this computer's credential there", ...patch }))
+    const more = "Box withdrew this computer's credential there."
+    expect(refused({ reach: { reachable: false } })).toEqual({ title: 'Box refused the link', fix: 'Centralu keeps trying', more })
+    expect(refused({ autoReconnect: false, reach: WAITS })).toEqual({ title: 'Box refused the link', fix: 'Auto reconnect is off: press Reconnect', more })
+    expect(refused({ reach: WAITS })?.fix).toBe('Press Reconnect')
   })
 
   it('a connected link has no problem', () => {
@@ -132,19 +140,17 @@ describe('the version prompt (#82)', () => {
     const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))
     expect(p).toEqual({
       older: 'remote', target: '0.1.0-beta.12', remoteCommand: 'npm i -g centralu@0.1.0-beta.12', updateHere: true, centralu: 'centralu',
-      text: "Box runs Centralu 0.1.0-beta.11, older than this computer's 0.1.0-beta.12. Update it, or keep it as it is.",
+      text: "Box runs Centralu 0.1.0-beta.11, older than this computer's 0.1.0-beta.12. Updating is optional.", why: null,
     })
   })
 
   it('an older remote is updated from here, unless this computer runs a development build or the machine a command of its own', () => {
     const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))!
     expect(p.updateHere).toBe(true)
-    expect(p.text).toMatch(/Update it, or keep it as it is\.$/)
     const dev = versions({})
     expect(versionPrompt(machine({ status: 'connected', versions: { ...dev, hub: { ...dev.hub, dev: true } } }))!.updateHere).toBe(false)
     const own = versionPrompt(machine({ status: 'connected', versions: versions({}), command: '~/bin/centralu' }))!
     expect(own.updateHere).toBe(false)
-    expect(own.text).toMatch(/Update it there, or keep it as it is\.$/)
   })
 
   it('an older hub: update this computer, no remote command', () => {
@@ -155,7 +161,7 @@ describe('the version prompt (#82)', () => {
       }),
     )
     expect(p).toMatchObject({ older: 'hub', target: '0.1.0-beta.11', remoteCommand: null })
-    expect(p?.text).toMatch(/Update this computer/)
+    expect(p?.text).toBe("Box runs Centralu 0.1.0-beta.11, newer than this computer's 0.1.0-beta.10. Updating is optional.")
   })
 
   it('across protocols: not compatible, and says which side to update', () => {
@@ -165,7 +171,8 @@ describe('the version prompt (#82)', () => {
         versions: versions({ remote: { version: '0.2.0-beta.1', protocolVersion: 2, dev: false }, older: 'hub', compatible: false }),
       }),
     )
-    expect(p?.text).toMatch(/cannot talk to each other until this computer is updated/)
+    expect(p?.text).toBe('Update this computer to connect: it runs Centralu 0.1.0-beta.12, Box runs 0.2.0-beta.1')
+    expect(p?.why?.title).toBe('The two cannot talk to each other: protocol 2 there, 1 here.')
   })
 
   it('held below the minimum supported version on one protocol: says the oldest version this computer works with (#1143)', () => {
@@ -176,35 +183,35 @@ describe('the version prompt (#82)', () => {
       }),
     )!
     expect(p).toMatchObject({ updateHere: true })
-    expect(p.text).toBe(
-      `Box runs Centralu 0.1.0-beta.44, older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with. They cannot connect until Box is updated.`,
-    )
+    expect(p.text).toBe(`Update Box to connect: it runs Centralu 0.1.0-beta.44, older than ${MIN_SUPPORTED_VERSION}`)
+    expect(p.why?.title).toBe(`${MIN_SUPPORTED_VERSION} is the oldest version this computer works with.`)
   })
 
   it('held below the oldest version the computer names: says it of this computer, and offers its update (#3355)', () => {
     const remote = { version: '0.1.0-beta.300', protocolVersion: 1, dev: false, oldest: '0.1.0-beta.250' }
     const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({ remote, older: 'hub', compatible: false }) }))!
     expect(p).toMatchObject({ older: 'hub', updateHere: false, remoteCommand: null })
-    expect(p.text).toBe('This computer runs Centralu 0.1.0-beta.12, older than 0.1.0-beta.250, the oldest Box works with. They cannot connect until this computer is updated.')
+    expect(p.text).toBe('Update this computer to connect: it runs Centralu 0.1.0-beta.12, older than 0.1.0-beta.250')
+    expect(p.why?.title).toBe('0.1.0-beta.250 is the oldest version Box works with.')
   })
 
   it('a window of another build than its host takes the oldest version from the host, not its own', () => {
     const hub = { version: '0.1.0-beta.300', protocolVersion: 1, dev: false, oldest: '0.1.0-beta.250' }
     const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({ hub, remote: { version: '0.1.0-beta.200', protocolVersion: 1, dev: false }, compatible: false }) }))!
-    expect(p.text).toBe('Box runs Centralu 0.1.0-beta.200, older than 0.1.0-beta.250, the oldest this computer works with. They cannot connect until Box is updated.')
+    expect(p.text).toBe('Update Box to connect: it runs Centralu 0.1.0-beta.200, older than 0.1.0-beta.250')
   })
 
   it('a connected link on one protocol is offered the update, not held for it (#689)', () => {
     const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))!
     expect(p).toMatchObject({ older: 'remote', updateHere: true })
-    expect(p.text).toMatch(/Update it, or keep it as it is\.$/)
+    expect(p.text).not.toMatch(/to connect/)
   })
 
   it('a local build brings the remote to the release it was cut from', () => {
     const v = versions({})
     const p = versionPrompt(machine({ status: 'connected', versions: { ...v, hub: { ...v.hub, version: '0.1.0-beta.13.local.2' }, remote: { ...v.remote, version: '0.1.0-beta.12' } } }))!
     expect(p).toMatchObject({ target: '0.1.0-beta.13', remoteCommand: 'npm i -g centralu@0.1.0-beta.13' })
-    expect(p.text).toMatch(/a local build; 0\.1\.0-beta\.13 is what gets installed there/)
+    expect(p.why?.title).toBe('This computer runs a local build; 0.1.0-beta.13 is what gets installed there.')
   })
 
   it('names the .cmd shims in the command to run on a PowerShell machine (#688)', () => {
@@ -224,18 +231,18 @@ describe('a remote host this computer started', () => {
     expect(machineProblem(machine({ status: 'starting' }))).toBeNull()
     expect(MACHINE_STATUS_LABEL.starting).toBe('starting')
     const p = machineProblem(machine({ status: 'not_running', error: 'Centralu could not be started on Box: centralu serve exited (1)' }))
-    expect(p).toEqual({ title: 'Centralu could not be started on Box: centralu serve exited (1)', fix: expect.stringMatching(/centralu serve --detach/) })
+    expect(p).toEqual({ title: 'Centralu on Box is not running', fix: 'Run `centralu serve --detach` there, then reconnect', more: 'Centralu could not be started on Box: centralu serve exited (1). Started with that command, it keeps running after you log out.' })
   })
 
   it('says whether it outlives the link, and why not when it does not', () => {
     expect(hostStartNote(machine())).toBeNull()
-    expect(hostStartNote(machine({ hostStarted: { how: 'detached', at: 1, note: null } }))).toMatch(/keeps running when this computer disconnects/)
-    expect(hostStartNote(machine({ hostStarted: { how: 'detached', at: 1, note: 'Centralu installed its own Node 24.21.0 on Box, because the Node there is old.' } }))).toBe(
-      'This computer started Centralu there. It keeps running when this computer disconnects. Centralu installed its own Node 24.21.0 on Box, because the Node there is old.',
+    expect(hostStartNote(machine({ hostStarted: { how: 'detached', at: 1, note: null } }))).toEqual({ label: 'Started from here', quiet: true, title: 'This computer started Centralu there. It keeps running when this computer disconnects.', more: null })
+    expect(hostStartNote(machine({ hostStarted: { how: 'detached', at: 1, note: 'Centralu installed its own Node 24.21.0 on Box, because the Node there is old.' } }))?.more).toBe(
+      'Centralu installed its own Node 24.21.0 on Box, because the Node there is old.',
     )
-    expect(hostStartNote(machine({ hostStarted: { how: 'link_bound', at: 1, note: 'Windows did not start Centralu through WMI.' } }))).toBe(
-      'Centralu runs there only while this computer is linked, and stops with the link. Windows did not start Centralu through WMI.',
-    )
+    expect(hostStartNote(machine({ hostStarted: { how: 'link_bound', at: 1, note: 'Windows did not start Centralu through WMI.' } }))).toEqual({
+      label: 'Stops with the link', quiet: false, title: 'Centralu runs there only while this computer is linked.', more: 'Windows did not start Centralu through WMI.',
+    })
   })
 })
 
@@ -262,20 +269,14 @@ describe('the update prompt and the install rows', () => {
     expect(operationNote(machine({}))).toBeNull()
     expect(operationNote(machine({ operation: { kind: 'autostart', step: 'on', target: null, at: 1 } }))).toBe('Turning on its start at boot…')
     expect(operationNote(machine({ operation: { kind: 'autostart', step: 'off', target: null, at: 1 } }))).toBe('Turning off its start at boot…')
-    expect(installNote(machine({ install: { managed: true, current: { version: '2', node: '24' }, previous: { version: '1', node: '24' } } }))).toBe(
-      'Installed from this computer: Centralu 2 (1 kept to roll back to)',
-    )
+    expect(installNote(machine({ install: { managed: true, current: { version: '2', node: '24' }, previous: { version: '1', node: '24' } } }))).toEqual({ text: 'Centralu 2', dev: null })
     expect(installNote(machine({ install: { managed: false, current: null, previous: null } }))).toBeNull()
   })
 
   it('names a dev build made there from a commit as one, never as a release (#1036)', () => {
     const dev = { version: '0.3.0-beta.7.local.2', node: '24', source: { kind: 'dev' as const, commit: '0123456789abcdef0123456789abcdef01234567', dirty: false } }
-    expect(installNote(machine({ install: { managed: true, current: dev, previous: { version: '0.3.0-beta.7', node: '24' } } }))).toBe(
-      'Installed from this computer: Centralu 0.3.0-beta.7.local.2, a dev build of 0123456789 (0.3.0-beta.7 kept to roll back to)',
-    )
-    expect(installNote(machine({ install: { managed: true, current: { ...dev, source: { ...dev.source, dirty: true } }, previous: null } }))).toBe(
-      'Installed from this computer: Centralu 0.3.0-beta.7.local.2, a dev build of 0123456789 with uncommitted changes',
-    )
+    expect(installNote(machine({ install: { managed: true, current: dev, previous: { version: '0.3.0-beta.7', node: '24' } } }))).toEqual({ text: 'Centralu 0.3.0-beta.7.local.2', dev: { label: 'Dev build', quiet: true, title: 'Built from commit 0123456789.', more: null } })
+    expect(installNote(machine({ install: { managed: true, current: { ...dev, source: { ...dev.source, dirty: true } }, previous: null } }))?.dev?.title).toBe('Built from commit 0123456789, with uncommitted changes.')
   })
 })
 
@@ -283,16 +284,17 @@ describe('the start-at-boot switch', () => {
   it('is offered only where the machine said what it would start it with', () => {
     expect(autostartRow(machine({ autostart: null }))).toBeNull()
     expect(autostartRow(machine({ autostart: { on: false, how: null, linger: null } }))).toBeNull()
-    expect(autostartRow(machine({ autostart: { on: false, how: 'systemd', linger: null } }))).toEqual({ label: 'Start Centralu when Box starts', on: false, note: null })
+    expect(autostartRow(machine({ autostart: { on: false, how: 'systemd', linger: null } }))).toEqual({ label: 'Start Centralu when Box starts', on: false, note: null, why: null })
   })
 
   it('says where it falls short of boot: a user manager that only starts at login, and a Windows sign-in', () => {
     expect(autostartRow(machine({ autostart: { on: true, how: 'systemd', linger: true } }))!.note).toBeNull()
-    expect(autostartRow(machine({ autostart: { on: true, how: 'systemd', linger: false } }))!.note).toBe(
-      'Until an administrator there runs `sudo loginctl enable-linger $USER` for your account, it starts when you log in to Box, not at boot.',
-    )
-    expect(autostartRow(machine({ shell: 'powershell', autostart: { on: false, how: 'task', linger: null } }))).toEqual({ label: 'Start Centralu when you sign in to Box', on: false, note: null })
-    expect(autostartRow(machine({ shell: 'wsl', autostart: { on: true, how: 'task', linger: null } }))!.note).toBe('Windows starts it at sign-in; with automatic sign-in, that is at boot.')
+    expect(autostartRow(machine({ autostart: { on: true, how: 'systemd', linger: false } }))).toMatchObject({
+      note: 'Starts at login, not at boot, until `sudo loginctl enable-linger $USER` is run',
+      why: { title: 'An administrator of Box runs it for your account.' },
+    })
+    expect(autostartRow(machine({ shell: 'powershell', autostart: { on: false, how: 'task', linger: null } }))).toEqual({ label: 'Start Centralu when you sign in to Box', on: false, note: null, why: null })
+    expect(autostartRow(machine({ shell: 'wsl', autostart: { on: true, how: 'task', linger: null } }))!.note).toBe('Windows starts it at sign-in; with automatic sign-in, that is at boot')
   })
 
   it('names the uninstall step that removes it', () => {
@@ -301,12 +303,14 @@ describe('the start-at-boot switch', () => {
 })
 
 describe('a machine whose host runs with administrator rights (#702)', () => {
-  it('says so in one sentence with the way out, for Windows and elsewhere, and nothing when the host did not say', () => {
+  it('is a mark that says why, with the way out, for Windows and elsewhere, and nothing when the host did not say', () => {
     expect(elevatedNote(machine({ name: 'Win', shell: 'powershell', elevated: true }))).toEqual({
-      title: 'Agents on Win run with administrator rights: Windows gives an administrator who signs in over ssh a full, elevated token.',
-      fix: 'To run them as an ordinary user, link Win through a standard account with its own ssh key.',
+      label: 'Administrator',
+      quiet: false,
+      title: 'Agents there run with administrator rights: Windows gives them to an administrator who signs in over ssh.',
+      more: 'To run them as an ordinary user, link Win through a standard account with its own ssh key.',
     })
-    expect(elevatedNote(machine({ elevated: true }))?.title).toBe('Agents on Box run with administrator rights: its host runs as root.')
+    expect(elevatedNote(machine({ elevated: true }))).toMatchObject({ label: 'Root', title: 'Agents there run with administrator rights: Centralu runs as root.' })
     expect(elevatedNote(machine({ elevated: false }))).toBeNull()
     expect(elevatedNote(machine({ elevated: null }))).toBeNull()
   })
@@ -315,8 +319,10 @@ describe('a machine whose host runs with administrator rights (#702)', () => {
 describe('a machine whose host runs outside the Windows sign-in (#1224)', () => {
   it('says that Git there cannot use the credentials saved in Windows, with the way out, and nothing otherwise', () => {
     expect(logonNote(machine({ name: 'Win', shell: 'powershell', logon: 'network' }))).toEqual({
-      title: 'Centralu runs on Win without your Windows sign-in, so Git there cannot use the credentials saved in Windows.',
-      fix: 'Sign in on Win: Centralu moves into your sign-in once its agents are idle. A repository with an SSH remote works either way.',
+      label: 'No Windows sign-in',
+      quiet: false,
+      title: 'Centralu runs there without your Windows sign-in, so Git cannot use the credentials saved in Windows. SSH remotes work.',
+      more: 'Sign in on Win: Centralu moves into your sign-in once its agents are idle.',
     })
     expect(logonNote(machine({ logon: 'interactive' }))).toBeNull()
     expect(logonNote(machine({ logon: 'batch' }))).toBeNull()
@@ -324,11 +330,11 @@ describe('a machine whose host runs outside the Windows sign-in (#1224)', () => 
   })
 
   it('says it waits for the host’s work to end, or that it gave up, as the hand-over said (#1224)', () => {
-    expect(logonNote(machine({ name: 'Win', logon: 'network', handover: { state: 'waiting', since: 1 } }))?.fix).toBe(
-      'It moves into your sign-in on Win once its agents, terminals and commands there are idle. A repository with an SSH remote works either way.',
+    expect(logonNote(machine({ name: 'Win', logon: 'network', handover: { state: 'waiting', since: 1 } }))?.more).toBe(
+      'It moves into your sign-in once its agents, terminals and commands there are idle.',
     )
-    expect(logonNote(machine({ name: 'Win', logon: 'network', handover: { state: 'gave_up', since: 1 } }))?.fix).toBe(
-      'It could not move into your sign-in on Win: its agents, terminals or commands stayed busy for 30 minutes. It tries again at your next sign-in there. A repository with an SSH remote works either way.',
+    expect(logonNote(machine({ name: 'Win', logon: 'network', handover: { state: 'gave_up', since: 1 } }))?.more).toBe(
+      'It tries again to move into your sign-in at your next one there: its agents, terminals or commands stayed busy for 30 minutes.',
     )
     expect(logonNote(machine({ logon: 'interactive', handover: { state: 'gave_up', since: 1 } }))).toBeNull()
   })
@@ -337,10 +343,10 @@ describe('a machine whose host runs outside the Windows sign-in (#1224)', () => 
 describe('a machine that is away, stopped or disconnected (#1143, #1341)', () => {
   it('does not promise that Centralu keeps trying: the person presses Connect', () => {
     const away = machine({ status: 'unreachable', error: null, autoReconnect: false, reach: WAITS })
-    expect(machineProblem(away)).toEqual({ title: 'Box is away', fix: 'Auto reconnect is off: press Connect to try again' })
-    expect(machineProblem({ ...away, error: 'ssh: connect to host box port 22: Operation timed out' })?.fix).toBe(
-      'It may be asleep, off or on another network. Auto reconnect is off: press Connect to try again',
-    )
+    expect(machineProblem(away)).toEqual({ title: 'Box is away', fix: 'Auto reconnect is off: press Reconnect' })
+    expect(machineProblem({ ...away, error: 'ssh: connect to host box port 22: Operation timed out' })).toMatchObject({
+      fix: 'Auto reconnect is off: press Reconnect', more: 'It may be asleep, off or on another network.',
+    })
   })
 
   it('keeps saying that Centralu keeps trying while the switch is on, and for a host that does not say', () => {
@@ -349,11 +355,12 @@ describe('a machine that is away, stopped or disconnected (#1143, #1341)', () =>
     expect(machineProblem(older)?.fix).toBe('Centralu keeps trying')
   })
 
-  it('says stopped, in the host’s words, with Start as the fix', () => {
+  it('says stopped, with Start as the fix and the host’s words as the reason', () => {
     expect(MACHINE_STATUS_LABEL.stopped).toBe('stopped')
     expect(machineProblem(machine({ status: 'stopped', error: 'Centralu was stopped on Box by quitting Centralu there' }))).toEqual({
-      title: 'Centralu was stopped on Box by quitting Centralu there',
+      title: 'Centralu is stopped on Box',
       fix: 'Press Start to start it there',
+      more: 'Centralu was stopped on Box by quitting Centralu there.',
     })
     expect(machineProblem(machine({ status: 'stopped', error: null }))?.title).toBe('Centralu is stopped on Box')
   })
@@ -398,8 +405,8 @@ describe('the update prompt when sessions are in a turn', () => {
     expect(operationNote({ operation: { kind: 'update', step: 'wait_idle', target: '0.2.0', at: 1 } })).toBe('Updating to 0.2.0: waiting for its sessions to finish…')
     expect(operationNote({ operation: { kind: 'update', step: 'wait_idle', target: '0.2.0', at: 1, count: 2 } })).toBe('Updating to 0.2.0: waiting for 2 sessions in a turn…')
     expect(operationNote({ operation: { kind: 'update', step: 'wait_idle', target: '0.2.0', at: 1, count: 1 } })).toBe('Updating to 0.2.0: waiting for 1 session in a turn…')
-    expect(operationNote({ operation: { kind: 'update', step: 'wait_open', target: '0.2.0', at: 1, count: 1 } })).toBe('Updating to 0.2.0: waiting for 1 open terminal or command there (Cancel, then Update, closes it)…')
-    expect(operationNote({ operation: { kind: 'update', step: 'wait_open', target: '0.2.0', at: 1, count: 3 } })).toBe('Updating to 0.2.0: waiting for 3 open terminals or commands there (Cancel, then Update, closes them)…')
+    expect(operationNote({ operation: { kind: 'update', step: 'wait_open', target: '0.2.0', at: 1, count: 1 } })).toBe('Updating to 0.2.0: waiting for 1 open terminal or command there…')
+    expect(operationNote({ operation: { kind: 'update', step: 'wait_open', target: '0.2.0', at: 1, count: 3 } })).toBe('Updating to 0.2.0: waiting for 3 open terminals or commands there…')
     expect(operationNote({ operation: { kind: 'update', step: 'wait_unread', target: '0.2.0', at: 1 } })).toBe('Updating to 0.2.0: waiting: it cannot read what runs there now…')
   })
 })
@@ -412,12 +419,12 @@ describe('a machine that is away', () => {
 
   it('says it is asleep, off or off the network, not what ssh said; the row says when it tries again', () => {
     const p = machineProblem(machine({ status: 'away', error: 'ssh could not reach Box: ssh: connect to host box port 22: Operation timed out' }))
-    expect(p).toEqual({ title: 'Box is not reachable: asleep, off or off the network', fix: null })
+    expect(p).toEqual({ title: 'Box is asleep, off or off the network', fix: null })
     expect(p?.title).not.toMatch(/ssh|timed out/i)
   })
 
-  it('says to press Connect when Auto reconnect is off', () => {
-    expect(machineProblem(machine({ status: 'away', error: 'x', autoReconnect: false, reach: WAITS }))?.fix).toBe('Auto reconnect is off: press Connect to try again')
+  it('says to press Reconnect when Auto reconnect is off', () => {
+    expect(machineProblem(machine({ status: 'away', error: 'x', autoReconnect: false, reach: WAITS }))?.fix).toBe('Auto reconnect is off: press Reconnect')
   })
 
   it('still names a real failure by what it is', () => {
@@ -444,7 +451,7 @@ describe("a machine's reach (R5)", () => {
   })
 
   it('offers Connect and says no next attempt only where nothing here connects it', () => {
-    expect(machineProblem(away(WAITS, false))?.fix).toBe('Auto reconnect is off: press Connect to try again')
+    expect(machineProblem(away(WAITS, false))?.fix).toBe('Auto reconnect is off: press Reconnect')
     expect(awayNote(away(WAITS, false), now).next).toBeNull()
     expect(machineProblem(away({ reachable: false, attempt: 'an attempt to connect it is still under way' }, false))?.fix).toBeNull()
     expect(awayNote(away({ reachable: false }), now).next).toBe('in under a minute')
@@ -453,20 +460,32 @@ describe("a machine's reach (R5)", () => {
 
 describe("linked machines following this computer's version (#1508)", () => {
   it('says so in Settings only while automatic updates are on', () => {
-    expect(followHubLead(true)).toBe(
-      "While automatic updates are on, linked machines follow this computer's version: each one on an older release is updated once no session there is in a turn.",
-    )
+    expect(followHubLead(true)).toEqual({
+      text: "Automatic updates keep linked machines on this computer's version.",
+      more: 'Each one on an older release is updated once no session there is in a turn.',
+    })
     expect(followHubLead(false)).toBeNull()
   })
 
   it('says why the update of its own did not go through, and whether it tries once more', () => {
     expect(followHubNote({ followHub: null })).toBeNull()
     expect(followHubNote({})).toBeNull()
-    expect(followHubNote({ followHub: { version: '0.2.0', failed: 'The registry did not answer.', retryAt: 5 } })).toBe(
-      'Updating it to 0.2.0 by itself did not go through: The registry did not answer. This computer tries once more in a few minutes.',
-    )
-    expect(followHubNote({ followHub: { version: '0.2.0', failed: 'Cancelled', retryAt: null } })).toBe(
-      'Updating it to 0.2.0 by itself did not go through: Cancelled. This computer does not try again for this version; Update it here.',
-    )
+    expect(followHubNote({ followHub: { version: '0.2.0', failed: 'The registry did not answer.', retryAt: 5 } })).toEqual({
+      text: 'The automatic update to 0.2.0 failed: one more try in a few minutes', why: { title: 'The registry did not answer.', more: null },
+    })
+    expect(followHubNote({ followHub: { version: '0.2.0', failed: 'Cancelled', retryAt: null } })).toEqual({
+      text: 'The automatic update to 0.2.0 failed: update it here', why: { title: 'Cancelled.', more: 'This computer does not try again for this version.' },
+    })
+  })
+})
+
+describe('what stands behind a mark on a card (#3534)', () => {
+  it('marks a full access that is not an ordinary one, and says what is special about it', () => {
+    const access = { hubsName: false, replaced: false }
+    expect(accessNote(access)).toBeNull()
+    expect(accessNote({ ...access, replaced: true })).toMatchObject({ label: 'Replacement', title: 'It replaced an earlier one of that name.' })
+    expect(accessNote({ ...access, hubsName: true, replaced: true })).toMatchObject({ label: 'Not made here', more: 'If you do not know it, press Revoke.' })
+    expect(accessNote({ ...access, gone: true })).toMatchObject({ label: 'Withdrawn', title: 'It was used, then withdrawn.', more: null })
+    expect(accessNote({ ...access, hubsName: true, gone: true })).toMatchObject({ label: 'Withdrawn', title: 'It was used, then withdrawn.', more: "It has this computer's name, but this computer did not make it." })
   })
 })

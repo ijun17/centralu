@@ -18,7 +18,9 @@ export const SERVE_HELP = `centralu serve: run the Centralu host on this machine
   centralu serve --connection --pair-key <label> <public key> --key-paired
                                   ... and what the app on another computer runs at each link: the
                                   holder of that key has full access until <label>'s next --pair-key;
-                                  --key-paired ends <label>'s credential from --pair too
+                                  --key-paired ends <label>'s credential from --pair too.
+                                  Labels hub:<name>-<8 hex digits> with the same digits are one
+                                  computer: each takes the place of the others
   centralu serve --revoke <id>    Withdraw one full credential (--connection lists their ids)
   centralu serve --rotate-token   A new key, and every full credential withdrawn (a running serve
                                   keeps its old key until restarted)
@@ -44,6 +46,8 @@ const MODE_FLAGS = { '--connection': 'connection', '--rotate-token': 'rotate', '
 const FLAG_OF = { ...Object.fromEntries(Object.entries(MODE_FLAGS).map(([f, m]) => [m, f])), autostart: '--autostart', revoke: '--revoke' }
 
 export const PAIR_LABEL_RE = /^[A-Za-z0-9:._-]{1,80}$/
+
+export const holderOf = (label) => label.replace(/^hub:.+-(?=[0-9a-f]{8}$)/, 'hub:')
 
 export const CREDENTIAL_ID_RE = /^[0-9a-f]{8}$/
 

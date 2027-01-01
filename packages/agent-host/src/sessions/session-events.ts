@@ -45,7 +45,7 @@ export type SessionEventsOwn = {
   readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings' | 'streams'>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
-  readonly toolQueries: Pick<ToolQueries, 'usageFor'>
+  readonly toolQueries: Pick<ToolQueries, 'limits'>
   readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'cutTurnWaits' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
 }
 
@@ -260,6 +260,7 @@ export class SessionEvents {
     if (endedTurn) this.modules().mail.view.mailTurnEnded(id)
     this.own().context.observe(e, endedTurn)
     const meta = this.host.meta.get(id)
+    if (endedTurn && meta) this.own().toolQueries.limits.owed.add(meta.tool)
     const estimate = meta ? this.own().context.contextMeter.observe(e, meta, this.host.adapters.get(meta.tool)?.contextAtRequest === true) : null
     if (estimate) this.onEvent(estimate)
     if (endedTurn || cardClosed || e.type === 'state_change') this.modules().mail.view.mailPoke(id)
@@ -306,9 +307,6 @@ export class SessionEvents {
         if (e.request && counted) this.modules().usage.recorder.request({ sessionId: m.id, projectId: m.projectId, tool: m.tool, model: m.model ?? undefined }, e.request, counted)
         break
       }
-      case 'turn_complete':
-        this.modules().usage.recorder.turnEnded(m.tool, (tool) => this.own().toolQueries.usageFor(tool))
-        break
       case 'context_update':
         this.host.writeSession(m, { context: nextContext(m.context, e) })
         break
@@ -336,8 +334,10 @@ export class SessionEvents {
     const { tool, title } = asObj(call?.payload.summary)
     const { id, projectId } = m
     if (!call || !projectId || !runsShell(str(tool)) || !/\bcommit\b/.test(str(title))) return
+    const { git } = this.modules().projects.files.workspace(projectId, this.own().access.cwdFor(m))
+    if (!git) return
     const shown = e.output?.match(/[0-9a-f]{7,40}/g) ?? []
-    void gitCommitsSince(this.own().access.cwdFor(m), call.ts, e.ok ? ['HEAD', ...shown] : shown)
+    void gitCommitsSince(git, call.ts, e.ok ? ['HEAD', ...shown] : shown)
       .then((made) => made.forEach((sha) => this.host.store.sessions.recordCommit(projectId, sha, id)))
       .catch(() => {})
   }

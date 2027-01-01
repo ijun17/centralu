@@ -18,9 +18,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    runs as the same user, so Centralu removes the path where full power is one request away and makes the rest visible.
    It is not a wall between processes of one user, and no rule may claim it is. Guard: UNGUARDED.
 3. **Project trust is the person's decision about a repository's code.** Before trust no session of the project
-   starts or wakes, its repository settings do not apply, its mini apps neither start nor attach, and no git read runs a
-   program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
-   `guard/git-start`, `guard/repo-programs`, `miniapps/reach/miniapp-access.test.ts`.
+   starts or wakes, its repository settings do not apply, its mini apps neither start nor attach, and no git runs in its
+   folder. Left open: a worktree Centralu made while the project was trusted is still looked at, and removed, with git,
+   so that what would be lost is said first and nothing is left behind. Guard: `sessions/manager-projects.test.ts`,
+   `sessions/git-before-trust.test.ts`, `guard/git-start`, `guard/repo-programs`, `miniapps/reach/miniapp-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
    empty folder Centralu made starts trusted. One known to
    be inside an untrusted project asks first, and so does one in a named parent where that is not known: on
@@ -96,7 +97,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: keeper test `a_host_gets_the_token_on_stdin`, `lifecycle/start.test.ts`,
    `lifecycle/serve-credentials.test.ts`, `links/tunnel.test.ts`.
 4. **A pairing that cannot be prevented is listed.** Every full credential a remote host holds shows on the hub's
-   machine row with Revoke. Guard: `lifecycle/serve-credentials.test.ts`, `tooling/launcher-keys.test.ts`.
+   machine row with Revoke. An entry belongs to the hub whose id its label ends in, whatever name that computer has: a
+   hub's next pairing ends its earlier ones. Guard: `lifecycle/serve-credentials.test.ts`, `tooling/launcher-keys.test.ts`.
 5. **Another program's credential goes only where its program sends it.** It is sent to one fixed address, never
    logged, kept or moved into another program. UNGUARDED.
 6. **A secret the person puts in a mail reply is in one file, on the computer its session runs on.** Only a full
@@ -257,9 +259,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    and its agents elevated; Centralu says so on the machine's row and does not refuse it. Guard: UNGUARDED.
 2. **A frame says where text came from; it does not make the text safe to obey.** The authorization is the role
    table and the cards, never the wording. Guard: UNGUARDED.
-3. **A git write the person asks for runs as plain git does, trusted or not.** Its hooks and filters run on the
-   person's click; only the host's own reads are locked before trust. Guard: `guard/repo-programs`, whose
-   exceptions in `tooling/guard-exceptions.js` name each place that lets a repository's programs run.
+3. **Git in a trusted project runs as plain git does.** The hooks, filters and other programs its repository names run
+   with it. Guard: `guard/repo-programs`, whose exceptions in `tooling/guard-exceptions.js` name each place that starts
+   git without asking for trust.
 4. **A rule states what it leaves open.** A residual is a short "Left open" clause on its rule; one the owner accepted
    goes into [security-known-gaps.md](security-known-gaps.md) with its date and issue in the same pull request. A
    claim says what it was checked against. Guard: UNGUARDED.

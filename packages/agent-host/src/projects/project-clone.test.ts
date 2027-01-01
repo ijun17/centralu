@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fixtureGit, namedFolder, tempRoot } from '../temp-dir.test-helpers.js'
-import { runGit } from '../dev-services/git-exec.js'
+import { boundGit } from '../dev-services/git-exec.js'
 import { cloneArgs, cloneFailure } from './project-clone.js'
 
 describe('the clone command', () => {
@@ -76,7 +76,7 @@ describe("a clone's failure under a translated git (#982)", () => {
     fixtureGit(source, ['init', '-q'])
     fixtureGit(source, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'one'])
     german()
-    const failed = await runGit(root, ['clone', '--branch', 'nope', '--', source, namedFolder(root, 'into')], { allowRepoPrograms: true }).then(
+    const failed = await boundGit(root).run(['clone', '--branch', 'nope', '--', source, namedFolder(root, 'into')]).then(
       () => null,
       (e: unknown) => e,
     )

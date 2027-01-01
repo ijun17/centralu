@@ -49,9 +49,27 @@ export const CAPTURE_SCRIPT = `(function () {
       pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
     })
   }
+  function emptyBelow(all, copies) {
+    var kept = new Set([document.body])
+    all.forEach(function (el) {
+      if (el.getBoundingClientRect().top < H) for (var up = el; !kept.has(up); up = up.parentNode) kept.add(up)
+    })
+    all.forEach(function (el, i) {
+      var shown = getComputedStyle(el), copy = copies[i], picture = el.tagName === 'IMG'
+      if (kept.has(el)) return shown.display === 'table-cell' && (copy.style.width = shown.width)
+      if (!kept.has(el.parentNode)) return
+      if (el.ownerSVGElement) return copy.remove()
+      if (shown.display === 'inline' && !picture && el.tagName !== 'svg') return kept.add(el)
+      copy.replaceChildren()
+      copy.style.width = shown.width
+      copy.style.height = shown.height
+      copy.style.visibility = 'hidden'
+      if (picture) copy.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+    })
+  }
   function holdImages(copies) {
     var held = []
-    document.querySelectorAll('img').forEach(function (img, i) {
+    Array.from(document.images).forEach(function (img, i) {
       var r = img.getBoundingClientRect()
       var left = Math.ceil(Math.max(0, r.left) * OUT_W / W), right = Math.floor(Math.min(W, r.right) * OUT_W / W)
       var top = Math.ceil(Math.max(0, r.top) * OUT_H / H), bottom = Math.floor(Math.min(H, r.bottom) * OUT_H / H)
@@ -68,8 +86,10 @@ export const CAPTURE_SCRIPT = `(function () {
     var bg = background()
     var mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', scheme = schemeShown(mode)
     var clone = document.documentElement.cloneNode(true)
-    var held = holdImages(clone.querySelectorAll('img'))
-    var from = document.querySelectorAll('canvas'), to = clone.querySelectorAll('canvas')
+    document.documentElement.style.setProperty('overflow', 'hidden', 'important')
+    var held = holdImages(Array.from(clone.getElementsByTagName('img')))
+    var from = Array.from(document.getElementsByTagName('canvas')), to = Array.from(clone.getElementsByTagName('canvas'))
+    emptyBelow(Array.from(document.body.getElementsByTagName('*')), Array.from(clone.getElementsByTagName('body')[0].getElementsByTagName('*')))
     for (var i = 0; i < from.length && i < to.length; i++) {
       try {
         var img = document.createElement('img')
@@ -79,7 +99,7 @@ export const CAPTURE_SCRIPT = `(function () {
         to[i].replaceWith(img)
       } catch (e) {}
     }
-    clone.querySelectorAll('script').forEach(function (s) { s.remove() })
+    Array.from(clone.getElementsByTagName('script')).forEach(function (s) { s.remove() })
     clone.style.minHeight = H + 'px'
     clone.style.background = bg
     clone.style.colorScheme = scheme

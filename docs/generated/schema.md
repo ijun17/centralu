@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 92, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 94, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -489,8 +489,6 @@ Added in v34.
 | `result` | TEXT | yes |  |  | v34 |
 | `created_at` | INTEGER | no |  |  | v34 |
 
-Triggers: `miniapp_run_failures_added`, `miniapp_run_failures_changed`, `miniapp_run_failures_removed`
-
 ### `app_run_messages`
 
 Added in v57.
@@ -503,8 +501,6 @@ Added in v57.
 | `kind` | TEXT | no |  |  | v57 |
 | `payload` | TEXT | no |  |  | v57 |
 | `ts` | INTEGER | no |  |  | v57 |
-
-Triggers: `miniapp_run_messages_added`, `miniapp_run_messages_changed`, `miniapp_run_messages_removed`
 
 ### `app_run_records`
 
@@ -534,8 +530,6 @@ Indexes:
 
 - `idx_app_run_records_app`: `app_id`, `project_id`, `started_at`
 
-Triggers: `miniapp_run_records_added`, `miniapp_run_records_changed`, `miniapp_run_records_removed`
-
 ### `app_run_subagent_messages`
 
 Added in v57.
@@ -549,8 +543,6 @@ Added in v57.
 | `kind` | TEXT | no |  |  | v57 |
 | `payload` | TEXT | no |  |  | v57 |
 | `ts` | INTEGER | no |  |  | v57 |
-
-Triggers: `miniapp_run_subagent_messages_added`, `miniapp_run_subagent_messages_changed`, `miniapp_run_subagent_messages_removed`
 
 ### `app_runs`
 
@@ -583,8 +575,6 @@ Indexes:
 
 - `idx_app_runs_app`: `app_id`, `project_id`, `created_at`
 - `idx_app_runs_parent`: `parent_run_id`
-
-Triggers: `miniapp_runs_added`, `miniapp_runs_changed`, `miniapp_runs_removed`
 
 ### `app_settings`
 
@@ -838,6 +828,8 @@ Added in schema.sql.
 
 Indexes:
 
+- `messages_by_person`: `session_id`, `ts`
+- `messages_handoffs`: `(expression)`
 - `messages_markers`: `session_id`, `seq`
 
 ### `messages_fts`
@@ -863,8 +855,6 @@ Added in v86.
 | `result` | TEXT | yes |  |  | v86 |
 | `created_at` | INTEGER | no |  |  | v86 |
 
-Triggers: `app_run_failures_added`, `app_run_failures_changed`, `app_run_failures_removed`
-
 ### `miniapp_run_messages`
 
 Added in v86.
@@ -877,8 +867,6 @@ Added in v86.
 | `kind` | TEXT | no |  |  | v86 |
 | `payload` | TEXT | no |  |  | v86 |
 | `ts` | INTEGER | no |  |  | v86 |
-
-Triggers: `app_run_messages_added`, `app_run_messages_changed`, `app_run_messages_removed`
 
 ### `miniapp_run_records`
 
@@ -908,8 +896,6 @@ Indexes:
 
 - `idx_miniapp_run_records_miniapp`: `miniapp_id`, `project_id`, `started_at`
 
-Triggers: `app_run_records_added`, `app_run_records_changed`, `app_run_records_removed`
-
 ### `miniapp_run_subagent_messages`
 
 Added in v86.
@@ -923,8 +909,6 @@ Added in v86.
 | `kind` | TEXT | no |  |  | v86 |
 | `payload` | TEXT | no |  |  | v86 |
 | `ts` | INTEGER | no |  |  | v86 |
-
-Triggers: `app_run_subagent_messages_added`, `app_run_subagent_messages_changed`, `app_run_subagent_messages_removed`
 
 ### `miniapp_runs`
 
@@ -957,8 +941,6 @@ Indexes:
 
 - `idx_miniapp_runs_miniapp`: `miniapp_id`, `project_id`, `created_at`
 - `idx_miniapp_runs_parent`: `parent_run_id`
-
-Triggers: `app_runs_added`, `app_runs_changed`, `app_runs_removed`
 
 ### `project_consents`
 

@@ -103,8 +103,9 @@ Items 10 to 13 throw an error that says what Centralu answered. What the manifes
 with no question: the person trusted the mini app with it. A refusal comes back as that error: show it
 plainly instead of retrying.
 
-**Background work.** Centralu stops a mini app with no open screen and no call for 5 minutes. A mini app
-with work on its own clock (a timer that polls, a queue it drives) declares it in the manifest,
+**Background work.** Centralu stops a mini app that got no call for 5 minutes, also while its screen is
+open; the next call starts it again. Save what must outlive that (rule 7). A mini app with work on its own
+clock (a timer that polls, a queue it drives) declares it in the manifest,
 `"uses": { "background": "what it does, in a few words" }`, and calls `centralu.busy('what it is
 doing now')` while there is work and `centralu.busy(false)` once there is none: anywhere, a timer
 included. Meanwhile it keeps running, and its sidebar row has a Stop icon that says "Running: <what it is doing now>"; the person
@@ -210,7 +211,7 @@ when they switch. The template's `ui/index.html` already uses it; keep these whe
 - Call Centralu's **`miniapp`** tool with action `check` after changes. It validates the manifest, starts the mini app, lists
   its tools for real, reads every screen the tools point to, and reports problems (tool names,
   visibility, missing annotations, a `home` without a screen) with the mini app's stderr.
-- A running mini app restarts once its folder has changed and stayed quiet, after any call in progress
+- A mini app that runs, or whose screen is open, restarts once its folder has changed and stayed quiet, after any call in progress
   finishes. Agents in other sessions see changed tools from their next turn (Claude) or next
   thread (Codex).
 - Errors in `server.mjs` are printed with file and line. A failure inside `runtime/` is almost always

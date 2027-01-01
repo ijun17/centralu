@@ -8,6 +8,7 @@ import type {
   ExternalSessionSummary,
   HistoryMessage,
   LocalUsage,
+  LocalUsageAsk,
   SessionHandle,
   ToolSetupControl,
 } from '../contract.js'
@@ -68,7 +69,7 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   readonly listUsage?: () => Promise<UsageSnapshot>
 
-  readonly localUsage?: (ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }) => Promise<LocalUsage>
+  readonly localUsage?: (ask?: LocalUsageAsk) => Promise<LocalUsage>
 
   readonly listModels?: () => Promise<ModelOption[]>
 

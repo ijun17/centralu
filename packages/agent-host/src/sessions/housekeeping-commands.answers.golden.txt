@@ -73,6 +73,10 @@
 > centralu {"action":"project_git_status","args":{"project":"ghost"}}
 <! Nothing changed: No project is called "ghost"; list_projects names them.
 
+## project_git_status and search_project_files > says of a project that is not trusted that its git state is not read, and how to ask for trust
+> centralu {"action":"project_git_status","args":{"project":"id1"}}
+< proj (p_id1) is not trusted, so its git state is not read. set_project_trust asks the person to trust it.
+
 ## project_git_status and search_project_files > finds files by part of their name, quoted, and says when none match
 > centralu {"action":"search_project_files","args":{"project":"id1","query":"notes"}}
 < 1 file of proj (p_id1) match "notes":

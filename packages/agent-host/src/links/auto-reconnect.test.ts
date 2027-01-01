@@ -129,7 +129,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     await eventually(() => hub.row().status === 'connected')
     hub.tunnel().drop()
     expect(hub.row().status).toBe('unreachable')
-    expect(hub.row().error).toMatch(/ended \(ssh exited\); press Connect to try again$/)
+    expect(hub.row().error).toMatch(/ended \(ssh exited\); press Reconnect to try again$/)
 
     await quietFor(WINDOW_MS)
     expect(hub.tunnel().opens).toBe(1)
@@ -189,7 +189,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     const hub = await hubHost(() => lineFor(remote.port), { autoReconnect: false })
     await eventually(() => hub.row().status === 'connected')
     await remote.server.close()
-    await eventually(() => hub.row().status === 'unreachable' && /press Connect to try again$/.test(hub.row().error ?? ''))
+    await eventually(() => hub.row().status === 'unreachable' && /press Reconnect to try again$/.test(hub.row().error ?? ''))
     await quietFor(WINDOW_MS)
     expect(hub.tunnel().opens).toBe(1)
     expect(hub.row().status).toBe('unreachable')
@@ -259,7 +259,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     hub.tunnel().drop()
     expect(hub.row().error).toMatch(/; reconnecting$/)
     await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
-    expect(hub.row().error).toMatch(/; press Connect to try again$/)
+    expect(hub.row().error).toMatch(/; press Reconnect to try again$/)
     await quietFor(600 * SLOW)
     expect(hub.tunnel().opens).toBe(1)
   })
@@ -904,6 +904,67 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(r.tunnel.opens).toBe(opens)
     await expect(r.hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' })).resolves.toEqual({ ok: true })
     expect(r.tunnel.opens).toBe(opens + 1)
+  })
+})
+
+describe('whether a link comes back by itself is read from what is planned (#3541)', () => {
+  const HOUR_MS = 3_600_000
+  const saidToWait = (hub: Awaited<ReturnType<typeof hubHost>>) =>
+    hub.events.flatMap((e) => (e.type === 'machine_status' && !e.machine.reach.reachable && e.machine.reach.waitsForPerson ? [`${e.machine.status}: ${e.machine.error}`] : []))
+
+  async function refused(o: { autoReconnect: boolean }) {
+    const remoteStore = new Store()
+    remoteStore.projects.addProject({ id: 'p-app', path: folder(), name: 'app' })
+    seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')
+    const remote = await remoteHost(remoteStore)
+    const hub = await hubHost(() => lineFor(remote.port), { autoReconnect: o.autoReconnect, deps: { retryMs: [HOUR_MS, HOUR_MS], callWaitMs: HOUR_MS, attemptWaitMs: HOUR_MS } })
+    await eventually(() => hub.row().status === 'connected')
+    const withdraw = () => {
+      for (const ws of (remote.server as unknown as { clients: Set<{ close(code: number, reason: string): void }> }).clients) ws.close(4001, 'credential withdrawn')
+    }
+    withdraw()
+    await eventually(() => hub.tunnel().opens === 2 && hub.row().status === 'connected')
+    withdraw()
+    await eventually(() => hub.row().status === 'refused')
+    return { hub, remote, reader: linkedReader(() => hub.links.all(), (method, params) => hub.call(method, params)) }
+  }
+
+  it('a refused link with Auto reconnect off waits for the person: the row says so, and a call is answered at once and connects nothing', async () => {
+    const { hub, reader } = await refused({ autoReconnect: false })
+    expect(hub.row().reach).toEqual({ reachable: false, waitsForPerson: true })
+    expect(saidToWait(hub)).toEqual(["refused: Laptop withdrew this computer's credential there"])
+    expect(await reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
+    expect(hub.tunnel().opens).toBe(2)
+    await hub.call('machines.reconnect', { machineId: 'm1' })
+    await eventually(() => hub.row().status === 'connected')
+  })
+
+  it('with Auto reconnect on no window hears that it does, refused or unanswered, and two calls at the same moment in the pause make one attempt between them', async () => {
+    const { hub, remote, reader } = await refused({ autoReconnect: true })
+    expect(hub.row().reach).toEqual({ reachable: false })
+    expect(hub.tunnel().opens).toBe(2)
+    expect(await Promise.all([reader.read('m1.w1', 1), reader.read('m1.w1', 1)])).toMatchObject([{ ok: true }, { ok: true }])
+    expect(hub.tunnel().opens).toBe(3)
+    await remote.server.close()
+    await eventually(() => /; asking the machine again$/.test(hub.row().error ?? ''), 30_000)
+    hub.tunnel().drop()
+    expect(hub.row().error).toMatch(/ended \(ssh exited\); reconnecting$/)
+    expect(saidToWait(hub)).toEqual([])
+  })
+
+  it('Auto reconnect switched off while the machine works on its data drops the planned attempt and says so; switched on, it connects', async () => {
+    const remote = await remoteHost()
+    let busy = true
+    const hub = await hubHost(() => lineFor(remote.port, busy ? { hostRunning: false, starting: { doing: 'copy', step: 76, bytes: 1, since: Date.now() } } : {}), { deps: { retryMs: [HOUR_MS, HOUR_MS] } })
+    await eventually(() => hub.row().status === 'starting' && hub.row().error !== null)
+    busy = false
+    await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
+    expect(hub.row()).toMatchObject({ status: 'unreachable', error: 'Centralu on Laptop was not ready yet; press Reconnect to try again', reach: { reachable: false, waitsForPerson: true } })
+    expect(hub.tunnel().opens).toBe(1)
+    hub.events.length = 0
+    await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: true })
+    await eventually(() => hub.row().status === 'connected')
+    expect(saidToWait(hub)).toEqual([])
   })
 })
 
