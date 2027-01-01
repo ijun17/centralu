@@ -42,7 +42,7 @@ describe("a machine's state, worded for the agent from the fact the window reads
   const states = [
     { what: 'an attempt under way', down: { attempt: 'an attempt to connect it is still under way' }, phrase: `is ${NOT_REACHABLE}; an attempt to connect it is still under way` },
     { what: 'away, Auto reconnect on', down: {}, phrase: `is ${NOT_REACHABLE}` },
-    { what: 'nothing here connects it', down: { waitsForPerson: true as const }, phrase: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)' },
+    { what: 'nothing here connects it', down: { waitsForPerson: true as const }, phrase: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines)' },
   ]
   it.each(states)('$what', ({ down, phrase }) => {
     const said = awayFact({ name: 'Box', down })
