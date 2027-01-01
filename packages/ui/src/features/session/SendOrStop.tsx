@@ -9,16 +9,14 @@ import { SendButton } from './ComposerCard.jsx'
 
 export function SendOrStop({
   sessionId,
-  empty,
   blocked,
   testId,
 }: {
   sessionId: string
-  empty: boolean
   blocked: boolean
   testId: string
 }) {
-  const stops = useStore((s) => s.sessions[sessionId]?.state === 'working') && empty
+  const stops = useStore((s) => s.sessions[sessionId]?.state === 'working')
   const button = stops ? 'stop' : testId
   const place = useRef<HTMLSpanElement>(null)
   const [wait] = useState(() => drawnWait())
