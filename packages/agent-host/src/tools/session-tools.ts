@@ -7,7 +7,7 @@ import type { MailSessionsView, SessionMail } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
-import { changeRefusalIn, roleOf } from './roles.js'
+import { changeRefusalIn, liveRows, roleOf } from './roles.js'
 import { rpcLabel, runTool, servedTools } from './runner.js'
 
 type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
@@ -32,6 +32,10 @@ export class SessionTools implements AgentTools {
 
   changeRefused(callerId: string, targetId: string): boolean {
     return changeRefusalIn(this.ports.sessions.directory, callerId, targetId) !== null
+  }
+
+  ordinarySession(sessionId: string): boolean {
+    return liveRows(this.ports.sessions.directory).some((r) => r.id === sessionId && !r.isAssistant)
   }
 
   readonly rpcLabel = rpcLabel

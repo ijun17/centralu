@@ -63,6 +63,20 @@ describe('the method classification (#1405)', () => {
     for (const m of ['assistant.tool', 'assistant.tools']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('bridge')
   })
 
+  it('asks the same right for marking a stop as seen as for Done', () => {
+    for (const m of ['sessions.markRead', 'sessions.clearError']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
+  })
+
+  it("asks the same right for agents.switchTool on the Assistant's session as for assistant.configure", () => {
+    const host: RightsHost = { followsHub: () => false, updateAtRest: () => false, changeRefused: () => false, ordinarySession: (id) => id === 's1' }
+    const right = (sessionId: string, h: RightsHost | null = host) => limitedRight(METHOD_RIGHTS, 'agents.switchTool', { sessionId, tool: 'codex' }, h)
+    expect(right('a1')).toBe(limitedRight(METHOD_RIGHTS, 'assistant.configure', { tool: 'codex' }))
+    expect(right('a1', null)).toBe('window')
+    expect(right('s1')).toBe('everyday')
+    expect(right('gone')).toBe('window')
+    expect(limitedRefusal(METHOD_RIGHTS, 'agents.switchTool', { sessionId: 'a1', tool: 'codex' }, host)?.message).toContain("when it names an Assistant's session, or one that is not listed")
+  })
+
   it("never lets the limited credential choose a project's folder, which keeps the project's trust (#3331)", () => {
     expect(limitedRight(METHOD_RIGHTS, 'projects.setFolder', { projectId: 'p1', path: '/tmp/other' })).toBe('window')
   })
@@ -86,6 +100,8 @@ describe('the method classification (#1405)', () => {
       ['agents.createSession', {}, 'everyday'],
       ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'auto' } }, 'asks'],
       ['agents.createSession', { projectId: 'p1', fromHub: {} }, 'asks'],
+      ['agents.createSession', { projectId: 'p1', handoff: { from: 'n', note: 'n', fromSessionId: 's1' } }, 'asks'],
+      ['agents.createSession', { projectId: 'p1', handoff: { from: 'n', note: 'n' } }, 'everyday'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm' }, 'everyday'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm', by: 'assistant' }, 'asks'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm', bySession: 's2' }, 'asks'],
@@ -115,7 +131,7 @@ describe('the method classification (#1405)', () => {
   })
 
   it("runs an idle update of a machine that follows the hub's version, and asks for every other update or machine change", () => {
-    const follows = { followsHub: (id: string) => id === 'm1', updateAtRest: () => false, changeRefused: () => true }
+    const follows = { followsHub: (id: string) => id === 'm1', updateAtRest: () => false, changeRefused: () => true, ordinarySession: () => true }
     const cases: [string, unknown, RightsHost | null, 'asks' | 'everyday'][] = [
       ['machines.update', { machineId: 'm1', when: 'idle' }, follows, 'everyday'],
       ['machines.update', { machineId: 'm1' }, follows, 'everyday'],
@@ -135,7 +151,7 @@ describe('the method classification (#1405)', () => {
   })
 
   it('runs updates.apply while Automatic updates are on and the host is idle, and asks otherwise', () => {
-    const rest = (atRest: boolean): RightsHost => ({ followsHub: () => false, updateAtRest: () => atRest, changeRefused: () => true })
+    const rest = (atRest: boolean): RightsHost => ({ followsHub: () => false, updateAtRest: () => atRest, changeRefused: () => true, ordinarySession: () => true })
     expect(limitedRight(METHOD_RIGHTS, 'updates.apply', {}, rest(true))).toBe('everyday')
     expect(limitedRight(METHOD_RIGHTS, 'updates.apply', {}, rest(false))).toBe('asks')
     expect(limitedRight(METHOD_RIGHTS, 'updates.apply', {}, null)).toBe('asks')
@@ -148,7 +164,7 @@ describe('the method classification (#1405)', () => {
 
   it("refuses a session's credential a change of how a session runs unless the role table puts it above, and nothing else", () => {
     const above = new Set(['s1>s2'])
-    const host: RightsHost = { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !above.has(`${caller}>${target}`) }
+    const host: RightsHost = { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !above.has(`${caller}>${target}`), ordinarySession: () => true }
     const right = (m: string, params: unknown, session?: string, h: RightsHost | null = host) => limitedRight(METHOD_RIGHTS, m, params, h, session)
     const set = (params: unknown, session?: string, h?: RightsHost | null) => right('agents.updateSettings', params, session, h)
     for (const field of [{ model: 'm' }, { effort: 'high' }, { serviceTier: 'fast' }, { verbosity: 'low' }, { model: null }]) {

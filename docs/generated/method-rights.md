@@ -31,7 +31,6 @@ With the limited credential: runs.
 - `agents.skillProposals`
 - `agents.sleepPolicy`
 - `agents.stopBackgroundTask`
-- `agents.switchTool`
 - `agents.usage`
 - `agents.versions`
 - `agents.worktreeStatus`
@@ -110,7 +109,6 @@ With the limited credential: runs.
 - `reports.resolve`
 - `reports.savePreview`
 - `sessions.list`
-- `sessions.markRead`
 - `sessions.rename`
 - `sessions.reorder`
 - `sessions.setStarred`
@@ -166,7 +164,7 @@ With the limited credential: waits for the person's card in the window and runs 
 
 Asks only for some parameters (everyday otherwise):
 
-- `agents.createSession`, when it says a hub starts it (`fromHub`)
+- `agents.createSession`, when it says a hub starts it (`fromHub`) or names the session it takes over from (`handoff.fromSessionId`)
 - `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
 - `agents.updateSettings`, when it names a hand (`by`, `bySession`), which only a hub sends
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
@@ -216,12 +214,17 @@ With the limited credential: refused, never a card: the person's own answers and
 - `requests.list`
 - `secrets.save`
 - `sessions.clearError`
+- `sessions.markRead`
 - `sessions.stopContinue`
 - `ui.reportCrash`
 - `ui.reportMemory`
 - `updates.answerApply`
 - `updates.reportApply`
 - `workspace.save`
+
+Refused only for some parameters (everyday otherwise):
+
+- `agents.switchTool`, when it names an Assistant's session, or one that is not listed
 
 ## link
 

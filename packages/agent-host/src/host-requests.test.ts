@@ -182,6 +182,17 @@ describe('a host request (#1405)', () => {
     expect(h.calls).toEqual([['projects.delete', { projectId: 'p1' }]])
   })
 
+  it('names the session agents.createSession takes over from, as the card of agents.handoff does', async () => {
+    const h = harness()
+    const params = { projectId: 'p1', cwd: '/tmp/alpha', tool: 'claude', handoff: { from: 'n', note: 'n', fromSessionId: 's1' } }
+    const asked = h.requests.ask('agents.createSession', params, { client: null }, new AbortController().signal)
+    const card = await h.nextCard()
+    expect(card.question).toContain('Allow agents.createSession for the session "Fix the parser", the project "alpha" ("/tmp/alpha")?')
+    h.requests.answer(card.requestId, 'allow')
+    await expect(asked).resolves.toEqual({ done: 'agents.createSession' })
+    expect(h.calls).toEqual([['agents.createSession', params]])
+  })
+
   it("names a linked machine's session with its machine, and writes a parameter's bidi override as an escape", async () => {
     const h = harness()
     const asked = h.requests.ask('agents.deleteSession', { sessionId: 'm1.s2', deleteWorktree: true }, { client: null }, new AbortController().signal)

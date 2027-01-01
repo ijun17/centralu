@@ -21,7 +21,7 @@ export function renderMethodRightsDoc(): string {
   ]
   const named = (m: string) => `\`${m}\``
   for (const c of CLASSES) {
-    const plain = rows.filter(([, r]) => r === c.name || (c.name === 'everyday' && typeof r === 'object' && r.asks === undefined)).map(([m]) => m)
+    const plain = rows.filter(([, r]) => r === c.name || (c.name === 'everyday' && typeof r === 'object' && r.asks === undefined && r.window === undefined)).map(([m]) => m)
     out.push(`## ${c.name}`, '', `With the limited credential: ${c.says}.`, '')
     if (c.name === 'asks') {
       const some = rows.flatMap(([m, r]) => (typeof r === 'object' && r.when !== undefined ? [[m, r.when] as const] : []))
@@ -30,6 +30,10 @@ export function renderMethodRightsDoc(): string {
       out.push(...some.sort(([a], [b]) => a.localeCompare(b)).map(([m, when]) => `- ${named(m)}, when ${when}`))
     } else {
       out.push(...plain.sort().map((m) => `- ${named(m)}`))
+    }
+    if (c.name === 'window') {
+      const some = rows.flatMap(([m, r]) => (typeof r === 'object' && r.window ? [`- ${named(m)}, when ${r.window.when}`] : []))
+      out.push('', 'Refused only for some parameters (everyday otherwise):', '', ...some.sort())
     }
     out.push('')
   }

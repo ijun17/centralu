@@ -320,6 +320,20 @@ it('only a window of this computer allows, lists and revokes programs: no progra
   expect(await window.call('programs.list')).toEqual([{ ...program, connected: true }])
 })
 
+it("asks the same right for agents.switchTool on an Assistant's session as for assistant.configure, here and on a linked computer", async () => {
+  store.projects.addProject({ id: 'p1', path: dir, name: 'p1', trusted: true })
+  seedSession(store, 'p1', 's1')
+  seedSession(store, null, 'a1', 'assistant')
+  storeMirror(withMachine(store)).replace('m1', 'sessions', [{ id: 'w1', kind: 'worker', name: 'w1', state: 'idle', askedBy: 'a9' }])
+  const host = await hostForPrograms()
+  const [script, window] = [await host.enter(limitedToken('token')), await host.window()]
+  const pick = (sessionId: string) => ['agents.switchTool', { sessionId, tool: 'claude' }] as const
+  for (const id of ['a1', 'm1.a9']) await expect(script.call(...pick(id)), id).rejects.toThrow('only the Centralu window')
+  await expect(script.call(...pick('m1.w1'))).rejects.toThrow('not reachable right now')
+  await expect(window.call(...pick('a1'))).resolves.toMatchObject({ id: 'a1' })
+  await expect(script.call(...pick('s1'))).resolves.toMatchObject({ id: 's1' })
+})
+
 it('two windows that allow and revoke at once lose nothing, and both hear of it; a revoke reaches every connection of that program alone', async () => {
   const host = await hostForPrograms()
   const [one, two] = [await host.window(), await host.window()]

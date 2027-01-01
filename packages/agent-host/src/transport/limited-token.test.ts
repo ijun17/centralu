@@ -102,9 +102,11 @@ const REFUSED: [string, unknown, string][] = [
   ['agents.setAutoApplyVersions', { enabled: true }, 'asks'],
   ['agents.updateSettings', { sessionId: 's1', by: 'assistant' }, 'asks'],
   ['agents.createSession', { projectId: 'p1', tool: 'claude', fromHub: { callerPreset: 'auto' } }, 'asks'],
+  ['agents.createSession', { projectId: 'p1', tool: 'claude', handoff: { from: 'n', note: 'n', fromSessionId: 's1' } }, 'asks'],
   ['updates.reportApply', { requestId: 'r', ticket: 't', state: 'failed' }, 'window'],
   ['agents.respondApproval', { sessionId: 's1', requestId: 'r', decision: 'allow' }, 'window'],
   ['workspace.save', {}, 'window'],
+  ['sessions.markRead', { sessionId: 's1', seq: 1, at: 1 }, 'window'],
   ['host.hubOffer', { hub: { id: 'h', name: 'h' } }, 'link'],
   ['host.appCall', { call: 'c', session: 'h1', projectId: 'p1', appId: 'board', tool: 'peek', args: {}, waitMs: 1000 }, 'link'],
   ['places.make', { project: { id: 'p1', name: 'app' }, git: 'https://github.com/me/app.git', branch: 'b', machine: 'm1' }, 'link'],
@@ -188,7 +190,7 @@ describe("a limited machines.update reads the host's state (#1508)", () => {
         calls.push({ method, params, ctx })
         return { ok: true }
       },
-      rightsHost: { followsHub: (id) => follows.has(id), updateAtRest: () => false, changeRefused: () => true },
+      rightsHost: { followsHub: (id) => follows.has(id), updateAtRest: () => false, changeRefused: () => true, ordinarySession: () => true },
     })
     const script = await hello(await server.listen(), limitedToken(TOKEN))
     expect((await script.call('machines.update', { machineId: 'm1' })).ok).toBe(true)
@@ -215,7 +217,7 @@ describe("a limited updates.apply reads the host's state (#1509)", () => {
         calls.push({ method, params, ctx })
         return { ok: true }
       },
-      rightsHost: { followsHub: () => false, updateAtRest: () => atRest, changeRefused: () => true },
+      rightsHost: { followsHub: () => false, updateAtRest: () => atRest, changeRefused: () => true, ordinarySession: () => true },
     })
     const script = await hello(await server.listen(), limitedToken(TOKEN))
     expect((await script.call('updates.apply', {})).ok).toBe(true)

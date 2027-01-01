@@ -55,15 +55,17 @@ export const roleOf = (isAssistant: boolean): RoleName => (isAssistant ? 'assist
 
 export type SessionRows = { here(): readonly Target[]; remote?(): readonly Target[]; archived(prefix: string): readonly Target[] }
 
+export const liveRows = (rows: SessionRows): Target[] => [...rows.here(), ...(rows.remote?.() ?? [])]
+
 export function starterIn(rows: SessionRows): StarterOf {
-  const live = [...rows.here(), ...(rows.remote?.() ?? [])]
+  const live = liveRows(rows)
   return (id) => (live.find((r) => r.id === id) ?? rows.archived(id).find((r) => r.id === id))?.startedBy ?? null
 }
 
 export function changeRefusalIn(rows: SessionRows, callerId: string, targetId: string): ChangeRefusal | null {
   if (callerId === targetId) return 'self'
   const me = rows.here().find((r) => r.id === callerId)
-  const target = [...rows.here(), ...(rows.remote?.() ?? [])].find((r) => r.id === targetId)
+  const target = liveRows(rows).find((r) => r.id === targetId)
   if (!me || !target) return 'notBelow'
   return ROLES[roleOf(me.isAssistant)].refusesChange({ id: me.id, projectId: null }, target, starterIn(rows))
 }
