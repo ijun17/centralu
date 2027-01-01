@@ -36,8 +36,11 @@ export function formatDuration(ms: number, { coarse = false }: { coarse?: boolea
   return `${Math.floor(m / 1440)}d ${Math.floor(m / 60) % 24}h`
 }
 
+const CLOCK_TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+
 export function formatSaidAt(at: number): string {
-  return new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const d = new Date(at)
+  return CLOCK_TIME.format(Date.UTC(2000, 0, 1, d.getHours(), d.getMinutes()))
 }
 
 const LONG_DAY = new Intl.DateTimeFormat('en-US', {
