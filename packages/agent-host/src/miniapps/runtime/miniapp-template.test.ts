@@ -145,10 +145,10 @@ describe('the expanded template starts with node alone', () => {
     for (const f of ['centralu-app-runtime.mjs', 'mcp-app.js']) expect(readFileSync(join(miniappTemplateDir(), 'runtime', f), 'utf8')).not.toMatch(/[^\0-\xff]/)
   })
 
-  it("ships zod's error texts in English alone: every language is a third of the file", () => {
-    const runtime = readFileSync(join(miniappTemplateDir(), 'runtime', 'centralu-app-runtime.mjs'), 'utf8')
-    expect(runtime).toContain('Invalid input: expected')
-    expect(runtime).not.toContain('erwartet')
+  it.each(['centralu-app-runtime.mjs', 'mcp-app.js'])("ships zod's error texts in English alone: every language is a third of %s or more", (f) => {
+    const text = readFileSync(join(miniappTemplateDir(), 'runtime', f), 'utf8')
+    expect(text).toContain('Invalid input: expected')
+    expect(text).not.toContain('erwartet')
   })
 
   it('names in its guide the limit the reader keeps for one answer', () => {

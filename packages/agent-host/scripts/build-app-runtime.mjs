@@ -137,6 +137,7 @@ async function buildInto(outDir) {
     pure: PURE_CALLS,
     legalComments: 'none',
     banner: { js: VIEW_HEADER },
+    plugins: [ENGLISH_ONLY],
     metafile: true,
     logLevel: 'warning',
   })
