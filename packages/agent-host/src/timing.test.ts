@@ -84,7 +84,8 @@ describe('an answer that arrived in time while the host stood still (#3543)', ()
 })
 
 describe('waitForExit', () => {
-  it('takes an end that waits to be read when the limit passes, says no when none came, and leaves no listener or timer (#3553)', async () => {
+  it('takes an end by a signal and one that waits to be read when the limit passes, says no when none came, and leaves no listener or timer (#3553)', async () => {
+    await expect(waitForExit(Object.assign(new EventEmitter(), { exitCode: null, signalCode: 'SIGTERM' as const }), 60_000)).resolves.toBe(true)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const proc = Object.assign(new EventEmitter(), { exitCode: null })
     const ended = waitForExit(proc, 1000)
@@ -102,11 +103,6 @@ describe('waitForExit', () => {
     expect(said).toHaveBeenCalledWith(false)
     expect(proc.listenerCount('exit')).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('a process ended by a signal has ended, though it has no exit code', async () => {
-    const p = Object.assign(new EventEmitter(), { exitCode: null, signalCode: 'SIGTERM' as const })
-    await expect(waitForExit(p, 60_000)).resolves.toBe(true)
   })
 })
 
