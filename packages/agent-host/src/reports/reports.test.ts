@@ -9,7 +9,7 @@ import { forPrint } from './print-script.js'
 import { LinkedReportPages } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
-import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT, withLinkRelay } from './report-scripts.js'
+import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT, SETTLED_STYLE, withLinkRelay } from './report-scripts.js'
 import { isReportName, writtenReports } from '@cc/protocol'
 
 const ORIGIN = 'tauri://localhost'
@@ -691,7 +691,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     const captured = await page(true)
     const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured)?.[1]
     expect(captured).toBe(
-      `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
+      `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><style>${SETTLED_STYLE}</style><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
     )
     expect(await page(true)).not.toContain(nonce)
   })

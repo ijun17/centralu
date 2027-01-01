@@ -135,6 +135,73 @@ export function reportPreviewTests(): void {
     expectNear(seen.at(-1)!, GREEN, 'the layer over a photo')
   })
 
+  test("a canvas that is still blank keeps its place, its size and its look in a card's preview", async ({ page }) => {
+    await openMock(page)
+    await page.getByTestId('intro-card-claude').click()
+    await showReport(
+      page,
+      `<!doctype html><title>Photos</title><style>
+      body{margin:0;background:#fff}
+      canvas{position:absolute;top:20px;width:200px;height:120px;background:rgb(200,30,30)}
+      .class{left:240px;width:auto!important;height:auto!important}
+      .own{position:static;width:auto!important;height:auto!important;display:block;margin:200px 0 0 20px;background:rgb(30,150,50)}
+      .scaled{position:static;width:200px;height:auto;display:block;margin:0 0 0 20px}
+      .inline{position:static;width:auto;height:auto}
+      .card{position:absolute;left:460px;top:20px;display:flex}
+      .card div{display:flex;flex-direction:column}
+      canvas + p{margin:0 0 0 20px;width:200px;height:100px;background:rgb(30,60,210)}
+      </style>
+      <canvas style="left:20px" width="400" height="240">no drawing</canvas><canvas class="class"></canvas>
+      <canvas class="own" width="200" height="120"></canvas><canvas class="scaled" width="400" height="240"></canvas><p></p>
+      <div class="card"><div><canvas class="inline" width="200" height="121"></canvas><p style="width:60px"></p></div></div>
+      <div style="position:absolute;left:740px;top:20px"><canvas class="inline" width="100" height="120">no drawing</canvas><canvas class="inline" width="100" height="120"></canvas></div>`,
+    )
+    const wanted: [string, [number, number], Rgb][] = [
+      ['the canvas with a style', [200, 120], RED],
+      ['the canvas with a class', [420, 150], RED],
+      ['the canvas of its own size', [200, 310], GREEN],
+      ['the space beside it', [240, 310], [255, 255, 255]],
+      ['the canvas as high as its width asks for', [200, 430], RED],
+      ['the block that follows a canvas', [120, 490], BLUE],
+      ['the canvas in a card as wide as its content', [640, 120], RED],
+      ['the block below it', [500, 180], BLUE],
+      ['the first of two canvases in a line', [760, 40], RED],
+      ['the second', [920, 120], RED],
+    ]
+    const seen = await previewAt(page, wanted.map(([, place]) => place))
+    wanted.forEach(([what, , color], i) => expectNear(seen[i]!, color, what))
+  })
+
+  test("a card's preview shows its report as it is once everything has moved into place (#3588)", async ({ page }) => {
+    await openMock(page)
+    await page.getByTestId('intro-card-claude').click()
+    await showReport(
+      page,
+      `<!doctype html><title>Photos</title><style>
+      @keyframes fade{from{opacity:0}to{opacity:1}}
+      @keyframes slide{from{transform:translateY(2000px)}}
+      @keyframes flash{from{background:rgb(200,30,30)}to{background:rgb(30,60,210)}}
+      body{margin:0;background:#fff;animation:fade 1s}
+      div,.around::before,.around::after{background:rgb(30,150,50)}
+      .fade{animation:fade 1s}
+      .hidden{opacity:0;animation:fade 1s .5s forwards}
+      .around{background:none}
+      .around::before,.around::after{content:"";position:absolute;inset:0 50% 0 0;animation:fade 1s both}
+      .around::after{inset:0 0 0 50%}
+      .slide{animation:slide 1s both}
+      .own{animation:fade 1s both!important}
+      .start{transition:opacity 1s .5s;@starting-style{opacity:0}}
+      .flash{animation:flash 1s}
+      .pulse{animation:fade 1s infinite alternate-reverse}
+      </style>
+      <div class="fade" ${at(20, 20)}></div><div class="hidden" ${at(240, 20)}></div><div class="around" ${at(460, 20)}></div><div class="slide" ${at(680, 20)}></div>
+      <div class="own" ${at(20, 200)}></div><div class="start" ${at(240, 200)}></div><div class="flash" ${at(460, 200)}></div><div class="pulse" ${at(680, 200)}></div>`,
+    )
+    const places = { 'that fades in': [120, 80], 'that fades in late and stays': [340, 80], 'before an element': [500, 80], 'after an element': [620, 80], 'that moves in from below the first screen': [780, 80], 'whose report insists on its animation': [120, 260], 'with a starting style': [340, 260], 'that flashes once': [560, 260], 'that pulses': [780, 260] } as const
+    const seen = await previewAt(page, Object.values(places))
+    Object.keys(places).forEach((which, i) => expectNear(seen[i]!, GREEN, `the block ${which}`))
+  })
+
   test('the copy a preview is drawn from holds the first screen alone, each part where the page has it (#2925)', async ({ page }) => {
     await page.addInitScript(() => {
       const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
