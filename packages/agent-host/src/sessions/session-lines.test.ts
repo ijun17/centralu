@@ -30,6 +30,17 @@ describe('a message the agent never got (#3603)', () => {
       [5, 'user', 'next'],
     ])
   })
+
+  it('is marked itself, before its text, whoever wrote it (#3615)', () => {
+    const fromApp = { appId: 'x', projectId: null, name: 'Slider' }
+    const lines = sessionLines([row(1, { text: 'mine', undelivered: true }), row(2, { text: 'the view', fromApp, undelivered: true }), row(3, { text: 'go on' })])
+    const ts = '2026-10-21 09:30'
+    expect(lines.map((l) => JSON.stringify(l.fields))).toEqual([
+      JSON.stringify({ ts, role: 'user', note: 'not delivered', text: 'mine' }),
+      JSON.stringify({ ts, role: 'user', fromApp: 'Slider', note: 'not delivered', text: 'the view' }),
+      JSON.stringify({ ts, role: 'user', text: 'go on' }),
+    ])
+  })
 })
 
 describe('the budget of one read (#1480)', () => {
