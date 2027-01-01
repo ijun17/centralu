@@ -19,7 +19,7 @@ const newest = rows(35, 84)
 const whole = rows(1, 84)
 
 type Look = { day: number[]; folded: number[]; taller: Record<number, number> }
-type Scene = Look & { session: string; line: number; follows: boolean; browserMoves: number; pictured: boolean }
+type Scene = Look & { session: string; line: number; follows: boolean; browserMoves: number; anchors: boolean; pictured: boolean }
 let scene: Scene
 const page = { top: 0, list: 0, line: 0, writes: 0, drawn: [] as { index: number; seq: number }[], starts: new Map<number, number>() }
 
@@ -56,12 +56,14 @@ let view: ReturnType<typeof useMissingRows>
 let hears: (top: number, scrolling: boolean) => void
 let frames: FrameRequestCallback[]
 let root: Root
+const followsEnd = () => scene.follows
 
 function Painted({ chat }: { chat: ChatItem[] }) {
   const height = virtualizer.getTotalSize()
   const drawn = virtualizer.getVirtualItems().map(({ index }) => ({ index, seq: chat[index]!.seq }))
   const starts = new Map(chat.map(({ seq }, i) => [seq, virtualizer.measurementsCache[i]!.start]))
   useLayoutEffect(() => {
+    if (scene.anchors && page.top > 0) scene.browserMoves += height - page.list
     Object.assign(page, { list: height, line: scene.line, drawn, starts })
     page.top = keepInside(page.top + scene.browserMoves)
     scene.browserMoves = 0
@@ -89,7 +91,7 @@ function Chat() {
     scrollRef: useRef(scroller as unknown as HTMLDivElement),
     chat,
     virtualizer,
-    atEnd: () => scene.follows,
+    atEnd: followsEnd,
   })
   view.listRef.current = list as unknown as HTMLDivElement
   return createElement(Fragment, null, createElement(Painted, { chat }), createElement(AroundCommit, { before: view.beforeCommit, after: view.afterCommit }))
@@ -169,7 +171,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
   Object.assign(page, { top: 0, list: 0, line: 0, writes: 0, drawn: [], starts: new Map() })
-  scene = { session: 's1', day: [], folded: [], taller: {}, line: 0, follows: false, browserMoves: 0, pictured: false }
+  scene = { session: 's1', day: [], folded: [], taller: {}, line: 0, follows: false, browserMoves: 0, anchors: false, pictured: false }
   useStore.setState({ chat: {}, history: {}, loadOlder: vi.fn(() => new Promise<void>(() => {})) })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
@@ -374,5 +376,35 @@ describe('at a line for messages not loaded', () => {
     listSettles()
     expect(page.drawn.some(({ seq }) => seq === GAP_ROW.seq)).toBe(false)
     expectWordsStay(wordsInView(), () => pageComesIn([...upper, ...rows(11, 20), ...lower], { taller }))
+  })
+})
+
+describe('opening at the end', () => {
+  const measured = () => page.drawn.filter(({ index, seq }) => virtualizer.measurementsCache[index]!.size === heightOf(seq))
+  const gap = () => page.line + page.list - VIEW - page.top
+
+  it.each([
+    ['a long conversation', whole, false],
+    ['one the browser moves along as it grows', whole, true],
+    ['one that does not fill the view', rows(1, 3), false],
+  ])('%s is at its end with every row drawn there measured, before anything is painted', (_, chat, anchors) => {
+    shows({ chat, follows: true, anchors })
+    expect(Math.max(0, gap())).toBe(0)
+    expect(page.drawn.at(-1)!.seq).toBe(chat.at(-1)!.seq)
+    expect(measured()).toEqual(page.drawn)
+    expect(virtualizer.scrollOffset).toBe(page.top)
+  })
+
+  it('measures the rows near the end, not the whole conversation', () => {
+    shows({ chat: rows(1, 2000), follows: true })
+    expect(gap()).toBe(0)
+    expect(virtualizer.itemSizeCache.size).toBeLessThan(60)
+  })
+
+  it('once its messages come in, when it was opened while they loaded', () => {
+    shows({ chat: [], follows: true })
+    shows({ chat: whole })
+    expect(gap()).toBe(0)
+    expect(measured()).toEqual(page.drawn)
   })
 })

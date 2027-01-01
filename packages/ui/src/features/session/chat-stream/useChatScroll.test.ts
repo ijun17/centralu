@@ -23,6 +23,7 @@ class Scroller {
   querySelectorAll() {
     return []
   }
+  firstElementChild = {}
   contains() {
     return false
   }
@@ -88,7 +89,8 @@ function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = 
 
 const afterTheGrace = () => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + INPUT_GRACE_MS)
 
-let resized: () => void
+let resized: (changed: { target: unknown }[]) => void
+let watched: unknown[]
 let heard: Map<string, (e: { buttons: number }) => void>
 
 function pointer(type: string, buttons = 0) {
@@ -98,7 +100,7 @@ function pointer(type: string, buttons = 0) {
 function resizeTo(height: number) {
   scroller.clientHeight = height
   scroller.scrollTop += 0
-  act(() => resized())
+  act(() => resized([{ target: scroller }]))
 }
 
 function wheelTo(top: number) {
@@ -123,10 +125,13 @@ beforeEach(() => {
   vi.stubGlobal('window', { addEventListener: (type: string, tell: () => void) => heard.set(type, tell), removeEventListener() {} })
   vi.stubGlobal('getComputedStyle', () => ({ paddingBottom: '0px' }))
   vi.stubGlobal('ResizeObserver', class {
-    constructor(tell: () => void) {
+    constructor(tell: typeof resized) {
       resized = tell
+      watched = []
     }
-    observe() {}
+    observe(on: unknown) {
+      watched.push(on)
+    }
     disconnect() {}
   })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
@@ -146,21 +151,30 @@ afterEach(() => {
 })
 
 describe('landing when a conversation opens', () => {
-  it('lands at the bottom and shows the view once it is there', () => {
+  it('is at the bottom and shown as its rows are first painted', () => {
     show('s1', rows(1, 20))
-    expect(view.settling).toBe(true)
-    runFrames()
-    expect(scroller.scrollTop).toBe(scroller.bottom)
-    expect(view.settling).toBe(false)
+    expect(painted).toEqual([{ top: scroller.bottom, settling: false }])
   })
 
-  it('keeps landing while the rows measure taller than guessed, until the bottom stops moving', () => {
+  it('stays at the bottom while the rows measure taller than guessed', () => {
     const chat = rows(1, 20)
     show('s1', chat)
-    runFrames(1)
-    scroller.scrollHeight += 700
-    runFrames()
+    show('s1', chat, 700)
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('stays at the bottom when something other than a row appears in it, but not by a fold just closed', () => {
+    show('s1', rows(1, 20))
+    expect(watched).toContain(scroller.firstElementChild)
+    const grows = () => {
+      scroller.scrollHeight += 40
+      act(() => resized([{ target: scroller.firstElementChild }]))
+    }
+    grows()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+    act(() => view.followOnceFolded())
+    grows()
+    expect(scroller.scrollTop).toBe(scroller.bottom - 40)
   })
 
   it('a wheel during the landing ends it: the view stays where the person put it', () => {
@@ -176,6 +190,7 @@ describe('landing when a conversation opens', () => {
     const chat = rows(1, 20)
     show('s1', chat)
     runFrames(2)
+    act(() => view.leave())
     scroller.scrollTop = 0
     show('s1', chat, 700)
     act(() => view.onScroll())

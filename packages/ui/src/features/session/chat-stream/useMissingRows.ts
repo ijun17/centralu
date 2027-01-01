@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useReducer, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useReducer, useRef, type RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { GAP_ROW, missingAt } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
 
 type Kept = { lastSeq: number | undefined; end: number }
+
+const AT_END: Kept = { lastSeq: undefined, end: -1e9 }
 
 const rangeLoaded = (sessionId: string, inGap: boolean) => Object.values(missingAt(useStore.getState(), sessionId, inGap ? 'gap' : 'top') ?? {}).join()
 
@@ -34,10 +36,12 @@ export function useMissingRows({
     },
     [virtualizer],
   )
-  useEffect(() => {
+  const empty = chat.length === 0
+  useLayoutEffect(() => {
     asked.current = null
-    keepEnd(null)
-  }, [sessionId, keepEnd])
+    keepEnd(!empty && atEnd() ? AT_END : null)
+    drawAgain()
+  }, [sessionId, empty, atEnd, keepEnd])
 
   const inView = (edge: 'top' | 'bottom') => (listRef.current?.getBoundingClientRect()[edge] ?? 0) - (scrollRef.current?.getBoundingClientRect().top ?? 0)
   const heightDrawn = (index: number) => listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.offsetHeight
@@ -57,7 +61,7 @@ export function useMissingRows({
   const afterCommit = () => {
     const el = scrollRef.current
     if (!el || kept.current === null) return
-    const from = el.scrollTop
+    const from = virtualizer.scrollOffset
     el.scrollTop += endInView(kept.current.lastSeq) - kept.current.end
     virtualizer.scrollOffset = el.scrollTop
     let settled = el.scrollTop === from
