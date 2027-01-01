@@ -3,7 +3,7 @@ import { errorMessage, oneLineText } from '@cc/protocol'
 import type { AppToolResult, AppToolSpec } from '../adapters/contract/session-apps.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
-import { counted } from '../kernel/tool-answers.js'
+import { counted, plainQuoted } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
@@ -79,7 +79,7 @@ function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
     case 'untrusted':
       return `${n.ref} is in a project the person has not trusted, so it does not run.`
     case 'cannotRun':
-      return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${n.error}` : ''}).`
+      return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${plainQuoted(n.error, 300)}` : ''}).`
     case 'insideProject':
       return ctx.appsModule.insideProjectRefusal(n.ref)
     case 'other':

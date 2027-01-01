@@ -115,7 +115,6 @@ export class SessionAppWiring {
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
       matchProjects: this.modules().projects.matchProjects,
-      ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
     this.appsHub.onCallProgress((p) => {
       if (this.host.meta.has(p.sessionId)) this.own().events.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })

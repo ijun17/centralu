@@ -39,6 +39,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   each linked computer whose rows are missing. Without it a host answers with the rows alone, as every window up to
   0.1.0-beta.136 needs; so does an older host asked with it, and its reader then names nobody. Guard:
   `links/router.test.ts`, `CommandPalette-renders.test.tsx`.
+- **`open: true` on `miniapps.runs`** asks for the calls that are open now, which the runtime of the mini app knows. An
+  older linked computer asked with it answers its stored runs, and the reader keeps the ones that say they are running: a
+  screen's own read and a call to a mini app that still starts are not among them. Guard: `app-upkeep-commands.test.ts`.
 - **`mailKinds: true` in a hub's offer and in the machine's answer** is sent for builds up to 0.1.0-beta.116, which read
   it and take a side without it for one that cannot tell an answer from an ask or a note. This build does not read it. It
   goes once `MIN_SUPPORTED_VERSION` is a later build. Guard: `links/linked-mail-across.test.ts`.

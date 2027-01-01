@@ -80,7 +80,7 @@ export class Attachment implements SessionMiniappAttachment {
   async tools(server: string): Promise<AppToolSpec[]> {
     const hit = this.find(server)
     if (!hit) throw new Error(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
-    if (hit.withheld) return []
+    if (hit.withheld) throw new Error(hit.withheld)
     const known = onAnotherComputer(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
     const notListed = (err: unknown) => Promise.reject(new Error(this.hub.opts.texts.appNoList(miniappNameOf(server), errorMessage(err))))
     const tools = known ?? (await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'the start').catch(notListed))

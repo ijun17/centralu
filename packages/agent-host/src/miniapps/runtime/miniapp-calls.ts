@@ -123,7 +123,7 @@ export class MiniappCalls {
         if (caller.kind !== 'hook' && !found.visibility.includes(need)) {
           return done('rejected', null, `${name} is not open to ${need === 'app' ? 'views' : 'agents'} (visibility: ${JSON.stringify(found.visibility)})`)
         }
-        if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called`)
+        if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called, so nothing ran. Call it again.`)
 
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
         if (caller.kind === 'app' && !chainStart(this.openRuns, caller.parentRunId)) return done('rejected', null, 'The call that started this chain has ended')

@@ -5,7 +5,7 @@ import type { AppCallOpts, AppToolSpec } from '../../adapters/contract.js'
 import { mayCall } from '../rules/reach.js'
 import { onAnotherComputer } from '../rules/ref.js'
 import { unusableAs, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
-import type { LinkedMiniapps, LinkedTool } from '../linked/linked-miniapps.js'
+import { NOT_OFFERED_NOW, type LinkedMiniapps, type LinkedTool } from '../linked/linked-miniapps.js'
 import { runsNotHere, standIns } from '../linked/linked-session-miniapps.js'
 import { callError, toResult, type MiniappCallTexts } from './miniapp-results.js'
 import { DetachedRuns } from './detached-runs.js'
@@ -80,7 +80,7 @@ export class SessionMiniappsHub implements AttachmentHub {
   }
 
   whyGone(ref: MiniappRef, name = ref.appId): string {
-    return this.rt.refusal(ref) ?? this.opts.texts.appNotHere(name)
+    return onAnotherComputer(ref) ? `${NOT_OFFERED_NOW} Nothing ran.` : (this.rt.refusal(ref) ?? this.opts.texts.appNotHere(name))
   }
 
   async callAs(session: MiniappSessionKey, ref: MiniappRef, tool: string, args: Record<string, unknown>, opts: Pick<AppCallOpts, 'onRun'>): Promise<string | null> {

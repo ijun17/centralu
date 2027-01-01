@@ -115,7 +115,7 @@ describe('an app the caller cannot attach', () => {
   })
 
   it('names the status and the first line of the error of an app that cannot run', async () => {
-    expect((await callWith({ ref: 'Beta/board', why: 'cannotRun', status: 'error', error: 'boom' })).text).toBe('Not called: Beta/board cannot run now (error: boom).')
+    expect((await callWith({ ref: 'Beta/board', why: 'cannotRun', status: 'error', error: 'boom' })).text).toBe('Not called: Beta/board cannot run now (error: "boom").')
   })
 })
 

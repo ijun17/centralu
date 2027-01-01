@@ -181,7 +181,7 @@ describe('what a linked machine writes, and calls in progress', () => {
     expect(calls).not.toContain('miniapps.check')
   })
 
-  it("sees a screen's call that no record holds, from its start to its end, and not one of a hook (#3580)", async () => {
+  it("sees a screen's call that no record holds, from its start to its end, and not one of a hook or of another mini app (#3580)", async () => {
     await rootApp('notes', { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, 'notes.jsonl'), '--mode', 'mediation'] } })
     const orc = await mgr.assistantSlot.assistant()
     const refused = async () => {
@@ -195,9 +195,14 @@ describe('what a linked machine writes, and calls in progress', () => {
     expect(await rpc('miniapps.runs', ref('notes'))).toEqual([])
     pressed.abort()
     await call
+    await rootApp('other', { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, 'other.jsonl'), '--mode', 'mediation'] } })
+    const pressedThere = new AbortController()
+    const there = rt.call(ref('other'), 'slow', {}, { kind: 'view' }, { signal: pressedThere.signal })
     const hook = rt.call(ref('notes'), 'slow', {}, { kind: 'hook', sessionId: null })
     expect((await run(orc.id, 'restart_miniapp', { miniapp: 'notes' })).text).toMatch(/^Restarted /)
     await hook
+    pressedThere.abort()
+    await there
   })
 
   it("does not count the Assistant's own call, or one that has ended, as in progress", async () => {

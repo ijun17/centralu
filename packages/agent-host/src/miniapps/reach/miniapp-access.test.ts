@@ -281,7 +281,7 @@ describe('a project that is an app (#1141)', () => {
   it('attaching starts nothing', async () => {
     session('w1', 'p1')
     expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true })
-    expect(w.records('board')).toEqual([])
+    expect(w.rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
   })
 
   it("another project's root mini app a session has not attached: what stops it is said, and only then that it is not attached", () => {

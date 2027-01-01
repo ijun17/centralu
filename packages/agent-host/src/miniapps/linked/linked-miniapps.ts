@@ -35,6 +35,8 @@ export const miniappsNotAsked = (why: string): string => `could not be asked for
 
 export type TellSession = (sessionId: string, body: string, dedupeKey: string) => void
 
+export const NOT_OFFERED_NOW = 'That mini app is not offered to this session from its computer now.'
+
 export class LinkedMiniapps {
   private lists = new Map<string, { apps: LinkedApp[]; at: number; missed?: string }>()
   private labels = new Map<string, string>()
@@ -189,7 +191,7 @@ export class LinkedMiniapps {
     opts: { signal?: AbortSignal; onRun?: (runId: string) => void; notListed?: true; name?: string } = {},
   ): Promise<MiniappCallOutcome> {
     const hit = this.where(sessionId, ref)
-    if (!hit) return failed('', 'That mini app is not offered to this session from its computer now. Nothing ran.')
+    if (!hit) return failed('', `${NOT_OFFERED_NOW} Nothing ran.`)
     const { peer, app } = hit
     const what = `${app.name} on ${peer.name}`
     const silent = notAnswering(peer)
@@ -243,7 +245,7 @@ export class LinkedMiniapps {
 
   async runStatus(sessionId: string, ref: MiniappRef, runId: string): Promise<MiniappCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
-    if (!hit) return { notLookedUp: 'That mini app is not offered to this session from its computer now.' }
+    if (!hit) return { notLookedUp: NOT_OFFERED_NOW }
     if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(awayFact(hit.peer), hit.peer.name, runId) }
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
