@@ -65,9 +65,6 @@ async function session(emit: (e: unknown) => void = () => {}) {
   return handle
 }
 
-const names = (turnId: string, nth = -1) =>
-  state.handlers!.onNotification({ method: 'item/started', params: { threadId: 't1', turnId, item: { type: 'userMessage', clientId: state.requests.filter((r) => r.method === 'turn/start').at(nth)!.params!.clientUserMessageId, content: [] } } })
-
 describe('codex /compact — runs as a function', () => {
   it('a tracked note joined to the current turn completes with that turn', async () => {
     state.turnStartReply = async () => ({ turn: { id: 'turn-1' } })
@@ -77,7 +74,6 @@ describe('codex /compact — runs as a function', () => {
     let done = false
     const note = h.sendTracked!('parent note').then(() => { done = true })
     await tick()
-    names('turn-1')
     expect(done).toBe(false)
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'turn-1' } } })
     await note
@@ -98,7 +94,6 @@ describe('codex /compact — runs as a function', () => {
     await tick()
     expect(completed).toBe(0)
     expect(state.requests.filter((r) => r.method === 'turn/start').at(-1)?.params?.input).toEqual([{ type: 'text', text: 'first' }, { type: 'text', text: 'second' }])
-    names('notes-2')
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'notes-2' } } })
     await Promise.all(notes)
     expect(completed).toBe(2)

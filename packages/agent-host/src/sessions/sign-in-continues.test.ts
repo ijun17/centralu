@@ -42,7 +42,7 @@ vi.mock('../adapters/codex/client.js', () => ({
   CodexClient: class {
     private readonly signIn = files.readFileSync(tool.authFile, 'utf8')
     constructor(private readonly handlers: { onNotification: (n: { method: string; params?: unknown }) => void }) {}
-    async request(method: string, params: { threadId?: string; clientUserMessageId?: string; input?: { text: string }[] } = {}): Promise<unknown> {
+    async request(method: string, params: { threadId?: string; input?: { text: string }[] } = {}): Promise<unknown> {
       if (method === 'thread/start' || method === 'thread/resume') tool.started++
       if (method === 'thread/start') return { thread: { id: `thread-${tool.started}` } }
       if (method === 'thread/resume') return { thread: { id: params.threadId } }
@@ -52,7 +52,6 @@ vi.mock('../adapters/codex/client.js', () => ({
       const refused = this.signIn === 'revoked'
       setImmediate(() => {
         this.handlers.onNotification({ method: 'turn/started', params: { threadId: params.threadId, turn: { ...turn, status: 'inProgress' } } })
-        this.handlers.onNotification({ method: 'item/started', params: { threadId: params.threadId, turnId: turn.id, item: { type: 'userMessage', id: 'asked', clientId: params.clientUserMessageId } } })
         this.handlers.onNotification({ method: 'turn/completed', params: { threadId: params.threadId, turn: { ...turn, status: refused ? 'failed' : 'completed', ...(refused ? { error: REVOKED } : {}) } } })
       })
       return { turn: { ...turn, status: 'inProgress' } }
