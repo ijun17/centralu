@@ -359,6 +359,7 @@ describe('what an app receives', () => {
       CENTRALU_APP_DATA: dataDir,
       FIXTURE_SECRET: 's3cret-value',
       UNDECLARED_SECRET: null,
+      MallocSpaceEfficient: '1',
       CC_HOST_TOKEN: null,
       CC_DATA_DIR: null,
       CENTRALU_MANAGED: null,

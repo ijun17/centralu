@@ -833,6 +833,15 @@ describe('starting another agent in the same project', () => {
       git(w.caller.path, 'commit', '-qm', 'init')
     }
 
+    it('says that the project is not trusted when trust goes while the start is prepared', async () => {
+      repo()
+      const s = await session()
+      const starting = w.mgr.children.start(s, { task: 'build the lexer', worktree: true })
+      w.store.projects.setProjectTrusted(w.caller.id, false)
+      expect(await starting).toEqual({ ok: false, error: expect.stringMatching(/is not trusted, so checking out a worktree is refused — the person can trust it/) })
+      expect(childrenOf(s)).toEqual([])
+    })
+
     it('a sessions module let go of leaves no merge check working in the project folder (#368)', async () => {
       repo()
       const s = await session()
