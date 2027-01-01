@@ -241,6 +241,14 @@ describe('the worktree of a start that its host did not live to finish', () => {
     expect([git(repo, 'branch', '--format=%(refname:short)'), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual(['main', []])
   })
 
+  it.each([['its folder', ''], ['its .git', '.git']])('is forgotten when nothing of it is left and the repository is gone: %s (#3579)', async (_what, gone) => {
+    const path = await held()
+    rmSync(path, { recursive: true })
+    rmSync(join(repo, gone), { recursive: true, force: true })
+
+    expect([await removedAtNextStart(), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual(['', []])
+  })
+
   it('is not looked for once the session is there', async () => {
     const s = (await start()) as { worktree: { path: string } }
     expect(store.settings.settingKeys(startingWorktreeKey(''))).toEqual([])

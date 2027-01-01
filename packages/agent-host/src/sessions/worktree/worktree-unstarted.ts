@@ -1,5 +1,5 @@
 import { APP_SLUG, errorMessage } from '@cc/protocol'
-import { gitIgnoredPaths, gitRevParse, type GitIn } from '../../dev-services/git.js'
+import { gitIgnoredPaths, gitRevParse, isRepo, type GitIn } from '../../dev-services/git.js'
 import { gitWorkOutOfStatus } from '../../dev-services/git-hidden-work.js'
 import { gitWorktreeDirty, gitWorktreeList, type Worktree } from '../../dev-services/git-worktree.js'
 import { uncommittedWork } from '../../kernel/tool-answers.js'
@@ -95,7 +95,7 @@ export class UnstartedWorktrees {
 
   private async inGit(repo: GitIn, path: string, branch: string) {
     const entry = (await gitWorktreeList(repo)).find((w) => canonicalKey(w.path) === canonicalKey(path))
-    return { entry, tip: await gitRevParse(repo, `refs/heads/${branch}`) }
+    return { entry, tip: (await isRepo(repo)) ? await gitRevParse(repo, `refs/heads/${branch}`) : null }
   }
 
   private async ignoredOnly(at: GitIn, { projectId, branch, base, removing }: StartingWorktree, on: string | null | undefined, tip: string | null): Promise<string[]> {

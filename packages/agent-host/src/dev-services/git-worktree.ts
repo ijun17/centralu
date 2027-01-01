@@ -63,7 +63,7 @@ export async function resolveForkBase(
   let remote: string | null = null
   if (trunk) {
     const prefixed = remotes.find((r) => trunk.startsWith(`${r}/`))
-    if (!(await local(trunk)) && prefixed) {
+    if (prefixed && !(await local(trunk))) {
       remote = prefixed
       branch = trunk.slice(prefixed.length + 1)
     } else {
@@ -92,7 +92,7 @@ export async function resolveForkBase(
     const fetched = await gitFetchBranch(repo, remote, branch, opts.timeoutMs)
     if ('why' in fetched) why = fetched.why
     else {
-      const onlyLocal = (await local(branch)) ? await commitCount(repo, `${tracking}..refs/heads/${branch}`) : null
+      const onlyLocal = await commitCount(repo, `${tracking}..refs/heads/${branch}`)
       return {
         sha: fetched.sha,
         ref: `${remote}/${branch}`,
