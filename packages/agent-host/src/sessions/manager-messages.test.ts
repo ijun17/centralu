@@ -273,7 +273,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
     expect(adapter.handleOf(s.id)!.sent.at(-1)).toBe('Run the export\n\n@docs/plan.md')
   })
 
-  it.each([['a word'], [{ kind: 'image' }], [[null]]])('a stored row whose attachments are %j loads as it is, and the page with it', async (attachments) => {
+  it.each(['a word', [{ kind: 'image' }], [null]].map((attachments) => [attachments]))('a stored row whose attachments are %j loads as it is, and the page with it', async (attachments) => {
     const { s } = await openSession()
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'user', kind: 'text', payload: { text: 'look', attachments }, ts: 1 }])
     expect((await mgr.record.loadMessages(s.id, 50)).map((r) => r.payload)).toEqual([{ text: 'look', attachments }])
@@ -305,6 +305,10 @@ describe('a streaming message is stored as a single row (#66)', () => {
     const images = (rows: StoredMessage[]) => (rows.find((r) => r.role === 'user')!.payload as { attachments: { data?: string }[] }).attachments.map((a) => a.data)
     expect(images(store.messages.loadMessages(s.id, 50))).toEqual([undefined, ...without.map(() => undefined)])
     expect(images(await mgr.record.loadMessages(s.id, 50))).toEqual([bytes.toString('base64'), ...without.map(() => undefined)])
+    const beside = await openSession()
+    const own = await mgr.record.saveAttachment(beside.s.id, 'own.png', 'image/png', bytes.toString('base64'))
+    store.messages.appendMessages([{ sessionId: beside.s.id, seq: 1, role: 'user', kind: 'text', payload: { text: 'two', attachments: [{ kind: 'hologram' }, own] }, ts: 1 }])
+    expect(images(await mgr.record.loadMessages(beside.s.id, 50))).toEqual([undefined, bytes.toString('base64')])
     rmSync(elsewhere, { recursive: true, force: true })
   })
 

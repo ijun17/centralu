@@ -1,4 +1,5 @@
 import {
+  isRecord,
   AGENT_UPDATE_LABEL,
   BACKGROUND_TASK_LABEL,
   COMPACT_LABELS,
@@ -80,8 +81,10 @@ export const LIVE_OUTPUT_CHARS = 4000
 const stored = (seq: number | undefined): { storedSeq?: number } =>
   seq === undefined ? {} : { storedSeq: seq }
 
-const withAttachments = (all: ChatAttachment[] | undefined): { attachments?: ChatAttachment[] } =>
-  Array.isArray(all) && all.length ? { attachments: all.map(({ data, ...a }) => (data ? { ...a, readable: true } : a)) } : {}
+const withAttachments = (all: ChatAttachment[] | undefined): { attachments?: ChatAttachment[] } => {
+  const read = Array.isArray(all) ? all.filter(isRecord) : []
+  return read.length ? { attachments: read.map(({ data, ...a }) => (data ? { ...a, readable: true } : a)) } : {}
+}
 
 function holds(items: ChatItem[], seq: number | undefined): boolean {
   return seq !== undefined && items.some((i) => i.storedSeq === seq)

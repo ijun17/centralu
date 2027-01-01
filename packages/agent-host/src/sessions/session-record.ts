@@ -1,7 +1,6 @@
 import type { SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
 import { sep } from 'node:path'
-import { z } from 'zod'
 import {
   Attachment,
   ATTACHMENT_MAX_BYTES,
@@ -316,15 +315,16 @@ export class SessionRecord {
           }
         }
         if (r.kind === 'text' && r.role === 'user') {
-          const { data: stored } = z.array(Attachment).safeParse(asObj(r.payload).attachments)
-          if (!stored?.some((a) => a.kind === 'image')) return r
+          const stored = asObj(r.payload).attachments
+          if (!Array.isArray(stored)) return r
           const attachments = await Promise.all(
-            stored.map(async (a) => {
-              if (a.kind !== 'image') return a
+            stored.map(async (a: unknown) => {
+              const { data: image } = Attachment.safeParse(a)
+              if (image?.kind !== 'image') return a
               try {
-                return { ...a, data: await readAttachment(sessionId, a.path) }
+                return { ...image, data: await readAttachment(sessionId, image.path) }
               } catch {
-                return a
+                return image
               }
             }),
           )
