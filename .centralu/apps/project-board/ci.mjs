@@ -267,10 +267,14 @@ export function summarizeDescription(description) {
   return keep.length ? keep.join('\n\n') : text.trim()
 }
 
+const SKIP_WORD = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/gi
+const SKIP_TRAILER = /^([ \t]*skip-checks)[ \t]*:\s*(?=true)/gim
+const withoutSkips = (text) => text.replace(SKIP_WORD, '($1)').replace(SKIP_TRAILER, '$1 = ')
+
 export function squashMessage({ number, title, body, description }) {
   const subject = stripAttribution(`${String(title ?? '').trim()} (#${number})`).split('\n')[0]
   const text = body !== undefined && body !== null && String(body).trim() ? String(body) : summarizeDescription(description)
-  return { subject, body: stripAttribution(text) }
+  return { subject: withoutSkips(subject), body: withoutSkips(stripAttribution(text)) }
 }
 
 const ESC = String.fromCharCode(27)

@@ -266,6 +266,19 @@ describe('the squash commit message', () => {
     expect(stripAttribution('The code generated with this tool is checked.')).toBe('The code generated with this tool is checked.')
   })
 
+  it.each(['skip ci', 'ci skip', 'no ci', 'skip actions', 'actions skip', 'Skip CI'])('writes [%s] so that GitHub does not read it as a command, in the title and the text (#3601)', (word) => {
+    const quoted = { number: 7, title: `docs: say what [${word}] does`, description: `## Why\n\nA commit with [${word}] starts no run; [${word}] again.` }
+    expect(squashMessage(quoted)).toEqual({ subject: `docs: say what (${word}) does (#7)`, body: `A commit with (${word}) starts no run; (${word}) again.` })
+    expect(squashMessage({ ...quoted, body: `Said by hand: [${word}].` }).body).toBe(`Said by hand: (${word}).`)
+  })
+
+  it('writes the trailer that skips checks as a plain line, and leaves other brackets and words alone (#3601)', () => {
+    const body = (text: string) => squashMessage({ number: 7, title: 't', body: text }).body
+    for (const trailer of ['skip-checks: true', 'skip-checks:true', 'Skip-Checks : true', 'skip-checks:\n  true']) expect(body(`Why.\n\n\n${trailer}`)).toBe(`Why.\n\n${trailer.slice(0, 11)} = true`)
+    const plain = 'See [the docs](x) and [skip this]; skip ci, as a word.\n\nskip-checks: false'
+    expect(body(plain)).toBe(plain)
+  })
+
   it('uses a description without the template headings whole', () => {
     expect(summarizeDescription('Just one paragraph.\n\nCo-Authored-By: x')).toBe('Just one paragraph.\n\nCo-Authored-By: x')
     expect(squashMessage({ number: 1, title: 't', description: 'Just one paragraph.\n\nCo-Authored-By: x' }).body).toBe('Just one paragraph.')

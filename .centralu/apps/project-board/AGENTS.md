@@ -650,6 +650,8 @@ and the tick drives the running batch before any item, under the same lease. A b
   on the head, GitHub answers BLOCKED and the member is sent back. Requiring only a batch
   status in branch protection was the other option; it was not taken: it changes the repository's
   settings, and a merge by hand would then need a batch's status.
+- **The landing message** is the pull request's title and text, where the words that make GitHub start no run lose their
+  effect (`squashMessage`, #3601): main's own run is what the guard, the same-tree rule and a release read.
 - **Landing**: one member per tick, in order, as its own squash (`land`, `afterMerge`: the same
   checks, subject, lowers and branches as alone), each only while the default branch's tree is the
   tree the batch had before it; the last one leaves exactly the tree CI tested, and the batch's end
