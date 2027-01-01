@@ -21,10 +21,7 @@ const phrase = (words: string) => `"${words.replaceAll('"', '""').replaceAll('\0
 type Place = { sessionId: string; seq: number }
 
 export function readRows(raw: (StoredMessage & { payload: string })[]): StoredMessage[] {
-  return raw.map((r) => {
-    const payload = parseJson(r.payload)
-    return { ...r, payload: payload === undefined ? {} : payload }
-  })
+  return raw.map((r) => ({ ...r, payload: asObj(parseJson(r.payload)) }))
 }
 
 function readsOnItsOwn(db: Database.Database): SqliteReads {

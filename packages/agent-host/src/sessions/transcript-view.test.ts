@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionInfo, StoredMessage } from '@cc/protocol'
+import { SessionInfo, type StoredMessage } from '@cc/protocol'
+import { Store } from '../dev-services/store.js'
+import { sessionLines } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, assistantMemory, previewOf, timeOf, type MessageReader } from './transcript-view.js'
 
 function readerOf(rows: Omit<StoredMessage, 'sessionId' | 'seq'>[], sessionId = 's1'): MessageReader {
@@ -153,4 +155,22 @@ describe('timestamps', () => {
     expect(timeOf(reader, 's1', 1)).toBe('2026-01-02 03:04')
     expect(lastActiveOf(readerOf([]), 's1')).toBeUndefined()
   })
+})
+
+it.each([
+  ['assistant', 'text', null],
+  ['user', 'text', { text: 5 }],
+  ['system', 'tool_call', { summary: { title: 5 } }],
+] as const)('a stored row of the %s, %s, that holds %j stops no list, no reading and no search (#2216)', (role, kind, payload) => {
+  const store = new Store()
+  try {
+    store.sessions.upsertSession(SessionInfo.parse({ id: 's1', projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: 'Caveat: The messages below', autoNamed: false, state: 'idle', createdAt: 1 }))
+    store.messages.appendMessages([{ sessionId: 's1', seq: 1, role, kind, payload, ts: TS }, { ...text('user', 'Mend the gate'), sessionId: 's1', seq: 2 }])
+    expect(previewOf(store.messages, 's1')).toBe('')
+    expect(labelOf(store.messages, session('Caveat: The messages below'))).toMatch(/ \(resumed session\)$/)
+    expect(contextAt(store.messages, 's1', 2)).toContain('[person] Mend the gate')
+    expect(sessionLines(store.messages.loadMessages('s1')).map((l) => l.seq)).toContain(2)
+  } finally {
+    store.close()
+  }
 })

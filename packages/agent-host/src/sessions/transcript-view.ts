@@ -1,5 +1,6 @@
 import { scriptLabel } from '../transport/script-label.js'
 import { displayName, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
+import { asObj, str } from '../kernel/json-value.js'
 import { durationText } from '../timing.js'
 import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'
@@ -46,7 +47,7 @@ export function labelOf(reader: MessageReader, s: SessionInfo): string {
   const rows = reader.loadMessages(s.id, 100)
   for (const r of rows) {
     if (r.kind !== 'text' || r.role !== 'user') continue
-    const t = ((r.payload as { text?: string }).text ?? '').trim()
+    const t = payloadText(r.payload).trim()
     if (!t || /^This session is being continued|^Caveat:/i.test(t)) continue
     return `${oneLineText(t, 60)} (resumed session)`
   }
@@ -71,7 +72,7 @@ export function contextAt(
   const chosen: StoredMessage[] = []
   for (const r of nearFirst) {
     if (r.kind !== 'text') continue
-    const t = ((r.payload as { text?: string }).text ?? '').slice(0, CONTEXT_MSG_CHARS)
+    const t = payloadText(r.payload).slice(0, CONTEXT_MSG_CHARS)
     if (!t) continue
     if (budget < t.length) break
     budget -= t.length
@@ -80,7 +81,7 @@ export function contextAt(
   chosen.sort((x, y) => x.seq - y.seq)
   const parts: string[] = []
   for (const r of chosen) {
-    const t = ((r.payload as { text?: string }).text ?? '').slice(0, CONTEXT_MSG_CHARS)
+    const t = payloadText(r.payload).slice(0, CONTEXT_MSG_CHARS)
     const author = authorOf(r.payload)
     const mark =
       r.role !== 'user' ? (predecessor ? '[predecessor]' : '[agent]')
@@ -124,7 +125,7 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
   if (text) return clipPreview(text, maxChars)
   if (rows.some((x) => x.role === 'assistant')) return ''
   for (let i = rows.length - 1; i >= 0; i--) {
-    const title = (rows[i]!.payload as { summary?: { title?: string } }).summary?.title
+    const title = str(asObj(asObj(rows[i]!.payload).summary).title)
     if (rows[i]!.kind === 'tool_call' && title) return title.slice(0, maxChars)
   }
   return ''
