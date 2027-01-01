@@ -625,7 +625,7 @@ const OWNER_DECISION = /^\s*(?:\*\*|__)?\s*Decision\s*\(owner\b/i
 const FIELD = /^\s*(?:\*\*|__)\s*([A-Za-z][A-Za-z ]{0,30}?)\s*:\s*(?:\*\*|__)\s*(.*)$/
 
 export function decisionSummary(comments) {
-  const list = Array.isArray(comments) ? comments : []
+  const list = (Array.isArray(comments) ? comments : []).filter((c) => c?.ours)
   for (let n = list.length - 1; n >= 0; n--) {
     const body = String(list[n]?.body ?? '')
     const head = SUMMARY_HEAD.exec(body)

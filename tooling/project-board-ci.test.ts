@@ -439,7 +439,7 @@ if (args[0] === 'pr' && args[1] === 'view') {
   save()
   out({ id: 5, node_id: 'IC_5', html_url: 'https://github.com/ijun17/centralu/pull/77#issuecomment-5', user: { login: 'contributor' }, created_at: '2026-10-17T10:00:00Z', body })
 } else if (args[0] === 'issue' && args[1] === 'view') {
-  out({ body: st.issue, comments: (st.issueComments ?? []).map((body) => ({ body })), state: 'OPEN' })
+  out({ body: st.issue, comments: (st.issueComments ?? []).map((c) => ({ author: { login: 'ijun17' }, ...(typeof c === 'string' ? { body: c } : c) })), state: 'OPEN' })
 } else if (path === R) {
   out({ permissions: st.permissions, default_branch: 'main' })
 } else if (path === R + '/branches/main/protection/required_status_checks') {
@@ -576,6 +576,15 @@ describe('the project board app: ci_status', { timeout: 30_000 * SLOW }, () => {
     expect((await call('ci_status', { pr: 77 })).text).not.toContain('known intermittent failure?')
     runtime(ghState({ ...failing, issueComments: [note] }))
     expect((await call('ci_status', { pr: 77 })).text).toContain('known intermittent failure? #368')
+  })
+
+  it('takes a known failure only from the accounts that write them: the owner, and the one gh is logged in as', async () => {
+    const line = firstFailure(VITEST_LOG).line as string
+    const from = async (by: object) => {
+      runtime(ghState({ checkRuns: [[ghRun('verify', 'success', 11), ghRun('windows tests', 'failure', 12), ghRun('notify', 'success', 14)]], issue: 'Known intermittent failures.', issueComments: [{ body: line, ...by }] }))
+      return (await call('ci_status', { pr: 77 })).text.includes('known intermittent failure?')
+    }
+    expect([await from({ author: { login: 'someone' }, viewerDidAuthor: false }), await from({ author: null }), await from({ author: { login: 'helper' }, viewerDidAuthor: true }), await from({})]).toEqual([false, false, true, true])
   })
 
   it('keeps green checks to one short line unless detail is full', async () => {

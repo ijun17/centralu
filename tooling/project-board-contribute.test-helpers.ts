@@ -38,6 +38,7 @@ if (args[0] === 'pr' && args[1] === 'list') {
   const head = args[args.indexOf('--head') + 1]
   json(Object.values(st.prs).filter((p) => p.headRefName === head))
 }
+if (args[0] === 'api' && args[1] === 'user') json({ login: 'helper' })
 if (args[0] === 'pr' && args[1] === 'ready') {
   const p = st.prs[args[2]]
   if (!p) fail('GraphQL: Could not resolve to a PullRequest with the number of ' + args[2] + '.\n')
@@ -112,7 +113,7 @@ export let gitDirs: string[] = []
 export let rt: Miniapps | null = null
 export let gh: FakeGh
 
-export type Pr = { number: number; state: string; headRefName: string; baseRefName: string; headRefOid: string; mergeCommit: { oid: string } | null; isCrossRepository: boolean; headRepositoryOwner?: { login: string }; title: string; body: string; isDraft: boolean; mergeable: string; url: string; labels?: { name: string }[]; closingIssuesReferences?: { number: number; repository: { name: string; owner: { login: string } } }[] }
+export type Pr = { number: number; state: string; headRefName: string; baseRefName: string; headRefOid: string; mergeCommit: { oid: string } | null; isCrossRepository: boolean; author: { login: string }; headRepositoryOwner?: { login: string }; title: string; body: string; isDraft: boolean; mergeable: string; url: string; labels?: { name: string }[]; closingIssuesReferences?: { number: number; repository: { name: string; owner: { login: string } } }[] }
 export type Status = { state: string; context: string; description: string }
 export type Issue = { title?: string; body?: string; state?: string; url?: string }
 export type State = { mode: string; files: Record<string, string | null>; prs: Record<string, Pr>; issues?: Record<string, Issue>; prExists?: boolean; labelsRefused?: boolean; statusRefused?: boolean; statuses?: Record<string, Status[]>; git?: [string, string, string | null, Record<string, unknown>][]; refs?: Record<string, string> }
@@ -125,6 +126,7 @@ export const pr = (number: number, extra: Partial<Pr>): Pr => ({
   headRefOid: '0'.repeat(40),
   mergeCommit: null,
   isCrossRepository: false,
+  author: { login: 'ijun17' },
   title: `PR ${number}`,
   body: '',
   isDraft: false,

@@ -944,8 +944,8 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
 `outside-tools.mjs`, over one reader (`threadsSince` in `github.mjs`): issues and pull requests by newest update, each with its
 last 100 comments and, for a pull request, its last 100 reviews (a review comment belongs to a review; GitHub lists reviews only per
 pull request, so the REST lists of comments would miss them). A thread touched while several pages are read moves to the front, so
-the front is read again after them. Ours are the words of the project's owner and of the account `gh` is
-logged in as; a bot's words count for nobody.
+the front is read again after them. Ours is as in "The board's own records"; a
+bot's words count for nobody.
 
 - **`waiting_threads`** lists the threads whose last word is someone else's. It is worked out from GitHub at each call and kept
   nowhere. Our comment, review or reaction on that last word is the answer. Closing is none: a thread can be closed by a landing
@@ -962,6 +962,20 @@ logged in as; a bot's words count for nobody.
 - **A stranger's text is data**: a notice has the login, the link and the title (one line, 80 characters, quotes and control characters
   out), says whose title it is, and has no body text.
 - Not told: edits, commits pushed to a pull request, comments on a commit. `PROJECT_BOARD_OUTSIDE_MS` (the 10 minutes) is for tests only.
+
+## The board's own records
+
+Some of what the board and its agents write on GitHub is read back as a record. A record counts only when one of our accounts wrote
+it: the project's owner, or the account `gh` is logged in as. `isOurs` (`ours.mjs`) is that rule, and `onlyOurs` (`github.mjs`) asks it
+where GitHub's answer does not say who `gh` is. Asked for the guard's issue about a red main, the decision summary and the decision
+after it, the comment an answer is marked recorded with, the comments of the known intermittent failures issue, and what
+`waiting_threads` and `look_outside` call ours. A pull request counts only when one of our accounts opened it, from a branch of this
+repository: `prsWithHead` gives no other, and `queue_merge` takes
+only one of ours as what lands (a stack's top, whose text becomes the commit). `read_discussion` marks every other text "(not ours)", and
+indents what follows a text's first line, so each entry starts at the margin. A new reader of a record asks it too.
+
+A batch is judged on the run the queue started for it (`workflow_dispatch`) and on no other of the same branch. Labels, commit statuses
+and runs started by hand need no question: GitHub lets only accounts with a role in the repository make them.
 
 ## Which tool for which task (#957)
 
@@ -1241,6 +1255,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `added-words.mjs` — the private words a pushed change adds, for `open_pr`, `pre_pr` and `integrate` (#2787).
 - `pre-pr.mjs` — open_pr's and pre_pr's run of the repository's `scripts/pre-pr.mjs` (main's copy, as fetched for the call) on the pushed branches, and the `pre-pr` status's one definition.
 - `release.mjs`, `versions.mjs` — the release procedure, and the version rules (pure).
+- `ours.mjs` — which words on GitHub are ours, and the sentence said beside all others.
 - `cache.mjs`, `util.mjs` — the short cache the board and the threads share, and small helpers
   (`sleep`, `mapLimit`, `short`, `plural`) the modules share (pure).
 - `ui/index.html` — the screen. Change it. It is read on every open, so edits show without a restart.
