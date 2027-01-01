@@ -64,7 +64,6 @@ export const JOB_GROUPS = [
   ['linux-arm64', 'bundle'],
   ['darwin-arm64', 'bundle'],
   ['windows-x64', 'bundle'],
-  ['content verify', 'host'],
   ['keeper e2e', 'host'],
   ['host tests, remote Node', 'remote_node'],
   ['e2e (webkit', 'code'],

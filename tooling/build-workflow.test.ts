@@ -85,7 +85,6 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       'macos-tests': 'quick',
       'full-tier': 'full',
       bundle: 'bundle',
-      'content-verify': 'host',
       'windows-tests': 'full',
       'e2e-chromium': 'code',
       'ux-tasks': 'code',
@@ -223,7 +222,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
         })
         .map(([id]) => id)
     const jobs = (parseDocument(workflow).toJS() as { jobs: Record<string, { steps?: Step[] }> }).jobs
-    expect(Object.keys(jobs).filter((id) => (jobs[id]!.steps ?? []).some(setsRustUp)).sort()).toEqual(['bundle', 'content-verify', 'keeper', 'keeper-linux'])
+    expect(Object.keys(jobs).filter((id) => (jobs[id]!.steps ?? []).some(setsRustUp)).sort()).toEqual(['bundle', 'keeper', 'keeper-linux'])
     expect(unfetched(jobs)).toEqual([])
     const toolchain = { uses: 'dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87' }
     expect(unfetched({ lint: { steps: [toolchain, { run: 'cargo clippy --manifest-path a/Cargo.toml' }] } })).toEqual(['lint'])
@@ -307,7 +306,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
   it("gives every job that does real work a time limit near its slowest green run, the e2e shards 25 minutes (the browser install's 9 at worst, #1503, and 12 for the tests)", () => {
     const limit = (id: string) => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(job(id).body)?.[1])
     const working = jobs.filter((j) => j.id !== 'changes' && !/^ {6}- run: echo /m.test(j.body) && !/^ {4}steps:\n {6}- run: echo [^\n]*\n*$/.test(j.body))
-    expect(working.map((j) => j.id).sort()).toEqual(['bundle', 'content-verify', 'e2e', 'e2e-chromium', 'e2e-report', 'fail-fast', 'host-tests-remote-node', 'keeper', 'keeper-linux', 'macos-tests', 'macos-tests-result', 'ux-tasks', 'verify', 'verify-tests', 'windows-tests', 'windows-tests-unit'])
+    expect(working.map((j) => j.id).sort()).toEqual(['bundle', 'e2e', 'e2e-chromium', 'e2e-report', 'fail-fast', 'host-tests-remote-node', 'keeper', 'keeper-linux', 'macos-tests', 'macos-tests-result', 'ux-tasks', 'verify', 'verify-tests', 'windows-tests', 'windows-tests-unit'])
     for (const j of working) expect(limit(j.id), j.id).toBeGreaterThan(0)
     expect(limit('e2e')).toBe(25)
     expect(limit('e2e-chromium')).toBe(25)
@@ -1147,7 +1146,7 @@ describe('every file the UI scenarios render or read reaches the screen (#1538)'
 })
 
 type Step = { name?: string; uses?: string; run?: string; if?: string; id?: string; with?: Record<string, string>; env?: Record<string, string>; 'timeout-minutes'?: number; 'continue-on-error'?: boolean }
-type WorkflowJob = { steps: Step[]; 'timeout-minutes'?: number; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; name?: string; 'runs-on'?: string; env?: Record<string, string> }
+type WorkflowJob = { steps: Step[]; 'timeout-minutes'?: number; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; name?: string; needs?: string | string[]; 'runs-on'?: string; env?: Record<string, string> }
 const fullWorkflow = parseDocument(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, WorkflowJob> }
 
 describe('every Linux job that installs system packages does it through the apt-packages action (#1603)', () => {
@@ -1264,9 +1263,10 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
   const remote = fullWorkflow.jobs['host-tests-remote-node']!
   const rows = (remote.strategy!.matrix.include as { label: string; runner: string; shard: number; shards: number }[]) ?? []
 
-  it('runs Linux whole and Windows in three shares, each named as the board reads a check', () => {
+  it('runs Linux in two shares and Windows in three, each named as the board reads a check', () => {
     expect(rows.map((r) => [r.label, r.runner, r.shard, r.shards])).toEqual([
-      ['ubuntu-24.04', 'ubuntu-24.04', 1, 1],
+      ['ubuntu-24.04 1/2', 'ubuntu-24.04', 1, 2],
+      ['ubuntu-24.04 2/2', 'ubuntu-24.04', 2, 2],
       ['windows-2022 1/3', 'windows-2022', 1, 3],
       ['windows-2022 2/3', 'windows-2022', 2, 3],
       ['windows-2022 3/3', 'windows-2022', 3, 3],
@@ -1276,10 +1276,10 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect(skipped.name).toBe(remote.name)
     expect(skipped.strategy!.matrix.label).toEqual(rows.map((r) => r.label))
     const names = (workflowCheckNames(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).names as string[]).filter((n) => n.startsWith('host tests, remote Node'))
-    expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
+    expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04 1/2)', 'host tests, remote Node (ubuntu-24.04 2/2)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
-  it("runs each shard's share of the host's tests, which are the whole set where there is one shard", () => {
+  it("runs each shard's share of the host's tests", () => {
     const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
     expect(tests.run).toBe('pnpm exec vitest run packages/agent-host packages/protocol packages/common tooling/launcher- tooling/key-pairing-vector --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default')
     expect(remote['timeout-minutes']).toBe(20)
@@ -1341,20 +1341,28 @@ describe("the jobs that start the app, a host or a keeper keep away from the per
     expect(readFileSync(new URL('../apps/desktop/src-tauri/Cargo.toml', import.meta.url), 'utf8')).toMatch(/^default-members = \[".", "keeper"\]$/m)
   })
 
-  it('asks for at most five macOS runners at once, all GitHub gives this account: a sixth job would wait for one', () => {
-    const count = (j: WorkflowJob) => {
+  it("runs the content verifier's tests on macOS and on Linux, whatever the steps before did, once its own crates are there", () => {
+    for (const id of ['keeper', 'keeper-linux']) {
+      const { steps } = job(id)
+      expect(steps.find((s) => s.id === 'content-crates')?.run, id).toBe('cargo fetch --locked --manifest-path apps/desktop/content-verify/Cargo.toml')
+      expect(steps.find((s) => s.run === 'cargo test --manifest-path apps/desktop/content-verify/Cargo.toml')?.if, id).toBe("${{ !cancelled() && steps.content-crates.outcome == 'success' }}")
+    }
+  })
+
+  it('asks for at most five macOS runners and 41 in all at once: GitHub gives this account five and 40, and a job over that waits for another to end', () => {
+    const count = (j: WorkflowJob, system: string) => {
       const matrix = j.strategy?.matrix ?? {}
       const runsOn = j['runs-on'] ?? ''
       if (runsOn === '${{ matrix.runner }}') {
-        const listed = (matrix.include as { runner: string }[] | undefined)?.map((r) => r.runner) ?? (matrix.runner as string[])
-        return listed.filter((r) => r.startsWith('macos-')).length
+        return (matrix.include as { runner: string }[]).filter((r) => r.runner.startsWith(system)).length
       }
-      if (!runsOn.startsWith('macos-')) return 0
+      if (!runsOn.startsWith(system)) return 0
       return Object.entries(matrix).filter(([k]) => k !== 'include' && k !== 'exclude').reduce((n, [, v]) => n * (Array.isArray(v) ? v.length : 1), 1)
     }
-    const mac = Object.values(fullWorkflow.jobs).reduce((n, j) => n + count(j), 0)
-    expect(mac).toBeGreaterThan(0)
-    expect(mac).toBeLessThanOrEqual(5)
+    const together = Object.entries(fullWorkflow.jobs).filter(([id, j]) => j.needs === 'changes' && id !== 'full-tier' && !id.endsWith('-skipped'))
+    const asked = (system: string) => together.reduce((n, [, j]) => n + count(j, system), 0)
+    expect(asked('macos-')).toBe(5)
+    expect(asked('')).toBe(41)
   })
 
   it("uploads main's bundle size record even when verify failed and keeps it 90 days, so a quiet spell on main leaves the next runs one to compare with", () => {
