@@ -17,7 +17,7 @@ import {
   STATUS_CONTEXT,
   tierPhrase,
 } from './batch.mjs'
-import { canMerge, endedUnpassed, evaluateChecks, workflowCheckNames } from './ci.mjs'
+import { canMerge, endedUnpassed, evaluateChecks, ranTier, workflowCheckNames } from './ci.mjs'
 import { CI, QUEUE } from './config.mjs'
 import {
   cancelWorkflowRun,
@@ -233,7 +233,6 @@ async function build(b, ctx) {
       state: 'ci',
       base: main,
       steps,
-      tier: BATCH_RUN.tier,
       members: steps.map((s) => ({ pr: s.pr, head: s.head })),
       head: last.sha,
       tree: last.tree,
@@ -247,7 +246,7 @@ async function build(b, ctx) {
     const off =
       (conflicts.length ? ` ${list(fb, conflicts, ref)} conflicted with the ones before, and go${conflicts.length === 1 ? 'es' : ''} back to the queue.` : '') +
       (refused.length ? ` GitHub would not merge ${list(fb, refused, ref)} into it; ${refused.length === 1 ? 'it goes' : 'they go'} back to the queue.` : '')
-    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}, to run ${tierPhrase(BATCH_RUN)}.${runs}${off}`, at)
+    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}.${runs}${off}`, at)
   })
   return { state: 'ci' }
 }
@@ -298,6 +297,11 @@ async function runCi(b, ctx) {
   const n = `Batch ${b.branch}`
   const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, b.failures) : {}
   const noJob = ranNoJob(checks, runs)
+  const tier = noJob ? null : ranTier(checks, CI.fullTier)
+  if (tier) {
+    b.tier = tier
+    save((fq, fb) => void (fb.tier = tier))
+  }
   const own = noJob ? await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, { at: b.head }) : null
   const stands = own && (await standIn({ repo, tree: b.tree, reported: scoped.reported, required: own.names, alsoReported: own.unresolved.length > 0, passed: (seen) => quickChecksPassed(seen, CI.quickChecks) }))
   if (stands?.refused)
@@ -368,11 +372,13 @@ async function runCi(b, ctx) {
   return drop(b, ctx, `${d.reason.text} Its pull requests go back to the queue.`, { why: d.reason.text })
 }
 
-async function cancelBatchRuns(b, renew) {
-  if (!b.head) return
+const cancelBatchRuns = (b, renew) => cancelRunsAt(b.repo, b.head, { branch: b.branch }, renew)
+
+async function cancelRunsAt(repo, sha, filter, renew) {
+  if (!sha) return
   try {
-    const own = await readWorkflowChecks(b.repo, b.head, { workflows: CI.workflows, branch: b.branch })
-    for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(b.repo, run.id).catch(() => null)
+    const own = await readWorkflowChecks(repo, sha, { workflows: CI.workflows, ...filter })
+    for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(repo, run.id).catch(() => null)
   } catch (e) {
     if (!ownFailure(e)) throw e
   }
@@ -487,5 +493,6 @@ async function landNext(b, ctx) {
     pushEvent(fq, it, { kind: 'merged', text, notify: true, at })
     Object.assign(fb, { landed: k + 1, uncleanSince: null, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
   })
+  if (k > 0 && d.do === 'merge') await cancelRunsAt(repo, main.sha, { event: 'push', branch: defaultBranch }, renew).catch(() => null)
   return { state: 'landing' }
 }

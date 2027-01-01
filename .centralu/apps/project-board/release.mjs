@@ -193,7 +193,7 @@ async function approvalCi(s, tagSha, ci) {
   const r = await ci(tagSha, { own: true })
   const why = notReleasable(r)
   const lines = [r.via ? ciLine(`the tagged commit's push run at ${short(tagSha)}`, r) : `The tagged commit's own CI at ${short(tagSha)}: ${r.verdict}.`]
-  const cancelled = (r.cancelledRuns ?? []).map((run) => `The build for ${tagSha} was cancelled${tagSha !== s.tip ? ' by a newer push' : ''}; re-run it: gh run rerun ${run.id} --repo ${s.repo}`)
+  const cancelled = (r.cancelledRuns ?? []).map((run) => `The build for ${tagSha} was cancelled${tagSha !== s.tip ? ' after a newer push' : ''}; re-run it: gh run rerun ${run.id} --repo ${s.repo}`)
   const stuck = !cancelled.length && r.verdict === 'pending' && r.settled && !r.running && r.missing?.length > 0
   const problems = cancelled.length
     ? cancelled

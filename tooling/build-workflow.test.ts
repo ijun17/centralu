@@ -526,6 +526,23 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(tierOf({ files: null }).tier).toBe('full')
   })
 
+  const batchTier = (files: string[]) => tierOf({ files, dispatch: true, dispatchTier: 'quick' }).tier
+  const REACHES_ALL = 'packages/agent-host/src/rpc.ts'
+
+  it('runs the full tier on a batch whose files reach every job, so main runs none of them again, and on no other batch', () => {
+    expect(batchTier([REACHES_ALL])).toBe('full')
+    expect(batchTier(['docs/a.md', 'packages/ui/src/a.ts', REACHES_ALL])).toBe('full')
+    expect(tierOf({ files: [REACHES_ALL] }).tier).toBe('quick')
+    for (const [what, files] of [
+      ['no remote Node, no host', ['packages/ui/src/a.ts']],
+      ['no bundle', ['packages/agent-host/src/rpc.test.ts']],
+      ['every group but not the screen', ['packaging/npm/centralu/bin/centralu.mjs']],
+      ['docs alone', ['docs/a.md']],
+      ['nothing', []],
+    ] as [string, string[]][])
+      expect(batchTier(files), what).toBe('batch')
+  })
+
   it('fails fast on a manual run alone, never on main or when the files are not known', () => {
     expect(failFastOf({ files: ['packages/ui/src/a.ts'], dispatch: true })).toBe(true)
     expect(failFastOf({ files: [], dispatch: true })).toBe(true)

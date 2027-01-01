@@ -121,6 +121,7 @@ class World {
   runs: Run[] = []
   landings: Landing[] = []
   skippedLandings = 0
+  mainRuns: { id: number; sha: string; landing: number; status: string }[] = []
   fullRuns = 0
   provenHeads = 0
   mainMovesAsRead = 0
@@ -266,6 +267,7 @@ class World {
     p.state = 'MERGED'
     p.mergeCommit = `c${++this.counter}`.padEnd(40, 'c')
     this.main = { sha: p.mergeCommit, tree: this.tree(this.main.tree, sha) }
+    this.mainRuns.push({ id: 900_000 + this.mainRuns.length, sha: p.mergeCommit, landing: this.landings.length - 1, status: 'in_progress' })
     return null
   }
 
@@ -369,13 +371,21 @@ class World {
     void failedOnly
     this.runs.splice(this.runs.indexOf(old), 1, next)
   }
+  private cancelOnMain(run: World['mainRuns'][number]) {
+    const [own, next] = this.landings.slice(run.landing)
+    if (next?.branch !== own?.branch) this.violations.push(`main's run on #${own?.n} was cancelled, and no later landing of ${own?.branch} is in main`)
+    run.status = 'completed'
+  }
   cancel(runId: number) {
+    const onMain = this.mainRuns.find((x) => x.id === runId)
+    if (onMain) return this.cancelOnMain(onMain)
     const r = this.runs.find((x) => x.id === runId)
     if (!r || r.status === 'completed') return
     Object.assign(r, { status: 'completed', conclusion: 'cancelled' })
     for (const c of r.checks) if (c.status !== 'completed') Object.assign(c, { status: 'completed', conclusion: 'cancelled' })
   }
   readWorkflowChecks(sha: string, branch?: string, runId?: number) {
+    if (branch === 'main') return { runs: this.mainRuns.filter((r) => r.sha === sha), reported: [] }
     if (!branch && this.mainMovesAsRead > 0 && this.rand() < this.mainMovesAsRead) this.externalMerge()
     const runs = this.runs.filter((r) => r.sha === sha && (!branch || r.branch === branch) && (runId === undefined || r.id === runId))
     return {
@@ -525,10 +535,11 @@ async function simulate(
 
 describe('the merge queue against a model of GitHub: queueing, pushes, main moving, CI taking time, failing and lying, in any order (#1538, #1548)', { timeout: 600_000 * SLOW }, () => {
   it('holds the invariants for generated sequences', async () => {
-    const totals = { landed: 0, dispatched: 0, stops: 0, stoppedPastCap: 0 }
+    const totals = { landed: 0, dispatched: 0, stops: 0, stoppedPastCap: 0, stopped: 0 }
     for (let seed = 1; seed <= 40; seed++) {
       const r = await simulate(seed)
       totals.landed += r.world.landings.length
+      totals.stopped += r.world.mainRuns.filter((x) => x.status === 'completed').length
       for (const d of r.world.dispatches) expect(d.inputs, `seed ${seed}`).toEqual({ tier: 'quick', skip_passed: 'true' })
       totals.dispatched += r.world.dispatches.length
       totals.stops += [...r.stops.values()].reduce((x, y) => x + y, 0)
@@ -537,6 +548,7 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     expect(totals.landed).toBeGreaterThan(40)
     expect(totals.dispatched).toBeGreaterThan(20)
     expect(totals.stops).toBeGreaterThan(20)
+    expect(totals.stopped).toBeGreaterThan(2)
   })
 
   it('lands a batch that ran no job only over a full run that passed its tree, whatever run the note names (#3034)', async () => {

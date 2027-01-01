@@ -703,7 +703,7 @@ and the tick drives the running batch before any item, under the same lease. A b
 GitHub Actions was the bottleneck: a full run of `build.yml` is about 24 jobs, the free plan runs 20
 at once, and every push of every pull request started one. The owner chose two tiers: a pull
 request's own run is the **quick tier** (`changes`, `verify`, the Windows unit tests, the macOS tests); the **full
-tier** (every job) runs on main and on a manual run
+tier** (every job) runs on main, on a manual run and on a batch whose files reach every job
 (`.github/scripts/ci-changes.mjs`). A skipped job counts as passed, so a quick run
 alone is green on what it reports. `project.json` `ci.fullTier` names the check
 that passes on a full run only (build.yml's `full tier` job; `ranTier` reads it: `full` when it
@@ -712,7 +712,7 @@ passed, `quick` when it finished otherwise, null while not reported); the app do
 **What lands (#1259, the owner's decision of 2026-10-19).** A change lands after the **fast tier**: its
 own quick run, then its batch's run on what lands (`BATCH_RUN`: the batch's dispatch asks for
 `tier: quick`; `ci-changes.mjs` answers the full tier anyway for a commit on main), the checks its files can affect (#2729);
-the full tier runs on main after it lands. A pull request's own run is judged by what it reported (`quickGreen`: every run
+the full tier runs on main after it lands, or in the batch when its files reach every job. A pull request's own run is judged by what it reported (`quickGreen`: every run
 finished, nothing failed or pending), and is never enough to land: a full run a person started on its branch goes through a
 batch too, which on the same tree runs no job (#3034). A batch's run is judged more strictly (`quickLanded`): the full tier's check reported, skipped or passed, every run concluded well and
 **each check named in `ci.quickChecks`** (this repository's: `changes`, `verify`, `verify (vitest *)`, `windows tests (vitest
@@ -722,7 +722,7 @@ or skipped does not land. With the names missing the app does not start (an erro
 matrix job left out reports no check of its name at all), so those are not missing for `quickLanded`: without this the
 green batch queue/batch-98 stopped with "never reported" (2026-10-19). A run `quickLanded` does not take is left to `decideRun`; when that
 reads every required check as passed all the same, the batch waits for the run to end and is dropped. The main guard does not read
-the required set: it judges main's runs, all full, by their conclusion.
+the required set: it judges main's runs by their conclusion.
 
 - **What a batch's run checks is CI's to decide** (#2729, the owner's decision of 2026-12-10: a batch waits for the checks
   its files can affect, and main's own run checks the rest after it lands). Every batch is started with `tier: quick` (`BATCH_RUN`), and `build.yml` answers
@@ -730,8 +730,12 @@ the required set: it judges main's runs, all full, by their conclusion.
   CI does"): `verify` always, and the other jobs as far as the files reach (the OS test jobs with their whole lists), and within the UI scenarios the specs the files reach.
   **This app keeps no list of paths of its own** (`tooling/build-workflow.test.ts` holds its source free of them). The batch
   lands from that run (`quickLanded`, `ci.quickChecks`).
-  The run never passes `full tier`, so main's push run after the landing runs every job (#2625), and the main guard is the
-  net for what the batch left out.
+  When its files reach every job, CI runs the full tier and main's push run on the batch's tree runs no job (`passedOnTree`);
+  otherwise the run does not pass `full tier`, main's push run after the landing runs every job (#2625), and the main guard
+  is the net for what the batch left out. `b.tier` is the tier the run reported, unset until it has.
+- **A batch's earlier landing does not keep main's run** (#2729): once the next one is in main, `landNext` cancels the push
+  run on the commit main was at before it, which holds the runners the batch's last run and the next batch wait for. Only a
+  landing this step made itself does that: when the merge was already done, main is at the new commit.
 - **A batch on a tree a full run already passed runs no job** (#3034). CI decides it (`passedOnTree`, docs/releasing.md "A
   tree a full run already passed"), only because `BATCH_RUN` asks with `skip_passed`. `ranNoJob` (batch.mjs) sees it:
   `changes` passed and every other check is skipped. Such a batch never lands by its own checks, only through `standIn`
@@ -744,8 +748,7 @@ the required set: it judges main's runs, all full, by their conclusion.
   that names none for as long as a missing check is waited for, drops the batch: a batch of one tells its session, a larger
   one's pull requests go on alone. A read that fails is tried again. Main moving is caught where it always is
   (`decideLanding`).
-- **Which tier a batch ran is said**: its line (`CI at <sha>, the full tier`, `green (the fast tier); landed 1 of 2`), its start
-  event, its pass event, the `merge-queue` status on a member's head (`Passed the full tier of CI in queue/batch-N`),
+- **Which tier a batch ran is said**: its line (`CI at <sha>, the full tier`, `green (the fast tier); landed 1 of 2`), its pass event, the `merge-queue` status on a member's head (`Passed the full tier of CI in queue/batch-N`),
   the message a member's session gets when it lands ("Tested in batch …, in the fast tier."), and the attention for a
   batch of one that ended without landing (`alone.tier`: "its batch of one ran the fast tier and ended without landing
   it").
@@ -781,10 +784,10 @@ last fully green commit of main), `pending` (main's newest push run still going)
 reported, until main is green again), `reruns`.
 
 - **Main's state** (`mainVerdict`): build.yml's push runs on the default branch, newest first. A run
-  that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`),
-  but one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
+  that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`);
+  the queue cancels that of a batch's earlier landing; and one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
   commit has a finished full run: the next one that finishes speaks for it. One
-  still running (or cancelled by hand) says nothing; the newest that passed is `green`; the newest
+  still running (or cancelled) says nothing; the newest that passed is `green`; the newest
   that failed, when newer than it, is the red to look into.
 - **One guard per repository (#2087, 2026-11-06)**: reverts #2079 and #2084 were filed by the guard of the board app on a second
   machine, started because sessions there open pull requests; the maintainer's queue knew nothing of them. The lease is per data
@@ -856,7 +859,7 @@ reported, until main is green again), `reruns`.
   Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (a title that starts "Main is red", and the red commit in
   its body), so a stop, or an answer of GitHub's that was lost, does not file it again.
 - **The release** still needs a fully green commit: its CI gate reads main's own push run (always
-  the full tier) on that exact commit, never a batch's quick run on it (`ciForRelease`; test
+  the full tier, or the full run it names on the same tree) on that exact commit, never a batch's quick run on it (`ciForRelease`; test
   "refuses to tag a commit whose only green run is a batch's quick run …").
 - **Keeping running**: the board holds busy while main's newest run is going (`queueBusy`), so the guard sees the full run that follows a landing.
 - `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`) and `PROJECT_BOARD_QUEUE_GUARD_MS` are for tests only.

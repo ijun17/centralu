@@ -42,6 +42,7 @@ const EVERYTHING = [
   /^tooling\/(aliases|app-build)\.ts$/,
   /^\.github\/(workflows|scripts|actions)\//,
 ]
+const CACHED_BY_MAIN = [...EVERYTHING, /(^|\/)Cargo\.(toml|lock)$/, /^packaging\/remote-runtime\.json$/]
 const matches = (patterns, file) => patterns.some((p) => p.test(file))
 const ALL = { bundle: true, host: true, host_tests: true, remote_node: true, code: true }
 const GROUPS = Object.keys(ALL)
@@ -91,12 +92,15 @@ export function screenFiles(files) {
 
 export const screenChanged = (files) => screenFiles(files)?.length !== 0
 
+const needsEveryJob = (files) => Object.values(classify(files)).every(Boolean) && screenChanged(files)
+
 export const maySkip = ({ onMain, dispatch, skipPassed }) => (dispatch ? skipPassed && !onMain : onMain)
 
 export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, skipPassed = false, passed = null }) {
   if (passed && maySkip({ onMain, dispatch, skipPassed })) return { tier: 'none', why: `run ${passed.id} on ${passed.branch} passed the full tier on this exact tree (${passed.url})` }
   if (onMain) return { tier: 'full', why: 'the commit is on main' }
   if (dispatch && dispatchTier === 'quick' && files !== null) {
+    if (needsEveryJob(files)) return { tier: 'full', why: 'a batch whose files reach every job, so main need not run them again on its tree' }
     return { tier: 'batch', why: 'a manual run that asked for the quick tier, as the merge queue starts for a batch: the checks its files can affect' }
   }
   if (dispatch) return { tier: 'full', why: 'a manual run (workflow_dispatch)' }
@@ -171,18 +175,29 @@ export const fullTierPassed = (jobs) => jobs.some((j) => j.name === FULL_TIER_CH
 export const sameTreeNote = (run) => `Ran no job: run ${run.id} on ${run.branch} passed the full tier on this exact tree.`
 
 export const jsonOf = (command, args) => JSON.parse(execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 64 * 1024 * 1024 }))
+const COMPARE_LISTS = 300
 const ghApi = (path) => jsonOf('gh', ['api', path])
 
-export function passedOnTree({ repo, tree, parent, api = ghApi }) {
+export function passedOnTree({ repo, tree, base, api = ghApi }) {
   try {
-    const own = (api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=push&branch=main&head_sha=${parent}&per_page=10`).workflow_runs ?? [])[0]
-    if (own?.status !== 'completed' || own.conclusion !== 'success')
-      return { run: null, why: `the commit of main under it, ${parent.slice(0, 12)}, has no successful run of its own${own ? ` (${own.conclusion ?? own.status})` : ''}, and a skip never stands on a main that is not green` }
+    let why = 'no manual run passed the full tier on this tree'
     const runs = api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&status=success&per_page=100`).workflow_runs ?? []
     for (const r of runs.filter((x) => standsForTree(x, { repo, tree }))) {
-      if (fullTierPassed(api(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs ?? [])) return { run: { id: r.id, branch: r.head_branch, url: r.html_url } }
+      if (!fullTierPassed(api(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs ?? [])) continue
+      let under = base
+      if (!under) {
+        const { merge_base_commit, files } = api(`repos/${repo}/compare/main...${r.head_sha}`)
+        if (files.length >= COMPARE_LISTS || files.some((f) => matches(CACHED_BY_MAIN, f.filename))) {
+          why = `run ${r.id} changed what caches are made from, or too many files to tell, and only a run on main writes caches every branch reads`
+          continue
+        }
+        under = merge_base_commit.sha
+      }
+      const own = (api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=push&branch=main&head_sha=${under}&per_page=10`).workflow_runs ?? [])[0]
+      if (own?.status === 'completed' && own.conclusion === 'success') return { run: { id: r.id, branch: r.head_branch, url: r.html_url } }
+      why = `the commit of main under it, ${under.slice(0, 12)}, has no successful run of its own${own ? ` (${own.conclusion ?? own.status})` : ''}, and a skip never stands on a main that is not green`
     }
-    return { run: null, why: 'no manual run passed the full tier on this tree' }
+    return { run: null, why }
   } catch (e) {
     return { run: null, why: `GitHub's runs could not be read: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` }
   }
@@ -190,8 +205,7 @@ export function passedOnTree({ repo, tree, parent, api = ghApi }) {
 
 function passedRun({ onMain, dispatch, skipPassed, base, repo, cwd = process.cwd() }) {
   if (!repo || !maySkip({ onMain, dispatch, skipPassed }) || !(onMain || base)) return null
-  const at = (rev) => git(cwd, ['rev-parse', rev]).trim()
-  const found = passedOnTree({ repo, tree: at('HEAD^{tree}'), parent: onMain ? at('HEAD^') : base })
+  const found = passedOnTree({ repo, tree: git(cwd, ['rev-parse', 'HEAD^{tree}']).trim(), base })
   if (found.run) console.log(`::notice title=Same tree::${sameTreeNote(found.run)}`)
   else console.log(`${onMain ? 'The full tier runs on this commit of main' : 'This run stands on no other'}: ${found.why}.`)
   return found.run

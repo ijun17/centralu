@@ -160,14 +160,14 @@ pnpm e2e         # Playwright scenarios
 CI runs in two tiers ([docs/releasing.md](docs/releasing.md#what-ci-does)). A pull request runs
 the **quick tier**: `pnpm verify` on Linux and the unit tests on Windows. Everything else (the UI
 scenarios in both engines, the bundles, the keeper, the host's tests on the remotes' Node) is the
-**full tier**, which runs on main. A change lands after the **fast tier**
+**full tier**, which runs on main, or in a batch whose files reach every job. A change lands after the **fast tier**
 (#1259, the owner's decision of 2026-10-19): the merge queue (`queue_merge`) lands a pull request
 through a batch built on main that runs the quick tier on what lands, a batch of one included, and
 the e2e shards of both browsers too when the batch holds a change to the screen (#1538, the owner's
 decision of 2026-10-26: `screenFiles` in `.github/scripts/ci-changes.mjs`); the full tier then runs on
-main, after it landed. So, unless your change reaches the screen, nothing has run the UI scenarios, the
-bundles or the keeper on it before it is on main: run `pnpm verify` locally anyway, all of it, before
-you push, and `pnpm e2e` for anything the UI shows. A run on main that has started is not cancelled by a newer push; one
+main, after it landed, unless that batch ran it. So, unless its batch reaches them, nothing has run the UI scenarios, the
+bundles or the keeper on your change before it is on main: run `pnpm verify` locally anyway, all of it, before
+you push, and `pnpm e2e` for anything the UI shows. A run on main that has started is not cancelled by a newer push, except a batch's earlier landing by its next; one
 still waiting for it is, and the newer push's run speaks for both. When main's full run fails, the board's main guard reruns the failed jobs
 once. If they fail again it files one issue with the failure and the commits since main was last fully green, marks those that reach
 the failed jobs, and tells the sessions that landed them (for a failure of the runner or its setup, only the session that landed the

@@ -54,7 +54,7 @@ function redIssue({ red, why }) {
     '',
     `Nothing was changed on main, and no commit is named as the cause. Look at the failure above and decide what follows: a repair, a revert, or a rerun.`,
     '',
-    'Filed by the merge queue: a change lands after a quick run of CI, and every check runs on main after it landed. It files at most one issue for a failing test until main is fully green again.',
+    'Filed by the merge queue: a change lands after the checks its files can affect, and main runs every check after it landed, unless its batch ran them all. It files at most one issue for a failing test until main is fully green again.',
   ].join('\n')
   return { title, body }
 }
