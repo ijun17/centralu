@@ -33,6 +33,7 @@ const RowPayload = z.object({
   from: z.object({ sessionId: text, name: text }).optional().catch(undefined),
   fromApp: z.object({ appId: text, name: text }).optional().catch(undefined),
   fromScript: z.object({ credential: text }).optional().catch(undefined),
+  undelivered: z.literal(true).optional().catch(undefined),
 }).catch({})
 
 export function toEntries(rows: StoredMessage[]): Entry[] {
@@ -76,11 +77,12 @@ export function toEntries(rows: StoredMessage[]): Entry[] {
   return out
 }
 
-function userLine(p: { from?: { sessionId?: string; name?: string }; fromApp?: { appId?: string; name?: string }; fromScript?: { credential?: string } }, text: string): string {
-  if (p.fromScript) return `[from the script ${trustedJsonText(scriptLabel(p.fromScript.credential ?? ''))}, not the person; its text as JSON] ${trustedJsonText(text)}`
-  if (p.fromApp) return `[from the mini app ${trustedJsonText(p.fromApp.name ?? p.fromApp.appId ?? '?')}, not the person; its text as JSON] ${trustedJsonText(text)}`
+function userLine(p: { from?: { sessionId?: string; name?: string }; fromApp?: { appId?: string; name?: string }; fromScript?: { credential?: string }; undelivered?: true }, text: string): string {
+  const fate = p.undelivered ? ', not delivered' : ''
+  if (p.fromScript) return `[from the script ${trustedJsonText(scriptLabel(p.fromScript.credential ?? ''))}, not the person${fate}; its text as JSON] ${trustedJsonText(text)}`
+  if (p.fromApp) return `[from the mini app ${trustedJsonText(p.fromApp.name ?? p.fromApp.appId ?? '?')}, not the person${fate}; its text as JSON] ${trustedJsonText(text)}`
   if (p.from) return `[from the session ${trustedJsonText(p.from.name ?? '?')} (${p.from.sessionId ?? '?'}), not the person; its text as JSON] ${trustedJsonText(text)}`
-  return `[user] ${hang(text)}`
+  return `[user${fate}] ${hang(text)}`
 }
 
 const hang = (s: string) => s.replace(/\r\n?|\n|\u2028|\u2029/g, '\n    ')

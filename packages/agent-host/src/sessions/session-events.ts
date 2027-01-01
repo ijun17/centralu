@@ -73,7 +73,7 @@ const CLOSES_ON_SCREEN: ReadonlySet<NormalizedEvent['type']> = new Set(['approva
 const processGone = (e: NormalizedEvent): boolean => e.type === 'error' && (e.error.code === 'adapter_crashed' || e.error.code === 'conversation_locked')
 
 export class SessionEvents {
-  readonly turnStarts = new TurnStarts((id, row) => this.wordsIn(id, row), (e) => this.onEvent(e))
+  readonly turnStarts = new TurnStarts((id, row) => this.takeBack(id, row), (e) => this.onEvent(e))
 
   constructor(
     private readonly host: SessionEventsHost,
@@ -228,7 +228,8 @@ export class SessionEvents {
     for (const e of cutCalls(sessionId, this.host.store.messages.openCalls(sessionId), goOn)) this.onEvent(e)
   }
 
-  private wordsIn(sessionId: string, row: number): string | null {
+  private takeBack(sessionId: string, row: number): string | null {
+    this.host.store.messages.markUndelivered(sessionId, row)
     const { data } = PersonsRow.safeParse(this.host.store.messages.loadMessagesFrom(sessionId, row - 1, 1)[0]?.payload)
     return data ? withAttachmentPaths(data.text, data.attachments) : null
   }

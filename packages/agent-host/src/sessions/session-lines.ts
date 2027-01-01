@@ -53,7 +53,7 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
       }
       afterLeftOutTool = false
     } else if (r.kind === 'text') {
-      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'user', ...byWhom(r.payload), text: payloadText(r.payload) } })
+      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'user', ...byWhom(r.payload), ...(undelivered === true ? { note: 'not delivered' } : {}), text: payloadText(r.payload) } })
     } else if (r.role === 'system' && (r.payload as { type?: unknown } | null)?.type === 'error') {
       const error = (r.payload as { error?: { message?: unknown } }).error
       lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'error', text: String(error?.message ?? '') } })

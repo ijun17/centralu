@@ -43,6 +43,22 @@ describe("whose words the record says they are (#694 review)", () => {
     expect(text).not.toMatch(/^\[user\]/m)
   })
 
+  it('says which messages were not delivered, whoever wrote them (#3615)', () => {
+    const text = buildHandoffRecord({
+      ...base,
+      rows: [
+        row(1, 'user', 'text', { text: 'push it\nnow', byPerson: true, undelivered: true }),
+        row(2, 'user', 'text', { text: 'Rows: 3', fromApp: { appId: 'notes', projectId: null, name: 'Notes' }, undelivered: true }),
+        row(3, 'user', 'text', { text: 'Fix it', fromScript: { credential: 'ci runner' }, undelivered: true }),
+        row(4, 'user', 'text', { text: 'wait', byPerson: true }),
+      ],
+    })
+    expect(text).toContain('[user, not delivered] push it\n    now\n')
+    expect(text).toContain('[from the mini app "Notes", not the person, not delivered; its text as JSON] "Rows: 3"')
+    expect(text).toContain('[from the script "ci runner", not the person, not delivered; its text as JSON] "Fix it"')
+    expect(text).toContain('[user] wait')
+  })
+
   const userLines = (text: string) => text.split('\n').filter((l) => l.startsWith('[user]'))
 
   it('names the files the person attached the way the agent was given them, also under a message with no words (#3405)', () => {

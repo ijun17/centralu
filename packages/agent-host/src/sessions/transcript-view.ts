@@ -31,6 +31,8 @@ export function authorOf(payload: unknown): MessageAuthor {
   return { kind: 'person' }
 }
 
+const neverReachedTheAgent = (payload: unknown): boolean => asObj(payload).undelivered === true
+
 const LINE_BREAKS = /\r\n|[\n\r\u0085\u2028\u2029]/g
 function indentedLines(text: string): string {
   return text.replace(LINE_BREAKS, '\n  ')
@@ -83,11 +85,11 @@ export function contextAt(
   for (const r of chosen) {
     const t = payloadText(r.payload).slice(0, CONTEXT_MSG_CHARS)
     const author = authorOf(r.payload)
-    const mark =
-      r.role !== 'user' ? (predecessor ? '[predecessor]' : '[agent]')
-      : author.kind === 'person' ? (predecessor ? '[person, to the predecessor]' : '[person]')
-      : `[${author.kind === 'app' ? 'mini app' : author.kind} ${JSON.stringify(author.name)}]`
-    parts.push(`${mark} ${indentedLines(t)}`)
+    const who =
+      r.role !== 'user' ? (predecessor ? 'predecessor' : 'agent')
+      : author.kind === 'person' ? (predecessor ? 'person, to the predecessor' : 'person')
+      : `${author.kind === 'app' ? 'mini app' : author.kind} ${JSON.stringify(author.name)}`
+    parts.push(`[${who}${neverReachedTheAgent(r.payload) ? ', not delivered' : ''}] ${indentedLines(t)}`)
   }
   return parts.join('\n')
 }
@@ -138,7 +140,7 @@ export function assistantMemory(reader: MessageReader, sessionId: string, before
     if (m.kind !== 'text') continue
     if (m.role !== 'user' && m.role !== 'assistant') continue
     if (m.role === 'user' && authorOf(m.payload).kind !== 'person') continue
-    if (payloadHasFrom(m.payload)) continue
+    if (payloadHasFrom(m.payload) || neverReachedTheAgent(m.payload)) continue
     const text = payloadText(m.payload).trim()
     if (!text) continue
     lines.push(`${m.role === 'user' ? 'Person' : 'Me'}: ${indentedLines(text.slice(0, MEMORY_LINE_CHARS))}`)

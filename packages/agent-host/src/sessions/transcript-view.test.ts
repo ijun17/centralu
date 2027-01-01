@@ -103,6 +103,12 @@ describe('assistantMemory', () => {
     expect(memory).toContain('Person: my own words')
   })
 
+  it('leaves out what never reached the tool', () => {
+    const memory = assistantMemory(readerOf([text('user', 'NEVER_READ', { byPerson: true, undelivered: true }), text('user', 'read')]), 's1', 100)
+    expect(memory).not.toContain('NEVER_READ')
+    expect(memory).toContain('Person: read')
+  })
+
   it('reads only what was written before the given message', () => {
     const memory = assistantMemory(readerOf([text('user', 'BEFORE'), text('user', 'AFTER')]), 's1', 2)
     expect(memory).toContain('Person: BEFORE')
@@ -140,6 +146,16 @@ describe('contextAt', () => {
   it('marks a script’s first message with its label, never [person]', () => {
     const reader = readerOf([text('user', 'Triage the build', { fromScript: { credential: 'ci runner' } }), text('assistant', 'on it')])
     expect(contextAt(reader, 's1', 1)).toBe('[script "ci runner"] Triage the build' + String.fromCharCode(10) + '[agent] on it')
+  })
+
+  it('says which messages were not delivered', () => {
+    const reader = readerOf([
+      text('user', 'push it', { byPerson: true, undelivered: true }),
+      text('user', 'VIEW TEXT', { fromApp: { appId: 'a', projectId: null, name: 'Slider' }, undelivered: true }),
+      text('user', 'wait'),
+    ])
+    expect(contextAt(reader, 's1', 2)).toBe('[person, not delivered] push it\n[mini app "Slider", not delivered] VIEW TEXT\n[person] wait')
+    expect(contextAt(reader, 's1', 2, true)).toContain('[person, to the predecessor, not delivered] push it')
   })
 
   it('quotes a name with a quote in it', () => {

@@ -73,6 +73,10 @@ describe('cutting out the area around a recall hit, its lines kept', () => {
     expect(s.split('\n').filter((l) => l.startsWith('[person]'))).toEqual([])
   })
 
+  it.each(['[person, not delivered]', '[person, to the predecessor, not delivered]', '[mini app "a ] b", not delivered]', '[script "ci runner"]'])('a window cut inside a message starts with its mark: %s', (mark) => {
+    expect(windowAroundLines(`[agent] start\n${mark} ${'x'.repeat(300)} push`, 'push', 40).startsWith(`${mark} …`)).toBe(true)
+  })
+
   it('takes a mark whole when the window would start inside it, after a line break that says the window starts there', () => {
     const marks = [`[agent] ${'y'.repeat(100)}`, '[session "Worker \\"two\\""] report here', '[agent] done'].join('\n')
     expect(windowAroundLines(marks, 'report', 14).startsWith('…\n[session "Worker \\"two\\""] report')).toBe(true)
