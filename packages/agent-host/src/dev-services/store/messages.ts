@@ -1,7 +1,7 @@
 import { isObj } from '../../kernel/json-value.js'
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
-import { CONTINUE_WORDS, type StoredMessage } from '@cc/protocol'
+import { CONTINUE_WORDS, errorMessage, type StoredMessage } from '@cc/protocol'
 import { parseJson } from '../../kernel/json.js'
 import type { Os, SqliteReads } from '../../os/port.js'
 import { MAY_STOP } from '../../os/worker-reads.js'
@@ -12,6 +12,9 @@ const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_a
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
 const OPEN_CALL_ROWS = 600
+
+const SAVE_MESSAGE = `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind, payload = excluded.payload, ts = excluded.ts`
 
 type Place = { sessionId: string; seq: number }
 
@@ -43,11 +46,16 @@ export class MessageRecords {
   }
 
   appendMessages(msgs: StoredMessage[]): void {
-    const stmt = this.db.prepare(
-      `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind,
-         payload = excluded.payload, ts = excluded.ts`,
-    )
+    try {
+      this.saveIndexed(msgs)
+    } catch (e) {
+      this.db.transaction(() => msgs.forEach((m) => this.upsertMessageNoIndex(m)))()
+      console.error(`[store] saved without the search index: ${errorMessage(e)}`)
+    }
+  }
+
+  private saveIndexed(msgs: StoredMessage[]): void {
+    const stmt = this.db.prepare(SAVE_MESSAGE)
     const rowidOf = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? AND seq = ?`)
     const fts = this.db.prepare(
       `INSERT OR REPLACE INTO messages_fts (rowid, body, session_id, seq) VALUES (?, ?, ?, ?)`,
@@ -60,11 +68,8 @@ export class MessageRecords {
         const body = indexedText(m.kind, payload)
         const rid = rowidOf.get(m.sessionId, m.seq)?.rowid
         if (rid === undefined) continue
-        if (body) {
-          fts.run(rid, body, m.sessionId, m.seq)
-        } else {
-          dropFts.run(rid)
-        }
+        if (body) fts.run(rid, body, m.sessionId, m.seq)
+        else dropFts.run(rid)
       }
     })
     tx(msgs)
@@ -155,13 +160,7 @@ export class MessageRecords {
   }
 
   upsertMessageNoIndex(m: StoredMessage): void {
-    this.db
-      .prepare(
-        `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind,
-           payload = excluded.payload, ts = excluded.ts`,
-      )
-      .run(m.sessionId, m.seq, m.role, m.kind, JSON.stringify(m.payload), m.ts)
+    this.db.prepare(SAVE_MESSAGE).run(m.sessionId, m.seq, m.role, m.kind, JSON.stringify(m.payload), m.ts)
   }
 
   appendSubagentMessage(
