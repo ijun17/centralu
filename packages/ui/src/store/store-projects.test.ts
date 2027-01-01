@@ -171,6 +171,35 @@ describe('project trust', () => {
     expect(saidWrong).not.toContain(true)
   })
 
+  const git = { isRepo: true, branch: 'read-before', changedFiles: 3 }
+  it.each([
+    ['answered', 'trust is taken back', { trusted: false }],
+    ['failed', 'trust is taken back', { trusted: false }],
+    ['answered', 'another folder is chosen', { path: '/tmp/moved-to' }],
+    ['failed', 'another folder is chosen', { path: '/tmp/moved-to' }],
+  ])('leaves out a git read under way that is %s after %s (#3553)', async (how, _, change) => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const { id } = await useStore.getState().addProject('/tmp/read-under-way')
+    await useStore.getState().setProjectTrusted(id, true)
+    const shown = () => useStore.getState().projects[id]!
+    await vi.waitFor(() => expect(shown().git).toMatchObject({ branch: 'main' }))
+
+    const list = mock.projects.list
+    vi.spyOn(mock.projects, 'list').mockImplementation(async () => (await list()).map((p) => ({ ...p, git: null, gitUnread: true as const })))
+    const asked = shown()
+    let end!: () => void
+    vi.spyOn(mock.projects, 'gitStatus')
+      .mockReturnValue(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise((resolve, reject) => (end = () => (how === 'failed' ? reject(new Error('RPC timed out')) : resolve({ ...asked, git })))))
+    const reading = readProjectGit(id, useStore.setState, useStore.getState)
+    if ('trusted' in change) await useStore.getState().setProjectTrusted(id, false)
+    else await useStore.getState().setProjectFolder(id, change.path)
+    end()
+    await reading
+    expect(shown()).toMatchObject({ ...change, git: null, gitUnread: true })
+  })
+
   it('is not called a folder without git by a list asked for before trust and answered after it', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)

@@ -84,6 +84,30 @@ describe('git in a project that is not trusted', () => {
     expect(planted.ran()).toContain('clean')
   }, 60_000 * SLOW)
 
+  it.each(['projects.gitStatus', 'projects.list'])('%s says the trust its git was read under, also when that is taken back meanwhile (#3553)', async (method) => {
+    const { rpc } = world
+    const projectId = project.id
+    await rpc('projects.setTrusted', { projectId, trusted: true })
+    const run = vi.mocked(realOs().processes.run)
+    const now = run.getMockImplementation()!
+    let goOn!: () => void
+    const taken = new Promise<void>((resolve) => (goOn = resolve))
+    const held = vi.fn()
+    run.mockImplementation(async (command, args, options) => {
+      if (args.includes('status')) {
+        held()
+        await taken
+      }
+      return now(command, args, options)
+    })
+    const reading = rpc(method, { projectId })
+    await vi.waitFor(() => expect(held).toHaveBeenCalled(), 20_000 * SLOW)
+    await rpc('projects.setTrusted', { projectId, trusted: false })
+    goOn()
+    expect([await reading].flat()).toMatchObject([{ trusted: true, git: { branch: 'main' } }])
+    expect([await rpc(method, { projectId })].flat()).toMatchObject([{ trusted: false, git: null }])
+  }, 60_000 * SLOW)
+
   it('knows its worktrees again once trusted, also when its folder was moved before', async () => {
     const { rpc } = world
     const projectId = project.id
