@@ -155,6 +155,17 @@ export function nextFrames(page: Page, n = 2): Promise<void> {
   }, n)
 }
 
+export async function rowsMeasured(page: Page, stream: Locator): Promise<void> {
+  const at = () => stream.evaluate((el) => [el.scrollHeight, el.scrollTop])
+  await expect
+    .poll(async () => {
+      const before = await at()
+      await nextFrames(page, 10)
+      return String(await at()) === String(before)
+    })
+    .toBe(true)
+}
+
 export async function watchAppearance(page: Page, testId: string): Promise<() => Promise<boolean>> {
   const key = `__appeared_${testId}`
   await page.evaluate(

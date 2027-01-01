@@ -6,11 +6,11 @@ const MIN_THUMB = 24
 
 export function OverlayScrollbar({
   scrollRef,
-  onGrab,
+  onDrag,
   testId,
 }: {
   scrollRef: RefObject<HTMLElement | null>
-  onGrab?: () => void
+  onDrag?: () => void
   testId?: string
 }) {
   const [thumb, setThumb] = useState<{ top: number; height: number } | null>(null)
@@ -74,7 +74,7 @@ export function OverlayScrollbar({
     const el = scrollRef.current
     if (!el || !thumb || e.button !== 0) return
     e.preventDefault()
-    onGrab?.()
+    onDrag?.()
     const startY = e.clientY
     const startTop = el.scrollTop
     const ratio = (el.scrollHeight - el.clientHeight) / Math.max(1, el.clientHeight - thumb.height)
@@ -82,6 +82,7 @@ export function OverlayScrollbar({
     target.setPointerCapture(e.pointerId)
     setDragging(true)
     const move = (ev: PointerEvent) => {
+      onDrag?.()
       el.scrollTop = startTop + (ev.clientY - startY) * ratio
     }
     const up = () => {

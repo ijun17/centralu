@@ -1,17 +1,14 @@
 import { Virtualizer } from '@tanstack/react-virtual'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  decideFollow,
   forgetUnlistedSizes,
   distanceFromBottom,
-  INPUT_GRACE_MS,
   rowKeys,
+  trackEnd,
   isAtBottom,
+  INPUT_GRACE_MS,
   isScrollUpKey,
   laidOutAsMeasured,
-  personIsScrolling,
-  shouldFollowAgain,
-  stickAfterScroll,
   writeScroll,
 } from './scroll.js'
 
@@ -33,47 +30,7 @@ describe('is it at the bottom', () => {
   })
 })
 
-describe('whether to follow', () => {
-  it('follows when stuck to the bottom and the position has not changed', () => {
-    expect(decideFollow({ sticking: true, scrollTop: 900, lastTop: 900, touched: false })).toBe('follow')
-  })
-
-  it('does nothing once already released', () => {
-    expect(decideFollow({ sticking: false, scrollTop: 0, lastTop: 900, touched: true })).toBe('ignore')
-  })
-
-  it('releases when the flag is still true but the person has already moved the view up', () => {
-    expect(decideFollow({ sticking: true, scrollTop: 0, lastTop: 12084, touched: true })).toBe('release')
-  })
-
-  it('tells apart content growing and the person scrolling up', () => {
-    expect(decideFollow({ sticking: true, scrollTop: 900, lastTop: 900, touched: true })).toBe('follow')
-    expect(decideFollow({ sticking: true, scrollTop: 700, lastTop: 900, touched: true })).toBe('release')
-  })
-
-  it('a 1-2px jitter is not treated as the person scrolling up — that is browser rounding', () => {
-    expect(decideFollow({ sticking: true, scrollTop: 898, lastTop: 900, touched: true })).toBe('follow')
-  })
-
-  it('a drop nobody made does not let go — without the person’s input it is layout', () => {
-    expect(decideFollow({ sticking: true, scrollTop: 2296, lastTop: 2350, touched: false })).toBe('follow')
-  })
-})
-
 describe('whether the person is moving the list', () => {
-  it('a wheel, key or touch a moment ago counts', () => {
-    expect(personIsScrolling({ now: 1000, lastInputAt: 1000 - INPUT_GRACE_MS + 1, held: false })).toBe(true)
-  })
-
-  it('an input long gone does not', () => {
-    expect(personIsScrolling({ now: 1000, lastInputAt: 1000 - INPUT_GRACE_MS, held: false })).toBe(false)
-    expect(personIsScrolling({ now: 1000, lastInputAt: -Infinity, held: false })).toBe(false)
-  })
-
-  it('a pointer on the scrollbar counts for as long as it is held', () => {
-    expect(personIsScrolling({ now: 60_000, lastInputAt: -Infinity, held: true })).toBe(true)
-  })
-
   it('only keys that scroll up count', () => {
     for (const key of ['PageUp', 'ArrowUp', 'Home']) expect(isScrollUpKey({ key, shiftKey: false })).toBe(true)
     expect(isScrollUpKey({ key: ' ', shiftKey: true })).toBe(true)
@@ -82,38 +39,149 @@ describe('whether the person is moving the list', () => {
   })
 })
 
-describe('what a scroll event says', () => {
-  const pos = (scrollTop: number, scrollHeight: number) => ({ scrollTop, scrollHeight, clientHeight: 550 })
+describe('whether the person has left the end', () => {
+  const pos = (scrollTop: number, scrollHeight = 1986) => ({ scrollTop, scrollHeight, clientHeight: 550 })
+  const END = 1436
+  const later = (ms: number) => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + ms)
+  const leaving = (from = pos(END)) => {
+    const end = trackEnd()
+    end.leave(from, from.scrollTop)
+    return end
+  }
+  afterEach(() => vi.restoreAllMocks())
 
-  it('content that landed before the event does not let go of a view that never moved', () => {
-    expect(stickAfterScroll({ sticking: true, lastTop: 1436, pos: pos(1436, 2900) })).toEqual({
-      sticking: true,
-      lastTop: 1436,
-    })
+  it('not before an input or a movement, nor by content that landed before the event', () => {
+    const end = trackEnd()
+    expect(end.place()).toBe('end')
+    end.scrolled(pos(END, 2900), END, false)
+    expect(end.place()).toBe('end')
   })
 
-  it('a view moved up and away from the bottom lets go — a wheel, a key, the scrollbar or a script', () => {
-    expect(stickAfterScroll({ sticking: true, lastTop: 1436, pos: pos(0, 1986) }).sticking).toBe(false)
+  it('from the input on, before anything moved, and for good once the view moved up by a pixel', () => {
+    const end = leaving()
+    expect(end.place()).toBe('leaving')
+    end.scrolled(pos(END - 1), END, false)
+    later(60_000)
+    expect(end.place()).toBe('away')
   })
 
-  it('reaching the bottom sticks again', () => {
-    expect(stickAfterScroll({ sticking: false, lastTop: 0, pos: pos(1436, 1986) })).toEqual({
-      sticking: true,
-      lastTop: 1436,
-    })
+  it('an input that moved nothing is over after its grace, and another one begins it anew', () => {
+    const end = leaving()
+    later(INPUT_GRACE_MS - 1)
+    expect(end.place()).toBe('leaving')
+    end.leave(pos(END), END)
+    later(INPUT_GRACE_MS - 1)
+    expect(end.place()).toBe('leaving')
+    later(1)
+    expect(end.place()).toBe('end')
   })
 
-  it('a slow scroll up, a pixel or two per event, still adds up to letting go', () => {
-    let state = { sticking: true, lastTop: 1436 }
-    for (let top = 1434; top >= 1336; top -= 2) state = stickAfterScroll({ ...state, pos: pos(top, 1986) })
-    expect(state.sticking).toBe(false)
+  it('a conversation with nothing above the view cannot be left', () => {
+    expect(leaving(pos(0, 300)).place()).toBe('end')
   })
 
-  it('a clamp after the content shrank leaves it following, from the new end', () => {
-    expect(stickAfterScroll({ sticking: true, lastTop: 1436, pos: pos(1382, 1932) })).toEqual({
-      sticking: true,
-      lastTop: 1382,
-    })
+  it('a movement that was there before its input was heard counts', () => {
+    const end = trackEnd()
+    end.leave(pos(END - 240), END)
+    end.scrolled(pos(END - 240), END, false)
+    expect(end.place()).toBe('away')
+  })
+
+  it('a view moved up and away with no input heard has left — a script or a screen reader', () => {
+    const end = trackEnd()
+    end.scrolled(pos(0), END, false)
+    expect(end.place()).toBe('away')
+  })
+
+  it('a slow scroll up, a pixel or two per event, still adds up to leaving', () => {
+    const end = trackEnd()
+    for (let top = END - 2; top >= END - 100; top -= 2) end.scrolled(pos(top), END, false)
+    expect(end.place()).toBe('away')
+  })
+
+  it('a small drop nobody made, and a clamp after the content shrank, are layout', () => {
+    const end = trackEnd()
+    end.scrolled(pos(END - 54), END, false)
+    end.scrolled(pos(END - 54, 1932), END, false)
+    expect(end.place()).toBe('end')
+  })
+
+  it('is over once the view moved down, nearer to the end, and is near it', () => {
+    const end = leaving()
+    end.scrolled(pos(0), END, false)
+    end.scrolled(pos(END - 81), 0, false)
+    expect(end.place()).toBe('away')
+    end.scrolled(pos(END - 79), END - 81, false)
+    expect(end.place()).toBe('end')
+  })
+
+  it('rows that shrink below the view, or grow above it, do not bring it back', () => {
+    const end = leaving()
+    end.scrolled(pos(END - 60), END, false)
+    end.scrolled(pos(END - 60, 1976), END - 60, false)
+    end.scrolled(pos(END - 50, 1986), END - 60, false)
+    expect(end.place()).toBe('away')
+  })
+
+  it('after a clamp too, so that rows above shifting the view down later are no movement up', () => {
+    const end = leaving()
+    end.scrolled(pos(END - 40, 1946), END, false)
+    end.scrolled(pos(END - 30, 2056), END - 40, false)
+    expect(end.place()).toBe('leaving')
+  })
+
+  it('a movement up is measured from where the browser shifted the view for a new row', () => {
+    const end = leaving()
+    end.scrolled(pos(END + 87, 2075), END, false)
+    expect(end.place()).toBe('leaving')
+    end.scrolled(pos(END + 83, 2075), END + 87, false)
+    expect(end.place()).toBe('away')
+  })
+
+  it('the browser clamping the view to the end is no movement up, and brings back a view that had left', () => {
+    const end = leaving()
+    end.scrolled(pos(END - 40, 1946), END, false)
+    expect(end.place()).toBe('leaving')
+    end.leave(pos(END - 40, 1946), END)
+    expect(end.place()).toBe('leaving')
+    end.scrolled(pos(END - 70, 1946), END - 40, false)
+    expect(end.place()).toBe('away')
+    end.scrolled({ scrollTop: END - 100, scrollHeight: 1946, clientHeight: 610 }, END - 70, false)
+    expect(end.place()).toBe('leaving')
+    later(INPUT_GRACE_MS)
+    expect(end.place()).toBe('end')
+  })
+
+  it('a clamp to an end that is a fraction of a pixel off, as browsers round heights, is no movement up either', () => {
+    const end = leaving({ scrollTop: 1436.4, scrollHeight: 1986, clientHeight: 550 })
+    end.scrolled({ scrollTop: 1396.1, scrollHeight: 1946, clientHeight: 550 }, 1436.4, false)
+    expect(end.place()).toBe('leaving')
+  })
+
+  it('the end reached in one step brings it back also where the view was let go of at the end, but not the same place again', () => {
+    const end = trackEnd()
+    end.settle(pos(END), false)
+    end.scrolled(pos(END), END, false)
+    expect(end.place()).toBe('away')
+    end.scrolled(pos(END + 50, 2036), END, false)
+    expect(end.place()).toBe('end')
+  })
+
+  it('an input that moves nothing leaves a view that had left where it is', () => {
+    const end = trackEnd()
+    end.settle(pos(300), false)
+    end.leave(pos(300), 300)
+    later(INPUT_GRACE_MS)
+    expect(end.place()).toBe('away')
+  })
+
+  it('a landing that passes the end does not bring it back', () => {
+    const end = trackEnd()
+    end.settle(pos(0), false)
+    end.scrolled(pos(END), 0, true)
+    expect(end.place()).toBe('away')
+    end.scrolled(pos(END - 40, 1946), END, true)
+    expect(end.place()).toBe('away')
   })
 })
 
@@ -142,16 +210,6 @@ describe('the virtual scroller’s compensation write', () => {
     writeScroll(el, 400, {})
     writeScroll(el, 500, { adjustments: undefined })
     expect(writes).toEqual([400, 500])
-  })
-})
-
-describe('one more time on the deferred frame', () => {
-  it('scrolls down once more if still near the bottom (a new row is measured on the next frame)', () => {
-    expect(shouldFollowAgain({ scrollTop: 900, scrollHeight: 1040, clientHeight: 100 })).toBe(true)
-  })
-
-  it('does not scroll down if the person scrolled up in the meantime — using the judgment made when scheduled would override the person', () => {
-    expect(shouldFollowAgain({ scrollTop: 0, scrollHeight: 1000, clientHeight: 100 })).toBe(false)
   })
 })
 
