@@ -267,6 +267,13 @@ export function linkedSessions(
       return starred ? { ok: false, starred: true } : r
     },
 
+    async archiveLosses(sessionId) {
+      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.archiveLosses', { sessionId }), m }))
+      if (!r.ok) return r
+      const lost = RpcMethods['agents.archiveLosses'].result.safeParse(r.raw)
+      return lost.success ? { ok: true, asks: lost.data.asks.map((line) => oneLineText(line)) } : refusal({ fact: 'unreadable', computer: r.m.name })
+    },
+
     async worktreeStatus(sessionId) {
       const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.worktreeStatus', { sessionId }), m }))
       if (!r.ok) return r

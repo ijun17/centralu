@@ -51,7 +51,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       if (r.state === 'refused') return { ok: false, error: r.text }
       return { ok: true, sessionId: r.session.id, ...(r.note ? { notice: r.note } : {}) }
     }
-    const agent = (sessionId: string) => hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
+    const agent = (sessionId: string, args: Record<string, unknown> = { anyway: true }) => hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId, ...args } })
     const taskOf = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
     const projectOf = (sessionId: string) => remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === sessionId)?.projectId
     const childOf = (r: Awaited<ReturnType<typeof start>>) => {
@@ -135,19 +135,28 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await eventually(async () => !existsSync(path) && !(await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place))
   })
 
-  it('archives nothing when its computer does not say what its worktree holds, and says why', async () => {
+  it('says before what its computer would lose with it, and archives nothing', async () => {
+    const { remote, start, agent } = await rig()
+    const r = await start()
+    if (!r.ok) throw new Error(r.error)
+    const refused = await agent(r.sessionId, {})
+    expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Not archived: A message waits for its answer \("say hello"\); its sender is told it is gone\.\nInstead: sessions\(action="archive", args=\{sessionId: "m1\.\w+", anyway: true\}\) archives it all the same\.$/) })
+    expect(remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId)).toBe(true)
+  })
+
+  it.each(['agents.worktreeStatus', 'agents.archiveLosses'])('archives nothing when its computer does not say what would be lost (%s), and says why', async (unanswered) => {
     const { remote, start, agent, records, hub } = await rig()
     const r = await start()
     if (!r.ok) throw new Error(r.error)
     const there = hub.links.get('m1')!
     const call = there.call.bind(there)
     there.call = async (method, ...rest) => {
-      if (method === 'agents.worktreeStatus') throw rpcError('late', 'internal', { data: { reason: 'no_answer', within: 4000 } })
+      if (method === unanswered) throw rpcError('late', 'internal', { data: { reason: 'no_answer', within: 4000 } })
       return call(method, ...rest)
     }
-    const refused = await agent(r.sessionId)
+    const refused = await agent(r.sessionId, {})
     expect(refused.isError).toBe(true)
-    expect(refused.text).toMatch(/^Not archived: Remote box could not be asked just now \(did not answer within 4 seconds\), so what its worktree holds is not known\. Try again in a moment\.$/)
+    expect(refused.text).toMatch(/^Not archived: Remote box could not be asked just now \(did not answer within 4 seconds\), so what would be lost with it is not known\. Try again in a moment\.$/)
     expect([remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records().length]).toEqual([true, 1])
   })
 

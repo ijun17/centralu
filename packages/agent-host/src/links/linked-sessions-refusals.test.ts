@@ -31,6 +31,7 @@ const CASES: [string, Call, AcrossFact][] = [
   ['updateSettings', (r) => r.updateSettings('m2.s1', { model: 'opus' }), NOT_SESSION],
   ['interrupt', (r) => r.interrupt('m2.s1'), NOT_SESSION],
   ['deleteSession', (r) => r.deleteSession('m2.s1'), NOT_SESSION],
+  ['archiveLosses', (r) => r.archiveLosses('m2.s1'), NOT_SESSION],
   ['worktreeStatus', (r) => r.worktreeStatus('m2.s1'), NOT_SESSION],
   ['read', (r) => r.read('m2.s1', 10), NOT_SESSION],
   ['startAgent', (r) => r.startAgent('m2', { where: { projectId: 'm2.p1' }, asked: { task: 'go' }, caller: { tool: 'claude', siblings: [], assistant: false }, startTexts: [] }), NO_MACHINE],

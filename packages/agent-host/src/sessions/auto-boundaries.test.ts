@@ -144,7 +144,7 @@ describe('what working without asking does not open (#603)', () => {
   it('refuses another owner', async () => {
     const caller = await session()
     const other = await session()
-    expect((await w.mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId: other } })).isError).toBe(true)
+    expect((await w.mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId: other, anyway: true } })).isError).toBe(true)
   })
 
   it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {

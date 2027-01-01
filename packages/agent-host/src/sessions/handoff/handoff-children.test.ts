@@ -140,7 +140,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const stranger = (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude' })).id
     const heir = await handOff(h, project, parent, false)
 
-    const archive = (id: string) => h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: shortId(id) } })
+    const archive = (id: string) => h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: shortId(id), anyway: true } })
     for (const id of finished) expect(await archive(id)).toMatchObject({ text: expect.stringContaining(`Archived "`) })
     expect(h.mgr.table.listSessions().some((s) => finished.includes(s.id))).toBe(false)
     expect(h.mgr.table.listSessions().some((s) => s.id === working)).toBe(true)
@@ -225,9 +225,9 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const child = await startChild(h, parent, 'long work')
     const heir = await handOff(h, project, parent, false)
 
-    expect(await h.mgr.assistantSlot.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: child } })).toMatchObject({ isError: true })
+    expect(await h.mgr.assistantSlot.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: child, anyway: true } })).toMatchObject({ isError: true })
     expect(h.mgr.table.listSessions().some((s) => s.id === child)).toBe(true)
-    expect(await h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: child } })).not.toHaveProperty('isError')
+    expect(await h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: child, anyway: true } })).not.toHaveProperty('isError')
     expect(h.mgr.table.listSessions().some((s) => s.id === child)).toBe(false)
   })
 

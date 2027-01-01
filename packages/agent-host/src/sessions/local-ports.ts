@@ -27,7 +27,7 @@ export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {
 export type LocalPortsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsHub'>
-  readonly archive: Pick<SessionArchive, 'archive'>
+  readonly archive: Pick<SessionArchive, 'archive' | 'trash'>
   readonly children: Pick<SessionChildren, 'start'>
   readonly context: Pick<SessionContext, 'compact'>
   readonly inputs: Pick<TurnInputs, 'interrupt'>
@@ -62,6 +62,7 @@ export function localSessions(host: LocalPortsHost, own: () => LocalPortsOwn, mo
       const r = await own().archive.archive(sessionId, worktree)
       return r.state === 'done' ? { ...r, session } : r
     },
+    archiveLosses: async (sessionId) => own().archive.trash.archiveLosses(sessionId),
     worktreeStatus: (sessionId) => own().worktree.folders.status(sessionId),
     compact: (caller, focus, then) => own().context.compact(caller, focus, then),
     updateSettings: async (sessionId, s, hand) => {
