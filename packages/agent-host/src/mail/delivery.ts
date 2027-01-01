@@ -109,7 +109,7 @@ export class MailDelivery {
   }
 
   poke(sessionId: string): void {
-    if (this.running) this.look(this.hooks.address(sessionId))
+    this.look(this.hooks.address(sessionId))
   }
 
   async sweep(): Promise<void> {
@@ -214,9 +214,9 @@ export class MailDelivery {
       )
     } catch (e) {
       if (at !== undefined) return void console.error(`[mail] ${recipient}: after the tool took the mail: ${errorMessage(e)}`)
-      if (e instanceof MailNotAtRest || state.joins) return this.records.delivery.takeBack(recipient, ids)
-      this.records.delivery.failedTry(recipient, ids, errorMessage(e))
-      return
+      const joinEnded = state.joins && !('joins' in this.sessions.receiver(sessionId))
+      if (e instanceof MailNotAtRest || joinEnded) return this.records.delivery.takeBack(recipient, ids)
+      return this.records.delivery.failedTry(recipient, ids, errorMessage(e))
     } finally {
       for (const w of waiting) this.unread.delete(w)
     }

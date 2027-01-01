@@ -22,7 +22,7 @@ export abstract class StandInTool {
   race(): void {}
   picks(): void {}
   asks(_agent = false): void {}
-  fails(): void {}
+  fails(_unread = false): void {}
   limits(): void {}
   starts(): void {}
   begins(): void {}
@@ -72,7 +72,8 @@ class ClaudeCli extends StandInTool {
     const card = `card-${++this.asked}`
     this.opens(card, this.canUseTool?.('AskUserQuestion', { questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) }))
   }
-  override fails(): void {
+  override fails(unread = false): void {
+    if (unread) this.ids.push(...this.held.splice(0).map((h) => h.id))
     this.result({ subtype: 'error_during_execution', is_error: true })
   }
   override limits(): void {

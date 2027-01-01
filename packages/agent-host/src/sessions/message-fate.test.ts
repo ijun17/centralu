@@ -468,3 +468,33 @@ it.each([['codex', 'restart'], ['codex', 'crash'], ['claude', 'crash']] as const
   await host.tenure.disposeAll()
   store.close()
 })
+
+it.each(['codex', 'claude'] as const)('a note that fails in %s while a card is open at rest goes again at the sweep only (#3612)', async (name) => {
+  const store = new Store()
+  tellsTo({ took: () => {}, lost: () => {}, closing: new Map() })
+  const adapter = standing(name === 'codex' ? new CodexAdapter() : new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }))
+  const host = testHost(store, new Map([[adapter.tool, adapter]]), () => {})
+  const { mailbox, delivery } = wireHostMail(host, store)
+  const project = await trustedProject(host, place.path)
+  const session = async () => (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: name })).id
+  const [asker, id] = [await session(), await session()]
+  void host.cards.hostCards.askHost(id, { kind: 'other', raw: 'May I?' })
+  mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: false })
+  void delivery.process(addressOf(id))
+  await settle()
+  const first = tools.get(id)!
+  expect(first.held).toHaveLength(1)
+  if (name === 'codex') first.refuse()
+  else first.fails(true)
+  await settle()
+  void delivery.process(addressOf(id))
+  await settle()
+  expect(tools.get(id)).toBe(first)
+  expect(first.held).toEqual([])
+  void delivery.process(addressOf(id), true)
+  await settle()
+  expect(tools.get(id)!.held).toHaveLength(1)
+  delivery.stop()
+  await host.tenure.disposeAll()
+  store.close()
+})
