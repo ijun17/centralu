@@ -437,6 +437,7 @@ fn host_command(launch: &HostLaunch, inherited: &[(String, String)]) -> Command 
         .stderr(Stdio::inherit());
     appimage::without_appimage_env(&mut cmd, inherited);
     cmd.env_remove(SHELL_PATH_VARIABLE);
+    cmd.env("MallocSpaceEfficient", "1");
     for (k, v) in &launch.env {
         cmd.env(k, v);
     }

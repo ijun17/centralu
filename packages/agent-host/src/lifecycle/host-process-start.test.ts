@@ -28,12 +28,14 @@ describe('the host process, started for real', () => {
       CC_SERVE: '1',
       CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent-inbox.sock',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
+      MallocSpaceEfficient: '1',
     })
     await host.ready
     await eventually(() => s.log().includes('PATH augmented (login shell)'), 30_000)
     const probe = s.probeEnv()
     const names = probe.split('\n').map((line) => line.split('=')[0])
     expect(names.filter((n) => (LAUNCH_VARIABLES as readonly string[]).includes(n!))).toEqual([])
+    expect(names).not.toContain('MallocSpaceEfficient')
     expect(names.filter((n) => n!.startsWith('CLAUDE_CODE_MESSAGING_'))).toEqual([])
     expect(probe.includes('launcher-token-not-for-children')).toBe(false)
     expect(probe.includes('parent-inbox-secret')).toBe(false)
@@ -119,6 +121,7 @@ describe('the host process, started for real', () => {
       CC_SERVE: '1',
       CLAUDE_CODE_MESSAGING_SOCKET: '\\\\.\\pipe\\LOCAL\\parent-inbox',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
+      MallocSpaceEfficient: '1',
     })
     const port = await host.ready
     const detected = (await rpc(port, token, 'agents.detect', {})) as { name: string; installed: boolean }[]
@@ -127,7 +130,8 @@ describe('the host process, started for real', () => {
     expect(runs.length).toBeGreaterThan(0)
     for (const run of runs) {
       const seen = JSON.parse(readFileSync(join(s.dir, 'cli-runs', run), 'utf8')) as { env: Record<string, string> }
-      expect(Object.keys(seen.env).filter((n) => (LAUNCH_VARIABLES as readonly string[]).includes(n.toUpperCase()))).toEqual([])
+      expect(Object.keys(seen.env).filter((n) => LAUNCH_VARIABLES.some((v) => v.toUpperCase() === n.toUpperCase()))).toEqual([])
+      expect(Object.keys(seen.env).map((n) => n.toUpperCase())).not.toContain('MALLOCSPACEEFFICIENT')
       expect(Object.values(seen.env).some((v) => v.includes(token))).toBe(false)
       expect(Object.keys(seen.env).filter((n) => n.toUpperCase().startsWith('CLAUDE_CODE_MESSAGING_'))).toEqual([])
       expect(Object.values(seen.env).some((v) => v.includes('parent-inbox-secret'))).toBe(false)

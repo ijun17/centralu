@@ -32,6 +32,7 @@ export const LAUNCH_VARIABLES = [
   'CC_HOST_CREDENTIAL',
   'CLAUDE_CODE_MESSAGING_SOCKET',
   'CLAUDE_CODE_MESSAGING_TOKEN',
+  'MallocSpaceEfficient',
 ] as const
 
 const VERSION_RE = /^\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,40}$/
