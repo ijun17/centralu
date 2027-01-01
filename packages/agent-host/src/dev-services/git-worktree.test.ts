@@ -9,6 +9,7 @@ import { gitBranchMerged, gitFetchBranch, gitOwnerOf, gitRemoteTips, gitUnpublis
 import { canonicalKey } from './path-guard.js'
 import { boundGit } from './git-exec.js'
 import { plantedRepo } from './planted-repo.test-helpers.js'
+import { gitSilentOn, SILENT } from './silent-git.test-helpers.js'
 
 let repo = ''
 let root = ''
@@ -430,6 +431,105 @@ describe('the base a new worktree forks from (#1484)', () => {
     expect(base).toEqual({ sha: null, ref: 'HEAD', fact: { how: 'noCommit' } })
     const wt = await gitWorktreeAdd(boundGit(empty), join(root, 'wt-empty'), 'centralu/e', base.sha ?? undefined)
     expect(wt.branch).toBe('centralu/e')
+  })
+
+  const away = () => fixtureGit(repo, ['remote', 'set-url', 'origin', join(root, 'gone.git')])
+
+  it.each([[true], [false]])('a trunk only the remote has is the base, the remote within reach: %s', async (within) => {
+    const { remoteTip } = withRemote()
+    fixtureGit(repo, ['fetch', '-q', 'origin'])
+    fixtureGit(repo, ['switch', '-q', '--orphan', 'unrelated'])
+    commit(repo, 'unrelated.txt')
+    fixtureGit(repo, ['branch', '-D', 'main'])
+    if (!within) away()
+    for (const trunk of ['main', 'origin/main']) expect(await resolveForkBase(boundGit(repo), trunk)).toMatchObject({ sha: remoteTip, ref: 'origin/main' })
+  })
+
+  it('a trunk only this computer has is the base, the remote within reach or not', async () => {
+    withRemote()
+    fixtureGit(repo, ['switch', '-q', '-c', 'own-trunk'])
+    commit(repo, 'own.txt')
+    const own = { sha: sha(repo, 'own-trunk'), ref: 'own-trunk' }
+    fixtureGit(repo, ['switch', '-q', 'main'])
+    expect(await resolveForkBase(boundGit(repo), 'own-trunk')).toMatchObject(own)
+    away()
+    expect(await resolveForkBase(boundGit(repo), 'own-trunk')).toMatchObject(own)
+  })
+
+  it('a detached HEAD with no trunk anywhere is the base itself', async () => {
+    fixtureGit(repo, ['checkout', '-q', '--detach'])
+    fixtureGit(repo, ['branch', '-D', 'main'])
+    expect(await resolveForkBase(boundGit(repo), null)).toMatchObject({ sha: sha(repo, 'HEAD'), fact: { how: 'noTrunk' } })
+    expect(await resolveForkBase(boundGit(repo), 'main')).toMatchObject({ sha: sha(repo, 'HEAD'), fact: { how: 'fromHead' } })
+  })
+
+  it.each([
+    ['shallow', ['--depth', '1']],
+    ['partial', ['--filter=blob:none', '--no-checkout']],
+  ])('a %s clone forks from the remote trunk, its remote within reach or not', async (_kind, how) => {
+    const { remoteTip } = withRemote()
+    const bare = join(root, 'origin.git')
+    fixtureGit(bare, ['config', 'uploadpack.allowFilter', 'true'])
+    const clone = join(root, 'clone')
+    fixtureGit(root, ['clone', '-q', ...how, `file://${bare.replaceAll('\\', '/')}`, clone])
+    const expected = { sha: remoteTip, ref: 'origin/main' }
+    for (const trunk of ['main', null]) expect(await resolveForkBase(boundGit(clone), trunk)).toMatchObject(expected)
+    fixtureGit(clone, ['remote', 'set-url', 'origin', join(root, 'gone.git')])
+    for (const trunk of ['main', null]) expect(await resolveForkBase(boundGit(clone), trunk)).toMatchObject(expected)
+    expect(await resolveForkBase(boundGit(clone), 'no-such-trunk')).toMatchObject({ sha: remoteTip, fact: { how: 'fromHead' } })
+  })
+
+  describe('when git does not answer a question about this repository (#3579)', () => {
+    const noTrunk = () => void fixtureGit(repo, ['branch', '-m', 'elsewhere'])
+    const withDefault = () => {
+      withRemote()
+      fixtureGit(repo, ['fetch', '-q', 'origin'])
+      fixtureGit(repo, ['remote', 'set-head', 'origin', 'main'])
+    }
+    const outOfReach = () => {
+      withDefault()
+      away()
+    }
+
+    it.each<[string, RegExp, string | null, () => void]>([
+      ['which remotes there are', /^remote$/, 'main', withDefault],
+      ['what the default branch of the remote is', /^symbolic-ref /, null, withDefault],
+      ['whether main is a branch here', /refs\/heads\/main/, null, () => {}],
+      ['which remote the trunk belongs to', /^config --get branch\./, 'main', withDefault],
+      ['where the local trunk is', /refs\/heads\/main/, null, outOfReach],
+      ['where the fetched trunk is', /refs\/remotes\/origin\/main\^/, null, outOfReach],
+      ['which of the two is newer', /^merge-base /, null, outOfReach],
+      ['what HEAD is, with no trunk', /HEAD\^/, null, noTrunk],
+      ['what HEAD is, with the trunk gone', /HEAD\^/, 'main', noTrunk],
+    ])('%s: no other base is taken, and the reason is said', async (_what, question, trunk, setUp) => {
+      setUp()
+      const answered = await resolveForkBase(boundGit(repo), trunk)
+      const git = gitSilentOn(question)
+      await expect(resolveForkBase(boundGit(repo), trunk)).rejects.toThrow(SILENT)
+      expect(git.asked).toHaveLength(1)
+      git.answersAgain()
+      expect(await resolveForkBase(boundGit(repo), trunk)).toEqual(answered)
+    })
+
+    it('where the trunk is after a fetch that worked: it is no failed fetch, and the next start fetches again', async () => {
+      const { remoteTip } = withRemote()
+      const git = gitSilentOn(/refs\/remotes\/origin\/main\^/)
+      await expect(resolveForkBase(boundGit(repo), 'main')).rejects.toThrow(SILENT)
+      git.answersAgain()
+      expect(await resolveForkBase(boundGit(repo), 'main')).toMatchObject({ sha: remoteTip, fact: { how: 'fetched' } })
+    })
+
+    it('where the local trunk is, after a fetch that worked: the start does not need it', async () => {
+      const { remoteTip } = withRemote()
+      gitSilentOn(/^rev-parse .*refs\/heads\/main/)
+      expect(await resolveForkBase(boundGit(repo), 'main')).toEqual({ sha: remoteTip, ref: 'origin/main', fact: { how: 'fetched', there: 'origin/main', sha: remoteTip } })
+    })
+
+    it('whether the repository has an ssh command of its own: the fetch is made all the same', async () => {
+      const { remoteTip } = withRemote()
+      gitSilentOn(/core\.sshCommand/)
+      expect(await resolveForkBase(boundGit(repo), 'main')).toMatchObject({ sha: remoteTip, fact: { how: 'fetched' } })
+    })
   })
 })
 

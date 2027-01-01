@@ -10,6 +10,7 @@ import { testHost } from '../../test-host.js'
 import { CwdFiledAdapter } from '../manager.test-helpers.js'
 import { itSymlink } from '../../link.test-helpers.js'
 import { sharedRepo } from '../../shared-repo.test-helpers.js'
+import { gitSilentOn, SILENT } from '../../dev-services/silent-git.test-helpers.js'
 import { createRpcHandler, adapter, create, events, project, repo, root, store, template, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
@@ -557,6 +558,21 @@ describe('worktree sessions', () => {
     } finally {
       execFileSync('git', ['config', '--file', join(repo, '.git', 'config'), 'core.repositoryformatversion', '0'])
     }
+  })
+
+  it.each([
+    ['the trunk', {}, /refs\/heads\/main/, `Could not create the worktree: ${SILENT}`],
+    ['the remotes', {}, /^remote$/, `Could not create the worktree: ${SILENT}`],
+    ['the branch that was named', { worktreeBranch: 'feat/asked' }, /refs\/heads\/feat\/asked/, `Could not create the worktree: ${SILENT}`],
+    ['the branch to start from', { worktreeBase: 'main' }, /^rev-parse .*main/, SILENT],
+  ])('a git that does not answer about %s fails the start with that reason, makes nothing, and the next start goes (#3579)', async (_what, more, question, reason) => {
+    const start = () => wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, ...more }) as Promise<SessionInfo>
+    const branches = () => execFileSync('git', ['branch', '--format=%(refname:short)'], { cwd: repo, encoding: 'utf8' }).trim()
+    const git = gitSilentOn(question)
+    await expect(start()).rejects.toMatchObject({ message: reason })
+    git.answersAgain()
+    expect([branches(), wtMgr.table.listSessions(), existsSync(join(wtRoot, project.id))]).toEqual(['main', [], false])
+    expect(existsSync(join((await start()).worktree!.path, 'a.txt'))).toBe(true)
   })
 
   it("the name is the branch even when unspecified — 'New session' is a blank, not a name", async () => {

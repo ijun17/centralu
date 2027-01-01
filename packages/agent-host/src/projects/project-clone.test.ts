@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fixtureGit, namedFolder, tempRoot } from '../temp-dir.test-helpers.js'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { boundGit } from '../dev-services/git-exec.js'
-import { cloneArgs, cloneFailure } from './project-clone.js'
+import { gitSilentOn, SILENT } from '../dev-services/silent-git.test-helpers.js'
+import { cloneArgs, cloneFailure, startBranch } from './project-clone.js'
 
 describe('the clone command', () => {
   it('ends options before the address, clones no submodules, and allows neither ext:: nor file://', () => {
@@ -82,5 +83,24 @@ describe("a clone's failure under a translated git (#982)", () => {
     )
     expect(failed).not.toBeNull()
     expect(cloneFailure(failed, source, 'nope')).toBe('The repository has no branch "nope".')
+  })
+})
+
+describe('the branch a new place starts from', () => {
+  it('is the default one only when git says the clone has none of those asked for, not when git does not answer (#3579)', async () => {
+    const root = tempRoot('cc-place-base-')
+    onTestFinished(() => removeTree(root))
+    const source = namedFolder(root, 'source')
+    fixtureGit(root, ['init', '-q', '-b', 'main', source])
+    fixtureGit(source, ['commit', '-q', '--allow-empty', '-m', 'one'])
+    fixtureGit(source, ['branch', 'release'])
+    const clone = namedFolder(root, 'clone')
+    fixtureGit(root, ['clone', '-q', source, clone])
+    const silent = gitSilentOn(/refs\/remotes\/origin\/release/)
+    await expect(startBranch(clone, 'centralu/a', ['none', 'release'])).rejects.toThrow(SILENT)
+    silent.answersAgain()
+    expect(fixtureGit(clone, ['branch', '--format=%(refname:short)']).trim()).toBe('main')
+    expect(await startBranch(clone, 'centralu/a', ['none', 'release'])).toMatchObject({ from: 'release' })
+    expect(await startBranch(clone, 'centralu/b', ['none', undefined])).toMatchObject({ from: null })
   })
 })

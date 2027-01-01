@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { execFailure } from './exec-error.js'
 import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { cloneEnv, gitOutsideRepositories, type GitIn } from './git-exec.js'
-import { gitHeadSha, gitIgnoredPaths, gitRevParse, gitSummary, isRepo, type SummaryLimits } from './git.js'
+import { gitAnswer, gitIgnoredPaths, gitRevParse, gitSummary, isRepo, type SummaryLimits } from './git.js'
 import { removeData } from './data-folder.js'
 import { canonicalKey, canonicalPath, canonicalPathLater } from './path-guard.js'
 import { realOs } from '../os/real.js'
@@ -45,7 +45,11 @@ async function commitCount(repo: GitIn, ...revisions: string[]): Promise<number 
 }
 
 async function configValue(repo: GitIn, key: string): Promise<string> {
-  return (await repo.run(['config', '--get', key]).catch(() => '')).trim()
+  return (await gitAnswer(repo, ['config', '--get', key])) ?? ''
+}
+
+async function remotesOf(repo: GitIn): Promise<string[]> {
+  return (await repo.run(['remote'])).split('\n').map((r) => r.trim()).filter(Boolean)
 }
 
 export async function resolveForkBase(
@@ -53,21 +57,21 @@ export async function resolveForkBase(
   trunk: string | null,
   opts: { timeoutMs?: number } = {},
 ): Promise<ForkFound> {
-  const remotes = (await repo.run(['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
+  const remotes = await remotesOf(repo)
   const local = async (name: string) => (await gitRevParse(repo, `refs/heads/${name}`)) ? name : null
   let branch: string | null = null
   let remote: string | null = null
   if (trunk) {
     const prefixed = remotes.find((r) => trunk.startsWith(`${r}/`))
-    if (!(await local(trunk)) && prefixed) {
+    if (prefixed && !(await local(trunk))) {
       remote = prefixed
       branch = trunk.slice(prefixed.length + 1)
     } else {
       branch = trunk
     }
   } else {
-    const head = (await repo.run(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')).trim()
-    if (head.startsWith('origin/') && remotes.includes('origin')) {
+    const head = await gitAnswer(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
+    if (head?.startsWith('origin/') && remotes.includes('origin')) {
       remote = 'origin'
       branch = head.slice('origin/'.length)
     } else {
@@ -75,7 +79,7 @@ export async function resolveForkBase(
     }
   }
   if (!branch) {
-    const sha = await gitHeadSha(repo)
+    const sha = await gitRevParse(repo, 'HEAD')
     if (!sha) return NO_COMMIT
     return { sha, ref: 'HEAD', fact: { how: 'noTrunk', sha } }
   }
@@ -88,7 +92,7 @@ export async function resolveForkBase(
     const fetched = await gitFetchBranch(repo, remote, branch, opts.timeoutMs)
     if ('why' in fetched) why = fetched.why
     else {
-      const onlyLocal = (await local(branch)) ? await commitCount(repo, `${tracking}..refs/heads/${branch}`) : null
+      const onlyLocal = await commitCount(repo, `${tracking}..refs/heads/${branch}`)
       return {
         sha: fetched.sha,
         ref: `${remote}/${branch}`,
@@ -102,12 +106,12 @@ export async function resolveForkBase(
   let ref: string | null = null
   let sha: string | null = null
   if (l && t) {
-    const trackingIsNewer = await repo.run(['merge-base', '--is-ancestor', l, t]).then(() => true, () => false)
+    const trackingIsNewer = (await gitAnswer(repo, ['merge-base', '--is-ancestor', l, t])) !== null
     ;[ref, sha] = trackingIsNewer ? [trackingName, t] : [branch, l]
   } else if (l) [ref, sha] = [branch, l]
   else if (t) [ref, sha] = [trackingName, t]
   if (!ref || !sha) {
-    const head = await gitHeadSha(repo)
+    const head = await gitRevParse(repo, 'HEAD')
     if (!head) return NO_COMMIT
     return { sha: head, ref: 'HEAD', fact: { how: 'fromHead', why, branch, sha: head }, ...(remote ? { unfetched: true } : {}) }
   }
@@ -117,7 +121,7 @@ export async function resolveForkBase(
 }
 
 export async function gitBranchRemote(repo: GitIn, branch: string, remotes?: string[]): Promise<string | null> {
-  const all = remotes ?? (await repo.run(['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
+  const all = remotes ?? (await remotesOf(repo))
   const own = await configValue(repo, `branch.${branch}.remote`)
   return all.includes(own) ? own : all.includes('origin') ? 'origin' : all.length === 1 ? (all[0] ?? null) : null
 }
@@ -140,14 +144,12 @@ async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutM
   const failed = failedFetches.get(key)
   if (failed && Date.now() - failed.at < FETCH_RETRY_AFTER_MS) return { why: failed.why }
   try {
-    const own = (await configValue(repo, 'core.sshCommand')) !== ''
+    const own = (await configValue(repo, 'core.sshCommand').catch(() => '')) !== ''
     await repo.run(['fetch', '--no-tags', '--no-recurse-submodules', '--quiet', '--', remote, `+refs/heads/${branch}:${tracking}`], {
       timeout: timeoutMs,
       env: cloneEnv(process.env, own),
     })
     failedFetches.delete(key)
-    const sha = await gitRevParse(repo, tracking)
-    return sha ? { sha } : { why: `${remote} has no branch ${branch}` }
   } catch (e) {
     const f = execFailure(e)
     const said = f.stderr?.trim() || f.message || 'git failed'
@@ -155,6 +157,8 @@ async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutM
     if (!/couldn't find remote ref/i.test(said) && !LOCAL_FETCH_FAILURE.test(said)) failedFetches.set(key, { at: Date.now(), why })
     return { why }
   }
+  const sha = await gitRevParse(repo, tracking)
+  return sha ? { sha } : { why: `${remote} has no branch ${branch}` }
 }
 
 export const FETCH_RETRY_AFTER_MS = 5 * 60_000
