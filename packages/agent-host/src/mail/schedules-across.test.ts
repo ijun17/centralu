@@ -13,19 +13,20 @@ const BOX = 'hub-11111111'
 const asWire = (x: unknown) => JSON.parse(JSON.stringify(x ?? null))
 
 function linked() {
+  const link = { up: true }
   const hub = hostWorld()
   const box = hostWorld({ hostId: BOX })
   worlds.push(hub, box)
   hub.across.linkUp({
     selfName: () => 'Desk',
-    machine: (id) => (id === 'm1' ? { id, name: 'Box', mail: true, reachable: true, call: async (method, p) => asWire(method === 'host.mail' ? await box.across.fromHub({ id: HOST, name: 'Desk' }, asWire(p)) : await box.across.rows(asWire(p).rows, { hub: HOST })) } : undefined),
+    machine: (id) => (id === 'm1' ? { id, name: 'Box', mail: true, get reachable() { return link.up }, call: async (method, p) => asWire(method === 'host.mail' ? await box.across.fromHub({ id: HOST, name: 'Desk' }, asWire(p)) : await box.across.rows(asWire(p).rows, { hub: HOST })) } : undefined),
     machineIds: () => ['m1'],
   })
-  const toHub = { id: HOST, name: 'Desk', label: 'desk', you: 'm1', reachable: true, call: async (method: string, p: unknown) => asWire(method === 'hub.mail' ? await hub.across.fromMachine({ id: 'm1', name: 'Box' }, asWire(p)) : await hub.across.rows(asWire(p).rows, { machine: 'm1' })) }
+  const toHub = { id: HOST, name: 'Desk', label: 'desk', you: 'm1', get reachable() { return link.up }, call: async (method: string, p: unknown) => asWire(method === 'hub.mail' ? await hub.across.fromMachine({ id: 'm1', name: 'Box' }, asWire(p)) : await hub.across.rows(asWire(p).rows, { machine: 'm1' })) }
   box.across.linkUp({ selfName: () => 'Box', hub: (id) => (id === HOST ? toHub : undefined), hubs: () => [toHub] })
   hub.afterReady()
   box.afterReady()
-  return { hub, box }
+  return { hub, box, link }
 }
 
 const BOSS = sessionAddress(HOST, 'person')
@@ -61,6 +62,10 @@ it('asks the person of the linked computer back as an ask, and leaves the schedu
   await box.hooks.mail!.reply('b', { mailId: ask.id, kind: 'ask', text: 'The branches too?', choices: ['Yes', 'No'] })
   expect(hub.store.mailbox.messages.feedOf(PERSON, { limit: 5 })).toMatchObject([{ needsReply: true, choices: ['Yes', 'No'], body: 'About your schedule “Tidy up”:\n\nThe branches too?' }])
   expect(box.row(ask.id, sessionAddress(BOX, 'b'))?.settled).toBeNull()
+
+  const sent = await hub.hooks.mail!.send('a', { to: { sessionId: 'm1.b' }, text: 'Which branch?', needsReply: true })
+  await box.hooks.mail!.reply('b', { mailId: sent.id, kind: 'answer', text: 'main' })
+  expect(hub.store.mailbox.messages.feedOf(at('a'), { limit: 5 })).toContainEqual(expect.objectContaining({ body: 'main', replyTo: sent.id }))
 })
 
 it('starts nothing for the person of a computer that is no longer linked', async () => {
@@ -76,9 +81,41 @@ it('starts nothing for the person of a computer that is no longer linked', async
   expect(alone.schedules.list()[0]!.runs[0]!.result).toBe('failed')
 })
 
-it('is unmoved by an ask the other computer sent itself: its answer names that ask there', async () => {
+it('waits for a computer that is away, tells nobody, and runs once when it is back', async () => {
+  const { hub, box, link } = linked()
+  link.up = false
+  const { add } = hub.hooks.mail!.schedules
+  const once = add('a', { to: { sessionId: 'm1.b' }, text: 'Once', needsReply: false, at: '5m' })
+  add('a', { to: { sessionId: 'm1.b' }, text: 'Daily', needsReply: false, every: '0 0 * * *' })
+  await hub.advance(3 * 24 * 60 * MINUTE_MS)
+  expect(hub.schedules.list().map((s) => s.runs)).toEqual([[], []])
+  expect(hub.store.mailbox.messages.feedOf(at('a'), { limit: 5 })).toEqual([])
+  await expect(hub.schedules.act(once.id, 'run')).rejects.toThrow()
+  expect(hub.schedules.list()).toHaveLength(2)
+  link.up = true
+  await hub.advance(2 * MINUTE_MS)
+  expect(box.store.mailbox.messages.feedOf(sessionAddress(BOX, 'b'), { limit: 5 }).map((m) => m.body).sort()).toEqual(['Daily', 'Once'])
+  expect(hub.schedules.list().map((s) => s.text)).toEqual(['Daily'])
+})
+
+it('keeps one unread note at a busy session of another computer, and sends the next once it was read there', async () => {
   const { hub, box } = linked()
-  const sent = await hub.hooks.mail!.send('a', { to: { sessionId: 'm1.b' }, text: 'Which branch?', needsReply: true })
-  await box.hooks.mail!.reply('b', { mailId: sent.id, kind: 'answer', text: 'main' })
-  expect(hub.store.mailbox.messages.feedOf(at('a'), { limit: 5 })).toContainEqual(expect.objectContaining({ body: 'main', replyTo: sent.id }))
+  const addressOfB = sessionAddress(BOX, 'b')
+  const there = () => box.store.mailbox.messages.feedOf(addressOfB, { limit: 50 })
+  box.states.set('b', { kind: 'busy', why: 'turn' })
+  box.behaviour.hold = new Promise(() => {})
+  hub.hooks.mail!.schedules.add('a', { to: { sessionId: 'm1.b' }, text: 'Look', needsReply: false, every: '* * * * *' })
+  await hub.advance(5 * MINUTE_MS)
+  expect(there()).toHaveLength(1)
+  box.store.mailbox.delivery.markRead(addressOfB, [there()[0]!.id], box.clock.t)
+  await box.across.sync()
+  await hub.advance(5 * MINUTE_MS)
+  expect(there()).toHaveLength(2)
+})
+
+it('keeps one unread note of a linked session in the Inbox of the person', async () => {
+  const { hub, box } = linked()
+  box.hooks.mail!.schedules.add('b', { to: 'person', text: 'Still green', needsReply: false, every: '* * * * *' })
+  await box.advance(5 * MINUTE_MS)
+  expect(hub.store.mailbox.messages.feedOf(PERSON, { limit: 50 })).toHaveLength(1)
 })

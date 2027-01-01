@@ -22,7 +22,7 @@ function canText(c: MovedChild): string {
     case 'answer':
       return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
     case 'schedule':
-      return `Its runs are in your name now: ${call('mail', 'find', { scheduled: true })} lists them.`
+      return `It goes on with you in its place: ${call('mail', 'find', { scheduled: true })} lists them.`
   }
 }
 

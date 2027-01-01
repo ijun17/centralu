@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { errorMessage, type Schedule, type ScheduleAct } from '@cc/protocol'
 import { PERSON, PERSON_ID, isPerson, sessionAddress } from '../kernel/address.js'
 import { UlidMaker } from '../kernel/ids.js'
@@ -47,10 +48,10 @@ export class Schedules implements SchedulesDoor {
       const before = wanted.id === undefined ? undefined : this.must(wanted.id)
       const text = this.textOf(wanted.text, before?.needsReply ?? true, before?.choices)
       const to = this.toOf(wanted, before)
-      const when = before && wanted.at === undefined && wanted.every === undefined ? null : this.whenOf(wanted)
-      const same = before !== undefined && (when === null || (when.every !== undefined && when.every === before.every))
+      const same = before !== undefined && (wanted.at ?? wanted.every ?? null) === null || this.isWhen(before, wanted)
+      const when = same ? null : this.whenOf(wanted)
       const base = before ?? { ...this.fresh(), needsReply: true, by: hub ? sessionAddress(hub.id, PERSON_ID) : PERSON }
-      return this.view.shown(this.kept.put({ ...base, text, to, since: same ? before.since : this.d.now(), ...(when && { at: when.at, every: when.every }) }))
+      return this.view.shown(this.kept.put({ ...base, text, to, ...(before && !isDeepStrictEqual(to, before.to) ? { runs: [] } : {}), ...(when && { since: this.d.now(), at: when.at, every: when.every }) }))
     })
   }
 
@@ -58,8 +59,8 @@ export class Schedules implements SchedulesDoor {
     const s = this.worded(() => this.must(id))
     if (act === 'delete') return this.kept.remove(id)
     if (act === 'run') {
-      const failed = await this.runs.run(s, () => true)
-      if (failed !== null) throw rpcError(failed, 'refused')
+      const failed = await this.runs.run(s)
+      if (failed) throw rpcError(failed.why, 'refused')
       return
     }
     this.kept.put({ ...s, paused: act === 'pause', ...(act === 'resume' ? { since: this.d.now() } : {}) })
@@ -68,10 +69,9 @@ export class Schedules implements SchedulesDoor {
   sweep(): void {
     readZoneAgain()
     const now = this.d.now()
-    const due = (s: Kept) => (dueAt(s) ?? Infinity) <= now
-    for (const s of this.kept.all().filter(due)) {
+    for (const s of this.kept.all().filter((x) => (dueAt(x) ?? Infinity) <= now)) {
       if (s.every !== undefined && this.runs.stillWorks(s)) this.kept.note(s.id, { at: now, result: 'skipped', sessionId: null, mailId: null, why: 'The run before was not finished' })
-      else void this.runs.run(s, due).then((why) => why !== null && this.runs.tellFailed(s, why)).catch((e: unknown) => console.error(`[mail] the schedule ${s.id} failed: ${errorMessage(e)}`))
+      else void this.runs.run(s).then((failed) => failed && !failed.waits && this.runs.tellFailed(s, failed.why)).catch((e: unknown) => console.error(`[mail] the schedule ${s.id} failed: ${errorMessage(e)}`))
     }
   }
 
@@ -95,9 +95,11 @@ export class Schedules implements SchedulesDoor {
   }
 
   moved(from: string, to: string): MovedSchedule[] {
-    const moving = this.with(from)
-    for (const s of moving) {
-      this.kept.put({ ...s, by: s.by === this.view.address(from) ? this.view.address(to) : s.by, to: this.aimsAt(s, from) ? { sessionId: to } : s.to })
+    const [was, is] = [this.view.address(from), this.view.address(to)]
+    const moving = this.with(from).filter((s) => s.by === was || typeof s.to === 'object')
+    for (const s of this.kept.all()) {
+      const heir = { ...s, by: s.by === was ? is : s.by, to: typeof s.to === 'object' && this.aimsAt(s, from) ? { sessionId: to } : s.to, runs: s.runs.map((r) => (r.sessionId === from ? { ...r, sessionId: to } : r)) }
+      if (!isDeepStrictEqual(heir, s)) this.kept.put(heir)
     }
     return moving
   }
@@ -107,7 +109,7 @@ export class Schedules implements SchedulesDoor {
   }
 
   private aimsAt(s: Kept, sessionId: string): boolean {
-    return typeof s.to === 'object' && 'sessionId' in s.to && s.to.sessionId === sessionId
+    return s.to !== 'assistant' && this.view.aimedAt(s) === sessionId
   }
 
   private with(sessionId: string): Kept[] {
@@ -116,6 +118,7 @@ export class Schedules implements SchedulesDoor {
 
   private addAs(caller: string, w: ScheduleWanted): Schedule {
     if (w.to === 'self' && w.needsReply) throw this.refused('self_ask', w.text)
+    if (startsNew(w.to) && (!w.needsReply || w.choices)) throw this.refused('new_task', w.text)
     const text = this.textOf(w.text, w.needsReply, w.choices)
     const choices = checkedChoices(w.choices)
     if (w.to !== 'self' && !startsNew(w.to)) this.d.mail.reaches(caller, w.to)
@@ -131,6 +134,10 @@ export class Schedules implements SchedulesDoor {
     const wrong = kindRefusal(needsReply ? 'ask' : 'note', { text, choices })
     if (wrong) throw new MailRefused(wrong)
     return checkedBody(text)
+  }
+
+  private isWhen(before: Kept | undefined, { at, every }: Given): boolean {
+    return before !== undefined && before.every === every && (before.at === undefined ? undefined : momentText(before.at)) === at
   }
 
   private whenOf({ at, every }: Given): When {
@@ -154,6 +161,7 @@ export class Schedules implements SchedulesDoor {
       if (!this.d.session(sessionId)) throw new MailRefused({ why: 'unknown_session', word: sessionId })
       return { sessionId }
     }
+    if (before && startsNew(before.to) && this.view.shown(before).to.projectId === projectId) return before.to
     if (projectId === undefined || this.d.projectName(projectId) === undefined) throw this.refused('target', projectId ?? '')
     return { project: projectId }
   }

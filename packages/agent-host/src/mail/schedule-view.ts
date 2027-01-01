@@ -1,15 +1,14 @@
 import type { Schedule, ScheduleParty, SessionInfo } from '@cc/protocol'
 import { isPerson, ownSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { dueAt, startsNew, type Kept } from './schedule-list.js'
-import { momentText, momentWords, repeatWords } from './schedule-times.js'
+import { momentText, repeatWords } from './schedule-times.js'
 
 export type ScheduleViewHost = {
   hostId: string
-  now(): number
   session(id: string): SessionInfo | undefined
   parentOf(address: string): string | null
   assistantId(): string | null
-  labelOf(s: SessionInfo): string
+  labelOf(address: string): string
   projectName(projectId: string): string | undefined
 }
 
@@ -28,12 +27,12 @@ export class ScheduleView {
   }
 
   wordsOf(s: Kept): string {
-    return s.at !== undefined ? momentWords(s.at, this.d.now()) : repeatWords(s.every ?? '')
+    return s.at !== undefined ? 'Once' : repeatWords(s.every ?? '')
   }
 
   private party(sessionId: string | null, fallback: string | null = null): ScheduleParty {
     const s = sessionId === null ? undefined : this.d.session(sessionId)
-    return { kind: 'session', sessionId, projectId: s?.projectId ?? null, name: s ? this.d.labelOf(s) : fallback }
+    return { kind: 'session', sessionId, projectId: s?.projectId ?? null, name: fallback ?? (sessionId === null ? null : this.d.labelOf(this.address(sessionId))) }
   }
 
   private toShown(s: Kept): ScheduleParty {

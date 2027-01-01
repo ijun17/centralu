@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { cardOrTurn, errorMessage, waitStands } from '@cc/protocol'
 import type { MailRow, MailStore } from '../dev-services/store/mailbox.js'
 import { PERSON, isPerson, ownSessionId } from '../kernel/address.js'
@@ -6,7 +7,7 @@ import type { StartOutcome } from '../sessions/port.js'
 import type { ReceiverState } from './delivery.js'
 import { SCHEDULED, type Mailbox } from './mailbox.js'
 import { MailRefused, type SendPort } from './port.js'
-import { lastSent, startsNew, type Kept, type Run, type ScheduleList } from './schedule-list.js'
+import { begun, lastSent, startsNew, type Kept, type Run, type ScheduleList } from './schedule-list.js'
 import type { ScheduleView, ScheduleViewHost } from './schedule-view.js'
 
 export type ScheduleSessions = {
@@ -15,7 +16,8 @@ export type ScheduleSessions = {
   archiveIfAtRest(sessionId: string): Promise<unknown>
 }
 
-export type ScheduleRunsHost = Pick<ScheduleViewHost, 'hostId' | 'now' | 'session'> & {
+export type ScheduleRunsHost = Pick<ScheduleViewHost, 'hostId' | 'session'> & {
+  now(): number
   mailbox: Mailbox
   records: Pick<MailStore, 'messages'>
   mail: SendPort
@@ -23,36 +25,52 @@ export type ScheduleRunsHost = Pick<ScheduleViewHost, 'hostId' | 'now' | 'sessio
   receiver(id: string): ReceiverState
   hears(person: string): boolean
   personWroteSince(sessionId: string, since: number): boolean
+  foreign(address: string): boolean
 }
 
 type Sent = Pick<Run, 'sessionId' | 'mailId'>
+export type NotRun = { why: string; waits: boolean }
 
 class DealtWith extends Error {}
 
 export class ScheduleRuns {
+  private readonly bornAt: number
+
   constructor(
     private readonly d: ScheduleRunsHost,
     private readonly list: ScheduleList,
     private readonly view: ScheduleView,
-  ) {}
+  ) {
+    this.bornAt = d.now()
+  }
 
-  async run(s: Kept, wanted: (now: Kept) => boolean): Promise<string | null> {
+  async run(s: Kept): Promise<NotRun | null> {
     const at = this.d.now()
     const begin = (over: Partial<Run> = {}) => {
-      const now = this.list.find(s.id)
-      if (!now || !wanted(now)) throw new DealtWith()
+      if (!isDeepStrictEqual(this.list.find(s.id), s)) throw new DealtWith()
       this.list.note(s.id, { at, result: 'sent', sessionId: null, mailId: null, ...over })
     }
     try {
+      const away = this.awayFrom(s)
+      if (away) return { why: this.wordsOf(away, s), waits: true }
       const sent = await this.send(s, begin)
       this.list.note(s.id, { at, result: 'sent', ...sent })
       return null
     } catch (e) {
       if (e instanceof DealtWith) return null
-      const why = e instanceof MailRefused ? this.d.mailbox.texts.refused(e.refusal, this.d.mailbox.reads.view(s.by)) : errorMessage(e)
+      const why = e instanceof MailRefused ? this.wordsOf(e, s) : errorMessage(e)
       this.list.note(s.id, { at, result: 'failed', sessionId: null, mailId: null, why })
-      return why
+      return { why, waits: false }
     }
+  }
+
+  private wordsOf(e: MailRefused, s: Kept): string {
+    return this.d.mailbox.texts.refused(e.refusal, this.d.mailbox.reads.view(s.by))
+  }
+
+  private awayFrom(s: Kept): MailRefused | null {
+    const caller = isPerson(s.by) ? null : ownSessionId(s.by, this.d.hostId)
+    return caller === null || s.to === 'self' || startsNew(s.to) ? null : this.d.mail.awayFrom(caller, s.to)
   }
 
   private async send(s: Kept, begin: (over?: Partial<Run>) => void): Promise<Sent> {
@@ -61,7 +79,7 @@ export class ScheduleRuns {
     if (startsNew(s.to)) {
       if (maker === null && !this.d.hears(s.by)) throw new MailRefused({ why: 'cannot_write', to: s.by, reason: 'elsewhere' })
       begin()
-      await this.archiveLast(s)
+      await this.archiveEarlier(s)
       return this.startNew(s, s.to.project, maker)
     }
     if (s.to === 'self') {
@@ -89,16 +107,18 @@ export class ScheduleRuns {
     return { sessionId: r.child.id, mailId: this.d.mailbox.send(s.by, { to: this.view.address(r.child.id), text: s.text, needsReply: true, origin: SCHEDULED }).id }
   }
 
-  private async archiveLast(s: Kept): Promise<void> {
-    const last = lastSent(s)
-    if (!last?.sessionId || this.d.personWroteSince(last.sessionId, last.at)) return
-    await this.d.sessions.archiveIfAtRest(last.sessionId).catch((e: unknown) => {
-      if (!isStarred(e)) console.error(`[mail] the run before of the schedule ${s.id} was not archived: ${errorMessage(e)}`)
-    })
+  private async archiveEarlier(s: Kept): Promise<void> {
+    for (const { sessionId, at } of s.runs) {
+      if (sessionId === null || this.d.personWroteSince(sessionId, at)) continue
+      await this.d.sessions.archiveIfAtRest(sessionId).catch((e: unknown) => {
+        if (!isStarred(e)) console.error(`[mail] an earlier run of the schedule ${s.id} was not archived: ${errorMessage(e)}`)
+      })
+    }
   }
 
   stillWorks(s: Kept): boolean {
     const last = lastSent(s)
+    if (last && !begun(last)) return last.at >= this.bornAt
     const receiver = last?.sessionId ? this.d.receiver(last.sessionId) : undefined
     if (!last || (receiver?.kind === 'ready' && receiver.stoppedAt !== undefined)) return false
     const mail = last.mailId === null ? undefined : this.d.records.messages.message(last.mailId)
@@ -115,7 +135,7 @@ export class ScheduleRuns {
   private isOpen(mail: MailRow): boolean {
     const row = this.rowOf(mail)
     if (!row || row.settled !== null) return false
-    return (row.recipient === PERSON ? row.readAt : row.deliveredAt) === null || (mail.needsReply && row.answerId === null)
+    return (row.recipient === PERSON || this.d.foreign(row.recipient) ? row.readAt : row.deliveredAt) === null || (mail.needsReply && row.answerId === null)
   }
 
   tellFailed(s: Kept, why: string): void {

@@ -253,7 +253,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     assistantId: () => sessions.assistantId(),
     personWroteSince: (id, since) => store.messages.personWroteSince(id, since),
-    labelOf: (s) => sessions.labelOf(s),
+    labelOf: (address) => reach.labelOf(address),
+    foreign: (address) => across.foreign(address),
     projectName: (id) => projects().find((p) => p.id === id)?.name,
     changed: () => opts.schedulesChanged?.(),
   })

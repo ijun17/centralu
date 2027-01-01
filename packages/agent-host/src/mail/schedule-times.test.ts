@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../kernel/time-constants.js'
-import { momentOf, momentText, momentWords, nextOf, readZoneAgain, repeatOf, repeatWords } from './schedule-times.js'
+import { momentOf, momentText, nextOf, readZoneAgain, repeatOf, repeatWords } from './schedule-times.js'
 
 afterEach(() => void vi.unstubAllEnvs())
 const inZone = (zone: string) => vi.stubEnv('TZ', zone)
@@ -87,12 +87,6 @@ describe('a moment given in words', () => {
     expect(momentText(local('2027-01-03T09:00'))).toBe('2027-01-03 09:00')
     for (const wrong of ['tomorrow', '09:00', '2027-02-30 09:00', '2027-13-01 09:00', '2027-01-03 24:00', '2027-01-03 09:60', '2027-01-03', '99999999999999d']) expect(momentOf(wrong, 0), wrong).toBeNull()
   })
-
-  it('says it, with the year only when it is another one', () => {
-    const at = local('2027-01-03 09:00')
-    expect(momentWords(at, local('2027-12-01 00:00'))).toBe('Jan 3 at 09:00')
-    expect(momentWords(at, local('2026-12-31 00:00'))).toBe('Jan 3, 2027 at 09:00')
-  })
 })
 
 it.each([
@@ -102,10 +96,16 @@ it.each([
   ['0 9 * * 7', 'Every Sunday at 09:00'],
   ['0 * * * *', 'Every hour'],
   ['15 * * * *', 'Every hour at :15'],
-  ['*/5 * * * *', '*/5 * * * *'],
-  ['0 9 1 * *', '0 9 1 * *'],
-  ['0 9 * * 1,3', '0 9 * * 1,3'],
-  ['0 9-17 * * *', '0 9-17 * * *'],
+  ['*/20 8-18 * * 1-5', 'Every 20 minutes from 08:00 to 18:59, weekdays'],
+  ['* * * * *', 'Every minute'],
+  ['*/5 * * * *', 'Every 5 minutes'],
+  ['*/30 * * * 6,0', 'Every 30 minutes, every Saturday and Sunday'],
+  ['0 9-17 * * *', 'Every hour from 09:00 to 17:00'],
+  ['15 9-17 * * 1', 'Every hour from 09:15 to 17:15, every Monday'],
+  ['0 9 * * 1,3,5', 'Every Monday, Wednesday and Friday at 09:00'],
+  ['30 6 1 * *', 'Day 1 of every month at 06:30'],
+  ['*/10 * 15 * *', 'Every 10 minutes, day 15 of every month'],
+  ...['*/7 * * * *', '0 */2 * * *', '0,30 9 * * *', '0 9 1 * 1', '0 9 1 6 *', '0 9 * * 2-4', '5-10 9 * * *'].map((odd): [string, string] => [odd, odd]),
 ])('says %s as %s', (every, words) => {
   expect(repeatWords(every)).toBe(words)
 })
