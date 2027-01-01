@@ -199,7 +199,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'question-form',
-    tools: ['antigravity'],
+    tools: ['antigravity', 'opencode'],
     async run(d) {
       d.session().send('Ask me with your question tool, in one call: which fruit (Apple or Pear), and which toppings (Nuts, Honey, Cream; several allowed). Then say what I chose.')
       const card = await d.waitFor('a question card', (e) => e.type === 'question_request')
@@ -210,6 +210,16 @@ export const SCENARIOS: readonly Scenario[] = [
         { question: toppings!.question, answers: ['Nuts', 'Cream', 'a little salt'] },
       ])
       await d.waitFor('the end of the turn', ended)
+    },
+  },
+  {
+    name: 'question-stopped',
+    tools: ['opencode'],
+    async run(d) {
+      d.session().send('Ask me with your question tool which fruit: Apple or Pear.')
+      await d.waitFor('a question card', (e) => e.type === 'question_request')
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
     },
   },
   {

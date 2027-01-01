@@ -8,10 +8,12 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({ ...(await origi
 const { ClaudeAdapter } = await import('../adapters/claude/index.js')
 const { CLAUDE_CLI } = await import('../adapters/claude/recorded.test-helpers.js')
 const { antigravityProfile } = await import('../adapters/antigravity/index.js')
+const { openCodeProfile } = await import('../adapters/opencode/index.js')
 
 const ADAPTERS = {
   claude: () => new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }),
   antigravity: () => acpAdapter(antigravityProfile()),
+  opencode: () => acpAdapter(openCodeProfile()),
 }
 const settle = async () => {
   for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r))
@@ -60,6 +62,7 @@ const TABLE = [
   ['claude', 'its turn', { ...WITHDRAWN, ...LEFT_TO_THE_HOST }],
   ['claude', 'a background agent', { ...WITHDRAWN, ...LEFT_TO_THE_HOST, end: 'stays', fail: 'stays', limit: 'stays' }],
   ['antigravity', 'its turn', WITHDRAWN],
+  ['opencode', 'its turn', WITHDRAWN],
 ] as const
 
 it('what ends a question of the turn and of a background agent, for every tool that asks one (#3340)', async () => {

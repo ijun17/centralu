@@ -431,6 +431,27 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('question-form')) {
+      it('question-form: two questions on one card, each under its short name, with the choices the agent offered', async () => {
+        const { events } = await replay(dir, 'question-form')
+        const options = (...labels: string[]) => labels.map((label) => ({ label, description: '' }))
+        expect(of(events, 'question_request').map((q) => q.questions)).toEqual([
+          [
+            { question: 'Which fruit?', header: 'Fruit', multiSelect: false, options: options('Apple', 'Pear') },
+            { question: 'Which toppings?', header: 'Toppings', multiSelect: true, options: options('Nuts', 'Honey', 'Cream') },
+          ],
+        ])
+        expect(of(events, 'notice')).toEqual([])
+      })
+
+      it('question-stopped: a Stop with the card open takes it away and ends the turn as stopped', async () => {
+        const { events } = await replay(dir, 'question-stopped')
+        expect(of(events, 'question_resolved').map((e) => e.requestId)).toEqual(of(events, 'question_request').map((e) => e.requestId))
+        expect(of(events, 'tool_result').map((r) => r.ok)).toEqual([false])
+        expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input').map((e) => e.reason)).toEqual(['interrupted'])
+      })
+    }
+
     if (names.includes('centralu-miniapp')) {
       it("centralu-miniapp: each of Centralu's own calls has its row, the mini app's named by the mini app, and the failed one says so", async () => {
         const { events } = await replay(dir, 'centralu-miniapp')

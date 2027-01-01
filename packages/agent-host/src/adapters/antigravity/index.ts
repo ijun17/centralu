@@ -15,7 +15,7 @@ import { ToolSignIn } from '../core/sign-in.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { keptFor } from '../kept-for.js'
 import { AGY_ACP_ARGS, agySignedIn, findAgy, installedAgy, oldConversations, tooOld, type AgyOs } from './install.js'
-import { agyChildOfStep, agyChildPrompt, agyLimit, agyMcpCall, agyPictures, agyQuestions, readAgyCall } from './shape.js'
+import { agyChildOfStep, agyChildPrompt, agyLimit, agyMcpCall, agyPictures, readAgyCall } from './shape.js'
 import { AGY_SIGN_IN_WAYS, agySignIn } from './sign-in.js'
 import { AGY_SURFACE } from './surface.js'
 import { agyUsageSnapshot } from './usage.js'
@@ -70,12 +70,10 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
       readCall: readAgyCall,
       mcpCallOf: agyMcpCall,
       limitSaid: agyLimit,
-      questionsOf: agyQuestions,
       childPrompt: agyChildPrompt,
       childOfStep: agyChildOfStep,
       picturesOf: (call) => agyPictures(call, os.paths),
       joinedPromptTakesOver: true,
-      clientCapabilities: { elicitation: { form: {} } },
       reportsFolder: deps.reportsFolder ?? REPORTS_FOLDER,
       onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {

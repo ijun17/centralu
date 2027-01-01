@@ -9,7 +9,7 @@ import { realOs } from '../../os/real.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { antigravityProfile } from './index.js'
-import { agyMcpCall, agyPictures, agyQuestions, readAgyCall } from './shape.js'
+import { agyMcpCall, agyPictures, readAgyCall } from './shape.js'
 
 const FAILED = {
   sessionUpdate: 'tool_call_update',
@@ -86,43 +86,6 @@ describe('the pictures the agent keeps of a tool', () => {
   it('are those files alone, each once, whatever else a tool writes', () => {
     expect(said(`two\n${kept(`${drive}/a%20b`)}\n${kept(`${drive}/c`).replace('media_0', 'media_1')}`)).toEqual([expect.stringMatching(/a b.*media_0\.png$/), expect.stringMatching(/media_1\.png$/)])
     for (const other of ['a red kite', kept('//server/share'), kept('server/share'), kept('/a%2Fb'), `see ${kept(`${drive}/a`)}`, `[Resource offloaded to file://${drive}/home/p/photo.png]`]) expect(said(other), other).toEqual([])
-  })
-})
-
-const ASKED = {
-  sessionId: 'ses',
-  toolCallId: 'call-1',
-  mode: 'form',
-  requestedSchema: {
-    type: 'object',
-    properties: {
-      q1: { type: 'string', title: 'Which fruit?', oneOf: [{ const: '1', title: 'Apple' }, { const: '2', title: 'Pear' }] },
-      q1_other: { type: 'string', title: 'Other' },
-      q2: { type: 'array', title: 'Which toppings?', items: { anyOf: [{ const: '1', title: 'Nuts' }, { const: '2', title: 'Honey' }] } },
-      q2_other: { type: 'string', title: 'Other' },
-    },
-  },
-}
-
-describe("the agent's questions", () => {
-  const reply = (fruit: string[], toppings: string[]) =>
-    agyQuestions('elicitation/create', ASKED)?.reply([
-      { question: 'Which fruit?', answers: fruit },
-      { question: 'Which toppings?', answers: toppings },
-    ])
-
-  it('are answered by the number of each option, and own words in the field beside it', () => {
-    expect(reply(['Pear'], ['Nuts', 'Honey'])).toEqual({ action: 'accept', content: { q1: '2', q2: ['1', '2'] } })
-    expect(reply(['a kiwi'], ['Honey', 'salt'])).toEqual({ action: 'accept', content: { q1_other: 'a kiwi', q2: ['2'], q2_other: 'salt' } })
-  })
-
-  it('are cancelled when nobody answers', () => {
-    expect(agyQuestions('elicitation/create', ASKED)?.reply(null)).toEqual({ action: 'cancel' })
-  })
-
-  it('are no form without a choice, and no other request', () => {
-    expect(agyQuestions('elicitation/create', { ...ASKED, requestedSchema: { properties: { name: { type: 'string', title: 'Name' } } } })).toBeNull()
-    expect(agyQuestions('session/request_permission', ASKED)).toBeNull()
   })
 })
 
