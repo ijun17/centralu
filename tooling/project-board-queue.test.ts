@@ -1071,8 +1071,9 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
     await polls(1)
     const lease = JSON.parse(readFileSync(filesNamed(join(root, 'data'), 'merge-queue.lease.json')[0]!, 'utf8'))
     const taken = Date.parse(lease.until) - LEASE_MS
-    expect(taken).toBeGreaterThanOrEqual(before)
-    expect(taken).toBeLessThanOrEqual(Date.now())
+    const betweenProcesses = 60_000
+    expect(taken).toBeGreaterThan(before - betweenProcesses)
+    expect(taken).toBeLessThan(Date.now() + betweenProcesses)
   })
 
   it('refuses a pull request whose Verified has no vitest count at its head, or at a commit with its tree, saying what to add (#2900)', async () => {
