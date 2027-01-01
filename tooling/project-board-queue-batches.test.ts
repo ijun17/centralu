@@ -699,7 +699,7 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
     for (const n of [77, 78, 79]) await call('queue_merge', { pr: n, owner: 'tester' })
     await until(() => batchesOnDisk()[0]?.state === 'done', 'the batch to end')
     const order = writes().map(short2)
-    expect(order.slice(order.indexOf('merge 77')).filter((w) => w.startsWith('merge ') || w.startsWith('cancel '))).toEqual(['merge 77', 'merge 78', 'merge 79'])
+    expect(order.slice(order.indexOf('merge 77')).filter((w) => /^(merge|cancel|delete queue\/)/.test(w))).toEqual(['merge 77', 'merge 78', 'merge 79', expect.stringMatching(/^delete queue\/batch-/)])
   })
 
   it('batches four ready pull requests in one run, its quick run still going or finished, cancels what still runs, and lands them in order', async () => {

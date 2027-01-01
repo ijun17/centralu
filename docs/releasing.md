@@ -134,11 +134,13 @@ A push run on main ends itself before any job but `changes` starts when a newer 
 (`nextAnswers` in `ci-changes.mjs`). Either holds:
 
 - **Main has moved on** past the commit.
-- **The commit is in the middle of a batch**: a `queue/` branch has its tree below its last commit, so the rest lands next.
+- **The commit is in the middle of a batch**: a `queue/` branch has its tree below its last commit, so the
+  rest lands next.
 
 It ends as **cancelled**, which is neither green nor red: the main guard waits for the next run that says something, a
 release passes the commit over, and no skip stands on it. If the batch stops there, nothing has tested that commit until
-the next landing, whose run on main is then a full one. To test it sooner, rerun the run: a rerun always runs in full.
+the next landing, whose run on main is then a full one. To test it sooner, rerun all
+jobs of the run (`gh run rerun <run-id>`): it then runs in full. Rerunning only its failed jobs ends it again.
 
 ### The release commit
 

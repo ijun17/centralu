@@ -162,12 +162,17 @@ export function changedFiles(cwd = process.cwd(), main = 'origin/main') {
   return { files: out.split('\0').filter(Boolean), base, why: `against its merge-base with ${main}, ${base.slice(0, 12)}` }
 }
 
-export function nextAnswers(cwd = process.cwd(), { main = 'origin/main', batches = 'refs/remotes/origin/queue' } = {}) {
+export function nextAnswers({ repo, cwd = process.cwd(), main = 'origin/main', batches = 'refs/remotes/origin/queue', api = ghApi }) {
   const [commit, tree] = git(cwd, ['log', '-1', '--format=%H %T']).trim().split(' ')
-  if (git(cwd, ['rev-parse', main]).trim() !== commit) return 'main has moved on past this commit, and the run of its newest commit answers for both'
-  const branches = git(cwd, ['for-each-ref', '--format=%(refname)', batches]).split('\n').filter(Boolean)
-  const landing = branches.find((b) => git(cwd, ['log', '--first-parent', '--format=%T', `${main}..${b}^`]).split('\n').includes(tree))
-  return landing ? `the rest of ${landing.split('/').slice(3).join('/')} lands on this commit next, and the run of its last commit answers for all` : null
+  const landing = git(cwd, ['for-each-ref', '--format=%(refname:lstrip=-2)%09%(refname)', batches]).split('\n').filter(Boolean).map((l) => l.split('\t')).find(([, b]) => {
+    const [last, ...below] = git(cwd, ['log', '--first-parent', '--format=%T', `${main}..${b}`]).trim().split('\n')
+    return last !== tree && below.includes(tree)
+  })
+  if (landing) return `the rest of ${landing[0]} lands on this commit next, and the run of its last commit answers for all`
+  try {
+    if (repo && api(`repos/${repo}/compare/${commit}...main`).status === 'ahead') return 'main has moved on past this commit, and the run of its newest commit answers for both'
+  } catch {}
+  return null
 }
 
 export const FULL_TIER_CHECK = 'full tier'
@@ -243,8 +248,9 @@ function main() {
   const changed = changedFiles()
   const dispatchTier = process.env.DISPATCH_TIER === 'quick' ? 'quick' : 'full'
   const skipPassed = process.env.SKIP_PASSED === 'true'
-  const next = changed.onMain && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_RUN_ATTEMPT === '1' ? nextAnswers() : null
-  const passed = next ? null : passedRun({ onMain: changed.onMain === true, dispatch, skipPassed, base: changed.base, repo: process.env.PASSED_RUNS_REPO })
+  const repo = process.env.PASSED_RUNS_REPO
+  const next = changed.onMain && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_RUN_ATTEMPT === '1' ? nextAnswers({ repo }) : null
+  const passed = next ? null : passedRun({ onMain: changed.onMain === true, dispatch, skipPassed, base: changed.base, repo })
   const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, skipPassed, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed, next })
   const files = process.env.EVERYTHING === 'true' && tier !== 'batch' ? null : changed.files
   const failFast = failFastOf({ files: changed.files, onMain: changed.onMain === true, dispatch })
