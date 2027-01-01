@@ -2,7 +2,7 @@ import { closingFiles, plainLine } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
-import { ListRow } from '../../components/ListRow.jsx'
+import { ListRow, RowLines } from '../../components/ListRow.jsx'
 import { PartyName } from '../session/PartyName.js'
 import { mailStateLabel } from '../session/mailLabels.js'
 import { Button } from '../../components/Button.js'
@@ -30,28 +30,18 @@ export function MailRow({ chain }: { chain: ChainRow }) {
         <span className={`w-3 shrink-0 text-center text-2xs/5 ${chain.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={chain.unread ? 'Unread' : undefined}>
           ●
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2.5">
-            <span className={`min-w-0 truncate text-md ${chain.unread ? 'font-medium text-ink' : 'text-ink-muted'}`} data-testid={`mail-subject-${id}`}>
-              {(m.chainFirst ?? latest) || NO_WORDS}
+        <RowLines title={(m.chainFirst ?? latest) || NO_WORDS} titleTestId={`mail-subject-${id}`} strong={chain.unread} end={<RelativeAge when={m.createdAt} />}>
+          <PartyName party={byPerson ? m.to : m.sender} className={saysLatest ? 'max-w-1/2 shrink-0' : ''} testId={`mail-people-${id}`} />
+          {saysLatest && (
+            <span className="min-w-0 truncate" data-testid={`mail-latest-${id}`}>
+              {byPerson && 'You: '}
+              {latest || NO_WORDS}
             </span>
-            <span className="readout ml-auto shrink-0 text-xs text-ink-faint">
-              <RelativeAge when={m.createdAt} />
-            </span>
+          )}
+          <span className="ml-auto shrink-0 text-ink-muted" data-testid={`mail-state-${id}`}>
+            {mailStateLabel(chain.waits ?? m)}
           </span>
-          <span className="flex items-baseline gap-2 text-xs text-ink-faint">
-            <PartyName party={byPerson ? m.to : m.sender} className={saysLatest ? 'max-w-1/2 shrink-0' : ''} testId={`mail-people-${id}`} />
-            {saysLatest && (
-              <span className="min-w-0 truncate" data-testid={`mail-latest-${id}`}>
-                {byPerson && 'You: '}
-                {latest || NO_WORDS}
-              </span>
-            )}
-            <span className="ml-auto shrink-0 text-ink-muted" data-testid={`mail-state-${id}`}>
-              {mailStateLabel(chain.waits ?? m)}
-            </span>
-          </span>
-        </span>
+        </RowLines>
       </span>
     </ListRow>
   )

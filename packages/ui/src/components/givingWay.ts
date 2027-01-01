@@ -13,7 +13,7 @@ export function howManyAway(room: number, needs: number, widths: number[], away:
   return next
 }
 
-type Place = 'row' | 'content' | 'first' | 'second'
+type Place = 'row' | 'content' | 'first' | 'second' | 'last'
 
 function watchRow(tighter: number, setAway: (away: number) => void) {
   const at = new Map<Place, HTMLElement>()
@@ -25,7 +25,7 @@ function watchRow(tighter: number, setAway: (away: number) => void) {
     const row = at.get('row')
     const content = at.get('content')
     if (row && content)
-      setAway(howManyAway(row.offsetWidth, content.offsetWidth, [widthOf('first'), widthOf('second'), tighter], Number(content.dataset.away)))
+      setAway(howManyAway(row.offsetWidth, content.offsetWidth, [widthOf('first'), widthOf('second'), tighter, widthOf('last')], Number(content.dataset.away)))
   }
   let sizes: ResizeObserver | undefined
   const watch = (place: Place) => (el: HTMLElement) => {
@@ -37,7 +37,7 @@ function watchRow(tighter: number, setAway: (away: number) => void) {
       sizes?.unobserve(el)
     }
   }
-  return { row: watch('row'), content: watch('content'), first: watch('first'), second: watch('second') }
+  return { row: watch('row'), content: watch('content'), first: watch('first'), second: watch('second'), last: watch('last') }
 }
 
 export function useGivingWay(tighter: number) {
@@ -45,3 +45,5 @@ export function useGivingWay(tighter: number) {
   const [refs] = useState(() => watchRow(tighter, setAway))
   return { away, refs }
 }
+
+export type GivingWay = ReturnType<typeof useGivingWay>

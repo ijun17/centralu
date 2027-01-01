@@ -184,7 +184,7 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §4.
 
-## ReportIcon, SidebarIcon, GridIcon, KeyIcon
+## ReportIcon, SidebarIcon, GridIcon, KeyIcon, ClockIcon
 
 `packages/ui/src/components/icons.tsx`
 
@@ -192,7 +192,7 @@ An icon beside words or inside an `IconButton`: `ReportIcon`, `SidebarIcon`, `Gr
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
-| `icon` | ReportIcon, SidebarIcon, GridIcon, KeyIcon |  |  |
+| `icon` | ReportIcon, SidebarIcon, GridIcon, KeyIcon, ClockIcon |  |  |
 | `size` | 15, 20 |  |  |
 
 Do:
@@ -204,11 +204,11 @@ Don’t:
 
 Drawn by: design-system.md §5.
 
-## ListRow
+## ListRow, RowLines
 
 `packages/ui/src/components/ListRow.tsx`
 
-A row of a list the person moves through with keys (the Inbox's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. The sidebar's rows are drawn their own way
+A row of a list the person moves through with keys (the Inbox's), or that unfolds (a schedule's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. `expanded` says what stands in `below` is open. The two lines of a compact row, the title with what stands at its end and a smaller, fainter line under it, are `RowLines`. A row that leaves stays until its exit ends (`useLeavingRows`). The sidebar's rows are drawn their own way
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -216,11 +216,14 @@ A row of a list the person moves through with keys (the Inbox's): `ListRow`: the
 | `onClick, testId` |  |  | The row’s one button: what a press or Enter on the row does |
 | `current` |  |  | The page the person is on, as a Settings category: selected, and its words in full ink |
 | `compact` |  |  | Less space above and below, for a long list of two-line rows: All mail |
+| `expanded` |  |  | The row folds what stands under it in `below`, and says whether it is open |
 | `trailing` |  |  | The row’s own actions, beside its button: Continue, Done |
 | `below` |  |  | What stands under the row and is not part of its button: an approval’s question with Allow and Deny |
 | `children` |  |  | What the row says; `@max-[32rem]:` classes wrap it in a narrow list |
+| `title, end, children (RowLines)` |  |  | A row of two lines: what it is about with a time at the end, then a smaller, fainter line; `strong` while it is unread |
 
 Do:
+- Two lines of a row: All mail and the schedules draw the same ones (design-system.md §11)
 - The row’s own action beside its button, not inside it (design-system.md §11)
 
 Don’t:
@@ -423,11 +426,11 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §1. A copy of its look fails guard/hand-made-looks (surface).
 
-## TextInput, TextField
+## TextInput, TextField, FieldLabel, TextArea
 
 `packages/ui/src/components/TextField.tsx`
 
-A framed text field: `TextInput`, or `TextField` with its label, hint and problem
+A framed text field: `TextInput`, or `TextField` with its label, hint and problem; `TextArea` for several lines in a form. The label over a control that is none of them is `FieldLabel`
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
@@ -438,6 +441,8 @@ A framed text field: `TextInput`, or `TextField` with its label, hint and proble
 | `invalid` |  |  | The frame in the danger ink |
 | `label, hint, error (TextField)` |  |  | The input under its label, a hint after a dot, and the problem below, tied by `aria-describedby`; the frame turns red only with `invalid` |
 | `className` |  |  | Placement only, as with Button |
+| `label (TextArea)` |  |  | A text of several lines in a form, sent by the form’s own button; a message is a `TextComposer` |
+| `hint (FieldLabel)` |  |  | The line over a field that is not a TextField: a select, a `Segmented` |
 
 States drawn: invalid, disabled; hover and focus are live on the page.
 

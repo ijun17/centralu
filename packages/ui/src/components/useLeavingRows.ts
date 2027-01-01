@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react'
-import { LEAVE_MS } from '../../components/presence.js'
-import type { InboxRow } from './inboxList.js'
+import { LEAVE_MS } from './presence.js'
 
-export type ShownRow = { row: InboxRow; place: number | null }
+type ShownRow<R> = { row: R; place: number | null }
 
-type Ghost = { row: InboxRow; at: number }
+type Ghost<R> = { row: R; at: number }
 
-const idOf = (r: InboxRow): string => r.mail.id
-
-export function useLeavingCards(rows: readonly InboxRow[]): ShownRow[] {
+export function useLeavingRows<R>(rows: readonly R[], idOf: (row: R) => string): ShownRow<R>[] {
   const keys = JSON.stringify(rows.map(idOf))
   const [before, setBefore] = useState({ keys, rows })
-  const [ghosts, setGhosts] = useState<Ghost[]>([])
+  const [ghosts, setGhosts] = useState<Ghost<R>[]>([])
   if (before.keys !== keys) {
     setBefore({ keys, rows })
     const now = new Set(rows.map(idOf))
@@ -24,7 +21,7 @@ export function useLeavingCards(rows: readonly InboxRow[]): ShownRow[] {
     const t = setTimeout(() => setGhosts([]), LEAVE_MS)
     return () => clearTimeout(t)
   }, [ghosts])
-  const shown: ShownRow[] = rows.map((row, place) => ({ row, place }))
+  const shown: ShownRow<R>[] = rows.map((row, place) => ({ row, place }))
   for (const g of [...ghosts].sort((a, b) => a.at - b.at)) shown.splice(Math.min(g.at, shown.length), 0, { row: g.row, place: null })
   return shown
 }

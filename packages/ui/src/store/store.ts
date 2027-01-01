@@ -198,6 +198,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     commandRuns: {} as Record<string, Record<string, CommandRun>>,
     overlay: null,
     inboxOpen: false,
+    schedulesOpen: false,
     toast: null,
     toastAction: null,
     toastAt: 0,
@@ -233,6 +234,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     settingsRequest: null as { category: string; at: number } | null,
     ...preferenceState(),
     ...reportState(),
+    schedules: null,
 
     async loadSleepPolicy() {
       const platform = get().platform

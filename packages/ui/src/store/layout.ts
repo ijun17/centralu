@@ -69,6 +69,7 @@ type LayoutActions = Pick<
   | 'openBranches'
   | 'closeOverlay'
   | 'toggleInbox'
+  | 'toggleSchedules'
   | 'togglePalette'
   | 'askComposerFocus'
   | 'toggleUsage'
@@ -205,6 +206,11 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   toggleInbox(open) {
     set((s) => ({ inboxOpen: open ?? !s.inboxOpen }))
+  },
+
+  toggleSchedules(open) {
+    const opens = open ?? !get().schedulesOpen
+    set(opens ? { schedulesOpen: true, inboxOpen: false } : { schedulesOpen: false })
   },
 
   togglePalette(open) {

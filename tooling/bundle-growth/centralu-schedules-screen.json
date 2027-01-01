@@ -1,0 +1,4 @@
+{
+  "bytes": 13000,
+  "reason": "The clock in the top bar with the list and the form of schedules (#3607). Measured 2,054,084 B against 2,038,928 B at the commit before it (Windows production build), +15,156 B, 11,714 B over the ceiling of 2,042,370 B. Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

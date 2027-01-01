@@ -4,6 +4,7 @@ export type CoveringLayers = {
   settingsOpen: boolean
   usageOpen: boolean
   inboxOpen: boolean
+  schedulesOpen: boolean
   overlay: unknown
   hostRequests: readonly unknown[]
 }
@@ -16,6 +17,7 @@ export function isCovered(st: CoveringLayers, leftOut?: LayerLeftOut): boolean {
     st.paletteOpen ||
     st.settingsOpen ||
     st.usageOpen ||
+    st.schedulesOpen ||
     (leftOut !== 'inbox' && st.inboxOpen) ||
     (leftOut !== 'overlay' && st.overlay !== null) ||
     (leftOut !== 'request' && st.hostRequests.length > 0)

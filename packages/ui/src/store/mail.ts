@@ -9,6 +9,7 @@ import { heldPeeks, peekEach, READING, withAnswers, type Peeks } from './mailPee
 import { shownReads } from './mailReads.js'
 import { unsettled } from './settledHere.js'
 import { shownFirst, type Field } from './shownFirst.js'
+import { scheduleActions } from './schedules.js'
 import { coalescedRead } from './single-flight.js'
 
 const hostAnswered = (e: unknown): e is Error & { code: unknown } => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
@@ -25,7 +26,7 @@ function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> 
   }
 }
 
-type MailActions = Pick<AppState, 'saveSecrets' | 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft' | 'replyTo' | 'endReply'>
+type MailActions = Pick<AppState, 'refreshSchedules' | 'saveSchedule' | 'actOnSchedule' | 'saveSecrets' | 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft' | 'replyTo' | 'endReply'>
 
 async function rereadSettled(get: StoreGet, set: StoreSet): Promise<void> {
   const { platform, mail, mailPeeks } = get()
@@ -163,6 +164,8 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     endReply(sessionId) {
       set((s) => ({ replyingTo: omitKey(s.replyingTo, sessionId) }))
     },
+
+    ...scheduleActions(set, get),
   }
 }
 
