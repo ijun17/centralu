@@ -39,7 +39,8 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
   const tools = toolLinesOf(opts.tools)
   let afterLeftOutTool = false
   for (const r of rows) {
-    const { tool, title: whole } = asObj(asObj(r.payload).summary)
+    const { summary, undelivered } = asObj(r.payload)
+    const { tool, title: whole } = asObj(summary)
     const title = str(whole)
     if (r.kind === 'text' && r.role === 'assistant') {
       const text = payloadText(r.payload)
@@ -56,6 +57,8 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
     } else if (r.role === 'system' && (r.payload as { type?: unknown } | null)?.type === 'error') {
       const error = (r.payload as { error?: { message?: unknown } }).error
       lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'error', text: String(error?.message ?? '') } })
+    } else if (r.kind === 'marker' && Array.isArray(undelivered)) {
+      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'notice', text: [payloadText(r.payload), ...undelivered].join('\n') } })
     } else if (r.kind === 'tool_call' && title && tools === 'none') {
       afterLeftOutTool = true
     } else if (r.kind === 'tool_call' && title) {
