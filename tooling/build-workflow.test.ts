@@ -10,7 +10,7 @@ import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failu
 import { BATCH_RUN, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS } from './os-tests.js'
 import { nextBranch } from '../.centralu/apps/project-board/batch.mjs'
-import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, nextAnswers, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, landingBatch, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
   .split('\n').filter((line) => !line.trim().startsWith('#')).join('\n')
@@ -646,10 +646,9 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     }
   })
 
-  it('lets the next commit answer for one of main in the middle of a batch, by the tree the batch had there, and for one main has moved on past', () => {
+  it('lets the next commit answer for one of main in the middle of a batch, by the tree the batch had there', () => {
     const f = fixture()
-    const asked: string[] = []
-    const answers = (status = 'identical') => nextAnswers({ repo: 'o/r', cwd: f.dir, main: 'main', batches: 'refs/heads/queue', api: (path: string) => (asked.push(path), { status }) })
+    const answers = () => landingBatch(f.dir, 'main', 'refs/heads/queue')
     const land = (n: number) => f.commit({ [`docs/${n}.md`]: `${n}` }, `landing ${n}`)
     try {
       for (const n of [1, 2, 3]) {
@@ -662,20 +661,13 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       for (const n of [1, 2, 3]) f.git('merge', '-q', '--no-ff', '-m', `batch ${n}`, `pull-${n}`)
       f.git('commit', '-q', '--allow-empty', '-m', 'a pull request that adds nothing any more')
       f.git('checkout', '-q', 'main')
-      expect(answers()).toBeNull()
+      expect(answers()).toBeUndefined()
       land(1)
-      expect(answers()).toContain(`the rest of ${branch} lands on this commit next`)
+      expect(answers()).toBe(`refs/heads/${branch}`)
       land(2)
-      expect(answers()).toContain(branch)
+      expect(answers()).toBe(`refs/heads/${branch}`)
       land(3)
-      expect(answers()).toBeNull()
-      expect(asked.at(-1)).toBe(`repos/o/r/compare/${f.git('rev-parse', 'HEAD')}...main`)
-      expect(answers('ahead')).toContain('main has moved on past this commit')
-      expect(answers('behind'), 'an answer of GitHub from before this commit').toBeNull()
-      const silent = () => {
-        throw new Error('HTTP 502')
-      }
-      expect(nextAnswers({ repo: 'o/r', cwd: f.dir, main: 'main', batches: 'refs/heads/queue', api: silent })).toBeNull()
+      expect(answers()).toBeUndefined()
     } finally {
       f.done()
     }
@@ -706,7 +698,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       const out = `${f.dir}-github-output.txt`
       writeFileSync(out, '')
       writeFileSync(event, JSON.stringify({ pull_request: { draft } }))
-      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier, GITHUB_EVENT_NAME: everything ? 'workflow_dispatch' : eventName, GITHUB_RUN_ATTEMPT: attempt, PASSED_RUNS_REPO: '' }, stdio: 'pipe' })
+      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier, GITHUB_EVENT_NAME: everything ? 'workflow_dispatch' : eventName, GITHUB_RUN_ATTEMPT: attempt }, stdio: 'pipe' })
       return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=')))
     }
     const none = { batch: 'off', changed: '', e2e_affected: 'off', next_answers: 'false' }

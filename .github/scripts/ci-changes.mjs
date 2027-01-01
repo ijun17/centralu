@@ -96,8 +96,8 @@ const needsEveryJob = (files) => Object.values(classify(files)).every(Boolean) &
 
 export const maySkip = ({ onMain, dispatch, skipPassed }) => (dispatch ? skipPassed && !onMain : onMain)
 
-export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, skipPassed = false, passed = null, next = null }) {
-  if (next) return { tier: 'none', why: next }
+export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, skipPassed = false, passed = null, landing = null }) {
+  if (landing) return { tier: 'none', why: `the rest of ${landing} lands on this commit next, and the run of its last commit answers for all` }
   if (passed && maySkip({ onMain, dispatch, skipPassed })) return { tier: 'none', why: `run ${passed.id} on ${passed.branch} passed the full tier on this exact tree (${passed.url})` }
   if (onMain) return { tier: 'full', why: 'the commit is on main' }
   if (dispatch && dispatchTier === 'quick' && files !== null) {
@@ -162,17 +162,12 @@ export function changedFiles(cwd = process.cwd(), main = 'origin/main') {
   return { files: out.split('\0').filter(Boolean), base, why: `against its merge-base with ${main}, ${base.slice(0, 12)}` }
 }
 
-export function nextAnswers({ repo, cwd = process.cwd(), main = 'origin/main', batches = 'refs/remotes/origin/queue', api = ghApi }) {
-  const [commit, tree] = git(cwd, ['log', '-1', '--format=%H %T']).trim().split(' ')
-  const landing = git(cwd, ['for-each-ref', '--format=%(refname:lstrip=-2)%09%(refname)', batches]).split('\n').filter(Boolean).map((l) => l.split('\t')).find(([, b]) => {
+export function landingBatch(cwd = process.cwd(), main = 'origin/main', batches = 'refs/remotes/origin/queue') {
+  const tree = git(cwd, ['rev-parse', 'HEAD^{tree}']).trim()
+  return git(cwd, ['for-each-ref', '--format=%(refname)', batches]).split('\n').filter(Boolean).find((b) => {
     const [last, ...below] = git(cwd, ['log', '--first-parent', '--format=%T', `${main}..${b}`]).trim().split('\n')
     return last !== tree && below.includes(tree)
   })
-  if (landing) return `the rest of ${landing[0]} lands on this commit next, and the run of its last commit answers for all`
-  try {
-    if (repo && api(`repos/${repo}/compare/${commit}...main`).status === 'ahead') return 'main has moved on past this commit, and the run of its newest commit answers for both'
-  } catch {}
-  return null
 }
 
 export const FULL_TIER_CHECK = 'full tier'
@@ -248,13 +243,12 @@ function main() {
   const changed = changedFiles()
   const dispatchTier = process.env.DISPATCH_TIER === 'quick' ? 'quick' : 'full'
   const skipPassed = process.env.SKIP_PASSED === 'true'
-  const repo = process.env.PASSED_RUNS_REPO
-  const next = changed.onMain && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_RUN_ATTEMPT === '1' ? nextAnswers({ repo }) : null
-  const passed = next ? null : passedRun({ onMain: changed.onMain === true, dispatch, skipPassed, base: changed.base, repo })
-  const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, skipPassed, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed, next })
+  const landing = changed.onMain && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_RUN_ATTEMPT === '1' ? landingBatch() : null
+  const passed = landing ? null : passedRun({ onMain: changed.onMain === true, dispatch, skipPassed, base: changed.base, repo: process.env.PASSED_RUNS_REPO })
+  const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, skipPassed, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed, landing })
   const files = process.env.EVERYTHING === 'true' && tier !== 'batch' ? null : changed.files
   const failFast = failFastOf({ files: changed.files, onMain: changed.onMain === true, dispatch })
-  const lines = [...Object.entries(outputs(tier, classify(files), files)).map(([k, v]) => `${k}=${v}`), `fail_fast=${failFast}`, `next_answers=${next !== null}`]
+  const lines = [...Object.entries(outputs(tier, classify(files), files)).map(([k, v]) => `${k}=${v}`), `fail_fast=${failFast}`, `next_answers=${Boolean(landing)}`]
   console.log(`The ${tier} tier: ${why}.`)
   if (failFast) console.log('A failed verify cancels the rest of this run (a manual run).')
   if (tier === 'full' || tier === 'batch') console.log(files === null ? `Every job runs: ${process.env.EVERYTHING === 'true' ? 'a manual run asked for everything' : changed.why}.` : `${files.length} changed file(s), ${changed.why}:\n${files.map((f) => `  ${f}`).join('\n')}`)

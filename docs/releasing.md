@@ -130,17 +130,14 @@ cancelled or unfinished push run is never replaced.
 
 ### A commit the next one answers for
 
-A push run on main ends itself before any job but `changes` starts when a newer commit's run answers for its commit too
-(`nextAnswers` in `ci-changes.mjs`). Either holds:
-
-- **Main has moved on** past the commit.
-- **The commit is in the middle of a batch**: a `queue/` branch has its tree below its last commit, so the
-  rest lands next.
+A batch of several lands one commit each. Main's push run on one in the middle ends itself before any job but `changes`
+starts, and the run on the last one answers for all. It is in the middle when a `queue/` branch has its tree below the
+branch's last commit (`landingBatch` in `ci-changes.mjs`).
 
 It ends as **cancelled**, which is neither green nor red: the main guard waits for the next run that says something, a
 release passes the commit over, and no skip stands on it. If the batch stops there, nothing has tested that commit until
-the next landing, whose run on main is then a full one. To test it sooner, rerun all
-jobs of the run (`gh run rerun <run-id>`): it then runs in full. Rerunning only its failed jobs ends it again.
+the next landing, whose run on main is then a full one. To test it sooner, rerun all jobs of the run
+(`gh run rerun <run-id>`): it then runs in full. Rerunning only its failed jobs ends it again.
 
 ### The release commit
 
