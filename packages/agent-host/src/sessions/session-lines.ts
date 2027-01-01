@@ -1,5 +1,5 @@
 import type { StoredMessage } from '@cc/protocol'
-import { asObj, str } from '../kernel/json-value.js'
+import { asObj, isFilled, str } from '../kernel/json-value.js'
 import { authorOf, payloadText } from './transcript-view.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionReadOpts } from './ports.js'
@@ -58,7 +58,7 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
       const error = (r.payload as { error?: { message?: unknown } }).error
       lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'error', text: String(error?.message ?? '') } })
     } else if (r.kind === 'marker' && Array.isArray(undelivered)) {
-      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'notice', text: [payloadText(r.payload), ...undelivered].join('\n') } })
+      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'notice', text: [payloadText(r.payload), ...undelivered.filter(isFilled)].join('\n') } })
     } else if (r.kind === 'tool_call' && title && tools === 'none') {
       afterLeftOutTool = true
     } else if (r.kind === 'tool_call' && title) {
