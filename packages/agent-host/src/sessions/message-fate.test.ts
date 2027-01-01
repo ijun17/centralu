@@ -457,6 +457,7 @@ it.each([['codex', 'restart'], ['codex', 'crash'], ['claude', 'crash']] as const
   if (ends === 'restart') await host.processes.restartSession(id)
   else first!.crash()
   await settle()
+  if (ends === 'crash') expect(tools.get(id)).toBe(first)
   const after = tools.get(id)
   await given(false)
   expect(tools.get(id)).toBe(after)
