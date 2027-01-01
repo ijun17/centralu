@@ -29,6 +29,7 @@ it('a linked machine is listed with what it last showed before its connection is
   const links = linksOf(store, { tunnelFor: () => awayTunnel(at) })
   links.load()
   expect(links.list()).toMatchObject([{ id: 'm1', status: 'connecting' }])
+  expect(links.list()[0]!.reach).toEqual({ reachable: false })
   expect(links.get('m1')!.lastKnown('projects')).toMatchObject([{ id: 'p1', name: 'far' }])
   expect(at).toEqual([])
   const loaded = links.get('m1')

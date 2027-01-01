@@ -9,7 +9,7 @@ export const NOT_REACHABLE = 'not reachable right now'
 
 const NOT_CONNECTED = {
   state: 'not connected until the person connects it',
-  toAgent: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)',
+  toAgent: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines)',
   toPerson: 'is not connected. Connect it in Settings → Machines',
   again: 'Try again once the person has connected it.',
 }

@@ -188,6 +188,41 @@ describe('the link client (#82)', () => {
     expect(opened.n).toBe(2)
   })
 
+  it('says it is still trying while it dials, is connected or has a redial ahead, and not once it gave up, was refused or was closed (#3541)', async () => {
+    const at: string[] = []
+    const told = async (port: number, end: string) => {
+      const c: RemoteClient = new RemoteClient(
+        { url: `ws://127.0.0.1:${port}`, auth: authTo(port), maxBackoffMs: 20, redials: 2 },
+        {
+          hello: () => void at.push(`hello ${c.trying}`),
+          down: () => void at.push(`down ${c.trying}`),
+          gaveUp: () => void at.push(`gave up ${c.trying}`),
+          refused: () => void at.push(`refused ${c.trying}`),
+        },
+      )
+      cleanups.push(() => c.close())
+      expect(c.trying).toBe(false)
+      c.connect()
+      expect(c.trying).toBe(true)
+      await eventually(() => at.some((line) => line.startsWith(end)))
+      return c
+    }
+    const first = await host()
+    const lost = told(first.port, 'gave up')
+    await eventually(() => at.length === 1)
+    await first.server.close()
+    await lost
+    const second = await host()
+    const refusing = told(second.port, 'refused')
+    await eventually(() => at.length === 4)
+    for (const ws of (second.server as unknown as { clients: Set<{ close(code: number, reason: string): void }> }).clients) ws.close(4001, 'credential withdrawn')
+    const c = await refusing
+    expect(at).toEqual(['hello true', 'down true', 'gave up false', 'hello true', 'refused false'])
+    c.connect()
+    c.close()
+    expect(c.trying).toBe(false)
+  })
+
   it('a client closed while it redials never says it gave up: the link closed it on purpose', async () => {
     const gone = await host()
     const { opened, Counted } = counted()

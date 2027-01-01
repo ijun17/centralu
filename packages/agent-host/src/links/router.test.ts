@@ -1170,7 +1170,7 @@ describe('the hub router', () => {
       m1.down = { waitsForPerson: true }
       return router.handle('agents.interrupt', { sessionId: 'm1.s' }, ctx).catch((e: Error) => e.message)
     }
-    const toAgent = 'Machine m1 is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect), then try again'
+    const toAgent = 'Machine m1 is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines), then try again'
 
     it('tells an agent to ask the person, in the words linked-sessions gives it', async () => {
       expect(await refusal()).toBe(toAgent)
