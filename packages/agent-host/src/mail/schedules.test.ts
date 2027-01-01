@@ -516,6 +516,28 @@ describe('the window', () => {
     expect(w.sent(at('b'), at('a')).map((m) => m.body)).toEqual(['new'])
   })
 
+  it('sends once at the time a repeat that already ran is changed to', async () => {
+    const w = open()
+    const { id } = w.daily()
+    await w.advance(HOUR_MS)
+    w.answer('b')
+    await w.advance(MINUTE_MS)
+    w.schedules.save({ id, text: 'Once more', at: '30m' }, undefined)
+    expect(w.only().next).toBe(w.clock.t + 30 * MINUTE_MS)
+    await w.advance(30 * MINUTE_MS)
+    expect(w.sent(at('b')).map((m) => m.body).sort()).toEqual(['Check the build', 'Once more'])
+    expect(w.schedules.list()).toEqual([])
+  })
+
+  it('goes to another session though the one before still owes its answer', async () => {
+    const w = open()
+    const { id } = w.daily()
+    await w.advance(HOUR_MS)
+    w.schedules.save({ id, text: 'Check the build', sessionId: 'c' }, undefined)
+    await w.advance(DAY_MS)
+    expect(w.sent(at('c'))).toHaveLength(1)
+  })
+
   it('takes a new text for a paused one-time schedule whose time is past', async () => {
     const w = open()
     const { id, at: time } = w.schedules.save({ text: 'old', sessionId: 'b', at: '30m' }, undefined)

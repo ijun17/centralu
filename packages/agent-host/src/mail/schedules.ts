@@ -51,7 +51,7 @@ export class Schedules implements SchedulesDoor {
       const same = before !== undefined && (wanted.at ?? wanted.every ?? null) === null || this.isWhen(before, wanted)
       const when = same ? null : this.whenOf(wanted)
       const base = before ?? { ...this.fresh(), needsReply: true, by: hub ? sessionAddress(hub.id, PERSON_ID) : PERSON }
-      return this.view.shown(this.kept.put({ ...base, text, to, ...(before && startsNew(to) !== startsNew(before.to) ? { runs: [] } : {}), ...(when && { since: this.d.now(), at: when.at, every: when.every }) }))
+      return this.view.shown(this.kept.put({ ...base, text, to, ...(before && !isDeepStrictEqual(to, before.to) && !(startsNew(to) && startsNew(before.to)) ? { runs: [] } : {}), ...(when && { since: this.d.now(), at: when.at, every: when.every }) }))
     })
   }
 
@@ -64,7 +64,7 @@ export class Schedules implements SchedulesDoor {
       if (failed) throw rpcError(failed.why, 'refused')
       return
     }
-    this.kept.put({ ...s, paused: act === 'pause', ...(act === 'resume' ? { since: this.d.now() } : {}) })
+    this.kept.put({ ...s, paused: act === 'pause', ...(act === 'resume' && s.every !== undefined ? { since: this.d.now() } : {}) })
   }
 
   sweep(): void {

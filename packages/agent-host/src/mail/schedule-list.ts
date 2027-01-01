@@ -25,7 +25,7 @@ export type When = { at: number; every?: undefined } | { at?: undefined; every: 
 
 export function dueAt(s: Kept): number | null {
   if (s.paused) return null
-  if (s.at !== undefined) return s.runs.length > 0 ? null : s.at
+  if (s.at !== undefined) return s.runs.some((r) => r.at >= s.since) ? null : s.at
   const repeat = repeatOf(s.every ?? '')
   return repeat && nextOf(repeat, s.since)
 }
