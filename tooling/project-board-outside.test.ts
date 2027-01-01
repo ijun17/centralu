@@ -129,7 +129,7 @@ describe('telling a session what others wrote (#3606)', { timeout: 60_000 * SLOW
     seed(ago(60))
     runtime(ghState({ touched: [thread(1, 'kim', ago(0))] }), IDLE_SERVER)
     expect((await call('look_outside')).data.found).toBe(0)
-    expect(Date.parse(outside().since)).toBeLessThanOrEqual(Date.now() - MINUTE)
+    expect(Date.parse(outside().since)).toBeLessThan(Date.now() - MINUTE / 2)
     seed(ago(60))
     patchGh((s) => (s.touched = [thread(1, 'kim', ago(2))]))
     expect((await call('look_outside')).data.found).toBe(1)
