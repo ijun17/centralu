@@ -1065,11 +1065,14 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
   })
 
   it("writes the lease on the system clock, which another process shares, not on the queue's stepped one (#1656)", async () => {
-    runtime(ghState({ on: { 'dispatch:queue/batch-1': {} } }))
+    runtime(ghState({ on: { 'dispatch:queue/batch-1': {} } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(10 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
-    await polls(200)
+    const before = Date.now()
+    await polls(1)
     const lease = JSON.parse(readFileSync(filesNamed(join(root, 'data'), 'merge-queue.lease.json')[0]!, 'utf8'))
-    expect(Math.abs(Date.parse(lease.until) - LEASE_MS - Date.now())).toBeLessThan(6_000)
+    const taken = Date.parse(lease.until) - LEASE_MS
+    expect(taken).toBeGreaterThanOrEqual(before)
+    expect(taken).toBeLessThanOrEqual(Date.now())
   })
 
   it('refuses a pull request whose Verified has no vitest count at its head, or at a commit with its tree, saying what to add (#2900)', async () => {

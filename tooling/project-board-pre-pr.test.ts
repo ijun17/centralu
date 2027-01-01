@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ownProcesses } from '../packages/agent-host/src/process.test-helpers.js'
 import { eventually, SLOW } from './test-timing.js'
 import { CHECKS } from '../scripts/pre-pr.mjs'
@@ -35,7 +35,8 @@ function prePrCheckout() {
       "if (hang && !process.argv.includes('--cleanup')) {",
       "  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })",
       "  writeFileSync(join(process.cwd(), '..', 'pre-pr-grandchild.pid'), String(child.pid))",
-      "  await new Promise((r) => setTimeout(r, hang))",
+      "  const end = Date.now() + hang",
+      "  while (Date.now() < end && !existsSync(join(process.cwd(), '..', 'pre-pr-go'))) await new Promise((r) => setTimeout(r, 20))",
       "  child.kill()",
       "}",
       "process.stdout.write('progress on stdout\\n' + (existsSync(answer) ? readFileSync(answer, 'utf8') : 'not json') + '\\n')",
@@ -516,7 +517,22 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools, hangMs: 60_000 })
-    const late = await runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main', limitMs: 3_000 })
+    const limitMs = 3_000
+    const realTimeout = setTimeout
+    let runOut: (() => void) | undefined
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms !== limitMs) return realTimeout(fn, ms)
+      runOut = fn
+      return realTimeout(() => {}, 0)
+    }) as typeof setTimeout)
+    const stopped = runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main', limitMs })
+    try {
+      await eventually(() => grandchild() > 0, 30_000)
+    } finally {
+      timers.mockRestore()
+    }
+    runOut!()
+    const late = await stopped
     expect(late.ran).toBe(false)
     expect(late.why).toBe('it was stopped: it did not finish within 3 s.')
     await eventually(() => !isAlive(grandchild()), 30_000)
@@ -524,12 +540,13 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     expect(prePrCalls().at(-1)!.script).toBe(prePrCalls().at(-2)!.script)
     expect(existsSync(copyOf(prePrCalls().at(-1)!.script))).toBe(false)
 
-    prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools, hangMs: 2_000 })
+    prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools, hangMs: 60_000 })
     const answered = runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main' })
     await eventually(() => prePrCalls().length === 3, 30_000)
     const head = prePrCalls()[2]!.args[prePrCalls()[2]!.args.indexOf('--head') + 1]!
     const lock = join(c.work, '.git', `${head}.lock`)
     writeFileSync(lock, '')
+    writeFileSync(join(root, 'pre-pr-go'), '')
     const r = await answered
     rmSync(lock)
     expect(r.ran).toBe(true)
