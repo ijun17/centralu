@@ -46,7 +46,7 @@ const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights 
 
 const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.createSession', {
-    rights: { asks: createAbove, when: "it says a hub starts it (`fromHub`)" },
+    rights: { asks: createAbove, when: 'it says a hub starts it (`fromHub`) or names the session it takes over from (`handoff.fromSessionId`)' },
     route: project(sessionInfo, (p, q) => {
       const handoff = p.handoff
       if (!isObj(handoff) || typeof handoff.fromSessionId !== 'string') return p

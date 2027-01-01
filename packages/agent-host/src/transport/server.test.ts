@@ -1338,7 +1338,7 @@ describe("a session's credential setting a session (owner 2026-12-11 and 2026-12
         ran.push(params)
         return { ok: true }
       },
-      { rightsHost: { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !(caller === 'sess-1' && target === 'sess-2') } },
+      { rightsHost: { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !(caller === 'sess-1' && target === 'sess-2'), isAssistant: () => false } },
     )
     const as = async (token: string) => {
       const c = connect(port)

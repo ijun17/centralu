@@ -1,4 +1,4 @@
-import { asObj } from '../kernel/json-value.js'
+import { asObj, str } from '../kernel/json-value.js'
 
 export type Rights =
   | 'everyday'
@@ -6,6 +6,7 @@ export type Rights =
   | {
       readonly asks?: (params: unknown, host: RightsHost | null) => boolean
       readonly when?: string
+      readonly window?: { readonly names: (params: unknown, host: RightsHost | null) => boolean; readonly when: string }
       readonly own?: { readonly refuses: (params: unknown, session: string, host: RightsHost | null) => boolean; readonly when: string }
     }
   | 'window'
@@ -16,9 +17,13 @@ export type RightsHost = {
   followsHub(machineId: string): boolean
   updateAtRest(): boolean
   changeRefused(caller: string, target: string): boolean
+  isAssistant(sessionId: string): boolean
 }
 
-export const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params)
+export const createAbove = (params: unknown): boolean => {
+  const p = asObj(params)
+  return 'fromHub' in p || 'fromSessionId' in asObj(p.handoff)
+}
 
 export const settingsAbove = (params: unknown): boolean => {
   const p = asObj(params)
@@ -36,7 +41,10 @@ export const SETTINGS_NOT_BELOW = {
   refuses: changesNotBelow(['model', 'effort', 'serviceTier', 'verbosity']),
   when: 'it sets the model, effort, service tier or verbosity of its own session or one not below it: only a session above it changes those',
 }
-export const SWITCH_TOOL_RIGHTS: Rights = { own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' } }
+export const SWITCH_TOOL_RIGHTS: Rights = {
+  window: { names: (params, host) => host === null || host.isAssistant(str(asObj(params).sessionId)), when: "it names the Assistant's session" },
+  own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' },
+}
 
 export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
 
@@ -72,8 +80,11 @@ export function limitedRight(
   if (rights === undefined) return 'unknown'
   if (typeof rights !== 'object') return rights
   if (session !== undefined && rights.own?.refuses(params, session, host)) return 'own'
+  if (rights.window?.names(params, host)) return 'window'
   return rights.asks?.(params, host) ? 'asks' : 'everyday'
 }
+
+const windowWhen = (rights: Rights | undefined): string => (typeof rights === 'object' && rights.window ? ` when ${rights.window.when}` : '')
 
 const ownWhen = (rights: Rights | undefined): string => (typeof rights === 'object' && rights.own ? rights.own.when : '')
 
@@ -96,7 +107,7 @@ export function limitedRefusal(
     case 'asks':
       return { rights, message: `${method} cannot be undone or widens what runs without asking, so it needs the person in the Centralu window` }
     case 'window':
-      return { rights, message: `${method} is the person's own answer or the window's own state, so only the Centralu window can call it` }
+      return { rights, message: `${method} is the person's own answer or the window's own state${windowWhen(table.get(method))}, so only the Centralu window can call it` }
     case 'link':
       return { rights, message: `${method} is for a computer linked to this one, not for the limited credential` }
     case 'bridge':

@@ -31,6 +31,10 @@ export function renderMethodRightsDoc(): string {
     } else {
       out.push(...plain.sort().map((m) => `- ${named(m)}`))
     }
+    if (c.name === 'window') {
+      const some = rows.flatMap(([m, r]) => (typeof r === 'object' && r.window ? [`- ${named(m)}, when ${r.window.when}`] : []))
+      out.push('', 'Refused only for some parameters (everyday otherwise):', '', ...some.sort())
+    }
     out.push('')
   }
   const own = rows.flatMap(([m, r]) => (typeof r === 'object' && r.own ? [[m, r.own.when] as const] : []))

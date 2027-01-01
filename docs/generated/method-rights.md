@@ -165,7 +165,7 @@ With the limited credential: waits for the person's card in the window and runs 
 
 Asks only for some parameters (everyday otherwise):
 
-- `agents.createSession`, when it says a hub starts it (`fromHub`)
+- `agents.createSession`, when it says a hub starts it (`fromHub`) or names the session it takes over from (`handoff.fromSessionId`)
 - `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
 - `agents.updateSettings`, when it names a hand (`by`, `bySession`), which only a hub sends
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
@@ -222,6 +222,10 @@ With the limited credential: refused, never a card: the person's own answers and
 - `updates.answerApply`
 - `updates.reportApply`
 - `workspace.save`
+
+Refused only for some parameters (everyday otherwise):
+
+- `agents.switchTool`, when it names the Assistant's session
 
 ## link
 
