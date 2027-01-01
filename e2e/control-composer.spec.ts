@@ -434,6 +434,54 @@ test('arrow down past the newest gives the unsent draft back (#38)', async ({ pa
   await expect(input).toHaveValue('not yet sent text')
 })
 
+test('words a stop gives back are still there after the next message, sent from a box that held an older one (#3603)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'first prompt')
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  const input = page.getByTestId('prompt-input')
+  await input.click()
+  await input.press('ArrowUp')
+  await expect(input).toHaveValue('first prompt')
+  await input.fill('')
+  await expect(page.getByTestId('turn-stop')).toBeVisible()
+
+  await emitEvent(page, 0, { type: 'notice', level: 'warning', text: '1 message(s) were not delivered', undelivered: ['the lost words'] })
+  await emitEvent(page, 0, { type: 'state_change', state: 'waiting_input', reason: 'interrupted' })
+  await expect(page.getByTestId('chat-stream')).toContainText('1 message(s) were not delivered')
+  await input.fill('the next message')
+  await input.press('Enter')
+
+  await expect(page.getByTestId('msg-user').last()).toContainText('the next message')
+  await expect(input).toHaveValue('the lost words')
+})
+
+for (const use of ['sent', 'sent with a file', 'made a command', 'sent as a reply to a mail'] as const) {
+  test(`an older message called up and ${use} leaves the unsent text in the box (#3603)`, async ({ page }) => {
+    await setup(page, { projects: ['/tmp/alpha'] })
+    const sid = await newSession(page, 'alpha', 'sent message')
+    const input = page.getByTestId(/^(prompt-input|mail-reply)$/)
+    await input.fill('not yet sent text')
+    if (use === 'sent with a file') {
+      await page.getByTestId('attach-input').setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+      await expect(page.getByTestId('attachment-list')).toContainText('a.txt')
+    }
+    await input.press('ArrowUp')
+    await expect(input).toHaveValue('sent message')
+    if (use === 'sent as a reply to a mail') {
+      await page.evaluate((sessionId) => {
+        const g = window as any
+        const id = g.__mock.seedMail({ from: { address: `session:mock/${sessionId}`, kind: 'session', sessionId, name: 'Worker', state: 'idle' }, body: 'main or release?' })
+        return g.__mock.mail.read({ id }).then(({ mail }: { mail: unknown }) => g.__store.getState().replyTo(sessionId, mail))
+      }, sid)
+      await expect(page.getByTestId('mail-reply')).toBeVisible()
+    }
+    if (use === 'made a command') await input.fill('/usage')
+    await input.press('Enter')
+    await expect(input).toHaveValue('not yet sent text')
+    await expect(page.getByTestId('attachment-list')).toHaveCount(0)
+  })
+}
+
 test('recall does not reach into another session (#38)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'what I said to A')
