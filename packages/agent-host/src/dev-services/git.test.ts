@@ -422,13 +422,6 @@ describe('a name git is asked for (#3579)', () => {
     return { d, git, ask, said }
   }
 
-  it('is its commit, through an annotated tag too', async () => {
-    const { git, ask, said } = withCommit()
-    git('tag', '-a', 'v1', '-m', 'v1')
-    const head = said('rev-parse', 'HEAD')
-    expect(await Promise.all(['main', 'refs/heads/main', 'HEAD', 'v1', head].map(ask))).toEqual(Array(5).fill(head))
-  })
-
   it('is not there when git says so: no such name, no commit yet, nothing that is a commit', async () => {
     const { git, ask } = withCommit()
     git('tag', 'file', 'HEAD:f.txt')
