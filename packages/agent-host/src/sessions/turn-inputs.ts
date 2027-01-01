@@ -6,7 +6,6 @@ import { APPROVAL_GONE, cardOrTurn, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
-import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { SessionCards } from './cards/port.js'
 import type { SessionsModules } from './other-modules.js'
@@ -28,7 +27,6 @@ export class TurnInputs {
     private readonly modules: () => Pick<SessionsModules, 'mail'>,
   ) {}
 
-  readonly turnObservers = new Map<string, Set<TurnWait>>()
   private readonly sending = new Map<string, Promise<void>>()
   private readonly answeredApprovals = new Set<string>()
 
@@ -94,7 +92,6 @@ export class TurnInputs {
     const waiting = took === 'waiting' || took === 'sending'
     if (!waiting && m && (!this.host.handles.has(sessionId) || (cardOrTurn(m) === null && (unsent || hadWait)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
-    for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
     else handle?.interrupt()
   }

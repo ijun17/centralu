@@ -1,4 +1,4 @@
-import type { HostTenure, RestartPolicy, SessionAppWiring, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
+import type { HostTenure, RestartPolicy, SessionAppWiring, SessionProcesses, TurnContinue } from './port.js'
 import { hookSession, hookText, withHookText, type HookGiven, type HookPort } from './hooks.js'
 import { SessionLine } from './session-line.js'
 import type { SessionAccess } from './session-access.js'
@@ -39,7 +39,6 @@ export type SessionEventsOwn = {
   readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'contextMeter' | 'modelWindows' | 'observe' | 'selfCompaction'>
-  readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'trackInterruption'>
   readonly processes: Pick<SessionProcesses, 'processesClosing' | 'resumeSession' | 'resuming' | 'running'>
   readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings' | 'streams'>
@@ -94,7 +93,6 @@ export class SessionEvents {
     }
     const applied = e.sessionId ? this.applyToSession(e, e.sessionId, from) : NOT_APPLIED
     const end = this.readTurnEnd(e, applied.endedTurn)
-    if (!end.ownTurn && e.sessionId) for (const observer of this.own().inputs.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
     const owned = applied.endedTurn && e.sessionId ? this.own().children.children.turnEnded(e.sessionId) : undefined
     if (end.ownTurn && e.sessionId) this.ownTurnEnded(e.sessionId, owned)
     const nowInterrupted = e.sessionId ? this.host.meta.get(e.sessionId)?.interruption ?? null : null

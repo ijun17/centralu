@@ -8,7 +8,6 @@ turnContinue.armAfter({"sessionId":"id1","state":"working","type":"state_change"
 mail.view.mailRuns("id1")
 record.persistMessage({"sessionId":"id1","state":"working","type":"state_change"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
-<an observer reads state_change>
 emit({"sessionId":"id1","state":"working","type":"state_change"})
 compactEvent({"sessionId":"id1","state":"working","type":"state_change"}, false)
 context.contextMeter.observe({"sessionId":"id1","state":"working","type":"state_change"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", false)
@@ -22,7 +21,6 @@ interruptions.trackInterruption({"error":{"code":"internal","message":"boom","re
 turnContinue.armAfter({"error":{"code":"internal","message":"boom","retryable":false},"sessionId":"id1","type":"error"}, "<session id1 error {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", true)
 record.persistMessage({"error":{"code":"internal","message":"boom","retryable":false},"sessionId":"id1","type":"error"}, "<session id1 error {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 error {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
-<an observer reads error>
 children.turnEnded("id1")
 selfCompaction.compactTurn("id1")
 emit({"error":{"code":"internal","message":"boom","retryable":false},"seq":1,"sessionId":"id1","type":"error"})
@@ -44,7 +42,6 @@ turnContinue.armAfter({"sessionId":"id1","state":"working","type":"state_change"
 mail.view.mailRuns("id1")
 record.persistMessage({"sessionId":"id1","state":"working","type":"state_change"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
-<an observer reads state_change>
 emit({"sessionId":"id1","state":"working","type":"state_change"})
 compactEvent({"sessionId":"id1","state":"working","type":"state_change"}, false)
 context.contextMeter.observe({"sessionId":"id1","state":"working","type":"state_change"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", false)
@@ -58,7 +55,6 @@ interruptions.trackInterruption({"error":{"code":"internal","message":"again","r
 turnContinue.armAfter({"error":{"code":"internal","message":"again","retryable":false},"sessionId":"id1","type":"error"}, "<session id1 error {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", true)
 record.persistMessage({"error":{"code":"internal","message":"again","retryable":false},"sessionId":"id1","type":"error"}, "<session id1 error {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 error {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
-<an observer reads error>
 children.turnEnded("id1")
 selfCompaction.compactTurn("id1")
 emit({"error":{"code":"internal","message":"again","retryable":false},"seq":2,"sessionId":"id1","type":"error"})
@@ -80,7 +76,6 @@ turnContinue.armAfter({"sessionId":"id1","state":"working","type":"state_change"
 mail.view.mailRuns("id1")
 record.persistMessage({"sessionId":"id1","state":"working","type":"state_change"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
-<an observer reads state_change>
 emit({"sessionId":"id1","state":"working","type":"state_change"})
 compactEvent({"sessionId":"id1","state":"working","type":"state_change"}, false)
 context.contextMeter.observe({"sessionId":"id1","state":"working","type":"state_change"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", false)
@@ -94,7 +89,6 @@ turnContinue.armAfter({"sessionId":"id1","type":"turn_complete"}, "<session id1 
 record.persistMessage({"sessionId":"id1","type":"turn_complete"}, "<session id1 waiting_input {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 waiting_input {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>")
 turnContinue.cutTurnWaits("id1")
-<an observer reads turn_complete>
 children.turnEnded("id1")
 selfCompaction.compactTurn("id1")
 emit({"sessionId":"id1","type":"turn_complete"})

@@ -1,6 +1,6 @@
 import type { FolderEnd, SessionCards, SessionChildren, SessionHandoff, SessionWorktree } from '../sub-modules.js'
 import type { SessionRecord } from '../session-record.js'
-import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from '../port.js'
+import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue } from '../port.js'
 import type { InterruptionWatch } from '../interruption-watch.js'
 import type { MergeChecks } from '../merge-checks.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
@@ -31,7 +31,6 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly children: Pick<SessionChildren, 'children'>
   readonly events: Pick<SessionEvents, 'line'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
-  readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'stopWatchingReconnect'>
   readonly merges: Pick<MergeChecks, 'prCheckedAt'>
   readonly processes: Pick<SessionProcesses, 'closeProcess' | 'resuming' | 'untilWakeWithdrawn'>
@@ -153,7 +152,6 @@ export class SessionTrash {
     if (onlyIf && !onlyIf()) return false
     const heir = this.own().handoffs.handoffNotes.handoffHeir(sessionId)
     if (heir) this.own().handoffs.handoffChildren.moveChildren(sessionId, heir, 'removed')
-    for (const observer of this.own().inputs.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
     this.own().children.children.forgetHandedOver(sessionId)
     this.own().cards.hostCards.endHostAsks(sessionId)
     await this.own().processes.closeProcess(sessionId, () => {

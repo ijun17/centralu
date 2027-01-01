@@ -193,8 +193,6 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     const { id, h } = await w.start({ askedBy: caller.id })
     w.mark('a caller and the session it started')
 
-    const observer = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<an observer reads ${e.type}>`) }
-    w.mgr.inputs.turnObservers.set(id, new Set([observer as never]))
     h.externalId = 'ext-2'
     w.onEvent(working(id), h)
     w.onEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } }, h)
@@ -205,7 +203,6 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.onEvent(working(id), h)
     w.onEvent(ended(id), h)
     w.mark('a turn a call waits on that is no delegation')
-    w.mgr.inputs.turnObservers.delete(id)
 
     w.onEvent(working(id), h)
     Reflect.get(w.mgr.context.selfCompaction, 'compacting').set(id, { started: true, compacted: true, ended: false })
