@@ -96,7 +96,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: keeper test `a_host_gets_the_token_on_stdin`, `lifecycle/start.test.ts`,
    `lifecycle/serve-credentials.test.ts`, `links/tunnel.test.ts`.
 4. **A pairing that cannot be prevented is listed.** Every full credential a remote host holds shows on the hub's
-   machine row with Revoke. Guard: `lifecycle/serve-credentials.test.ts`, `tooling/launcher-keys.test.ts`.
+   machine row with Revoke. An entry belongs to the hub whose id its label ends in, whatever name that computer has: a
+   hub's next pairing ends its earlier ones. Guard: `lifecycle/serve-credentials.test.ts`, `tooling/launcher-keys.test.ts`.
 5. **Another program's credential goes only where its program sends it.** It is sent to one fixed address, never
    logged, kept or moved into another program. UNGUARDED.
 6. **A secret the person puts in a mail reply is in one file, on the computer its session runs on.** Only a full

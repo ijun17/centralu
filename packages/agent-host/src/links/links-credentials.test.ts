@@ -222,6 +222,74 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(hub.links.list()[0]!.otherCredentials?.map((c) => c.id)).toEqual(['dddd4444'])
   })
 
+  describe('what a window is told once a link is up again (#3535)', () => {
+    const label = hubEntry().label
+    const studio = { ...cred('aaaa1111', 'hub:studio-89abcdef'), created: 5 }
+
+    async function toldOnceUpAgain(
+      report: (own: ListedCredential, opens: number, nonce: string) => Partial<CredentialsReport>,
+      others: ListedCredential[] = [studio],
+      cut?: (remote: Awaited<ReturnType<typeof remoteHost>>) => void,
+    ) {
+      let [now, opens, reads] = [hubEntry(), 0, 0]
+      const remote = await remoteHost(0, new Store(), {
+        full: () => takesHubKey(TOKEN, [now]),
+        credentials: (nonce) => {
+          reads++
+          return report({ ...cred(now.id, label), publicKey: now.publicKey }, opens, nonce!)
+        },
+      })
+      const line = () => lineFor(remote.port, { keyId: now.id, pairedAs: label, others })
+      const tunnel = directTunnel(line)
+      tunnel.open = () => {
+        const key = newLinkKey()
+        now = hubEntry(key, `cccc000${++opens}`)
+        return directTunnel(line, key).open()
+      }
+      const hub = await hubHost(line, new Store(), true, { credentialsMs: 20, tunnelFor: () => tunnel })
+      await eventually(() => status(hub) === 'connected' && reads >= 3)
+      const u = await ui(hub.port)
+      await u.call('machines.list')
+      const rows = () => u.events().flatMap((e) => (e.type === 'machine_status' ? [e.machine] : []))
+      const earlier = rows().length
+      if (cut) cut(remote)
+      else await u.call('machines.reconnect', { machineId: 'm1' })
+      const down = () => rows().findLastIndex((m) => m.status !== 'connected')
+      await eventually(() => down() >= earlier && rows().at(-1)?.status === 'connected')
+      const before = reads
+      await eventually(() => reads >= before + 3)
+      expect(opens).toBe(cut ? 1 : 2)
+      return rows().slice(down() + 1)
+    }
+
+    it('does not say this hub’s own access is gone, nor list the access of the link before, and lists a foreign one once', async () => {
+      const foreign = cred('eeee5555', label)
+      const told = await toldOnceUpAgain(
+        (own, _opens, nonce) => {
+          const checked = { ...foreign, check: credentialCheck(verifierOf('a secret of another program'), nonce) }
+          return { credentials: [own, studio, checked], usedUnderHubLabels: [own, checked] }
+        },
+        [studio, foreign],
+      )
+      for (const m of told) expect(m).toMatchObject({ ownCredentialGone: false, otherCredentials: [{ id: 'aaaa1111' }, { id: 'eeee5555' }] })
+    })
+
+    it('does not say the credential file cannot be read, when it can by now', async () => {
+      const told = await toldOnceUpAgain((own, opens) => (opens === 1 ? { credentials: null, unreadable: 'EACCES' } : { credentials: [own, studio] }))
+      for (const m of told) expect(m.credentialFileUnreadable).toBe(false)
+    })
+
+    it('ends on what the machine’s host holds, when the same line was dialed again', async () => {
+      let there = [studio, cred('bbbb2222', 'agent-script')]
+      const told = await toldOnceUpAgain((own) => ({ credentials: [own, ...there] }), [studio], (remote) => {
+        there = [studio]
+        for (const ws of (remote.server as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
+      })
+      expect(told.at(-1)).toMatchObject({ ownCredentialGone: false, otherCredentials: [{ id: 'aaaa1111' }] })
+      expect(told.at(-1)!.otherCredentials).toHaveLength(1)
+    })
+  })
+
   it("reads this hub's own credential listed as gone as gone, and counts no gone one among the more (self-check)", async () => {
     const { hub, set } = await serveMachine([own])
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
@@ -245,6 +313,21 @@ describe('machines.revokeCredential (#1405)', () => {
     const row = hub.links.list()[0]!
     expect(row.otherCredentials).toEqual([{ id: 'abab1212', label, created: 3, replaced: false, gone: true, hubsName: true }])
     expect(row.ownCredentialGone).toBe(false)
+  })
+
+  it('takes one used under an earlier name of this computer before its own for its own, and lists one used after it and one that stands (#3535)', async () => {
+    const [mine, before] = ['hub:hub-mac-0123abcd', 'hub:hub-mac.lan-0123abcd']
+    const past = { id: '0000aaaa', label: before, created: 1 }
+    const later = { id: 'abab1212', label: before, created: 3 }
+    const stands = { ...cred('cdcd5656', before), publicKey: newLinkKey().publicKey.text }
+    const elsewhere = { id: 'efef3434', label: 'hub:hub-mac.lan-89abcdef', created: 4 }
+    const gone = (c: typeof past) => ({ ...c, replaced: false, gone: true })
+    const remote = await remoteHost(0, new Store(), {
+      credentials: () => ({ credentials: [own, stands, gone(past), gone(later), gone(elsewhere)], usedUnderHubLabels: [past, { id: own.id, label: mine, created: 2, publicKey: own.publicKey! }, later, stands, elsewhere] }),
+    })
+    const hub = await hubHost(() => lineFor(remote.port, { pairedAs: mine, others: [] }), new Store(), true, { credentialsMs: 20 })
+    await eventually(() => (hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
+    expect(hub.links.list()[0]!.otherCredentials).toEqual([cred(stands.id, before), gone(elsewhere), gone(later)].map((c) => ({ ...c, hubsName: false })))
   })
 
   it("lists one that reuses this hub's credential id with another secret, as gone, and the hub's own is still not listed", async () => {
@@ -333,6 +416,22 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
     expect(hub.links.list()[0]).toMatchObject({ ownCredentialGone: false, otherCredentials: [expect.objectContaining({ id: 'dddd4444' })] })
     expect(hub.links.list()[0]!.otherCredentials).toHaveLength(1)
+  })
+
+  it('lists a foreign access under this hub’s own label once, while the machine’s credential file cannot be read (#3535)', async () => {
+    let unreadable = false
+    const foreign = cred('eeee5555', own.label)
+    const remote = await remoteHost(0, new Store(), {
+      credentials: (nonce) => {
+        const checked = { ...foreign, check: credentialCheck(verifierOf('a secret of another program'), nonce!) }
+        return { ...(unreadable ? { credentials: null, unreadable: 'EACCES' } : { credentials: [own, checked] }), usedUnderHubLabels: [own, checked] }
+      },
+    })
+    const hub = await hubHost(() => lineFor(remote.port, { pairedAs: own.label, others: [] }), new Store(), true, { credentialsMs: 20 })
+    await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
+    unreadable = true
+    await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
+    expect(hub.links.list()[0]!.otherCredentials).toEqual([{ ...foreign, hubsName: true }])
   })
 
   it("says the machine's credential file cannot be read, keeps the last list, and does not take its own for gone", async () => {
