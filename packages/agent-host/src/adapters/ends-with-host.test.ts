@@ -33,6 +33,8 @@ const helperCli = [
   'setInterval(() => {}, 1000)',
 ].join('\n')
 
+const endsWithInput = `${helperCli}\nprocess.stdin.on('end', () => process.exit(0))`
+
 describe('a CLI that must end with its host', () => {
   it('starts behind the host watch, which ends the group once the host’s end of its pipe closes', () => {
     expect(HOST_WATCH).toContain('exec "$@" 3<&- 4>&-')
@@ -110,7 +112,7 @@ describe('a CLI that must end with its host', () => {
       host,
       [
         `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
-        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(`${helperCli}\nprocess.stdin.on('end', () => process.exit(0))`)}], env: process.env, endsWithHost: true })`,
+        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(endsWithInput)}], env: process.env, endsWithHost: true })`,
         "p.stdout.once('data', async (d) => { await p.noteTree(); process.stdout.write(d) })",
         'setInterval(() => {}, 1000)',
       ].join('\n'),
@@ -171,14 +173,14 @@ describe('a CLI that must end with its host', () => {
     expect(spawnSync('cat', [read]).stdout.toString()).toBe('\n\n')
   })
 
-  it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted', async () => {
+  it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted, though it ends at once itself', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
     writeFileSync(
       host,
       [
         `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
-        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(helperCli)}], env: process.env, endsWithHost: true })`,
+        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(endsWithInput)}], env: process.env, endsWithHost: true })`,
         "p.stdout.on('data', (d) => process.stdout.write(d))",
         'setInterval(() => {}, 1000)',
       ].join('\n'),

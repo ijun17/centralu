@@ -28,7 +28,7 @@ export const HOST_WATCH =
 
 function watchTreeGroups(): string {
   return (
-    'ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$$" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
+    'kill -STOP "$$"; ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$$" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
     'do { c = 0; for (k in p) if (!(k in d) && (p[k] in d)) { d[k] = 1; c = 1 } } while (c); ' +
     'for (k in d) if (g[k] != g[r] && g[k] > 1) print g[k] }\''
   )

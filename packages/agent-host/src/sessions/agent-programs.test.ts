@@ -9,7 +9,6 @@ import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
 import { realOs } from '../os/real.js'
-import { createRpcHandler } from '../rpc.js'
 import { testHost } from '../test-host.js'
 import { SLOW, quietFor } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -82,12 +81,10 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   }
   const createSession = (opts: CreateSessionOpts, emit: EventSink) => real.createSession({ ...opts, spawn }, emit)
   const adapter = new Proxy(real, { get: (target, key) => (key === 'createSession' ? createSession : Reflect.get(target, key, target)) })
-  const adapters = new Map([[tool, adapter]])
-  const mgr = testHost(store, adapters, () => {}, undefined, { worktreeRoot: os.env.temp })
-  const rpc = createRpcHandler(mgr, adapters)
-  const project = (await trustedProject(rpc, os.env.temp)) as { id: string }
-  const { id } = (await rpc('agents.createSession', { projectId: project.id, cwd: os.env.temp, tool })) as { id: string }
-  return { mgr, rpc, id, agent: () => agent, looks: () => looks.mock.results, pids: () => pids }
+  const mgr = testHost(store, new Map([[tool, adapter]]), () => {}, undefined, { worktreeRoot: os.env.temp })
+  const project = await trustedProject(mgr, os.env.temp)
+  const { id } = await mgr.starts.createSession({ projectId: project.id, cwd: os.env.temp, tool })
+  return { mgr, id, agent: () => agent, looks: () => looks.mock.results, pids: () => pids }
 }
 
 class InstalledOpenCode extends AcpAdapter {
@@ -101,7 +98,7 @@ const startOpenCode = (programs = '[startsAnother()]', extra = '') => running('o
 
 async function startClaude(programs = '[startsAnother()]', extra = '') {
   const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), claude(programs) + extra)
-  await s.rpc('agents.send', { sessionId: s.id, text: 'start the server' })
+  await s.mgr.inputs.send(s.id, 'start the server')
   await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.backgroundTasks).toHaveLength(1), 10_000 * SLOW)
   await Promise.all(s.looks().map((l) => l.value))
   return s
@@ -109,7 +106,7 @@ async function startClaude(programs = '[startsAnother()]', extra = '') {
 
 type Running = Awaited<ReturnType<typeof running>>
 const ends = {
-  archived: (s: Running) => s.rpc('agents.deleteSession', { sessionId: s.id }),
+  archived: (s: Running) => s.mgr.archive.trash.trashSession(s.id),
   crashed: async (s: Running) => os.processes.signal(s.agent().pid!, 'SIGKILL'),
 }
 
