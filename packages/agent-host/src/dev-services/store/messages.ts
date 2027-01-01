@@ -7,14 +7,14 @@ import type { Os, SqliteReads } from '../../os/port.js'
 import { MAY_STOP } from '../../os/worker-reads.js'
 import { INDEXED_KINDS, indexedText } from './search-index.js'
 
+const SAVE_MESSAGE = `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind, payload = excluded.payload, ts = excluded.ts`
+
 const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL)`
 
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
 const OPEN_CALL_ROWS = 600
-
-const SAVE_MESSAGE = `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
-  ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind, payload = excluded.payload, ts = excluded.ts`
 
 type Place = { sessionId: string; seq: number }
 
