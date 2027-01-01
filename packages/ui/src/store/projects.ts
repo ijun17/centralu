@@ -3,7 +3,6 @@ import { errorMessage, type ProjectInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { forgetSessions } from './sessionList.js'
 import { coalescedRead } from './single-flight.js'
-import { machinesHoldingMirror } from './machines.js'
 import { inOrder, omitKey, stillInOrder } from './patch.js'
 import { machineNameOf, worksInProjectFolder } from './names.js'
 import { sessionOnScreen } from './screens.js'
@@ -399,11 +398,10 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const platform = get().platform
     if (!platform) return
     const before = get().projects
-    set({ projects: Object.fromEntries(orderedIds.map((id) => [id, before[id]!]).filter(([, v]) => v)) })
+    set({ projects: inOrder(before, orderedIds) })
     try {
       const fresh = await platform.projects.reorder({ orderedIds })
-      set({ projects: Object.fromEntries(fresh.map((p) => [p.id, p])) })
-      for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
+      set((s) => ({ projects: inOrder(s.projects, fresh.map((p) => p.id)) }))
     } catch (e) {
       set((s) => ({
         ...(stillInOrder(s.projects, orderedIds) ? { projects: inOrder(s.projects, Object.keys(before)) } : {}),

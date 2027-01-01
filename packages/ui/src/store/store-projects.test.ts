@@ -620,6 +620,24 @@ describe('a failed reorder or command save puts back only what it changed (#842 
     expect(Object.keys(useStore.getState().sessions)).toEqual(['c', 'b', 'a'])
   })
 
+  it('a project reorder takes the order from its answer, and no row that changed while it was out (#3553)', async () => {
+    const platform = new MockPlatform()
+    let answer!: (rows: never) => void
+    vi.spyOn(platform.projects, 'reorder').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const git = { isRepo: true, branch: 'main', changedFiles: 0 }
+    const project = (id: string) => ({ id, path: `/tmp/${id}`, name: id, commands: [], trusted: true, git }) as never
+    useStore.setState({ platform, projects: { p1: project('p1'), p2: project('p2'), p3: project('p3') } })
+
+    const reordering = useStore.getState().reorderProjects(['p3', 'p1'])
+    expect(Object.keys(useStore.getState().projects)).toEqual(['p3', 'p1', 'p2'])
+    useStore.setState((st) => ({ projects: { ...st.projects, p1: { ...st.projects.p1!, trusted: false, git: null } } }))
+    answer([project('p3'), project('p1'), project('p2')] as never)
+    await reordering
+
+    expect(Object.keys(useStore.getState().projects)).toEqual(['p3', 'p1', 'p2'])
+    expect(useStore.getState().projects.p1).toMatchObject({ trusted: false, git: null })
+  })
+
   it('a failed project reorder does not bring back a project deleted while it was out', async () => {
     const platform = new MockPlatform()
     const save = held()
