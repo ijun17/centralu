@@ -318,6 +318,32 @@ describe('runs of a new session that overlap or were cut off', () => {
     expect(begun).toBe(1)
   })
 
+  it('starts a one-time one once, however often it is run by hand while it starts and when its time comes', async () => {
+    const s = starting()
+    const done: ((r: { child: { id: string } } | { error: string }) => void)[] = []
+    const w = s.run({ schedules: { ...s.schedules, startForPerson: () => new Promise((answer) => void done.push(answer)) } })
+    const { id } = w.schedules.save({ text: 'Slow', projectId: 'p1', at: '2m' }, undefined)
+    const first = w.schedules.act(id, 'run')
+    await w.schedules.act(id, 'run')
+    await w.advance(5 * MINUTE_MS)
+    expect(done).toHaveLength(1)
+    done[0]!({ error: 'no room' })
+    await expect(first).rejects.toThrow('no room')
+    await w.advance(MINUTE_MS)
+    expect(done).toHaveLength(2)
+  })
+
+  it('starts none beside one of the project it was for before', async () => {
+    const s = starting()
+    let begun = 0
+    const w = s.run({ schedules: { ...s.schedules, startForPerson: () => (begun++, new Promise(() => {})) } })
+    const { id } = w.schedules.save({ text: 'Slow', projectId: 'p1', every: '* * * * *' }, undefined)
+    await w.advance(MINUTE_MS)
+    w.schedules.save({ id, text: 'Slow', projectId: 'p2' }, undefined)
+    await w.advance(2 * MINUTE_MS)
+    expect(begun).toBe(1)
+  })
+
   it('archives the session of every earlier run that is still there, also when one was cut off between', async () => {
     const s = starting()
     const w = s.run()
@@ -414,6 +440,14 @@ describe('who ends and who keeps a schedule', () => {
     await w.advance(HOUR_MS)
     expect(w.sent(at('w'), at('c'))).toHaveLength(1)
     expect(w.sent(at('w'), 'centralu').map((m) => m.body).join()).toContain('mine')
+  })
+
+  it('still goes to the parent of the one that made it after a handoff', async () => {
+    const w = open()
+    w.hooks.mail!.schedules.add('w', { to: 'parent', text: 'Report', needsReply: false, every: '0 9 * * *' })
+    w.hooks.schedulesMove?.('w', 'b')
+    await w.advance(HOUR_MS)
+    expect(w.sent(at('a'), at('b')).map((m) => m.body)).toEqual(['Report'])
   })
 
   it('ends with the parent it goes to, whose dialog names it', () => {

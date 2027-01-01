@@ -51,7 +51,7 @@ export class Schedules implements SchedulesDoor {
       const same = before !== undefined && (wanted.at ?? wanted.every ?? null) === null || this.isWhen(before, wanted)
       const when = same ? null : this.whenOf(wanted)
       const base = before ?? { ...this.fresh(), needsReply: true, by: hub ? sessionAddress(hub.id, PERSON_ID) : PERSON }
-      return this.view.shown(this.kept.put({ ...base, text, to, ...(before && !isDeepStrictEqual(to, before.to) ? { runs: [] } : {}), ...(when && { since: this.d.now(), at: when.at, every: when.every }) }))
+      return this.view.shown(this.kept.put({ ...base, text, to, ...(before && startsNew(to) !== startsNew(before.to) ? { runs: [] } : {}), ...(when && { since: this.d.now(), at: when.at, every: when.every }) }))
     })
   }
 
@@ -59,6 +59,7 @@ export class Schedules implements SchedulesDoor {
     const s = this.worded(() => this.must(id))
     if (act === 'delete') return this.kept.remove(id)
     if (act === 'run') {
+      if (this.runs.starts(s)) return
       const failed = await this.runs.run(s)
       if (failed) throw rpcError(failed.why, 'refused')
       return
@@ -98,7 +99,9 @@ export class Schedules implements SchedulesDoor {
     const [was, is] = [this.view.address(from), this.view.address(to)]
     const moving = this.with(from).filter((s) => s.by === was || typeof s.to === 'object')
     for (const s of this.kept.all()) {
-      const heir = { ...s, by: s.by === was ? is : s.by, to: typeof s.to === 'object' && this.aimsAt(s, from) ? { sessionId: to } : s.to, runs: s.runs.map((r) => (r.sessionId === from ? { ...r, sessionId: to } : r)) }
+      const parent = s.by === was && s.to === 'parent' ? this.view.aimedAt(s) : null
+      const target = typeof s.to === 'object' && this.aimsAt(s, from) ? to : parent
+      const heir = { ...s, by: s.by === was ? is : s.by, to: target === null ? s.to : { sessionId: target }, runs: s.runs.map((r) => (r.sessionId === from ? { ...r, sessionId: to } : r)) }
       if (!isDeepStrictEqual(heir, s)) this.kept.put(heir)
     }
     return moving

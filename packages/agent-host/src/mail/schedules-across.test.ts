@@ -98,7 +98,7 @@ it('waits for a computer that is away, tells nobody, and runs once when it is ba
   expect(hub.schedules.list().map((s) => s.text)).toEqual(['Daily'])
 })
 
-it('keeps one unread note at a busy session of another computer, and sends the next once it was read there', async () => {
+it('keeps one unread note at a busy session of another computer, and sends the next once it was given to it there', async () => {
   const { hub, box } = linked()
   const addressOfB = sessionAddress(BOX, 'b')
   const there = () => box.store.mailbox.messages.feedOf(addressOfB, { limit: 50 })
@@ -107,7 +107,7 @@ it('keeps one unread note at a busy session of another computer, and sends the n
   hub.hooks.mail!.schedules.add('a', { to: { sessionId: 'm1.b' }, text: 'Look', needsReply: false, every: '* * * * *' })
   await hub.advance(5 * MINUTE_MS)
   expect(there()).toHaveLength(1)
-  box.store.mailbox.delivery.markRead(addressOfB, [there()[0]!.id], box.clock.t)
+  box.store.mailbox.delivery.markDelivered(addressOfB, [there()[0]!.id], box.clock.t + 1, null)
   await box.across.sync()
   await hub.advance(5 * MINUTE_MS)
   expect(there()).toHaveLength(2)
@@ -118,4 +118,12 @@ it('keeps one unread note of a linked session in the Inbox of the person', async
   box.hooks.mail!.schedules.add('b', { to: 'person', text: 'Still green', needsReply: false, every: '* * * * *' })
   await box.advance(5 * MINUTE_MS)
   expect(hub.store.mailbox.messages.feedOf(PERSON, { limit: 50 })).toHaveLength(1)
+})
+
+it('keeps a one-time schedule whose run by hand the other computer refused', async () => {
+  const { hub, box } = linked()
+  const { id } = hub.hooks.mail!.schedules.add('a', { to: { sessionId: 'm1.b' }, text: 'Once', needsReply: false, at: '2h' })
+  delete box.table.b
+  await expect(hub.schedules.act(id, 'run')).rejects.toThrow()
+  expect(hub.schedules.list()).toMatchObject([{ id, runs: [], next: hub.clock.t + 120 * MINUTE_MS }])
 })

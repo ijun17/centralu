@@ -27,7 +27,7 @@ export class ScheduleView {
   }
 
   wordsOf(s: Kept): string {
-    return s.at !== undefined ? 'Once' : repeatWords(s.every ?? '')
+    return s.at !== undefined ? momentText(s.at) : repeatWords(s.every ?? '')
   }
 
   private party(sessionId: string | null, fallback: string | null = null): ScheduleParty {
@@ -53,7 +53,7 @@ export class ScheduleView {
       by: isPerson(s.by) || party?.kind !== 'session' ? { kind: 'person', sessionId: null, projectId: null, name: null } : this.party(party.sessionId),
       ...(s.at !== undefined ? { at: momentText(s.at) } : {}),
       ...(s.every !== undefined ? { every: s.every } : {}),
-      words: this.wordsOf(s),
+      words: s.at !== undefined ? 'Once' : this.wordsOf(s),
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       next: dueAt(s),
       paused: s.paused === true,

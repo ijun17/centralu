@@ -61,7 +61,7 @@ it.each([{ kind: 'note' }, { kind: 'ask', choices: ['A', 'B'] }])('refuses %j to
 
 it('sends to a session at its time as any mail of its maker, choices included, and shows who made it to the one it goes to', async () => {
   await send('a', { to: '9b3e10f2', kind: 'ask', text: 'Ship it?', choices: ['Yes', 'No'], at: '1h' })
-  expect((await w.tool(BETA, 'find', { scheduled: true })).text).toBe(`- ${only().id} to you, Once, next Mon Jan 04 2027 09:00, made by "alpha" (a): "Ship it?"`)
+  expect((await w.tool(BETA, 'find', { scheduled: true })).text).toBe(`- ${only().id} to you, 2027-01-04 09:00, next Mon Jan 04 2027 09:00, made by "alpha" (a): "Ship it?"`)
   await w.advance(HOUR_MS)
   expect(w.store.mailbox.messages.feedOf(at(BETA), { limit: 5 })).toMatchObject([{ sender: at('a'), body: 'Ship it?', needsReply: true, choices: ['Yes', 'No'] }])
 })

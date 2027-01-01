@@ -103,9 +103,10 @@ it.each([
   ['0 9-17 * * *', 'Every hour from 09:00 to 17:00'],
   ['15 9-17 * * 1', 'Every hour from 09:15 to 17:15, every Monday'],
   ['0 9 * * 1,3,5', 'Every Monday, Wednesday and Friday at 09:00'],
+  ['0 9 * * 0,7', 'Every Sunday at 09:00'],
   ['30 6 1 * *', 'Day 1 of every month at 06:30'],
   ['*/10 * 15 * *', 'Every 10 minutes, day 15 of every month'],
-  ...['*/7 * * * *', '0 */2 * * *', '0,30 9 * * *', '0 9 1 * 1', '0 9 1 6 *', '0 9 * * 2-4', '5-10 9 * * *'].map((odd): [string, string] => [odd, odd]),
+  ...['*/7 * * * *', '0 */2 * * *', '0,30 9 * * *', '0 9 1 * 1', '0 9 1 6 *', '0 9 * * 2-4', '5-10 9 * * *', '0 9 31 * *', '0 9-9 * * *'].map((odd): [string, string] => [odd, odd]),
 ])('says %s as %s', (every, words) => {
   expect(repeatWords(every)).toBe(words)
 })

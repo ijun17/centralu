@@ -25,7 +25,7 @@ export type When = { at: number; every?: undefined } | { at?: undefined; every: 
 
 export function dueAt(s: Kept): number | null {
   if (s.paused) return null
-  if (s.at !== undefined) return s.at
+  if (s.at !== undefined) return s.runs.length > 0 ? null : s.at
   const repeat = repeatOf(s.every ?? '')
   return repeat && nextOf(repeat, s.since)
 }
@@ -68,7 +68,7 @@ export class ScheduleList {
   note(id: string, run: Run): void {
     const s = this.find(id)
     if (!s) return
-    if (s.at !== undefined) return (dueAt(s) ?? Infinity) <= run.at || begun(run) ? this.remove(id) : undefined
+    if (s.at !== undefined) return (dueAt(s) ?? Infinity) <= run.at || begun(run) ? this.remove(id) : void this.put({ ...s, runs: run.result === 'sent' ? [run] : [] })
     const [newest, ...older] = s.runs.filter((r) => r.at !== run.at)
     const kept = !newest ? [] : newest.result === run.result && run.result !== 'sent' ? older : [newest, ...older]
     const runs = [run, ...kept]

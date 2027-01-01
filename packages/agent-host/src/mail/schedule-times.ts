@@ -75,17 +75,17 @@ function timeWords(minute: string, hour: string): string | null {
   const n = minute === '*' ? 1 : Number(/^\*\/(\d\d?)$/.exec(minute)?.[1])
   const often = plain ? 'hour' : n === 1 ? 'minute' : n < 60 && 60 % n === 0 ? `${n} minutes` : null
   const [, first, last] = /^(\d\d?)-(\d\d?)$/.exec(hour) ?? []
-  if (often === null || (hour !== '*' && !first)) return null
+  if (often === null || (hour !== '*' && !(Number(first) < Number(last)))) return null
   if (first && last) return `Every ${often} from ${atHour(first, plain ? minute : '0')} to ${atHour(last, plain ? minute : '59')}`
   return `Every ${often}${plain && Number(minute) > 0 ? ` at :${minute.padStart(2, '0')}` : ''}`
 }
 
 function dayWords(day: string, weekday: string): string | null {
-  if (PLAIN.test(day) && weekday === '*') return `Day ${Number(day)} of every month`
+  if (PLAIN.test(day) && Number(day) <= 28 && weekday === '*') return `Day ${Number(day)} of every month`
   if (day !== '*') return null
   if (weekday === '*') return 'Every day'
   if (weekday === '1-5') return 'Weekdays'
-  return /^\d(,\d)*$/.test(weekday) ? `Every ${weekday.split(',').map((d) => DAYS[Number(d) % 7]).join(', ').replace(/, (\w+)$/, ' and $1')}` : null
+  return /^\d(,\d)*$/.test(weekday) ? `Every ${[...new Set(weekday.split(',').map((d) => DAYS[Number(d) % 7]))].join(', ').replace(/, (\w+)$/, ' and $1')}` : null
 }
 
 export function repeatWords(text: string): string {

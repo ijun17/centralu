@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { cardOrTurn, errorMessage, waitStands } from '@cc/protocol'
 import type { MailRow, MailStore } from '../dev-services/store/mailbox.js'
-import { PERSON, isPerson, ownSessionId } from '../kernel/address.js'
+import { isPerson, ownSessionId } from '../kernel/address.js'
 import { isStarred } from '../kernel/rpc-error.js'
 import type { StartOutcome } from '../sessions/port.js'
 import type { ReceiverState } from './delivery.js'
@@ -92,7 +92,7 @@ export class ScheduleRuns {
     const mail = { text: s.text, needsReply: s.needsReply, ...(s.choices ? { choices: s.choices } : {}) }
     const sessionId = this.view.aimedAt(s)
     if (maker === null) return { mailId: this.d.mailbox.send(s.by, { ...mail, to: this.view.address(sessionId ?? ''), origin: SCHEDULED, also: (mailId) => begin({ mailId, sessionId }) }).id, sessionId }
-    const sent = await this.d.mail.send(maker, { ...mail, to: s.to, also: (mailId) => begin({ mailId, sessionId }) })
+    const sent = await this.d.mail.send(maker, { ...mail, to: s.to, also: (mailId) => begin(mailId === null ? {} : { mailId, sessionId }) })
     return { mailId: sent.id, sessionId: ownSessionId(sent.to, this.d.hostId) }
   }
 
@@ -116,9 +116,14 @@ export class ScheduleRuns {
     }
   }
 
+  starts(s: Kept): boolean {
+    const last = lastSent(s)
+    return last !== undefined && !begun(last) && last.at >= this.bornAt
+  }
+
   stillWorks(s: Kept): boolean {
     const last = lastSent(s)
-    if (last && !begun(last)) return last.at >= this.bornAt
+    if (last && !begun(last)) return this.starts(s)
     const receiver = last?.sessionId ? this.d.receiver(last.sessionId) : undefined
     if (!last || (receiver?.kind === 'ready' && receiver.stoppedAt !== undefined)) return false
     const mail = last.mailId === null ? undefined : this.d.records.messages.message(last.mailId)
@@ -135,7 +140,8 @@ export class ScheduleRuns {
   private isOpen(mail: MailRow): boolean {
     const row = this.rowOf(mail)
     if (!row || row.settled !== null) return false
-    return (row.recipient === PERSON || this.d.foreign(row.recipient) ? row.readAt : row.deliveredAt) === null || (mail.needsReply && row.answerId === null)
+    const unread = isPerson(row.recipient) ? row.readAt === null : row.deliveredAt === null || (this.d.foreign(row.recipient) && row.deliveredAt === mail.createdAt)
+    return unread || (mail.needsReply && row.answerId === null)
   }
 
   tellFailed(s: Kept, why: string): void {
