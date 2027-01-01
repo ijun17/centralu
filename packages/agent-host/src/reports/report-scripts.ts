@@ -21,7 +21,6 @@ export const CAPTURE_SCRIPT = `(function () {
   'use strict'
   ${POST}
   var W = 1280, H = 800, OUT_W = ${REPORT_PREVIEW.width}, OUT_H = ${REPORT_PREVIEW.height}
-  var IMAGES_MS = 3000
   function background() {
     var none = 'rgba(0, 0, 0, 0)'
     var b = getComputedStyle(document.body).backgroundColor
@@ -39,8 +38,27 @@ export const CAPTURE_SCRIPT = `(function () {
     if (asked === 'normal' && meta) asked = meta.content
     return /dark/.test(asked) && (mode === 'dark' || !/light/.test(asked)) ? 'dark' : 'light'
   }
+  function photosDrawnFirst(page) {
+    var isWebKit = CSS.supports('background-image', 'filter(url(a), opacity(1))')
+    if (!isWebKit) return ''
+    var photos = new Map(), names = document.createElement('style')
+    function named(css) {
+      return css.replace(/url\\(\\s*(["']?)data:image\\/(?!svg)[^"')]+\\1\\s*\\)/gi, function (photo) {
+        if (!photos.has(photo)) photos.set(photo, '--drawn-first-' + photos.size)
+        return 'var(' + photos.get(photo) + ')'
+      })
+    }
+    ;[page].concat(Array.from(page.getElementsByTagName('*'))).forEach(function (el) {
+      if (el.localName === 'style') el.textContent = named(el.textContent)
+      if (el.hasAttribute('style')) el.setAttribute('style', named(el.getAttribute('style')))
+    })
+    names.textContent = ':root{' + Array.from(photos, function (entry) { return entry[1] + ':' + entry[0] }).join(';') + '}'
+    return new XMLSerializer().serializeToString(names) + Array.from(photos.values(), function (name) {
+      return '<foreignObject width="1" height="1"><img xmlns="http://www.w3.org/1999/xhtml" decoding="sync" style="all:initial!important;content:var(' + name + ')!important"/></foreignObject>'
+    }).join('')
+  }
   function picture(page, scheme) {
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" style="color-scheme:' + scheme + '"><foreignObject width="100%" height="100%">' +
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" style="color-scheme:' + scheme + '">' + photosDrawnFirst(page) + '<foreignObject width="100%" height="100%">' +
       new XMLSerializer().serializeToString(page) + '</foreignObject></svg>'
     return new Promise(function (loaded, failed) {
       var pic = new Image()
@@ -67,27 +85,11 @@ export const CAPTURE_SCRIPT = `(function () {
       if (picture) copy.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
     })
   }
-  function holdImages(copies) {
-    var held = []
-    Array.from(document.images).forEach(function (img, i) {
-      var r = img.getBoundingClientRect()
-      var left = Math.ceil(Math.max(0, r.left) * OUT_W / W), right = Math.floor(Math.min(W, r.right) * OUT_W / W)
-      var top = Math.ceil(Math.max(0, r.top) * OUT_H / H), bottom = Math.floor(Math.min(H, r.bottom) * OUT_H / H)
-      if (img.naturalWidth && left < right && top < bottom) held.push({ copy: copies[i], left: left, right: right, top: top, bottom: bottom })
-    })
-    return held
-  }
-  function sameIn(box, now, bare) {
-    for (var y = box.top; y < box.bottom; y++)
-      for (var i = (y * OUT_W + box.left) * 4, end = (y * OUT_W + box.right) * 4; i < end; i++) if (now[i] !== bare[i]) return false
-    return true
-  }
   function capture() {
     var bg = background()
     var mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', scheme = schemeShown(mode)
     var clone = document.documentElement.cloneNode(true)
     document.documentElement.style.setProperty('overflow', 'hidden', 'important')
-    var held = holdImages(Array.from(clone.getElementsByTagName('img')))
     var from = Array.from(document.getElementsByTagName('canvas')), to = Array.from(clone.getElementsByTagName('canvas'))
     emptyBelow(Array.from(document.body.getElementsByTagName('*')), Array.from(clone.getElementsByTagName('body')[0].getElementsByTagName('*')))
     for (var i = 0; i < from.length && i < to.length; i++) {
@@ -100,6 +102,7 @@ export const CAPTURE_SCRIPT = `(function () {
       } catch (e) {}
     }
     Array.from(clone.getElementsByTagName('script')).forEach(function (s) { s.remove() })
+    Array.from(clone.getElementsByTagName('img')).forEach(function (img) { img.decoding = 'sync' })
     clone.style.minHeight = H + 'px'
     clone.style.background = bg
     clone.style.colorScheme = scheme
@@ -107,30 +110,13 @@ export const CAPTURE_SCRIPT = `(function () {
     c.width = OUT_W
     c.height = OUT_H
     var x = c.getContext('2d', { willReadFrequently: true })
-    function draw(pic) {
-      x.setTransform(1, 0, 0, 1, 0, 0)
+    return picture(clone, scheme).then(function (pic) {
       x.fillStyle = bg
       x.fillRect(0, 0, OUT_W, OUT_H)
       x.scale(OUT_W / W, OUT_H / H)
       x.drawImage(pic, 0, 0)
-      return x.getImageData(0, 0, OUT_W, OUT_H).data
-    }
-    function send() {
       var url = c.toDataURL('image/png')
       post({ kind: 'preview', png: url.slice(url.indexOf(',') + 1) })
-    }
-    var whole = picture(clone, scheme)
-    if (!held.length) return whole.then(draw).then(send)
-    held.forEach(function (h) { h.copy.style.setProperty('object-position', '-99999px 0', 'important') })
-    return Promise.all([whole, picture(clone, scheme)]).then(function (pics) {
-      var bare = draw(pics[1]), until = performance.now() + IMAGES_MS
-      function again() {
-        var now = draw(pics[0])
-        var missing = held.some(function (h) { return sameIn(h, now, bare) })
-        if (missing && performance.now() < until) requestAnimationFrame(again)
-        else send()
-      }
-      again()
     })
   }
   function start() {

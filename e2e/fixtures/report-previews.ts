@@ -103,6 +103,38 @@ export function reportPreviewTests(): void {
     expectNear(touching!, RED, 'the large image')
   })
 
+  test("a card's preview shows large photos that are set in CSS, wherever the report sets them (#3539)", async ({ page }) => {
+    await openMock(page)
+    await page.getByTestId('intro-card-claude').click()
+    const photos: string[] = []
+    for (let i = 0; i < 8; i++) photos.push(await photo(page, i ? 600 : 1200, i ? 400 : 900, [200 + i, 30, 30]))
+    expect(photos[0]!.length).toBeGreaterThan(2 ** 21)
+    const [rule, attribute, before, variable, root, layer, set, content] = photos
+    await showReport(
+      page,
+      `<!doctype html><html style="--root:url('${root}')"><title>Photos</title><style>
+      :root{--photo:url('${variable}')}
+      body{margin:0;background:#fff}
+      img{opacity:0}
+      .rule{background:url(${rule}) center/cover}
+      .before::before{content:"";position:absolute;inset:0;background:url("${before}") center/cover}
+      .variable{background:var(--photo) center/cover}
+      .root{background:var(--root) center/cover}
+      .layers{background:linear-gradient(rgb(30,150,50),rgb(30,150,50)) 0 0/50% 100% no-repeat,url( "${layer}" ) center/cover}
+      .set{background:image-set(url("${set}") 1x) center/cover}
+      .content{overflow:hidden}
+      .content::before{content:url("${content}")}
+      </style>
+      <div class="rule" ${at(20, 20)}></div><div ${at(240, 20, `background-image:url(&quot;${attribute}&quot;);background-size:cover`)}></div><div class="before" ${at(460, 20)}></div>
+      <div class="variable" ${at(680, 20)}></div><div class="root" ${at(900, 20)}></div><div class="layers" ${at(20, 200)}></div>
+      <div class="set" ${at(240, 200)}></div><div class="content" ${at(460, 200)}></div>`,
+    )
+    const places = { 'of a rule': [120, 80], 'of a style attribute': [340, 80], 'before an element': [560, 80], 'of a variable': [780, 80], 'of a variable of the page': [1000, 80], 'under a layer': [180, 260], 'of a set': [340, 260], 'as content': [560, 260] } as const
+    const seen = await previewAt(page, [...Object.values(places), [60, 260]])
+    Object.keys(places).forEach((where, i) => expectNear(seen[i]!, RED, `the photo ${where}`))
+    expectNear(seen.at(-1)!, GREEN, 'the layer over a photo')
+  })
+
   test('the copy a preview is drawn from holds the first screen alone, each part where the page has it (#2925)', async ({ page }) => {
     await page.addInitScript(() => {
       const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
