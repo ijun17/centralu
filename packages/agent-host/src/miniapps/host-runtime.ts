@@ -62,6 +62,7 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
     dataRoot: deps.dataRoot,
     reservedIds: RESERVED_APP_IDS,
     runs: storeRunLedger(store),
+    openViews: () => views.list(),
     emitChanged: (ref, cause) => appChanges.emit(ref, cause),
     emitRunsChanged: (ref) => appRunChanges.emit(ref),
     usedIn,
@@ -89,7 +90,7 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
       portBookSaid = raw
       console.error(`[agent-host] app_settings.${VIEW_PORTS_KEY} ${line}`)
     })
-  const views = new ViewHost({
+  const views: ViewHost = new ViewHost({
     allowedOrigins: deps.views.allowedOrigins,
     source: runtimeViewSource(externalApps),
     ports: new OriginPorts({

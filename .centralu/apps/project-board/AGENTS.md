@@ -285,8 +285,8 @@ file and polls; `queue-tools.mjs` has the tools.
   from 1 minute doubling to 15, shown in `merge_queue`.
 - **Where it lives**: `merge-queue.json` in the app's data folder, read and written whole and
   synchronously for each change, so it survives the server restarting. A file that does not read
-  stops the driver, said once in the app's log, then tried again with a growing wait. Centralu stops an app with no
-  open screen and no call after 5 minutes unless it says it is busy (packages/agent-host/app-template/AGENTS.md "Background work"): the manifest declares
+  stops the driver, said once in the app's log, then tried again with a growing wait. Centralu stops an app that
+  got no call for 5 minutes, also while its screen is open, unless it says it is busy (packages/agent-host/app-template/AGENTS.md "Background work"): the manifest declares
   `uses.background`, and this server holds busy exactly while the queue has an item waiting or in CI, or a batch
   with its end to do (not one needing attention: it waits on a session, and one forgotten would keep the app polling
   for good) (`queueBusy`, after every tick and every change a tool makes; the row's Stop icon says "Running: merge queue, N

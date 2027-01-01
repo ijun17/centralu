@@ -144,7 +144,7 @@ export function useMiniapp(key: string): DrawnMiniapp | null {
       kind: 'miniapp',
       key: `miniapp:${key}`,
       name: app.title,
-      spoken: `${app.title}, ${app.status.label}`,
+      spoken: app.status.label ? `${app.title}, ${app.status.label}` : app.title,
       app,
       selected,
       onScreen,
