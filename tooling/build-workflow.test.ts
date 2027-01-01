@@ -9,7 +9,7 @@ import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
 import { BATCH_RUN, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS } from './os-tests.js'
-import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, nextAnswers, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
   .split('\n').filter((line) => !line.trim().startsWith('#')).join('\n')
@@ -442,6 +442,15 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(job('changes').body).toMatch(/^ {6}fail_fast: \$\{\{ steps\.classify\.outputs\.fail_fast \}\}$/m)
   })
 
+  it('ends a run whose commit the next one answers for as cancelled, which no reader of main takes for green or red', () => {
+    const body = job('next-answers').body
+    expect(gate(body)?.slice(1)).toEqual(['next_answers', 'true'])
+    expect(body).toMatch(/^ {4}permissions:\n {6}actions: write\n {4}steps:/m)
+    expect(body).toMatch(/gh run cancel \$\{\{ github\.run_id \}\} --repo \$\{\{ github\.repository \}\} \|\| true; exec sleep 600$/m)
+    expect(body).toMatch(/^ {4}timeout-minutes: 2$/m)
+    expect(job('changes').body).toMatch(/^ {6}next_answers: \$\{\{ steps\.classify\.outputs\.next_answers \}\}$/m)
+  })
+
   it('gives each matrix job the files gate a stand-in with the same checks, run on the other answer only', () => {
     for (const j of jobs.filter((x) => gate(x.body)?.[2] === 'true' && !['full', 'quick'].includes(gate(x.body)?.[1] ?? '') && /^ {4}strategy:/m.test(x.body))) {
       const stand = job(`${j.id}-skipped`)
@@ -580,7 +589,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', changed: '', e2e_affected: 'off' })
     expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'false', host: 'false', host_tests: 'false', remote_node: 'false', code: 'false', changed: '', e2e_affected: 'off' })
     const gates = new Set([...workflow.matchAll(/needs\.changes\.outputs\.(\w+) == '(true|false)'/g)].map((m) => m[1]))
-    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)).filter((k) => k !== 'changed'), 'fail_fast'].sort())
+    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)).filter((k) => k !== 'changed'), 'fail_fast', 'next_answers'].sort())
     for (const key of Object.keys(outputs('full', host))) expect(workflow, key).toContain(`      ${key}: \${{ steps.classify.outputs.${key} }}\n`)
   })
 
@@ -636,6 +645,35 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     }
   })
 
+  it('lets the next commit answer for one of main in the middle of a batch, by the tree the batch had there, and for one main has moved on past', () => {
+    const f = fixture()
+    const answers = () => nextAnswers(f.dir, { main: 'main', batches: 'refs/heads/queue' })
+    const land = (n: number) => f.commit({ [`docs/${n}.md`]: `${n}` }, `landing ${n}`)
+    try {
+      for (const n of [1, 2, 3]) {
+        f.git('checkout', '-q', '-b', `pull-${n}`, 'main')
+        land(n)
+      }
+      f.git('checkout', '-q', '-b', 'queue/batch-7', 'main')
+      for (const n of [1, 2, 3]) f.git('merge', '-q', '--no-ff', '-m', `batch ${n}`, `pull-${n}`)
+      f.git('checkout', '-q', 'main')
+      expect(answers()).toBeNull()
+      land(1)
+      expect(answers()).toContain('the rest of batch-7 lands on this commit next')
+      land(2)
+      expect(answers()).toContain('batch-7')
+      land(3)
+      expect(answers()).toBeNull()
+      f.git('branch', '-D', 'queue/batch-7')
+      f.git('checkout', '-q', '--detach', 'main~1')
+      expect(answers()).toContain('main has moved on past this commit')
+      f.git('branch', '-f', 'main', 'HEAD')
+      expect(answers()).toBeNull()
+    } finally {
+      f.done()
+    }
+  })
+
   it('judges a stacked pull request by the whole stack, not by its own layer', () => {
     const f = fixture()
     try {
@@ -657,14 +695,14 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     const f = fixture()
     const script = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
     const event = `${f.dir}-event.json`
-    const answer = (everything = '', draft = false, tier = '') => {
+    const answer = (everything = '', draft = false, tier = '', attempt = '1', eventName = 'push') => {
       const out = `${f.dir}-github-output.txt`
       writeFileSync(out, '')
       writeFileSync(event, JSON.stringify({ pull_request: { draft } }))
-      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier }, stdio: 'pipe' })
+      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier, GITHUB_EVENT_NAME: everything ? 'workflow_dispatch' : eventName, GITHUB_RUN_ATTEMPT: attempt }, stdio: 'pipe' })
       return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=')))
     }
-    const none = { batch: 'off', changed: '', e2e_affected: 'off' }
+    const none = { batch: 'off', changed: '', e2e_affected: 'off', next_answers: 'false' }
     const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', remote_node: 'off', code: 'off', ...none, fail_fast: 'false' }
     const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', ...none, fail_fast: 'false' }
     try {
@@ -679,13 +717,20 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       f.git('checkout', '-q', 'docs')
       f.commit({ 'tooling/x.ts': 'export {}' }, 'a tool')
       f.merge('docs', 'main')
-      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', remote_node: 'false', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true' }
+      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', remote_node: 'false', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true', next_answers: 'false' }
       expect(answer('true', false, 'quick')).toEqual(batch)
       expect(answer('false', false, 'quick')).toEqual(batch)
       f.git('checkout', '-q', 'main')
       f.commit({ 'docs/b.md': 'docs' }, 'docs on main')
       f.git('update-ref', 'refs/remotes/origin/main', 'main')
       expect(answer()).toEqual(all)
+      f.git('commit', '-q', '--allow-empty', '-m', 'the next landing')
+      f.git('update-ref', 'refs/remotes/origin/main', 'main')
+      f.git('checkout', '-q', '--detach', 'main~1')
+      expect(answer()).toEqual({ ...Object.fromEntries(Object.keys(all).map((k) => [k, 'off'])), changed: '', fail_fast: 'false', next_answers: 'true' })
+      expect(answer('', false, '', '2')).toEqual(all)
+      expect(answer('', false, '', '1', 'pull_request')).toEqual(all)
+      expect(answer('true')).toEqual(all)
     } finally {
       f.done()
       rmSync(`${f.dir}-github-output.txt`, { force: true })

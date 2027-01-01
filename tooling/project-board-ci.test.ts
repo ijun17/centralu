@@ -77,6 +77,7 @@ describe('which checks a workflow requires', () => {
       'macos tests (vitest 1/3)',
       'macos tests (vitest 2/3)',
       'macos tests (vitest 3/3)',
+      'next commit answers',
       'ux tasks',
       'verify',
       'verify (vitest 1/3)',
