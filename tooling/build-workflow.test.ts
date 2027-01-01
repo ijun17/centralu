@@ -303,7 +303,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(matrix('e2e-chromium-skipped')).toBe(shards)
   })
 
-  it("gives every job that does real work a time limit near its slowest green run, the e2e shards 25 minutes (the browser install's 9 at worst, #1503, and 12 for the tests)", () => {
+  it("gives every job that does real work a time limit near its slowest green run, the e2e shards 25 minutes (the browser install's 9 at worst, #1503, and 13 for the tests)", () => {
     const limit = (id: string) => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(job(id).body)?.[1])
     const working = jobs.filter((j) => j.id !== 'changes' && !/^ {6}- run: echo /m.test(j.body) && !/^ {4}steps:\n {6}- run: echo [^\n]*\n*$/.test(j.body))
     expect(working.map((j) => j.id).sort()).toEqual(['bundle', 'e2e', 'e2e-chromium', 'e2e-report', 'fail-fast', 'host-tests-remote-node', 'keeper', 'keeper-linux', 'macos-tests', 'macos-tests-result', 'ux-tasks', 'verify', 'verify-tests', 'windows-tests', 'windows-tests-unit'])
@@ -316,8 +316,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
 
   it("installs the browser of every job that runs one in steps of its own: cached by Playwright's version, each try limited, one retry, the tests limited apart", () => {
     const browserJobs = [
-      { id: 'e2e', browser: 'webkit', Browser: 'WebKit', tests: 'pnpm e2e', testLimit: 12 },
-      { id: 'e2e-chromium', browser: 'chromium', Browser: 'Chromium', tests: 'pnpm e2e', testLimit: 12 },
+      { id: 'e2e', browser: 'webkit', Browser: 'WebKit', tests: 'pnpm e2e', testLimit: 13 },
+      { id: 'e2e-chromium', browser: 'chromium', Browser: 'Chromium', tests: 'pnpm e2e', testLimit: 13 },
       { id: 'ux-tasks', browser: 'webkit', Browser: 'WebKit', tests: 'pnpm ux', testLimit: 5 },
     ]
     const debsKey = (browser: string) =>
@@ -1341,11 +1341,14 @@ describe("the jobs that start the app, a host or a keeper keep away from the per
     expect(readFileSync(new URL('../apps/desktop/src-tauri/Cargo.toml', import.meta.url), 'utf8')).toMatch(/^default-members = \[".", "keeper"\]$/m)
   })
 
-  it("runs the content verifier's tests on macOS and on Linux, whatever the steps before did, once its own crates are there", () => {
+  it("runs the content verifier's tests on macOS and on Linux, also after a failed keeper step, once its crates are fetched in a step the board knows as a fetch", () => {
     for (const id of ['keeper', 'keeper-linux']) {
       const { steps } = job(id)
-      expect(steps.find((s) => s.id === 'content-crates')?.run, id).toBe('cargo fetch --locked --manifest-path apps/desktop/content-verify/Cargo.toml')
-      expect(steps.find((s) => s.run === 'cargo test --manifest-path apps/desktop/content-verify/Cargo.toml')?.if, id).toBe("${{ !cancelled() && steps.content-crates.outcome == 'success' }}")
+      const fetch = steps.findIndex((s) => s.id === 'content-crates')
+      const tests = steps.findIndex((s) => s.run === 'cargo test --manifest-path apps/desktop/content-verify/Cargo.toml')
+      expect(steps[fetch], id).toMatchObject({ name: CRATES_STEP, run: 'cargo fetch --locked --manifest-path apps/desktop/content-verify/Cargo.toml' })
+      expect(steps[tests]?.if, id).toBe("${{ !cancelled() && steps.content-crates.outcome == 'success' }}")
+      expect(tests, id).toBeGreaterThan(fetch)
     }
   })
 
