@@ -4,7 +4,7 @@ import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from 'node:os'
 import { changedFileCount } from '@cc/protocol'
 import { join } from 'node:path'
-import { GIT_DIFF_MAX_CHARS, gitBranches, gitCommitDetail, gitCommitsSince, gitDiff, gitIgnoredEntries, gitLog, gitLogPath, gitStatusFiles, gitSummary, isRepo } from './git.js'
+import { GIT_DIFF_MAX_CHARS, gitBranches, gitCommitDetail, gitCommitsSince, gitDiff, gitIgnoredEntries, gitLog, gitLogPath, gitRevParse, gitStatusFiles, gitSummary, isRepo } from './git.js'
 import { gitCheckout, gitCommit, gitPush, gitStage } from './git-write.js'
 import { gitWorktreeDirty } from './git-worktree.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -12,6 +12,7 @@ import { linkDir } from '../link.test-helpers.js'
 import { boundGit } from './git-exec.js'
 import { plantedRepo } from './planted-repo.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
+import { gitSilentOn, SILENT } from './silent-git.test-helpers.js'
 
 const dirs: string[] = []
 const repo = () => {
@@ -406,6 +407,67 @@ describe('a .. past a symlink cannot reveal an outside file\'s content (#119)', 
     linkDir(outside, join(d, 'evil'))
 
     await expect(gitDiff(boundGit(d), 'link/../evil/secret.txt')).rejects.toThrow(/outside the project/i)
+  })
+})
+
+describe('a name git is asked for (#3579)', () => {
+  const withCommit = () => {
+    const { d, git } = repo()
+    git('checkout', '-q', '-b', 'main')
+    writeFileSync(join(d, 'f.txt'), 'f\n')
+    git('add', '.')
+    git('commit', '-q', '-m', 'one')
+    const ask = (ref: string) => gitRevParse(boundGit(d), ref)
+    const said = (...args: string[]) => git(...args).toString().trim()
+    return { d, git, ask, said }
+  }
+
+  it('is its commit, through an annotated tag too', async () => {
+    const { git, ask, said } = withCommit()
+    git('tag', '-a', 'v1', '-m', 'v1')
+    const head = said('rev-parse', 'HEAD')
+    expect(await Promise.all(['main', 'refs/heads/main', 'HEAD', 'v1', head].map(ask))).toEqual(Array(5).fill(head))
+  })
+
+  it('is not there when git says so: no such name, no commit yet, nothing that is a commit', async () => {
+    const { git, ask } = withCommit()
+    git('tag', 'file', 'HEAD:f.txt')
+    const nothing = ['none', 'refs/heads/none', 'refs/remotes/origin/main', 'HEAD~9', 'f'.repeat(40), 'a b', '-x', '--all', 'main:f.txt', 'file', 'main@{upstream}']
+    expect(await Promise.all(nothing.map(async (ref) => [ref, await ask(ref)]))).toEqual(nothing.map((ref) => [ref, null]))
+    expect(await gitRevParse(boundGit(repo().d), 'HEAD')).toBeNull()
+  })
+
+  it.each<[string, RegExp, (d: string, objectFile: string, sha: string) => void]>([
+    ['whose commit is missing', /bad object refs\/heads\/main/, (_d, objectFile) => rmSync(objectFile)],
+    ['whose commit is an empty file', /object file .* is empty/, (_d, objectFile) => (chmodSync(objectFile, 0o644), writeFileSync(objectFile, ''))],
+    ['whose own file is empty', /ignoring broken ref refs\/heads\/main/, (d) => writeFileSync(join(d, '.git', 'refs', 'heads', 'main'), '')],
+  ])('%s is not taken for one that is not there', async (_what, reason, damage) => {
+    const { d, ask, said } = withCommit()
+    const sha = said('rev-parse', 'HEAD')
+    damage(d, join(d, '.git', 'objects', sha.slice(0, 2), sha.slice(2)), sha)
+    await expect(ask('main')).rejects.toThrow(reason)
+    await expect(ask('refs/heads/main')).rejects.toThrow(reason)
+    expect(await ask('none')).toBeNull()
+  })
+
+  it('a HEAD detached at a commit that is missing is damage too, in a repository that is not new', async () => {
+    const { d, git, ask, said } = withCommit()
+    const sha = said('rev-parse', 'HEAD')
+    git('checkout', '-q', '--detach')
+    rmSync(join(d, '.git', 'objects', sha.slice(0, 2), sha.slice(2)))
+    await expect(ask('HEAD')).rejects.toThrow(/bad object HEAD/)
+    await expect(gitLog(boundGit(d))).rejects.toThrow(/bad object HEAD/)
+  })
+
+  it('is not "not there" when git did not answer: a history is not shown as empty, no branch is switched to', async () => {
+    const { d, git, ask } = withCommit()
+    const head = gitSilentOn(/^(log|rev-parse .*HEAD)/)
+    await expect(ask('HEAD')).rejects.toThrow(SILENT)
+    await expect(gitLog(boundGit(d))).rejects.toThrow(SILENT)
+    head.answersAgain()
+    git('branch', 'side')
+    gitSilentOn(/refs\/heads\/side/)
+    expect(await gitCheckout(boundGit(d), 'side')).toEqual({ ok: false, message: SILENT, conflicts: [] })
   })
 })
 

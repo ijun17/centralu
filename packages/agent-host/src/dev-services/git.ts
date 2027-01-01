@@ -187,7 +187,7 @@ export async function gitLogPath(at: GitIn, rel = '', limit = 20): Promise<{ rep
   try {
     stdout = await at.run(['log', '--no-show-signature', '--topo-order', `-n${limit}`, `--pretty=format:%H${SEP}%h${SEP}%s${SEP}%an${SEP}%at${SEP}%P`, ...path])
   } catch (e) {
-    if ((await gitHeadSha(at)) === null) return { repo: true, commits: [] }
+    if ((await gitRevParse(at, 'HEAD')) === null) return { repo: true, commits: [] }
     throw e
   }
   return {
@@ -225,26 +225,27 @@ export async function gitOriginUrl(at: GitIn): Promise<string | null> {
   }
 }
 
-export async function gitHeadSha(at: GitIn): Promise<string | null> {
-  if (!(await isRepo(at))) return null
-  try {
-    return (await at.run(['rev-parse', 'HEAD'])).trim() || null
-  } catch {
-    return null
-  }
-}
-
 export async function gitCommitsSince(at: GitIn, since: number, named: readonly string[]): Promise<string[]> {
   const made = await at.run(['rev-list', '--no-walk', '--ignore-missing', `--since=@${Math.floor(since / 1000)}`, '--stdin'], { input: named.join('\n'), env: { GIT_NO_LAZY_FETCH: '1' } })
   return made.split('\n').filter(Boolean)
 }
 
-export async function gitRevParse(at: GitIn, ref: string): Promise<string | null> {
+export async function gitAnswer(at: GitIn, question: string[]): Promise<string | null> {
   try {
-    return (await at.run(['rev-parse', '--verify', `${ref}^{commit}`])).trim() || null
-  } catch {
-    return null
+    return (await at.run(question)).trim()
+  } catch (e) {
+    const { code, stderr = '' } = execFailure(e)
+    if (code === 1 && !stderr.includes('ignoring broken ref')) return null
+    throw e
   }
+}
+
+export async function gitRevParse(at: GitIn, ref: string): Promise<string | null> {
+  const ask = (...args: string[]) => gitAnswer(at, ['rev-parse', '--verify', '--quiet', ...args])
+  const sha = await ask(`${ref}^{commit}`)
+  if (sha) return sha
+  const nameThere = await ask('--symbolic-full-name', ref)
+  return nameThere ? (await at.run(['rev-list', '--no-walk', nameThere])).trim() || null : null
 }
 
 export async function gitIgnoredPaths(at: GitIn): Promise<string[]> {

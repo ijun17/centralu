@@ -3,6 +3,7 @@ import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { realOs } from '../../os/real.js'
 import { fixtureGit } from '../../temp-dir.test-helpers.js'
+import { gitSilentOn, SILENT } from '../../dev-services/silent-git.test-helpers.js'
 import { testHost } from '../../test-host.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { startingWorktreeKey } from '../session-facts.js'
@@ -223,6 +224,21 @@ describe('the worktree of a start that its host did not live to finish', () => {
     store.settings.setAppSetting(startingWorktreeKey(basename(path)), noted)
 
     expect([await removedAtNextStart(), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual(['', []])
+  })
+
+  it('is tried again at the next start when git did not answer about its branch, which goes then (#3579)', async () => {
+    const path = await held()
+    const noted = [startingWorktreeKey(basename(path))]
+    rmSync(path, { recursive: true })
+    git(repo, 'worktree', 'prune')
+    const silent = gitSilentOn(/^rev-parse .*refs\/heads\/centralu/)
+    expect(await removedAtNextStart()).toContain(SILENT)
+    silent.answersAgain()
+    expect(store.settings.settingKeys(startingWorktreeKey(''))).toEqual(noted)
+
+    await removedAtNextStart()
+
+    expect([git(repo, 'branch', '--format=%(refname:short)'), store.settings.settingKeys(startingWorktreeKey(''))]).toEqual(['main', []])
   })
 
   it('is not looked for once the session is there', async () => {

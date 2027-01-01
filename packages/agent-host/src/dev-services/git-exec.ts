@@ -91,7 +91,7 @@ async function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Pr
   if (ended === 'aborted') throw Object.assign(gitCancelled(), { signal, stdout: out, stderr: err })
   if (ended === 'timeout' || ended === 'overflow') {
     const message = ended === 'timeout' ? `git did not answer within ${timeout} ms` : 'Git output exceeded maxBuffer'
-    throw Object.assign(new Error(message), { code, signal, stdout: '', stderr: '', ...(ended === 'timeout' ? { timedOut: true, killed: true } : {}) })
+    throw Object.assign(new Error(message), { signal, stdout: '', stderr: '', ...(ended === 'timeout' ? { timedOut: true, killed: true } : {}) })
   }
   throw Object.assign(new Error(err || `Git exited with ${code ?? signal}`), { code, signal, stdout: out, stderr: err })
 }
