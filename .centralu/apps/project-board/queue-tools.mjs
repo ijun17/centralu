@@ -15,6 +15,7 @@ import { readPrePr } from './pre-pr.mjs'
 import { closedIssues, closesProblems, multiClosingWarnings, VERIFIED_HEADING, vitestCounts } from './rules.mjs'
 import { backFromReview, closedOnBoard, intoDone, intoReview } from './statuses.mjs'
 import { sweepWhenDue } from './sweep-tools.mjs'
+import { lookWhenDue } from './outside-tools.mjs'
 import { becauseLines, judgeBranch, labelTier, notAutoText, recordVerified } from './queue-integrate.mjs'
 import { codeAge, staleWarning } from './code-age.mjs'
 import { guardStatus, onBoardMoves, STEP_ON_READ, WORKING, queueBusy, queueRef, readQueue, startDriver, updateQueue } from './queue-driver.mjs'
@@ -84,6 +85,7 @@ export function startQueue() {
       holdWhileWork()
       const telling = tellSessions(at)
       sweepWhenDue(at)
+      void lookWhenDue(at)
       return STEP_ON_READ ? telling : undefined
     },
   })

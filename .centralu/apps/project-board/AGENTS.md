@@ -939,6 +939,30 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
 - Tests: `tooling/project-board-queue-integrate.test.ts` ("the integrator …"), with a real git checkout whose main
   carries this repository's judge and rules, and the fake `gh`.
 
+## What others wrote (#3606)
+
+`outside-tools.mjs`, over one reader (`threadsSince` in `github.mjs`): issues and pull requests by newest update, each with its
+last 100 comments and, for a pull request, its last 100 reviews (a review comment belongs to a review; GitHub lists reviews only per
+pull request, so the REST lists of comments would miss them). A thread touched while several pages are read moves to the front, so
+the front is read again after them. Ours are the words of the project's owner and of the account `gh` is
+logged in as; a bot's words count for nobody.
+
+- **`waiting_threads`** lists the threads whose last word is someone else's. It is worked out from GitHub at each call and kept
+  nowhere. Our comment, review or reaction on that last word is the answer. Closing is none: a thread can be closed by a landing
+  nobody read the last comment for. A reaction on an inline comment of a review does not count, only one on the review, and of reactions only
+  those of the account `gh` is logged in as. It covers what was touched in the last `days` (30), and its answer says so; the newest 30 are listed, then a count.
+- **`look_outside`** reads what was written since the last look and posts it as one notice, one line per person and thread (30 at most, then a
+  count), through the queue's events and `tellSessions`. With `tellMe: true` the calling session is the one told, in place of the
+  one before. News that could not be delivered is taken back at the next look (`since` goes back to where that look began) and tried
+  again with it, so neither a session that is away for a while nor the next one that asks misses it. Seldom, a handover tells an item twice. The board makes the same look itself on the queue's tick, at start and at most
+  every 10 minutes, and only when a session asked. It does not keep the app running for it: without queue work the app stops
+  after 5 minutes, and what comes then is told at the next look.
+- **State**: `outside` in the queue's file, `{ to, since }`. The event and the new `since` are one write, so no item is told twice or
+  lost between them; a failed read leaves `since`. A look ends a minute ago, for what GitHub shows late.
+- **A stranger's text is data**: a notice has the login, the link and the title (one line, 80 characters, quotes and control characters
+  out), says whose title it is, and has no body text.
+- Not told: edits, commits pushed to a pull request, comments on a commit. `PROJECT_BOARD_OUTSIDE_MS` (the 10 minutes) is for tests only.
+
 ## Which tool for which task (#957)
 
 `help` (model only, read-only) answers a fixed table: which of this app's tools to use for a
@@ -1181,7 +1205,7 @@ push run of CI is fully green, the full tier included (or `commit`).
   mark_answer_recorded), `close-tools.mjs` (close_issue), `contribute-tools.mjs` (comment, edit_comment, file_issue,
   open_pr, pre_pr, commit_check, rebase_stack), `ci-tools.mjs` (ci_status,
   mark_ready, read_failed_job), `queue-tools.mjs` (queue_merge, integrate, merge_queue, unqueue), `help-tools.mjs` (help),
-  `release-tools.mjs` (release_status, release), `words-tools.mjs` (private_words,
+  `outside-tools.mjs` (waiting_threads, look_outside), `release-tools.mjs` (release_status, release), `words-tools.mjs` (private_words,
   edit_private_words).
 - What the families share: `config.mjs` (project.json, read once at start), `board.mjs` (the cached
   board, an item's line in answers, `itemOf` for every reference), `threads.mjs` (the reader's cached
