@@ -18,15 +18,12 @@ describe('the reports under a reply', () => {
     expect(stillListed([onBox], null)).toEqual([onBox])
   })
 
-  it('are asked for only while the list may show them: all before it is read, then those it holds, again when another computer has one of the name', () => {
+  it('are asked for only while the list may show them: all before it is read, then those it holds, a file address by the name it stands for', () => {
     const [a, gone] = ['/r/reports/2026-12-24-a/index.html', 'reports/2026-12-24-gone/index.html']
-    const here = entry('2026-12-24-a')
-    const other = entry('2026-12-24-other')
-    expect(linksWorthAsking([a, gone], null).links).toEqual([a, gone])
-    expect(linksWorthAsking([a, gone], [here]).links).toEqual([a])
-    expect(linksWorthAsking([gone], [here, other])).toEqual(linksWorthAsking([gone], []))
-    expect(linksWorthAsking([a], [here, other])).toEqual(linksWorthAsking([a], [here]))
-    expect(linksWorthAsking([a], [here, { ...here, machine: 'box' }]).listedAs).not.toBe(linksWorthAsking([a], [here]).listedAs)
+    const encoded = 'file:///C:/r/reports/2026-12-24-%EA%B0%80%20b/index.html'
+    expect(linksWorthAsking([a, gone, encoded], null)).toEqual([a, gone, encoded])
+    expect(linksWorthAsking([a, gone, encoded], [entry('2026-12-24-a'), entry('2026-12-24-가 b')])).toEqual([a, encoded])
+    expect(linksWorthAsking(['file:///r/reports/2026-12-24-%zz/index.html'], [entry('2026-12-24-a')])).toEqual([])
   })
 
   it('ask the host once per link a reply shown again names, and again for a link it refused, whose report may come later', async () => {

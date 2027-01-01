@@ -13,7 +13,7 @@ const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_va
 
 const OPEN_CALL_ROWS = 600
 
-const phrase = (words: string) => `"${words.replace(/"/g, '""')}"`
+const phrase = (words: string) => `"${words.replaceAll('"', '""').replaceAll('\0', ' ')}"`
 
 type Place = { sessionId: string; seq: number }
 

@@ -17,9 +17,8 @@ export function stillListed(linked: readonly ReportEntry[], listed: readonly Rep
   return linked.flatMap((r) => (listed ? listed.filter((l) => reportKey(l) === reportKey(r)) : [r]))
 }
 
-export function linksWorthAsking(written: readonly string[], listed: readonly ReportEntry[] | null): { links: readonly string[]; listedAs: string } {
-  const named = listed?.filter((r) => written.some((w) => reportNameOf(w) === r.id))
-  return { links: named ? written.filter((w) => named.some((r) => r.id === reportNameOf(w))) : written, listedAs: named?.map(reportKey).join('\n') ?? '' }
+export function linksWorthAsking(written: readonly string[], listed: readonly ReportEntry[] | null): readonly string[] {
+  return listed ? written.filter((w) => listed.some((r) => r.id === reportNameOf(w))) : written
 }
 
 const resolved = new Map<string, ReportEntry>()
@@ -44,7 +43,7 @@ export async function resolveLinks(platform: Platform, sessionId: string, writte
 export function ReplyReports({ sessionId, written, className = 'pt-2' }: { sessionId: string; written: readonly string[]; className?: string }) {
   const platform = usePlatform()
   const listed = useStore((s) => s.reports)
-  const { links, listedAs } = linksWorthAsking(written, listed)
+  const links = linksWorthAsking(written, listed)
   const linksKey = links.join('\n')
   const [found, setFound] = useState<ReportEntry[] | null>(null)
 
@@ -58,7 +57,7 @@ export function ReplyReports({ sessionId, written, className = 'pt-2' }: { sessi
     return () => {
       live = false
     }
-  }, [platform, sessionId, linksKey, listedAs])
+  }, [platform, sessionId, linksKey, listed])
 
   const known = knownLinks(sessionId, links) ?? found
   const shown = stillListed(known ?? [], listed)

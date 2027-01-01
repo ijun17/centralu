@@ -106,9 +106,9 @@ it('a path a reply names is looked for in the index, and by a walk only when the
   rec.persistMessage(delta('And /work/cut.html '), m)
   rec.flushStream('s', rec.streams.get('s')!)
   rec.streams.clear()
-  store.messages.appendSubagentMessage('s', 'call', { role: 'assistant', kind: 'text', payload: { text: 'wrote /work/step.html' }, ts: 1 })
-  for (const path of ['/work/cut.html', '/work/step.html', 'ui']) expect(rec.repliesName('s', path), path).toBe(true)
-  for (const path of ['/work/a (1)', 'plan.html', '/work/PLAN.html']) expect(rec.repliesName('s', path), path).toBe(false)
+  store.messages.appendSubagentMessage('s', 'call', { role: 'assistant', kind: 'text', payload: { text: 'wrote /work/step.html and /work/\0.html' }, ts: 1 })
+  for (const path of ['/work/cut.html', '/work/step.html', '/work/\0.html', 'ui']) expect(rec.repliesName('s', path), path).toBe(true)
+  for (const path of ['/work/a (1)', 'plan.html', '/work/PLAN.html', '/work/\0']) expect(rec.repliesName('s', path), path).toBe(false)
 })
 
 describe("Claude's progress notes, from its stream and from its log (#3113)", () => {
