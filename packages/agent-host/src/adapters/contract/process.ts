@@ -16,8 +16,7 @@ export interface AgentProcess {
   off(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): this
   off(event: 'error', listener: (error: Error) => void): this
   stderrTail?(): string
-  noteTree?(heldOnly?: boolean): Promise<void>
-  commandsLeft?(): boolean
+  noteTree?(): Promise<void>
 }
 
 export type AgentSpawnSpec = { command: string; args: string[]; cwd?: string; env: Record<string, string | undefined>; endsWithHost?: boolean; opensBrowser?: boolean }

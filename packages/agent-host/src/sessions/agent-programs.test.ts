@@ -3,7 +3,7 @@ import type { ToolName } from '@cc/protocol'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
-import { alive, goneWithin, helperPid, killLeftovers, ownCli } from '../adapters/fake-agent-cli.test-helpers.js'
+import { alive, goneWithin, killLeftovers, ownCli } from '../adapters/fake-agent-cli.test-helpers.js'
 import { spawnLocalAgent, type LocalAgentProcess, type LocalSpawnSpec } from '../adapters/local-process.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
@@ -21,31 +21,42 @@ const GONE_MS = 8_000 * SLOW
 const PROGRAM = [
   "const { spawn } = require('node:child_process')",
   'const say = (o) => process.stdout.write(JSON.stringify(o) + "\\n")',
-  'const starts = (script, then) => {',
-  "  const h = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'ignore'], detached: process.platform !== 'win32' })",
-  "  h.stdout.once('data', (pids) => { process.stderr.write(pids); then() })",
-  '}',
-  "const HELD = 'console.log(process.pid); process.stdin.resume(); setInterval(() => {}, 1000)'",
+  "const own = (command, args) => spawn(command, args, { stdio: ['pipe', 'pipe', 'ignore'], detached: process.platform !== 'win32' })",
+  "const node = (script) => own(process.execPath, ['-e', script])",
+  "const IDLE = 'setInterval(() => {}, 1000)'",
+  'const APART = `const h = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(IDLE)}], { stdio: "ignore", detached: true }); console.log(h.pid); process.stdin.on("end", () => process.exit(0)).resume()`',
+  'const held = () => node(`console.log(process.pid); process.stdin.resume(); ${IDLE}`)',
+  "const commands = () => [own('/bin/sh', ['-c', 'sleep 60 & echo $!; read done']), node(APART)]",
+  "const pidSaid = (c) => new Promise((resolve) => c.stdout.once('data', (d) => resolve(String(d).trim())))",
+  'const starts = (programs, then) => Promise.all(programs.map(pidSaid)).then((said) => {',
+  "  process.stderr.write([...said, ...programs.map((c) => c.pid)].join(' '))",
+  '  then()',
+  '})',
   "process.stdin.on('end', () => process.exit(0))",
   "require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => hears(JSON.parse(line)))",
 ].join('\n')
 
-const OPENCODE = `${PROGRAM}
+const LETS_GO = `
+const running = [held(), ...commands()]
+process.on('SIGUSR2', () => running.slice(1).forEach((c) => c.stdin.end()))
+`
+
+const opencode = (programs: string) => `${PROGRAM}
 function hears(m) {
   const answer = (result) => say({ jsonrpc: '2.0', id: m.id, result })
   if (m.method === 'initialize') answer({ protocolVersion: 1, agentCapabilities: {}, authMethods: [] })
-  else if (m.method === 'session/new') starts(HELD, () => answer({ sessionId: 'ses-1' }))
+  else if (m.method === 'session/new') starts(${programs}, () => answer({ sessionId: 'ses-1' }))
   else if (m.method === 'session/prompt') answer({ stopReason: 'end_turn' })
   else if (m.id !== undefined) answer({})
 }`
 
-const CLAUDE = `${PROGRAM}
+const claude = (programs: string) => `${PROGRAM}
 const session_id = '00000003-0000-4000-8000-000000000002'
 function hears(m) {
   if (m.type === 'control_request') return say({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { commands: [], models: [], account: {} } } })
   if (m.type !== 'user') return
   say({ type: 'system', subtype: 'init', session_id, uuid: m.uuid, claude_code_version: '2.1.296', slash_commands: [] })
-  starts(HELD, () => say({ type: 'system', subtype: 'background_tasks_changed', session_id, uuid: m.uuid, tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'a server' }] }))
+  starts(${programs}, () => say({ type: 'system', subtype: 'background_tasks_changed', session_id, uuid: m.uuid, tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'a server' }] }))
 }`
 
 let store: Store
@@ -60,11 +71,11 @@ afterEach(() => {
 
 async function running(tool: ToolName, real: AgentAdapter, script: string) {
   let agent!: LocalAgentProcess
-  let program!: Promise<number>
+  let pids!: Promise<number[]>
   let looks!: MockInstance<LocalAgentProcess['noteTree']>
   const spawn = (spec: LocalSpawnSpec) => {
     agent = spawnLocalAgent({ ...spec, command: os.env.execPath, args: ['-e', script], env: process.env })
-    program = helperPid(agent.stderr!)
+    pids = new Promise((resolve) => agent.stderr!.once('data', (d) => resolve(String(d).trim().split(' ').map(Number))))
     looks = vi.spyOn(agent, 'noteTree')
     started.push(ownCli(agent))
     return agent
@@ -76,7 +87,7 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   const rpc = createRpcHandler(mgr, adapters)
   const project = (await trustedProject(rpc, os.env.temp)) as { id: string }
   const { id } = (await rpc('agents.createSession', { projectId: project.id, cwd: os.env.temp, tool })) as { id: string }
-  return { mgr, rpc, id, agent: () => agent, looks: () => looks.mock.results, program: async () => (started.push(await program), program) }
+  return { mgr, rpc, id, agent: () => agent, looks: () => looks.mock.results, pids: async () => (started.push(...(await pids)), pids) }
 }
 
 class InstalledOpenCode extends AcpAdapter {
@@ -86,47 +97,50 @@ class InstalledOpenCode extends AcpAdapter {
   }
 }
 
-describe.skipIf(process.platform === 'win32')('the programs an agent holds, once its process has ended', () => {
+const startOpenCode = (programs = '[held()]', extra = '') => running('opencode', new InstalledOpenCode(), opencode(programs) + extra)
+
+async function startClaude(programs = '[held()]', extra = '') {
+  const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), claude(programs) + extra)
+  await s.rpc('agents.send', { sessionId: s.id, text: 'start the server' })
+  await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.backgroundTasks).toHaveLength(1), 10_000 * SLOW)
+  await Promise.all(s.looks().map((l) => l.value))
+  return s
+}
+
+type Running = Awaited<ReturnType<typeof running>>
+const ends = {
+  archived: (s: Running) => s.rpc('agents.deleteSession', { sessionId: s.id }),
+  crashed: async (s: Running) => os.processes.signal(s.agent().pid!, 'SIGKILL'),
+}
+
+describe.skipIf(process.platform === 'win32')('the programs an agent started, once its process has ended', () => {
   it('ends the MCP server of an archived OpenCode session that ran no command, though the server ignores the end of its input', async () => {
-    const s = await running('opencode', new InstalledOpenCode(), OPENCODE)
-    const server = await s.program()
+    const s = await startOpenCode()
+    const [server] = (await s.pids()) as [number]
     expect(alive(server)).toBe(true)
-    await s.rpc('agents.deleteSession', { sessionId: s.id })
+    await ends.archived(s)
     expect(await goneWithin(server, GONE_MS)).toBe(true)
   })
 
   it('ends the background command of a Claude Code that crashed', async () => {
-    const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), CLAUDE)
-    await s.rpc('agents.send', { sessionId: s.id, text: 'start the server' })
-    const command = await s.program()
-    await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.backgroundTasks).toHaveLength(1), 10_000 * SLOW)
-    await Promise.all(s.looks().map((l) => l.value))
-    os.processes.signal(s.agent().pid!, 'SIGKILL')
+    const s = await startClaude()
+    const [command] = (await s.pids()) as [number]
+    await ends.crashed(s)
     expect(await goneWithin(command, GONE_MS)).toBe(true)
   })
 
-  it('leaves alone, when the agent crashes, a server its commands let go of with & or in a group of its own, though a look came while they ran', async () => {
-    const script = [
-      "const { spawn } = require('node:child_process')",
-      "const own = (command, args) => spawn(command, args, { stdio: ['pipe', 'pipe', 'ignore'], detached: true })",
-      "const idle = 'setInterval(() => {}, 1000)'",
-      'const apart = `const h = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(idle)}], { stdio: "ignore", detached: true }); console.log(h.pid); process.stdin.on("end", () => process.exit(0)).resume()`',
-      "const commands = [own('/bin/sh', ['-c', 'sleep 60 & echo $!; read done']), own(process.execPath, ['-e', apart])]",
-      "const held = own(process.execPath, ['-e', `console.log(process.pid); ${idle}`])",
-      "const pidOf = (c) => new Promise((resolve) => c.stdout.once('data', (d) => resolve(String(d).trim())))",
-      "Promise.all([...commands, held].map(pidOf)).then((pids) => console.log([...pids, ...commands.map((c) => c.pid)].join(' ')))",
-      "process.stdin.on('data', () => commands.forEach((c) => c.stdin.end()))",
-    ].join('\n')
-    const agent = spawnLocalAgent({ command: os.env.execPath, args: ['-e', script], env: process.env, endsWithHost: true })
-    started.push(ownCli(agent))
-    const [withAmpersand, inOwnGroup, held, ...commands] = String(await new Promise((resolve) => agent.stdout.once('data', resolve))).trim().split(' ').map(Number) as [number, number, number, number, number]
-    started.push(withAmpersand, inOwnGroup, held, ...commands)
-    const told = vi.spyOn(Reflect.get(agent, 'child').stdio[3], 'write')
-    await agent.noteTree(true)
-    expect(told).not.toHaveBeenCalled()
-    agent.stdin.write('the commands return')
+  it.each([
+    ['OpenCode', 'archived', startOpenCode],
+    ['OpenCode', 'crashed', startOpenCode],
+    ['Claude Code', 'archived', startClaude],
+    ['Claude Code', 'crashed', startClaude],
+  ] as const)('leaves alone, when %s is %s, a server a command let go of with & or in a group of its own, though a look came while the command still ran', async (_agent, end, start) => {
+    const s = await start('running', LETS_GO)
+    const [held, withAmpersand, inOwnGroup, , ...commands] = (await s.pids()) as [number, number, number, number, number, number]
+    await s.agent().noteTree()
+    os.processes.signal(s.agent().pid!, 'SIGUSR2')
     for (const command of commands) expect(await goneWithin(command, GONE_MS)).toBe(true)
-    os.processes.signal(agent.pid!, 'SIGKILL')
+    await ends[end](s)
     expect(await goneWithin(held, GONE_MS)).toBe(true)
     await quietFor(KILL_GRACE_MS)
     expect([withAmpersand, inOwnGroup].map(alive)).toEqual([true, true])

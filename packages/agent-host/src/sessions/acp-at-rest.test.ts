@@ -29,7 +29,7 @@ const settle = async () => {
 }
 const textOf = (p: FakeAcpPeer) => p.received.flatMap((m) => (m.method === 'session/prompt' ? [(m.params as { prompt: { text: string }[] }).prompt.at(-1)!.text] : []))
 
-async function rested(tool: 'opencode' | 'grok', profile: AcpProfile, left = () => false) {
+async function rested(tool: 'opencode' | 'grok', profile: AcpProfile) {
   const peers: FakeAcpPeer[] = []
   const spawn = () => {
     const peer = new FakeAcpPeer((method, params) => {
@@ -46,7 +46,7 @@ async function rested(tool: 'opencode' | 'grok', profile: AcpProfile, left = () 
       return { result: { stopReason: 'end_turn' } }
     })
     peers.push(peer)
-    return Object.assign(peer, { commandsLeft: left })
+    return peer
   }
   class Adapter extends AcpAdapter {
     readonly tool = tool
@@ -85,16 +85,6 @@ describe.each([['opencode', openCodeProfile], ['grok', grokProfile]] as const)('
     expect(w.peers).toHaveLength(2)
     expect(w.peers[1]!.received.find((m) => m.method === 'session/load')).toMatchObject({ params: { sessionId: 'ses' } })
     expect(textOf(w.peers[1]!)).toEqual(['more'])
-  })
-
-  it('neither sleeps nor is compacted while a command it left behind runs, which its end would stop', async () => {
-    let left = true
-    const w = await rested(tool, profile(), () => left)
-    expect(await w.compacts(11)).toBe(0)
-    expect(await w.sleeps(16)).toBe(0)
-    expect(await w.host.processes.sleepSession(w.id)).toBe(false)
-    left = false
-    expect(await w.sleeps(0)).toBe(1)
   })
 })
 

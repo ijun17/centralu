@@ -101,7 +101,7 @@ export class ClaudeSession implements SessionHandle {
   get usageQuery(): UsageQuery | null {
     return this.query
   }
-  readonly noteTree = (): void => void this.proc?.noteTree?.(true)
+  readonly noteTree = (): void => void this.proc?.noteTree?.()
   private markEnded: () => void = () => {}
 
   constructor(

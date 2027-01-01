@@ -183,29 +183,24 @@ function shoot(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = 
   return rows.filter((r) => tree.has(r.pid))
 }
 
-export type NotedGroups = ReadonlyMap<number, { left: boolean; heldOnly?: boolean }>
+export type NotedGroups = ReadonlySet<number>
 
-export function notedGroups(rows: readonly ProcRow[], root: number, known: NotedGroups, self: number, heldOnly = false): NotedGroups {
-  const rootRuns = rows.some((r) => r.pid === root)
-  if (rows.length === 0 || (heldOnly && !rootRuns)) return known
-  const live = new Set(rows.map((r) => r.pgid))
-  const held = (g: number) => rows.some((r) => r.pid === g && rows.some((p) => p.pid === r.ppid && p.pgid === root))
-  const kept: Map<number, { left: boolean; heldOnly?: boolean }> = new Map(heldOnly ? [] : [...known.keys()].filter((g) => live.has(g)).map((g) => [g, { left: true }]))
-  if (rootRuns) for (const g of killTargets([...rows], root, self)) if (g !== root && (!heldOnly || held(g))) kept.set(g, { left: false, ...(heldOnly && { heldOnly }) })
-  return kept
+export function notedGroups(rows: ProcRow[], root: number, known: NotedGroups, self: number): NotedGroups {
+  if (!rows.some((r) => r.pid === root)) return known
+  const startedByRoot = (g: number) => rows.some((r) => r.pid === g && rows.some((p) => p.pid === r.ppid && p.pgid === root))
+  return new Set(killTargets(rows, root, self).filter((g) => g !== root && startedByRoot(g)))
 }
 
 export function groupsChanged(known: NotedGroups): boolean {
-  return [...known].some(([g, { left }]) => !answersSignalZero(-g) || (!left && !answersSignalZero(g)))
+  return [...known].some((g) => !answersSignalZero(-g) || !answersSignalZero(g))
 }
 
-export async function noteGroups(root: number, known: NotedGroups, platform: NodeJS.Platform = process.platform, heldOnly = false): Promise<NotedGroups> {
-  if (platform === 'win32') return new Map()
+export async function noteGroups(root: number, known: NotedGroups): Promise<NotedGroups> {
   let rows: ProcRow[] = []
   try {
     rows = parsePs((await runFile('ps', PS_ARGS, { encoding: 'utf8', timeout: 2000, windowsHide: true })).stdout)
   } catch {}
-  return notedGroups(rows, root, known, process.pid, heldOnly)
+  return notedGroups(rows, root, known, process.pid)
 }
 
 export function killTree(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = REAL_OS): void {

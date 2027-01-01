@@ -22,7 +22,7 @@ export const FIND_CLI =
 export const HOST_WATCH =
   FIND_CLI +
   '{ g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
-  'for p in $g $(' +
+  'for p in $(for p in $g; do kill -0 "$p" && echo "$p"; done; ' +
   watchTreeGroups() +
   '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'
 
@@ -44,7 +44,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   readonly stderr: Readable | null
   killed = false
   private readonly tail = new Tail(STDERR_TAIL)
-  private groups: NotedGroups = new Map()
+  private groups: NotedGroups = new Set()
   private groupClock: ReturnType<typeof setInterval> | null = null
   private noting: Promise<void> | null = null
   private readonly status: Promise<void>
@@ -117,17 +117,17 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return this.child.signalCode
   }
 
-  noteTree(heldOnly = false): Promise<void> {
+  noteTree(): Promise<void> {
     const pid = this.child.pid
     if (pid === undefined || this.ended || !this.grouped) return Promise.resolve()
-    this.noting ??= noteGroups(pid, this.groups, this.os?.platform, heldOnly)
+    this.noting ??= noteGroups(pid, this.groups)
       .then((groups) => {
         if (this.ended) return
-        if (!heldOnly) this.tellWatch(this.groups, groups)
+        this.tellWatch(this.groups, groups)
         this.groups = groups
         if (groups.size === 0) this.stopGroupClock()
         else if (!this.groupClock) {
-          this.groupClock = setInterval(() => void (groupsChanged(this.groups) && this.noteTree(heldOnly)), GROUP_CHECK_MS)
+          this.groupClock = setInterval(() => void (groupsChanged(this.groups) && this.noteTree()), GROUP_CHECK_MS)
           this.groupClock.unref?.()
         }
       })
@@ -137,14 +137,10 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return this.noting
   }
 
-  commandsLeft(): boolean {
-    return [...this.groups.values()].some((g) => g.left)
-  }
-
   private tellWatch(before: NotedGroups, after: NotedGroups): void {
     const watch = this.child.stdio[3]
     if (!watch || !('write' in watch) || watch.destroyed) return
-    const lines = [...[...after.keys()].filter((g) => !before.has(g)).map((g) => `+${g}`), ...[...before.keys()].filter((g) => !after.has(g)).map((g) => `-${g}`)]
+    const lines = [...[...after].filter((g) => !before.has(g)).map((g) => `+${g}`), ...[...before].filter((g) => !after.has(g)).map((g) => `-${g}`)]
     if (lines.length) watch.write(lines.join('\n') + '\n')
   }
 
@@ -196,7 +192,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const pid = this.child.pid
     if (pid === undefined) return
     this.stopGroupClock()
-    for (const [g, { heldOnly }] of this.groups) if (!heldOnly || pidAlive(g)) stopGroup(g, KILL_GRACE_MS)
+    for (const g of this.groups) if (pidAlive(g)) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
       if (ended.length > 0) console.error(`[agent] ended ${ended.length} process(es) pid ${pid} left running: ${ended.join(', ')}`)
     })

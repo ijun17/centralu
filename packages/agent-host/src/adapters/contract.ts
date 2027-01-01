@@ -126,7 +126,6 @@ export interface SessionHandle {
   queuedInputs?(): number
   tellsReads?(): boolean
   stopping?(): boolean
-  commandsLeft?(): boolean
   noteTree?(): void
   turnInputs?(): readonly string[] | null
   turnStartInputs?(): readonly string[] | null

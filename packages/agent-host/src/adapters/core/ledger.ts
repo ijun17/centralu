@@ -55,10 +55,6 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     return this.core.sessionId
   }
 
-  commandsLeft(): boolean {
-    return this.process !== null && !ended(this.process) && this.process.commandsLeft?.() === true
-  }
-
   readonly noteTree = (): void => void this.process?.noteTree?.()
 
   private async open(): Promise<void> {
