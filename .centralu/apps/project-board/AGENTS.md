@@ -949,11 +949,12 @@ logged in as; a bot's words count for nobody.
 
 - **`waiting_threads`** lists the threads whose last word is someone else's. It is worked out from GitHub at each call and kept
   nowhere. Our comment, review or reaction on that last word is the answer. Closing is none: a thread can be closed by a landing
-  nobody read the last comment for. A reaction on an inline comment of a review does not count, only one on the review. It covers what was touched in the last `days` (30), and its answer says so.
+  nobody read the last comment for. A reaction on an inline comment of a review does not count, only one on the review, and of reactions only
+  those of the account `gh` is logged in as. It covers what was touched in the last `days` (30), and its answer says so; the newest 30 are listed, then a count.
 - **`look_outside`** reads what was written since the last look and posts it as one notice, one line per person and thread (30 at most, then a
   count), through the queue's events and `tellSessions`. With `tellMe: true` the calling session is the one told, in place of the
-  one before. News that could not be delivered is taken back (`since` goes back to where that look began) and nobody is told until a
-  session asks; that session gets it. The board makes the same look itself on the queue's tick, at start and at most
+  one before. News that could not be delivered is taken back at the next look (`since` goes back to where that look began) and tried
+  again with it, so neither a session that is away for a while nor the next one that asks misses it. Seldom, a handover tells an item twice. The board makes the same look itself on the queue's tick, at start and at most
   every 10 minutes, and only when a session asked. It does not keep the app running for it: without queue work the app stops
   after 5 minutes, and what comes then is told at the next look.
 - **State**: `outside` in the queue's file, `{ to, since }`. The event and the new `since` are one write, so no item is told twice or

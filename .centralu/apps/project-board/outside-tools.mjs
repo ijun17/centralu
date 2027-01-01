@@ -54,6 +54,8 @@ function noticeOf(found) {
 
 const isUntold = (e) => e.kind === 'outside' && e.told !== true
 
+const undelivered = (q) => q.events.some((e) => e.kind === 'outside' && e.told === 'failed')
+
 function takeBackUntold(q) {
   const untold = q.events.find(isUntold)
   if (!untold) return
@@ -66,11 +68,7 @@ let nextAt = 0
 async function look() {
   nextAt = clock() + LOOK_MS
   const dir = centralu.dataDir
-  if (readQueue(dir).events.some((e) => e.kind === 'outside' && e.told === 'failed'))
-    updateQueue(dir, (q) => {
-      takeBackUntold(q)
-      q.outside.to = null
-    })
+  if (undelivered(readQueue(dir))) updateQueue(dir, takeBackUntold)
   const { to, since } = readQueue(dir).outside ?? {}
   const until = new Date(clock() - SETTLED_MS).toISOString()
   if (!to || until <= since) return []
@@ -103,10 +101,12 @@ async function lookOutside({ tellMe = false } = {}) {
       q.outside = { to, since: q.outside?.since ?? new Date(clock() - SETTLED_MS).toISOString() }
       takeBackUntold(q)
     })
+  const before = readQueue(centralu.dataDir)
+  if (!before.outside) return answer('No session asked to be told: call look_outside with tellMe: true from the one that should be.', { found: 0 })
   const found = await look()
-  if (!readQueue(centralu.dataDir).outside?.to) return answer('No session is told: none asked, or the one that did is gone. Call look_outside with tellMe: true from the one that should be; it gets what nobody was told.', { found: 0 })
   const who = tellMe ? 'This session is told from now on, in place of any other, of what a look finds. The board looks by itself only while it runs, and it stops after 5 minutes without a call or queue work. waiting_threads lists what waits already. ' : ''
-  return answer(`${who}${found.length ? `${plural(found.length, 'new item')}: a message about it goes to the session that asked.` : 'Nothing new since the last look.'}`, { found: found.length })
+  const lost = undelivered(before) ? 'The last message could not be delivered and is tried again; if that session is gone, call with tellMe: true from another. ' : ''
+  return answer(`${who}${lost}${found.length ? `${plural(found.length, 'new item')}: a message about it goes to the session that asked.` : 'Nothing new since the last look.'}`, { found: found.length })
 }
 
 export const tools = {
@@ -114,7 +114,7 @@ export const tools = {
     config: {
       title: 'Threads that wait for our answer',
       description:
-        'Issues and pull requests, open or closed, in which someone other than the owner (no bot) has the last word: who, when, the link and the title. Read from GitHub at each call. A comment, a review or a reaction of ours on that last word takes one off; closing does not.',
+        'Issues and pull requests, open or closed, in which someone other than the owner (no bot) has the last word: who, when, the link and the title. Read from GitHub at each call. A comment, a review or a reaction of ours on that last word takes one off; closing does not. The newest 30, and how many more.',
       inputSchema: z.object({ days: z.number().int().min(1).max(365).optional().describe('How far back a thread was last touched; default 30') }),
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: { ui: { visibility: ['model'] } },

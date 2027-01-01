@@ -182,7 +182,7 @@ describe('telling a session what others wrote (#3606)', { timeout: 60_000 * SLOW
   it('asks GitHub nothing while no session asked to be told', async () => {
     runtime(ghState({ touched: [thread(1, 'kim', ago(30))] }), LOOKS)
     await polls(6)
-    expect((await call('look_outside')).text).toContain('No session is told')
+    expect((await call('look_outside')).text).toContain('No session asked to be told')
     expect(touchedReads()).toBe(0)
     seed(ago(60))
     await until(() => told().length === 1, 'the look once someone asked')
@@ -200,15 +200,16 @@ describe('telling a session what others wrote (#3606)', { timeout: 60_000 * SLOW
     expect(told().map((e) => e.text)).toEqual(['item 1'])
   })
 
-  it('tells nobody once the session that asked is gone, and keeps it all for the next that asks', async () => {
+  it('tries what could not be delivered again at the next look, and says so', async () => {
     const since = ago(60)
+    runtime(ghState({ touched: [thread(1, 'kim', ago(30))], touchedError: 'Server Error (HTTP 502)' }), IDLE_SERVER)
     seedQueue([], undefined, { seq: 1, events: [event(1, since, 'failed')], outside: { to: ADDRESS, since: ago(5) } })
-    runtime(ghState({ touched: [thread(1, 'kim', ago(30))] }), IDLE_SERVER)
-    expect((await call('look_outside')).text).toContain('No session is told')
-    expect(outside()).toEqual({ to: null, since })
-    expect([told(), touchedReads()]).toEqual([[], 0])
-    await call('look_outside', { tellMe: true })
-    expect(told()[0]!.text).toContain('kim opened issue #1')
+    await call('look_outside')
+    expect([told(), outside()]).toEqual([[], { to: ADDRESS, since }])
+    seedQueue([], undefined, { seq: 1, events: [event(1, since, 'failed')], outside: { to: ADDRESS, since: ago(5) } })
+    patchGh((s) => delete s.touchedError)
+    expect((await call('look_outside')).text).toMatch(/^The last message could not be delivered .* 1 new item:/)
+    expect(told().map((e) => e.text.includes('kim opened issue #1'))).toEqual([true])
   })
 
   it('starts with what comes after the first time a session asks', async () => {
