@@ -80,15 +80,17 @@ describe('delivery', () => {
     expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
   })
 
-  it.each([['nothing else happens in the session', false], ['the session changes at each failure', true]])('that always fails is tried once, then once a minute, when %s (#3612)', async (_, changes) => {
-    const w = world()
-    w.behaviour.fail = new Error('the tool refused it')
-    w.behaviour.failing = (id) => changes && w.to(id).length < 200 && w.delivery.poke(id)
-    send(w, 'Merge it.')
-    await w.advance(0)
-    expect(w.to('b')).toHaveLength(1)
-    await w.advance(60 * 60_000)
-    expect(w.to('b')).toHaveLength(61)
+  it('that always fails is tried once, then once a minute, also when each failure changes the session (#3612)', async () => {
+    for (const changes of [false, true]) {
+      const w = world()
+      w.behaviour.fail = new Error('the tool refused it')
+      w.behaviour.failing = (id) => changes && w.to(id).length < 200 && w.delivery.poke(id)
+      send(w, 'Merge it.')
+      await w.advance(0)
+      expect(w.to('b')).toHaveLength(1)
+      await w.advance(60 * 60_000)
+      expect(w.to('b')).toHaveLength(61)
+    }
   })
 
   it('that failed waits for the sweep also beside one that the tool holds unread', async () => {
