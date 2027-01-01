@@ -187,6 +187,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   openGit(path, staged) {
     set((s) => ({ overlay: { kind: 'git', path: path ?? null, staged, sub: 'changes', pick: nextPick(s.overlay) } }))
+    if (!path) get().setPanelTab('git')
   },
 
   openCommit(sha) {
