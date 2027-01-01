@@ -52,7 +52,8 @@ export function hostWorld(opts: { hostId?: string; store?: Store; clock?: { t: n
     }),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
     ...(opts.signIns ? { signedOut: opts.signIns.signedOut.bind(opts.signIns) } : {}),
-    schedules: opts.schedules ?? { startAs: async () => ({ state: 'refused', text: 'starts nothing' }), startForPerson: async () => ({ error: 'starts nothing' }), archiveIfAtRest: async () => ({}) },
+    schedules: opts.schedules ?? { startAs: async () => ({ state: 'refused', text: 'starts nothing' }), startForPerson: async () => ({ error: 'starts nothing' }), archiveIfAtRest: async () => ({}), callApp: async () => Promise.reject(new Error('calls nothing')) },
+    appName: (app) => (app.appId === 'board' ? 'Board' : undefined),
   }
   const m = hostMail(store, sessions, {
     hostId: opts.hostId ?? HOST,

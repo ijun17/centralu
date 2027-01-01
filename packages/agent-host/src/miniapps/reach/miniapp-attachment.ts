@@ -1,5 +1,5 @@
 import { errorMessage, sameApp, type MiniappInfo } from '@cc/protocol'
-import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../../adapters/contract.js'
+import type { AppCallOpts, AppToolResult, AppToolSpec, PlannedCall, SessionAppEntry, SessionApps, SessionAppTools } from '../../adapters/contract.js'
 import { raceTimeout, withTimeout } from '../../timing.js'
 import { LINKED_FRESH_MS, type LinkedTool } from '../linked/linked-miniapps.js'
 import { onAnotherComputer } from '../rules/ref.js'
@@ -101,21 +101,33 @@ export class Attachment implements SessionMiniappAttachment {
       this.hub.opts.linked?.withheldCall(this.session.id, miniappNameOf(server))
       return failure(hit.withheld)
     }
-    const tools = await this.tools(server)
-    const spec = tools.find((t) => t.name === tool)
-    if (!spec) {
-      const refused = await this.callNow(server, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) })
-      if (onAnotherComputer(hit.ref) && tools.every((t) => t.name === RUN_STATUS_TOOL)) return refused
-      return failure(this.hub.opts.texts.appNoTool(miniappNameOf(server), tool, tools.map((t) => t.name)))
+    const fit = await this.fitting(server, tool, args)
+    if ('refused' in fit) {
+      const refused = fit.unlisted && (await this.callNow(server, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) }))
+      return refused && onAnotherComputer(hit.ref) && fit.unlisted?.every((t) => t.name === RUN_STATUS_TOOL) ? refused : failure(fit.refused)
     }
-    const issues = schemaIssues(spec.inputSchema, args)
-    if (issues) return failure(this.hub.opts.texts.appWrongArgs(tool, issues, spec.inputSchema))
     const running = this.begin(opts.signal)
     try {
-      return await this.callNow(server, tool, args, { signal: running.signal, waitMs: opts.waitMs, callId: opts.callId })
+      return await this.callNow(server, tool, args, { signal: running.signal, waitMs: opts.waitMs, callId: opts.callId, onRun: opts.onRun })
     } finally {
       running.end()
     }
+  }
+
+  async planned(server: string, tool: string, args: Record<string, unknown>): Promise<PlannedCall> {
+    const hit = this.find(server)
+    if (!hit || hit.withheld) return { refused: hit?.withheld ?? this.hub.opts.texts.appNotHere(miniappNameOf(server)) }
+    const fit = await this.fitting(server, tool, args)
+    return 'refused' in fit ? { refused: fit.refused } : { ref: hit.ref, title: fit.spec.title ?? tool, elsewhere: onAnotherComputer(hit.ref) }
+  }
+
+  private async fitting(server: string, tool: string, args: Record<string, unknown>): Promise<{ spec: AppToolSpec } | { refused: string; unlisted?: AppToolSpec[] }> {
+    const { texts } = this.hub.opts
+    const tools = await this.tools(server)
+    const spec = tools.find((t) => t.name === tool)
+    if (!spec) return { refused: texts.appNoTool(miniappNameOf(server), tool, tools.map((t) => t.name)), unlisted: tools }
+    const issues = schemaIssues(spec.inputSchema, args)
+    return issues ? { refused: texts.appWrongArgs(tool, issues, spec.inputSchema) } : { spec }
   }
 
   private begin(outer: AbortSignal | undefined): { signal: AbortSignal; end: () => void } {
@@ -137,7 +149,7 @@ export class Attachment implements SessionMiniappAttachment {
     server: string,
     tool: string,
     args: Record<string, unknown>,
-    opts: { signal?: AbortSignal; waitMs?: number; callId?: string; notListed?: true },
+    opts: { signal?: AbortSignal; waitMs?: number; callId?: string; notListed?: true; onRun?: AppCallOpts['onRun'] },
   ): Promise<AppToolResult> {
     const hit = this.find(server)
     if (!hit) return failure(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
@@ -153,7 +165,7 @@ export class Attachment implements SessionMiniappAttachment {
       void card?.then((callId) => {
         if (callId) this.hub.progress({ sessionId, callId, message })
       })
-    const how = { signal: running.signal, onRun: (id: string) => (runId = id), ...(opts.notListed ? { notListed: true as const } : {}) }
+    const how = { signal: running.signal, onRun: (id: string) => opts.onRun?.((runId = id)), ...(opts.notListed ? { notListed: true as const } : {}) }
     const linked = onAnotherComputer(hit.ref) ? this.hub.opts.linked : undefined
     const pending = (
       linked

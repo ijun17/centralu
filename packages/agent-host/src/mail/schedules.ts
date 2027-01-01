@@ -3,9 +3,10 @@ import { errorMessage, type Schedule, type ScheduleAct } from '@cc/protocol'
 import { PERSON, PERSON_ID, isPerson, sessionAddress } from '../kernel/address.js'
 import { UlidMaker } from '../kernel/ids.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { MailRefused, type AgentSchedules, type MovedSchedule, type ScheduleFault, type ScheduleTo, type ScheduleWanted } from './port.js'
+import { MailRefused, type AgentSchedules, type MovedSchedule, type ScheduleFault, type ScheduleWanted } from './port.js'
 import { checkedBody, checkedChoices, kindRefusal } from './rules.js'
-import { ScheduleList, dueAt, startsNew, type Kept, type When } from './schedule-list.js'
+import { ScheduleList, callsApp, dueAt, startsNew, type Kept, type When } from './schedule-list.js'
+import { targetOf } from './schedule-target.js'
 import { ScheduleRuns, type ScheduleRunsHost } from './schedule-runs.js'
 import { momentOf, momentText, nextOf, readZoneAgain, repeatOf } from './schedule-times.js'
 import { ScheduleView, type ScheduleViewHost } from './schedule-view.js'
@@ -14,7 +15,7 @@ import type { ListSettings } from './untold.js'
 
 export type SchedulesHost = ScheduleViewHost & ScheduleRunsHost & { settings: ListSettings; changed(): void }
 
-type Given = { [K in 'at' | 'every' | 'sessionId' | 'projectId']?: string | undefined }
+type Given = { [K in 'at' | 'every' | 'sessionId' | 'projectId' | 'appId' | 'tool']?: string | undefined }
 
 export class Schedules implements SchedulesDoor {
   private readonly ulids = new UlidMaker()
@@ -47,7 +48,7 @@ export class Schedules implements SchedulesDoor {
     return this.worded(() => {
       const before = wanted.id === undefined ? undefined : this.must(wanted.id)
       const text = this.textOf(wanted.text, before?.needsReply ?? true, before?.choices)
-      const to = this.toOf(wanted, before)
+      const to = targetOf(wanted, before, this.d, this.view)
       const same = before !== undefined && (wanted.at ?? wanted.every ?? null) === null || this.isWhen(before, wanted)
       const when = same ? null : this.whenOf(wanted)
       const base = before ?? { ...this.fresh(), needsReply: true, by: hub ? sessionAddress(hub.id, PERSON_ID) : PERSON }
@@ -124,7 +125,7 @@ export class Schedules implements SchedulesDoor {
     if (startsNew(w.to) && (!w.needsReply || w.choices)) throw this.refused('new_task', w.text)
     const text = this.textOf(w.text, w.needsReply, w.choices)
     const choices = checkedChoices(w.choices)
-    if (w.to !== 'self' && !startsNew(w.to)) this.d.mail.reaches(caller, w.to)
+    if (w.to !== 'self' && !startsNew(w.to) && !callsApp(w.to)) this.d.mail.reaches(caller, w.to)
     return this.view.shown(this.kept.put({ ...this.fresh(), text, to: w.to, needsReply: w.needsReply, ...(choices ? { choices } : {}), by: this.view.address(caller), ...this.whenOf(w) }))
   }
 
@@ -155,18 +156,6 @@ export class Schedules implements SchedulesDoor {
     if (moment === null) throw this.refused('time', at)
     if (moment <= now) throw this.refused('past', at)
     return { at: moment }
-  }
-
-  private toOf({ sessionId, projectId }: Given, before: Kept | undefined): ScheduleTo {
-    if (before && (sessionId ?? projectId ?? null) === null) return before.to
-    if (sessionId !== undefined) {
-      if (before && this.view.aimedAt(before) === sessionId) return before.to
-      if (!this.d.session(sessionId)) throw new MailRefused({ why: 'unknown_session', word: sessionId })
-      return { sessionId }
-    }
-    if (before && startsNew(before.to) && this.view.shown(before).to.projectId === projectId) return before.to
-    if (projectId === undefined || this.d.projectName(projectId) === undefined) throw this.refused('target', projectId ?? '')
-    return { project: projectId }
   }
 
   private must(id: string): Kept {

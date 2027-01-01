@@ -10,6 +10,8 @@ import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
 import { call } from '../kernel/call-shape.js'
 import type { NotAttachable } from '../miniapps/port.js'
 import type { ToolContext } from './context.js'
+import { scheduleCall, type CallArgs } from './app-schedule.js'
+import { WHEN_ARGS } from './schedule-texts.js'
 import type { AppChecked } from '../sessions/port.js'
 import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 
@@ -103,12 +105,13 @@ const stillRunningText = (waitMs: number, app: string, runId: string, runStatusT
   `This call is still running (past ${Math.round(waitMs / 1000)} s). Run id: ${runId}\n` +
   `The call has not stopped and carries on. Do not call it again: ${appCall('call', { miniapp: app, tool: runStatusTool, input: { run_id: runId } })} gives its result.`
 
-async function callApp(args: { miniapp: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
+async function callApp(args: CallArgs, ctx: ToolContext): Promise<ToolOutput> {
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const reached = ctx.appsModule.namedMiniapp(live?.current() ?? [], args.miniapp) ?? (await attached(args.miniapp, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
   if (!entry || !live) return unusable('called', args.miniapp, reached, ctx)
+  if (args.at !== undefined || args.every !== undefined) return scheduleCall(ctx, live, entry, args)
   const out = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
   const runId = out.structuredContent?.status === 'running' ? out.structuredContent.runId : undefined
   const still = typeof runId === 'string' && ctx.waitMs ? stillRunningText(ctx.waitMs, entry.name, runId, ctx.appsModule.RUN_STATUS_TOOL) : null
@@ -143,7 +146,8 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'call',
     summary: "run one of a mini app's tools.",
-    args: z.object({ miniapp: z.string().describe("the Centralu mini app's name, as find lists it"), tool: z.string().describe("the tool's name, as find {miniapp} lists it"), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments") }),
+    detail: 'With at or every it runs then, as your call, until you end it or this session is archived. Its answer goes to nobody; you are told when it fails.',
+    args: z.object({ miniapp: z.string().describe("the Centralu mini app's name, as find lists it"), tool: z.string().describe("the tool's name, as find {miniapp} lists it"), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments"), ...WHEN_ARGS }),
     example: { miniapp: 'project-board', tool: 'help', input: {} },
     run: (a, ctx) => callApp(a, ctx),
   }),

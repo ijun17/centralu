@@ -1,13 +1,13 @@
 import { createListeners } from '@cc/common'
 import { isAssistantKind, sameApp } from '@cc/protocol'
 import type { AppReach, MiniappInfo } from '@cc/protocol'
-import type { AppToolSpec } from '../../adapters/contract.js'
+import type { AppCallOpts, AppToolSpec } from '../../adapters/contract.js'
 import { mayCall } from '../rules/reach.js'
 import { onAnotherComputer } from '../rules/ref.js'
 import { unusableAs, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
 import type { LinkedMiniapps, LinkedTool } from '../linked/linked-miniapps.js'
 import { runsNotHere, standIns } from '../linked/linked-session-miniapps.js'
-import type { MiniappCallTexts } from './miniapp-results.js'
+import { callError, toResult, type MiniappCallTexts } from './miniapp-results.js'
 import { DetachedRuns } from './detached-runs.js'
 import { Attachment, type AttachmentHub, type SessionMiniappAttachment, type SessionMiniappCall, type SessionMiniappProgress } from './miniapp-attachment.js'
 import { SessionMiniappNames, type MiniappNameBook, type NamedMiniapp } from './miniapp-names.js'
@@ -77,6 +77,15 @@ export class SessionMiniappsHub implements AttachmentHub {
     const a = new Attachment(this, session)
     this.live.set(session.id, a)
     return a
+  }
+
+  async callAs(session: MiniappSessionKey, ref: MiniappRef, tool: string, args: Record<string, unknown>, opts: Pick<AppCallOpts, 'onRun'>): Promise<string | null> {
+    const server = this.refsFor(session).find((h) => sameApp(h.ref, ref))?.server ?? ref.appId
+    return callError(await new Attachment(this, session).call(server, tool, args, opts))
+  }
+
+  async callAsPerson(ref: MiniappRef, tool: string, args: Record<string, unknown>, opts: Pick<AppCallOpts, 'onRun'>): Promise<string | null> {
+    return callError(toResult(await this.rt.call(ref, tool, args, { kind: 'view' }, opts), this.opts.texts))
   }
 
   liveFor(sessionId: string): SessionMiniappAttachment | null {

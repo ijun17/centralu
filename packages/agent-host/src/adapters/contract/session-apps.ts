@@ -37,13 +37,16 @@ export type SessionApps = {
 
 export type SessionAppEntry = AttachedApp & { title: string; description: string }
 
-export type AppCallOpts = { signal?: AbortSignal; waitMs?: number; callId?: string }
+export type AppCallOpts = { signal?: AbortSignal; waitMs?: number; callId?: string; onRun?: (runId: string) => void }
+
+export type PlannedCall = { ref: { projectId: string | null; appId: string }; title: string; elsewhere: boolean } | { refused: string }
 
 export type SessionAppTools = {
   ready?(): Promise<void>
   current(): SessionAppEntry[]
   tools(server: string): Promise<AppToolSpec[]>
   call(server: string, tool: string, args: Record<string, unknown>, opts?: AppCallOpts): Promise<AppToolResult>
+  planned(server: string, tool: string, args: Record<string, unknown>): Promise<PlannedCall>
 }
 
 export const BRIDGE_ANSWER_MS = 240_000

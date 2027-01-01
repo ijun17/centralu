@@ -14,7 +14,8 @@ import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { MiniappAccess, MiniappCallTexts, MiniappRef, MiniappSessionKey, AttachTexts, BrokerHost, Miniapps, SessionMiniappsHub } from '../miniapps/port.js'
 import { later } from '../kernel/later.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { NO_EXTERNAL_APPS, rpcError } from '../kernel/rpc-error.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 import type { HostTenure } from './host-tenure.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
@@ -127,6 +128,16 @@ export class SessionAppWiring {
     const m = this.host.sessionOf(sessionId)
     if (!this.appsHub) return { reachable: false, reason: 'unavailable' }
     return this.appsHub.reach(this.keyOf(m), ref)
+  }
+
+  async callFor(maker: string | null, ref: MiniappRef, tool: string, input: Record<string, unknown>): Promise<string> {
+    const hub = this.appsHub
+    if (!hub) throw rpcError(NO_EXTERNAL_APPS)
+    let runId = ''
+    const opts = { onRun: (id: string) => (runId = id) }
+    const failed = maker === null ? await hub.callAsPerson(ref, tool, input, opts) : await hub.callAs(this.keyOf(this.host.sessionOf(maker)), ref, tool, input, opts)
+    if (failed !== null) throw new Error(`The call of ${tool} failed: ${plainQuoted(failed, 300)}`)
+    return runId
   }
 
   sessionAppsHub(): SessionMiniappsHub | null {

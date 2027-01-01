@@ -2,6 +2,7 @@ import { closingFiles, displayName, type MailChoices, type MailLater, type Sched
 import { isPerson } from '../kernel/address.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
+import type { MiniappRef } from '../miniapps/port.js'
 import type { MailAcross } from './across.js'
 import type { MailNotAtRest } from './delivery.js'
 import type { mailLine } from './frame.js'
@@ -76,7 +77,8 @@ export type Ending = { ended: MailRow | null; withdrawn: MailRow[] }
 export type Replied = { id: string; to: string; answers: MailRow; text: string; later?: LaterMark } & Ending
 export type Owing = { owed: MailRow | null }
 
-export type ScheduleTo = MailTo | 'self' | { project: string | null }
+export type ScheduledCall = { miniapp: MiniappRef; tool: string; input?: Record<string, unknown> | undefined }
+export type ScheduleTo = MailTo | 'self' | { project: string | null } | ScheduledCall
 export type ScheduleWanted = { to: ScheduleTo; text: string; needsReply: boolean; choices?: readonly string[] | undefined; at?: string | undefined; every?: string | undefined }
 export type AgentSchedules = {
   add(caller: string, wanted: ScheduleWanted): Schedule

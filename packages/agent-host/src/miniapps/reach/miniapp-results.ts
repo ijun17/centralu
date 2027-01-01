@@ -23,6 +23,10 @@ export function toResult(o: MiniappCallOutcome, texts: Pick<MiniappCallTexts, 'a
   return failure(texts.appCallEnded(o.status, o.error))
 }
 
+export function callError(r: AppToolResult): string | null {
+  return r.isError ? r.content.flatMap((c) => (isRecord(c) && typeof c.text === 'string' ? [c.text] : [])).join('\n') : null
+}
+
 export function failure(text: string): AppToolResult {
   return { content: [{ type: 'text', text }], isError: true }
 }

@@ -6,14 +6,15 @@ import { isStarred } from '../kernel/rpc-error.js'
 import type { StartOutcome } from '../sessions/port.js'
 import type { ReceiverState } from './delivery.js'
 import { SCHEDULED, type Mailbox } from './mailbox.js'
-import { MailRefused, type SendPort } from './port.js'
-import { begun, lastSent, startsNew, type Kept, type Run, type ScheduleList } from './schedule-list.js'
+import { MailRefused, type ScheduledCall, type SendPort } from './port.js'
+import { begun, callsApp, lastSent, startsNew, type Kept, type Run, type ScheduleList } from './schedule-list.js'
 import type { ScheduleView, ScheduleViewHost } from './schedule-view.js'
 
 export type ScheduleSessions = {
   startAs(caller: string, asked: { task: string; project?: string }): Promise<StartOutcome>
   startForPerson(projectId: string, task: string): Promise<{ child: { id: string } } | { error: string }>
   archiveIfAtRest(sessionId: string): Promise<unknown>
+  callApp(maker: string | null, call: ScheduledCall): Promise<string>
 }
 
 export type ScheduleRunsHost = Pick<ScheduleViewHost, 'hostId' | 'session'> & {
@@ -28,7 +29,7 @@ export type ScheduleRunsHost = Pick<ScheduleViewHost, 'hostId' | 'session'> & {
   foreign(address: string): boolean
 }
 
-type Sent = Pick<Run, 'sessionId' | 'mailId'>
+type Sent = Pick<Run, 'sessionId' | 'mailId' | 'runId'>
 export type NotRun = { why: string; waits: boolean }
 
 class DealtWith extends Error {}
@@ -70,12 +71,16 @@ export class ScheduleRuns {
 
   private awayFrom(s: Kept): MailRefused | null {
     const caller = isPerson(s.by) ? null : ownSessionId(s.by, this.d.hostId)
-    return caller === null || s.to === 'self' || startsNew(s.to) ? null : this.d.mail.awayFrom(caller, s.to)
+    return caller === null || s.to === 'self' || startsNew(s.to) || callsApp(s.to) ? null : this.d.mail.awayFrom(caller, s.to)
   }
 
   private async send(s: Kept, begin: (over?: Partial<Run>) => void): Promise<Sent> {
     const caller = ownSessionId(s.by, this.d.hostId)
     const maker = isPerson(s.by) ? null : caller
+    if (callsApp(s.to)) {
+      begin()
+      return { sessionId: null, mailId: null, runId: await this.d.sessions.callApp(maker, s.to) }
+    }
     if (startsNew(s.to)) {
       if (maker === null && !this.d.hears(s.by)) throw new MailRefused({ why: 'cannot_write', to: s.by, reason: 'elsewhere' })
       begin()
