@@ -227,8 +227,8 @@ export class Mailbox {
     })
   }
 
-  pending(recipient: string): ReaderMail[] {
-    return this.records.delivery.nextFor(recipient, this.now()).map(({ message }) => this.reads.item(message, recipient))
+  pending(recipient: string): (ReaderMail & { failed: boolean })[] {
+    return this.records.delivery.nextFor(recipient, this.now()).map(({ row, message }) => ({ ...this.reads.item(message, recipient), failed: row.lastError !== null }))
   }
 
   input(recipient: string, items: readonly ReaderMail[]): { text: string; whole: string[] } {

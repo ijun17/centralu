@@ -189,6 +189,12 @@ function threeHosts(seed: number) {
       await sweep(name)
       return `a minute on ${name}`
     }],
+    [2, () => {
+      const name = pick(NAMES)
+      const { behaviour } = at[name].world
+      behaviour.fail = behaviour.fail ? null : new Error('The tool refused it')
+      return `the tools on ${name} ${behaviour.fail ? 'refuse what they are given' : 'take it again'}`
+    }],
     [1, () => {
       MACHINES.forEach((m) => links[m].held.splice(0).forEach((h) => h.go()))
       return 'what hangs goes on'
@@ -205,12 +211,15 @@ function threeHosts(seed: number) {
   }
   const mend = async () => {
     rough = false
+    for (const name of NAMES) at[name].world.behaviour.fail = null
     MACHINES.forEach((m) => links[m].held.splice(0).forEach((h) => h.go()))
     MACHINES.filter((m) => !links[m].up).forEach((m) => turnLink(m, true))
     await quiet()
     for (const name of NAMES) await sweep(name)
   }
+  const undelivered = (n: Name) => at[n].store.mailbox.delivery.dueRecipients().filter((address) => shown(n, address).startsWith(`${n}.`))
   const wrong = () => [
+    ...NAMES.flatMap((n) => undelivered(n).map((address) => `${shown(n, address)} was not given its mail`)),
     ...asks.flatMap((a) => {
       const [there, here] = [saidBy(a.from, a), saidBy(a.to, a)]
       return there === here ? [] : [`ask ${a.n}: ${a.from} says ${there}; ${a.to} says ${here}`]

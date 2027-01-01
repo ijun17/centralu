@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { InputObserver } from '../adapters/contract.js'
+import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { PERSON } from '../kernel/address.js'
 import type { HostMail } from '../mail/port.js'
 import { MAIL_ACCEPT_MS, MAIL_KEPT_MS } from '../mail/mail.test-helpers.js'
@@ -169,17 +170,35 @@ describe('what a session is to the delivery', () => {
     ;(w.adapter as { quietInput?: boolean }).quietInput = true
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
     handleOf(s.id).send('go')
-    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, joins: true })
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, joins: 'turn' })
     Object.assign(handleOf(s.id), { stopping: () => true })
     expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
     Object.assign(handleOf(s.id), { stopping: () => false })
     ask(s.id, 'r')
-    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, joins: true })
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, joins: 'turn' })
     w.mgr.inputs.respondApproval(s.id, 'r', 'deny')
     handleOf(s.id).finishTurn()
     expect(w.mgr.table.sessionInfo(s.id)?.state).toBe('waiting_input')
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
     expect(port.receiver('no-such-session')).toEqual({ kind: 'gone' })
+  })
+
+  it('a turn that waits to be tried again is none to join: a mail that fails there goes again at the sweep only (#3612)', async () => {
+    const { id } = await create()
+    const handle = handleOf(id)
+    handle.send('go')
+    const failing: InputObserver[] = []
+    Object.assign(handle, { tellsReads: () => true, sendTracked: (_: string, o: InputObserver) => (failing.push(o), new Promise<void>(() => {})) })
+    handle.emitEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'At capacity', retryable: true, data: { reason: SERVER_OVERLOADED } } })
+    expect(w.mgr.table.sessionInfo(id)?.state).toBe('working')
+    personTask(id, 'also the docs')
+    await settle()
+    expect(failing).toHaveLength(1)
+    handle.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    failing[0]!.fail(new Error('at capacity'))
+    await settle()
+    await m.delivery.process(addressOf(id))
+    expect(failing).toHaveLength(1)
   })
 
   it('a host that is leaving delivers nothing more, also to a session it was in the middle of waking', async () => {

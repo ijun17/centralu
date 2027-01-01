@@ -1,7 +1,7 @@
-import type { AgentTools, SessionCore, SessionEvents, StopWhy } from '../sessions/port.js'
+import type { AgentTools, SessionCore, SessionEvents, StopWhy, TurnContinue } from '../sessions/port.js'
 import type { SessionInfo } from '@cc/protocol'
 import type { RefusedBy } from '../tool-sign-ins.js'
-import { cardOrTurn, errorMessage } from '@cc/protocol'
+import { cardOrTurn, errorMessage, isInTurn } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from './delivery.js'
 import { sentLine, type NotedLine } from './frame.js'
 import type { HandedOverMessage } from './handoff.js'
@@ -59,6 +59,7 @@ export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'
   readonly tools: Pick<AgentTools, 'roleOf'>
   linkedChild(sessionId: string): { name: string } | undefined
   readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'compacts'>
+  readonly turnContinue: Pick<TurnContinue, 'stands'>
 }
 
 export class MailSessionsView {
@@ -216,7 +217,7 @@ export class MailSessionsView {
     const adapter = this.host.adapters.get(m.tool)
     const quiet = live && adapter?.quietInput === true
     if (cardOrTurn(m) !== null) {
-      if (live && !handle.stopping?.() && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: true }
+      if (live && !handle.stopping?.() && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: isInTurn(m.state) && !this.host.turnContinue.stands(id) ? 'turn' : 'wait' }
       return { kind: 'busy', why: 'turn' }
     }
     return { kind: 'ready', live, quiet }

@@ -18,11 +18,11 @@ export abstract class StandInTool {
   abstract take(): void
   abstract end(): void
   abstract crash(): void
-  refuse(): void {}
+  refuse(_begun = false): void {}
   race(): void {}
   picks(): void {}
   asks(_agent = false): void {}
-  fails(): void {}
+  fails(_unread = false): void {}
   limits(): void {}
   starts(): void {}
   begins(): void {}
@@ -72,7 +72,8 @@ class ClaudeCli extends StandInTool {
     const card = `card-${++this.asked}`
     this.opens(card, this.canUseTool?.('AskUserQuestion', { questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) }))
   }
-  override fails(): void {
+  override fails(unread = false): void {
+    if (unread) this.ids.push(...this.held.splice(0).map((h) => h.id))
     this.result({ subtype: 'error_during_execution', is_error: true })
   }
   override limits(): void {
@@ -207,9 +208,10 @@ export class CodexServer extends StandInTool {
     this.tell('turn/started', { turn })
     this.tell('turn/completed', { turn: { ...turn, status: 'completed' } })
   }
-  override refuse(): void {
+  override refuse(begun = false): void {
     const ask = this.asked.get(this.held[0]?.id ?? '')
     if (!ask) return
+    if (begun) this.tell('turn/started', { turn: { id: (this.turn = `turn-${++this.turns}`) } })
     this.held.shift()
     this.asked.delete(ask.id)
     ask.reject(new Error('busy'))
