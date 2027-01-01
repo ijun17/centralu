@@ -1,0 +1,4 @@
+{
+  "bytes": 3500,
+  "reason": "A mini app's tool as the third kind in the form of schedules (#3607). Measured 2,057,888 B against 2,054,084 B with the two kinds (Windows production build), +3,804 B, 2,518 B over the ceiling of 2,055,370 B. Plain code with no dependency."
+}

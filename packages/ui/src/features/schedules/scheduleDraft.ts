@@ -1,7 +1,8 @@
-import type { RpcParams, Schedule } from '@cc/protocol/client'
+import { appKeyOf, displayName, parseAppKey, type RpcParams, type RpcResult, type Schedule } from '@cc/protocol/client'
 
-const TARGET_PARAM = { new: 'projectId', session: 'sessionId' } as const
-export type Target = keyof typeof TARGET_PARAM
+const TOOL_LABEL_MAX = 80
+export type Target = 'new' | 'session' | 'miniapp'
+export type PickedTool = { name: string; label: string; text: string }
 
 const DAYS = { daily: '*', weekdays: '1-5' } as const
 export const REPEATS = ['daily', 'weekdays', 'weekly', 'hourly', 'once'] as const
@@ -12,6 +13,7 @@ export type ScheduleDraft = {
   text: string
   target: Target | null
   ids: Record<Target, string>
+  tool: PickedTool | null
   repeat: Repeat
   day: string
   date: string
@@ -34,7 +36,7 @@ const dateOf = (d: Date): string => `${d.getFullYear()}-${twoDigits(d.getMonth()
 
 export function newDraft(now: Date, ids: ScheduleDraft['ids']): ScheduleDraft {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  return { of: null, text: '', target: 'new', ids, repeat: 'daily', day: '1', date: dateOf(tomorrow), time: '09:00' }
+  return { of: null, text: '', target: 'new', ids, tool: null, repeat: 'daily', day: '1', date: dateOf(tomorrow), time: '09:00' }
 }
 
 function readWhen({ at, every }: Pick<Schedule, 'at' | 'every'>): Partial<ScheduleDraft> & Pick<ScheduleDraft, 'repeat'> {
@@ -50,15 +52,29 @@ function readWhen({ at, every }: Pick<Schedule, 'at' | 'every'>): Partial<Schedu
 
 export const writtenIn = (schedule: Schedule): string | undefined => (readWhen(schedule).repeat === 'asWritten' ? schedule.words : undefined)
 
+export const calledApp = ({ to, machine }: Schedule): string | null => (to.kind === 'miniapp' && to.appId ? appKeyOf({ projectId: to.projectId, appId: to.appId, machine }) : null)
+
+export function pickedTool(app: string, { name, title }: RpcResult<'miniapps.tools'>['tools'][number]): PickedTool {
+  const label = displayName(title, TOOL_LABEL_MAX) || displayName(name, TOOL_LABEL_MAX)
+  return { name, label, text: `${displayName(app)}: ${label}` }
+}
+
+export function keptTool({ to: { name, tool }, text }: Schedule): PickedTool | null {
+  const app = `${displayName(name)}: `
+  return tool ? { name: tool, label: text.startsWith(app) ? text.slice(app.length) : tool, text } : null
+}
+
 export function draftFrom(schedule: Schedule, fresh: ScheduleDraft): ScheduleDraft {
   const { to, text } = schedule
-  const target = to.kind === 'new' || to.kind === 'session' ? to.kind : null
+  const app = calledApp(schedule)
+  const target = to.kind === 'new' || to.kind === 'session' ? to.kind : app ? 'miniapp' : null
   return {
     ...fresh,
     of: schedule,
-    text,
+    text: app ? '' : text,
     target,
-    ids: { new: target === 'new' ? (to.projectId ?? '') : fresh.ids.new, session: target === 'session' ? (to.sessionId ?? '') : fresh.ids.session },
+    ids: { new: target === 'new' ? (to.projectId ?? '') : fresh.ids.new, session: target === 'session' ? (to.sessionId ?? '') : fresh.ids.session, miniapp: app ?? '' },
+    tool: app ? keptTool(schedule) : null,
     ...readWhen(schedule),
   }
 }
@@ -76,17 +92,24 @@ export function whenOf({ repeat, day, date, time }: Pick<ScheduleDraft, 'repeat'
   return { every: `${minute} ${hour} * * ${repeat === 'weekly' ? day : DAYS[repeat]}` }
 }
 
-const aimed = (form: OpenForm): boolean => !form.of || 'target' in form.changed || 'ids' in form.changed
+const aimed = (form: OpenForm): boolean => !form.of || ['target', 'ids', 'tool'].some((part) => part in form.changed)
 const timed = (form: OpenForm): boolean => !form.of || ['repeat', 'day', 'date', 'time'].some((part) => part in form.changed)
 
-export function isComplete(form: OpenForm, { text, repeat, date, time }: ScheduleDraft, targetFound: boolean): boolean {
+export function isComplete(form: OpenForm, { text, target, tool, repeat, date, time }: ScheduleDraft, targetFound: boolean): boolean {
   const hasTime = repeat === 'asWritten' || repeat === 'hourly' || (time !== '' && (repeat !== 'once' || date !== ''))
-  return text.trim() !== '' && (targetFound || !aimed(form)) && (hasTime || !timed(form))
+  return (target === 'miniapp' ? tool !== null : text.trim() !== '') && (targetFound || !aimed(form)) && (hasTime || !timed(form))
+}
+
+function targetParams({ target, ids, tool }: ScheduleDraft): Pick<RpcParams<'schedules.save'>, 'projectId' | 'sessionId' | 'appId' | 'tool'> {
+  if (target === 'new') return { projectId: ids.new }
+  if (target === 'session') return { sessionId: ids.session }
+  const app = target && parseAppKey(ids.miniapp)
+  return app && tool ? { ...(app.projectId !== null && { projectId: app.projectId }), appId: app.appId, tool: tool.name } : {}
 }
 
 export const toSave = (form: OpenForm, draft: ScheduleDraft): RpcParams<'schedules.save'> => ({
   ...(form.of && { id: form.of.id }),
-  text: draft.text.trim(),
-  ...(aimed(form) && draft.target && { [TARGET_PARAM[draft.target]]: draft.ids[draft.target] }),
+  text: draft.target === 'miniapp' && draft.tool ? draft.tool.text : draft.text.trim(),
+  ...(aimed(form) && targetParams(draft)),
   ...(timed(form) && whenOf(draft)),
 })

@@ -9,12 +9,12 @@ import { startByThemselves } from '../../store/schedules.js'
 import { newSessionProjectOf, useStore } from '../../store/store.js'
 import { draftNow, newDraft, toSave, type OpenForm, type ScheduleDraft } from './scheduleDraft.js'
 import { ScheduleForm } from './ScheduleForm.jsx'
-import { ScheduleList, type Acting } from './ScheduleList.jsx'
+import { pressOf, ScheduleList, type Acting } from './ScheduleList.jsx'
 
 function openForm(of: OpenForm['of']): OpenForm {
   const s = useStore.getState()
   const here = newSessionProjectOf(s)
-  const fresh = newDraft(new Date(), { new: here ? sidebarProjectIdOf(s.projects, here) : '', session: s.focusedSessionId ?? '' })
+  const fresh = newDraft(new Date(), { new: here ? sidebarProjectIdOf(s.projects, here) : '', session: s.focusedSessionId ?? '', miniapp: '' })
   return { of, fresh, changed: {}, saving: false, error: null }
 }
 
@@ -26,10 +26,11 @@ export function Clock({ away, ref }: { away: boolean; ref: Ref<HTMLSpanElement> 
   const [form, setForm] = useState<OpenForm | null>(null)
   const [acting, setActing] = useState<readonly string[]>([])
   const act = async (id: string, what: ScheduleAct) => {
-    if (acting.includes(id)) return
-    setActing((ids) => [...ids, id])
+    const press = pressOf(id, what)
+    if (acting.includes(press)) return
+    setActing((all) => [...all, press])
     await useStore.getState().actOnSchedule(id, what)
-    setActing((ids) => ids.filter((x) => x !== id))
+    setActing((all) => all.filter((x) => x !== press))
   }
   return (
     <span ref={ref} className={`flex shrink-0 ${away ? 'pointer-events-none invisible absolute opacity-0' : 'transition-opacity duration-150'}`}>
@@ -41,7 +42,7 @@ export function Clock({ away, ref }: { away: boolean; ref: Ref<HTMLSpanElement> 
           </span>
         </Pill>
       </span>
-      <Popover open={open} onClose={() => toggle(false)} anchor={anchor} closeOnBlur="into-frame" role="dialog" label="Schedules" testId="schedules" focusOn={form ? '[data-testid="schedule-text"]' : undefined} className="w-[440px] max-w-[calc(100vw/var(--text-zoom)-1rem)]">
+      <Popover open={open} onClose={() => toggle(false)} anchor={anchor} closeOnBlur="into-frame" role="dialog" label="Schedules" testId="schedules" focusOn={form ? '[data-testid="schedule-text"], [data-testid="schedule-target"]' : undefined} className="w-[440px] max-w-[calc(100vw/var(--text-zoom)-1rem)]">
         <Schedules form={form} setForm={setForm} acting={acting} onAct={(id, what) => void act(id, what)} />
       </Popover>
     </span>
