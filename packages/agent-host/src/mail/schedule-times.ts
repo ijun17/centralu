@@ -1,4 +1,4 @@
-import { spanMs } from '../kernel/span.js'
+import { spanMs } from '../kernel/time-constants.js'
 
 const FIELDS = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]] as const
 const DAYS_AHEAD = 366 * 8 + 3

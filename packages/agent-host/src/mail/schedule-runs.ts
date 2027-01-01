@@ -2,7 +2,6 @@ import { cardOrTurn, errorMessage, waitStands } from '@cc/protocol'
 import type { MailRow, MailStore } from '../dev-services/store/mailbox.js'
 import { PERSON, isPerson, ownSessionId } from '../kernel/address.js'
 import { isStarred } from '../kernel/rpc-error.js'
-import type { AgentStarted } from '../sessions/children/port.js'
 import type { StartOutcome } from '../sessions/port.js'
 import type { ReceiverState } from './delivery.js'
 import { SCHEDULED, type Mailbox } from './mailbox.js'
@@ -12,7 +11,7 @@ import type { ScheduleView, ScheduleViewHost } from './schedule-view.js'
 
 export type ScheduleSessions = {
   startAs(caller: string, asked: { task: string; project?: string }): Promise<StartOutcome>
-  startForPerson(projectId: string, task: string): Promise<AgentStarted>
+  startForPerson(projectId: string, task: string): Promise<{ child: { id: string } } | { error: string }>
   archiveIfAtRest(sessionId: string): Promise<unknown>
 }
 

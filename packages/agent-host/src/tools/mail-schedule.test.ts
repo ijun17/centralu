@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { at, hostWorld } from '../mail/mail.test-helpers.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 import { MAIL_TEXTS } from './mail-texts.js'
+import { SCHEDULE_TEXTS } from './schedule-texts.js'
 
 const BETA = '9b3e10f2-0000-4000-8000-000000000000'
 
@@ -56,4 +57,25 @@ it('sends to a session at its time as any mail of its maker, choices included, a
   expect((await w.tool(BETA, 'find', { scheduled: true })).text).toBe(`- ${only().id} to you, Jan 4 at 09:00, next Mon Jan 04 2027 09:00, made by "alpha" (a): "Ship it?"`)
   await w.advance(HOUR_MS)
   expect(w.store.mailbox.messages.feedOf(at(BETA), { limit: 5 })).toMatchObject([{ sender: at('a'), body: 'Ship it?', needsReply: true, choices: ['Yes', 'No'] }])
+})
+
+it('says what was scheduled, what did not run and what ended', () => {
+  const about = { text: 'Look at the run\nand the log', words: 'Every hour' }
+  expect(SCHEDULE_TEXTS.scheduled(about.text)).toBe('[Centralu] Notice: You scheduled this for now:\n> Look at the run\n> and the log')
+  expect(SCHEDULE_TEXTS.scheduleFailed({ ...about, once: false, why: 'It is gone.' })).toContain('The schedule "Look at the run" (Every hour) did not run. It is gone.\nIt stays and is tried at its next time')
+  expect(SCHEDULE_TEXTS.scheduleFailed({ ...about, once: true, why: 'It is gone.' })).toContain('not tried again')
+  expect(SCHEDULE_TEXTS.scheduleEnded(about, { id: 'a', name: 'alpha' })).toBe('[Centralu] Notice: "alpha" (a) was archived, so your schedule "Look at the run" (Every hour) for it ended.')
+})
+
+it.each([
+  [{ every: '0 9 * * *' }, /name a session or a project/],
+  [{ sessionId: 'nobody', every: '0 9 * * *' }, /nobody/],
+  [{ sessionId: 'a' }, /give at for one time or every/],
+  [{ sessionId: 'a', at: '30m', every: '0 9 * * *' }, /one of the two/],
+  [{ sessionId: 'a', at: 'soon' }, /not a time/],
+  [{ sessionId: 'a', at: '2027-01-04 07:59' }, /is past: it is 2027-01-04 08:00/],
+  [{ sessionId: 'a', every: '0 9 30 2 *' }, /no repeat with a next time/],
+])('refuses %j from the window', (wanted, why) => {
+  expect(() => w.schedules.save({ text: 'x', ...wanted }, undefined)).toThrow(why)
+  expect(w.schedules.list()).toEqual([])
 })

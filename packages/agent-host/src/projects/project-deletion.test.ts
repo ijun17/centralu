@@ -25,6 +25,7 @@ describe('deleting a project', () => {
     fs.writeFileSync(file, 'keep me')
     const deleted: string[] = []
     const archived: string[] = []
+    const ended: string[] = []
     const emitted: unknown[] = []
     const host = {
       emit: (e: unknown) => void emitted.push(e),
@@ -32,6 +33,7 @@ describe('deleting a project', () => {
       store: { trash: { deleteProject: (id: string) => void deleted.push(id) } },
       trashWithProject: async (id: string) => void archived.push(id),
       forgetProjectApps: vi.fn(),
+      endSchedules: (id: string) => void ended.push(id),
       worktreeRoot: path.join(root, 'worktrees'),
     } as unknown as ProjectDeletionHost
     const forgetProject = vi.fn()
@@ -43,6 +45,7 @@ describe('deleting a project', () => {
     await deletion.deleteProject('p1')
 
     expect(archived).toEqual(['s1'])
+    expect(ended).toEqual(['p1'])
     expect(deleted).toEqual(['p1'])
     expect(forgetProject).toHaveBeenCalledWith('p1', folder)
     expect(fs.existsSync(folder)).toBe(true)
@@ -61,6 +64,7 @@ describe('deleting a project', () => {
     const host = {
       emit: vi.fn(),
       forgetProjectApps: vi.fn(),
+      endSchedules: vi.fn(),
       meta: new Map(),
       store: {
         projects: { placeOf: (of: string) => (of === id ? { hubId: 'hub', projectId: 'p' } : undefined), unfinishedPlaces: () => [unfinished], forgetPlace },

@@ -1,7 +1,7 @@
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { toolRefusal } from './answer.js'
-import { spanMs } from '../kernel/span.js'
+import { spanMs } from '../kernel/time-constants.js'
 
 export const SINCE_FORMS = '"30m", "2h", "3d" or a date (2026-12-01)'
 

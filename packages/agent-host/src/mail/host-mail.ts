@@ -1,8 +1,6 @@
 import { HubMethods, errorMessage, linksReport, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
 import type { SessionAppWiring, SessionRecord, SessionsPort, SessionTable, StopWhy } from '../sessions/port.js'
-import type { SessionArchive } from '../sessions/archive/port.js'
-import type { SessionChildren } from '../sessions/children/port.js'
 import type { SessionRemote } from '../sessions/remote/port.js'
 import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
@@ -50,8 +48,8 @@ export type MailSessionsSource = {
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'>; across(): Pick<SessionsPort, 'start'> }
-  readonly children: Pick<SessionChildren, 'startForPerson'>
-  readonly archive: { readonly trash: Pick<SessionArchive['trash'], 'archiveIfAtRest'> }
+  readonly children: Pick<ScheduleSessions, 'startForPerson'>
+  readonly archive: { readonly trash: Pick<ScheduleSessions, 'archiveIfAtRest'> }
   readonly signIns: { signedOut(sessionId: string): Promise<string | null> }
 }
 

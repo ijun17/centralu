@@ -67,8 +67,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | miniapps/main | 2 |
 | mail | projects | 1 |
 | mail | sessions | 3 |
-| mail | sessions/archive | 1 |
-| mail | sessions/children | 2 |
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
 | mcp | base/agents | 25 |
@@ -260,7 +258,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/link | window | 7 |
 | module-front-door | base/transport | mcp | 2 |
 | module-front-door | base/transport | window | 5 |
-| module-front-door | mail | mcp | 3 |
+| module-front-door | mail | mcp | 2 |
 | module-front-door | miniapps/main | assembly | 1 |
 | module-front-door | miniapps/main | mcp | 4 |
 | module-front-door | miniapps/main | window | 5 |
@@ -307,8 +305,6 @@ other's port is no cycle.
 | mail | miniapps/main port | 2 |
 | mail | projects port | 1 |
 | mail | sessions port | 3 |
-| mail | sessions/archive port | 1 |
-| mail | sessions/children port | 2 |
 | mail | sessions/context port | 1 |
 | mail | sessions/remote port | 1 |
 | mail port | mail | 15 |

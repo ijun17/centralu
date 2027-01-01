@@ -3,7 +3,6 @@ import type { Interruption } from '@cc/protocol'
 import { PERSON } from '../kernel/address.js'
 import { Starred } from '../kernel/rpc-error.js'
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../kernel/time-constants.js'
-import { MAIL_TEXTS } from '../tools/mail-texts.js'
 import { NOW, at, hostWorld } from './host-mail.test-helpers.js'
 import { momentOf, momentText } from './schedule-times.js'
 
@@ -18,7 +17,7 @@ type Opts = NonNullable<Parameters<typeof hostWorld>[0]>
 
 function open(opts: Opts = {}, zone = 'Asia/Seoul') {
   vi.stubEnv('TZ', zone)
-  const w = hostWorld({ clock: { t: momentOf(START, NOW) ?? NaN }, texts: MAIL_TEXTS, ...opts })
+  const w = hostWorld({ clock: { t: momentOf(START, NOW) ?? NaN }, ...opts })
   worlds.push(w)
   w.afterReady()
   const box = w.store.mailbox.messages
@@ -53,7 +52,7 @@ function starting() {
     },
     startForPerson: async (projectId, task) => {
       calls.push(`start in ${projectId}: ${task}`)
-      return behaviour.fails ? { error: behaviour.fails } : { child: { id: make() } as never }
+      return behaviour.fails ? { error: behaviour.fails } : { child: { id: make() } }
     },
     archiveIfAtRest: async (id) => {
       calls.push(`archive ${id}`)
@@ -150,10 +149,10 @@ describe('a schedule to a session', () => {
     const w = open({ signIns: { signedOut: async (id) => (id === 'b' && signedOut ? 'Codex' : null) } })
     let signedOut = true
     w.hooks.mail!.schedules.add('a', { to: { sessionId: 'b' }, text: 'Look', needsReply: true, every: '0 * * * *' })
-    const told = () => w.sent(at('a'), 'centralu').filter((m) => m.body.includes('did not run'))
+    const told = () => w.sent(at('a'), 'centralu').filter((m) => m.body.includes('schedule-failed'))
     await w.advance(3 * HOUR_MS)
     expect(told()).toHaveLength(1)
-    expect(told()[0]!.body).toContain('The schedule "Look" (Every hour) did not run.')
+    expect(told()[0]!.body).toContain('schedule-failed Look: ')
     expect(results(w)).toEqual(['failed'])
     signedOut = false
     await w.advance(HOUR_MS)
@@ -314,7 +313,7 @@ describe('mail to oneself', () => {
     const w = open()
     w.hooks.mail!.schedules.add('a', { to: 'self', text: 'Look at the run', needsReply: false, at: '30m' })
     await w.advance(30 * MINUTE_MS)
-    expect(w.sent(at('a'), 'centralu')).toMatchObject([{ body: '[Centralu] Notice: You scheduled this for now:\n> Look at the run', needsReply: false }])
+    expect(w.sent(at('a'), 'centralu')).toMatchObject([{ body: 'scheduled Look at the run', needsReply: false }])
     expect(w.schedules.list()).toEqual([])
   })
 })
@@ -336,7 +335,7 @@ describe('who ends and who keeps a schedule', () => {
     expect(w.hooks.lostWith?.('a')).toEqual({ questions: [], schedules: ['mine', 'new', 'to alpha'] })
     w.hooks.sessionGone('a', { deleted: false, heir: false })
     expect(texts(w)).toEqual(['Check the build'])
-    expect(w.sent(at('c'), 'centralu').map((m) => m.body)).toEqual(['[Centralu] Notice: "alpha" (a) was archived, so your schedule "to alpha" (Every day at 09:00) for it ended.'])
+    expect(w.sent(at('c'), 'centralu').map((m) => m.body)).toEqual(['schedule-ended to alpha by a'])
   })
 
   it('moves with a handoff, and runs in the name of the one that took over', async () => {
@@ -379,7 +378,7 @@ describe('the window', () => {
     expect(w.sent(at('b'))).toHaveLength(1)
     await w.schedules.act(id, 'delete')
     expect(w.schedules.list()).toEqual([])
-    await expect(w.schedules.act(id, 'run')).rejects.toThrow(/no schedule/)
+    await expect(w.schedules.act(id, 'run')).rejects.toThrow(/bad_schedule/)
   })
 
   it('changes the text and leaves everything it was not given, an agent as maker and a repeat of its own included', () => {
@@ -390,19 +389,5 @@ describe('the window', () => {
     expect(w.schedules.save({ id: made.id, text: 'newer' }, undefined)).toEqual({ ...made, text: 'newer' })
     expect(w.schedules.save({ id: made.id, text: 'newer', projectId: 'p1', at: '2027-01-05 10:00' }, undefined)).toMatchObject({ id: made.id, at: '2027-01-05 10:00', to: { kind: 'new', projectId: 'p1' }, by: { sessionId: 'a' } })
     expect(w.only().every).toBeUndefined()
-  })
-
-  it.each([
-    [{ every: '0 9 * * *' }, /name a session or a project/],
-    [{ sessionId: 'nobody', every: '0 9 * * *' }, /nobody/],
-    [{ sessionId: 'b' }, /give at for one time or every/],
-    [{ sessionId: 'b', at: '30m', every: '0 9 * * *' }, /one of the two/],
-    [{ sessionId: 'b', at: 'soon' }, /not a time/],
-    [{ sessionId: 'b', at: '2027-01-04 07:59' }, /is past: it is 2027-01-04 08:00/],
-    [{ sessionId: 'b', every: '0 9 30 2 *' }, /no repeat with a next time/],
-  ])('refuses %j', (wanted, why) => {
-    const w = open()
-    expect(() => w.schedules.save({ text: 'x', ...wanted }, undefined)).toThrow(why)
-    expect(w.schedules.list()).toEqual([])
   })
 })
