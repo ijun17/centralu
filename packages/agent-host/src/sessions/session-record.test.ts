@@ -97,6 +97,20 @@ describe('a streamed message', () => {
   })
 })
 
+it('a path a reply names is looked for in the index, and by a walk only when the index has none: a reply cut by a crash, a step of an agent, a path of two letters', () => {
+  const walk = vi.spyOn(store.messages, 'replyTextsContaining')
+  rec.persistMessage(delta('See [the plan](/work/a (1)/plan.html) and [this](ui)'), m)
+  rec.closeStream('s')
+  expect(rec.repliesName('s', '/work/a (1)/plan.html')).toBe(true)
+  expect(walk).not.toHaveBeenCalled()
+  rec.persistMessage(delta('And /work/cut.html '), m)
+  rec.flushStream('s', rec.streams.get('s')!)
+  rec.streams.clear()
+  store.messages.appendSubagentMessage('s', 'call', { role: 'assistant', kind: 'text', payload: { text: 'wrote /work/step.html' }, ts: 1 })
+  for (const path of ['/work/cut.html', '/work/step.html', 'ui']) expect(rec.repliesName('s', path), path).toBe(true)
+  for (const path of ['/work/a (1)', 'plan.html', '/work/PLAN.html']) expect(rec.repliesName('s', path), path).toBe(false)
+})
+
 describe("Claude's progress notes, from its stream and from its log (#3113)", () => {
   type Line = string | { callId: string }
   const recorded = recordedMessages('progress-note')

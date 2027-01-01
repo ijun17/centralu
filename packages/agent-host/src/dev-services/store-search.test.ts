@@ -90,6 +90,23 @@ it.each([
   expect(ends).toBe(rows)
 })
 
+it('a word of two characters is found though it takes four units to write', async () => {
+  s.messages.appendMessages([{ sessionId: 's1', seq: 41, ts: 0, role: 'assistant', kind: 'text', payload: { text: 'done 🎉🚀' } }])
+  for (const word of ['🎉🚀', '🎉']) expect((await s.messages.placesOf(word)).map(({ sessionId, seq }) => [sessionId, seq])).toEqual([['s1', 41]])
+})
+
+it('the replies of one session that hold a path come from the index, past no other row of it', () => {
+  const path = '/work/"a" 가나/plan.html'
+  const row = (sessionId: string, seq: number, role: 'assistant' | 'user', kind: 'text' | 'reasoning', text: string) => ({ sessionId, seq, ts: 0, role, kind, payload: { text } })
+  s.messages.appendMessages([
+    row('s1', 41, 'assistant', 'text', `see ${path}`), row('s1', 42, 'assistant', 'text', `see ${path}.old`), row('s1', 43, 'user', 'text', `read ${path}`),
+    row('s1', 44, 'assistant', 'reasoning', `maybe ${path}`), row('s2', 41, 'assistant', 'text', `also ${path}`),
+  ])
+  const plan = plansOf(s, () => expect(s.messages.indexedReplyTexts('s1', path).sort()).toEqual([`see ${path}`, `see ${path}.old`]))
+  expect(plan).toContain('SEARCH m USING COVERING INDEX sqlite_autoindex_messages_1 (session_id=?)')
+  expect(plan).toContain('SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)')
+})
+
 it('a search of the palette goes before those of a find that wait', async () => {
   const answered: string[] = []
   await Promise.all([

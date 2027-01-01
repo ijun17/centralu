@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
 import type { ReportEntry } from '@cc/protocol/client'
-import { knownLinks, linkedOnce, resolveLinks, stillListed } from './ReplyReports.jsx'
+import { knownLinks, linkedOnce, linksWorthAsking, resolveLinks, stillListed } from './ReplyReports.jsx'
 
 const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null, machine: null })
 
@@ -16,6 +16,17 @@ describe('the reports under a reply', () => {
     expect(stillListed([onBox], [here, onBox]).map((r) => r.title)).toEqual(['on box'])
     expect(stillListed([onBox], [here])).toEqual([])
     expect(stillListed([onBox], null)).toEqual([onBox])
+  })
+
+  it('are asked for only while the list may show them: all before it is read, then those it holds, again when another computer has one of the name', () => {
+    const [a, gone] = ['/r/reports/2026-12-24-a/index.html', 'reports/2026-12-24-gone/index.html']
+    const here = entry('2026-12-24-a')
+    const other = entry('2026-12-24-other')
+    expect(linksWorthAsking([a, gone], null).links).toEqual([a, gone])
+    expect(linksWorthAsking([a, gone], [here]).links).toEqual([a])
+    expect(linksWorthAsking([gone], [here, other])).toEqual(linksWorthAsking([gone], []))
+    expect(linksWorthAsking([a], [here, other])).toEqual(linksWorthAsking([a], [here]))
+    expect(linksWorthAsking([a], [here, { ...here, machine: 'box' }]).listedAs).not.toBe(linksWorthAsking([a], [here]).listedAs)
   })
 
   it('ask the host once per link a reply shown again names, and again for a link it refused, whose report may come later', async () => {
