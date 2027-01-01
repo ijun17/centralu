@@ -61,7 +61,7 @@ export function machineCredentialsTests(): void {
     await expect(page.getByTestId('machine-credential-note-bbbb2222')).toHaveText('Not made here')
     await expect(page.getByTestId('machine-credential-note-bbbb2222')).toHaveAccessibleDescription("It has this computer's name, but this computer did not make it. If you do not know it, press Revoke.")
     await expect(page.getByTestId('machine-credentials-more-box')).toContainText('3 more')
-    await expect(page.getByTestId('machine-own-credential-gone-box')).toContainText("This computer's access there was replaced, and it paired again")
+    await expect(page.getByTestId('machine-own-credential-gone-box')).toContainText("This computer's access there was replaced or withdrawn")
   })
 
   test("a machine whose credential file cannot be read says so, and not that this computer's access was taken", async ({ page }) => {

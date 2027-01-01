@@ -150,11 +150,9 @@ export function specFilter(spec: string): string {
   return `(^|[\\\\/])${[basename(dirname(spec)), basename(spec)].map(escape).join('[\\\\/]')}$`
 }
 
-export function noSpecLines(base: string, screen: boolean): string[] {
-  const none = `e2e: no spec is or imports a file that differs from ${base.slice(0, 10)}; nothing ran.`
-  if (!screen) return [none]
-  return [none, 'e2e: this change reaches the screen (CI runs every spec for it): run the specs near it by name, `CI=1 pnpm e2e <filter>`.']
-}
+const noSpecLine = (base: string): string => `e2e: no spec is or imports a file that differs from ${base.slice(0, 10)}; nothing ran.`
+
+export const SCREEN_LINE = 'e2e: this change reaches the screen (CI runs every spec for it): run the specs near it by name, `CI=1 pnpm e2e <filter>`.'
 
 export function reachesScreen(files: string[], cwd = process.cwd()): boolean {
   try {
@@ -197,11 +195,11 @@ export async function runAffected(o: {
     if (typeof listed === 'number') return listed
     picked.push([engine, o.pick(listed.specs)])
   }
-  if (picked.every(([, specs]) => !specs.length)) {
-    for (const line of noSpecLines(o.base, o.screen())) o.say(line)
-    return 0
-  }
-  return runEach(picked, o)
+  const none = picked.every(([, specs]) => !specs.length)
+  if (none) o.say(noSpecLine(o.base))
+  const code = none ? 0 : await runEach(picked, o)
+  if (o.stopCode() === null && o.screen()) o.say(SCREEN_LINE)
+  return code
 }
 
 async function runEach(

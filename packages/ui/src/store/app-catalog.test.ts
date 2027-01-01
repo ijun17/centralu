@@ -31,7 +31,7 @@ describe('a stopped app of a linked machine', () => {
   it('stands with its project and says nothing of a switch, unless that computer turned it off', () => {
     const over = { projectId: 'm1.p1', machine: 'm1', status: 'stopped' } as const
     const [idle, off] = buildCatalog([info('board', over), info('off', { ...over, name: 'Off', off: true })], { m1: { name: 'Studio' } }).byProject['m1.p1']!
-    expect(idle).toMatchObject({ key: 'm1.p1/board', status: { label: 'Stopped', reason: null, runnable: true } })
+    expect(idle).toMatchObject({ key: 'm1.p1/board', status: { label: null, reason: null, runnable: true } })
     expect(off).toMatchObject({ status: { label: 'Off', runnable: false } })
   })
 })
@@ -39,7 +39,7 @@ describe('a stopped app of a linked machine', () => {
 describe('the rule for reading status', () => {
   it('an app that is running, stopped, or starting, and one that had crashed, can all be opened — a crashed one carries a reason', () => {
     expect(appStatus(info('a', { status: 'running' }))).toMatchObject({ label: 'Running', runnable: true, reason: null })
-    expect(appStatus(info('a', { status: 'stopped' }))).toMatchObject({ label: 'Stopped', runnable: true })
+    expect(appStatus(info('a', { status: 'stopped' }))).toMatchObject({ label: null, runnable: true })
     expect(appStatus(info('a', { status: 'starting' }))).toMatchObject({ label: 'Starting', runnable: true, tone: 'busy' })
     expect(appStatus(info('a', { status: 'crashed', error: 'exited (code 7)' }))).toMatchObject({
       label: 'Crashed',
@@ -80,7 +80,7 @@ describe('the rule for reading status', () => {
       reason: 'It is turned off on Studio, so it does not start there. Turn it on in Settings → Mini apps.',
       runnable: false,
     })
-    expect(appStatus(info('a', { status: 'stopped', off: false }))).toMatchObject({ label: 'Stopped', runnable: true })
+    expect(appStatus(info('a', { status: 'stopped', off: false }))).toMatchObject({ label: null, runnable: true })
     expect(appStatus(info('a', { status: 'untrusted', trusted: false, off: true }))).toMatchObject({ label: 'Not trusted', reason: UNTRUSTED_REASON })
     expect(appStatus(info('a', { status: 'invalid', error: 'server.command is missing', off: true }))).toMatchObject({ label: 'Invalid', reason: 'server.command is missing' })
   })

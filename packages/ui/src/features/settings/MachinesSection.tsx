@@ -408,8 +408,8 @@ function FullAccess({ m }: { m: MachineInfo }) {
       {m.ownCredentialGone && (
         <CardLine
           strong
-          text="This computer's access there was replaced, and it paired again"
-          why={{ title: 'Something else replaced or withdrew it while this computer was linked.', more: 'The machine closed the link, and Centralu paired again.' }}
+          text="This computer's access there was replaced or withdrawn"
+          why={{ title: 'Something else did it while this computer was linked.', more: 'The machine closed the link. A new link gets new access.' }}
           testId={`machine-own-credential-gone-${m.id}`}
         />
       )}

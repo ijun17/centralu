@@ -74,7 +74,8 @@ export class ProjectRegistry {
     if (await folderMissing(path)) return { ...this.infoWithoutGit(id, path), git: null, folderMissing: true }
     const { git } = this.files().workspace(id, path)
     const summary = git && (await gitSummary(git))
-    return { ...this.infoWithoutGit(id, path), git: summary?.isRepo ? summary : null }
+    const info = this.infoWithoutGit(id, path)
+    return { ...info, git: info.trusted && summary?.isRepo ? summary : null }
   }
 
   async settleInFolder(projectId: string, from: string): Promise<ProjectInfo> {

@@ -5,7 +5,7 @@ import { OriginPorts, type PortBook } from './origin-ports.js'
 import { DRAG_RELAY_SCRIPT, withDragRelay } from './drag-relay.js'
 import { PROXY_SCRIPT, PROXY_SCRIPT_HASH } from './proxy-page.js'
 import type { MiniappRef } from '../rules/ref.js'
-import { originKey, type OriginMode } from './origin-servers.js'
+import { type OriginMode } from './origin-servers.js'
 import { LEASE_GRACE_MS, MAX_INSTANCES, ViewHost, type ViewFrame, type ViewSource } from './view-host.js'
 import { heapMB, MB } from '../../heap.test-helpers.js'
 import { VIEW_MIME_TYPE } from '../rules/view-html.js'
@@ -347,64 +347,27 @@ describe('ViewHost — per-app origin', () => {
   })
 })
 
-describe('ViewHost — an open view holds the app open', () => {
-  function holdingSource() {
-    const held = new Map<string, number>()
-    const bump = (app: MiniappRef, by: number) => held.set(originKey(app), (held.get(originKey(app)) ?? 0) + by)
-    const source: ViewSource = {
-      readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
-      retain(app) {
-        if (app.appId === 'ghost') throw new Error('no such mini app')
-        bump(app, 1)
-        return () => void bump(app, -1)
-      },
-    }
-    return { source, held }
+describe('ViewHost — which views are open', () => {
+  const source: ViewSource = {
+    readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
+    exists: (app) => app.appId !== 'ghost',
   }
 
-  it('holds the app open on open, and releases it on close — closing twice releases only once', async () => {
-    const { source, held } = holdingSource()
-    const { views: v } = await start(source)
-    const a = v.open(NOTES, 'ui://notes/board')
-    const b = v.open(NOTES, 'ui://notes/board')
-    expect(held.get('p1/notes')).toBe(2)
-    v.close(a.instanceId)
-    v.close(a.instanceId)
-    expect(held.get('p1/notes')).toBe(1)
-    v.close(b.instanceId)
-    expect(held.get('p1/notes')).toBe(0)
-  })
-
   it('a nonexistent app neither opens nor creates an instance', async () => {
-    const { source } = holdingSource()
     const { views: v } = await start(source)
-    expect(() => v.open({ projectId: 'p1', appId: 'ghost' }, 'ui://ghost/main')).toThrow(/no such mini app/)
-    expect((v as unknown as { instances: Map<string, unknown> }).instances.size).toBe(0)
+    expect(() => v.open({ projectId: 'p1', appId: 'ghost' }, 'ui://ghost/main')).toThrow(/There is no such mini app/)
+    expect(v.list()).toEqual([])
   })
 
-  it('releases a view pushed out by the cap, and any views still open when it shuts down', async () => {
-    const { source, held } = holdingSource()
+  it('a view too many closes the oldest one', async () => {
     const { views: v } = await start(source)
-    v.open(OTHER, 'ui://other/main')
+    const oldest = v.open(OTHER, 'ui://other/main').instanceId
     for (let i = 0; i < MAX_INSTANCES; i++) v.open(NOTES, 'ui://notes/board')
-    expect(held.get('p1/other')).toBe(0)
-    expect(held.get('p1/notes')).toBe(MAX_INSTANCES)
-    await v.dispose()
-    expect(held.get('p1/notes')).toBe(0)
+    expect(v.describe(oldest)).toBeNull()
+    expect(v.list()).toHaveLength(MAX_INSTANCES)
   })
-})
 
-describe('ViewHost — a planned hand-over (#280 step 4)', () => {
-  it('a restored view holds its app again; an app that no longer exists, a malformed id and an id already open are skipped', async () => {
-    const held = new Map<string, number>()
-    const source: ViewSource = {
-      readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
-      retain(app) {
-        if (app.appId === 'ghost') throw new Error('no such mini app')
-        held.set(app.appId, (held.get(app.appId) ?? 0) + 1)
-        return () => void held.set(app.appId, (held.get(app.appId) ?? 0) - 1)
-      },
-    }
+  it('a restored view opens under its id; an app that no longer exists, a malformed id and an id already open are skipped', async () => {
     const { views: v } = await start(source)
     const open = v.open(OTHER, 'ui://other/main').instanceId
     const restored = v.restore([
@@ -414,24 +377,25 @@ describe('ViewHost — a planned hand-over (#280 step 4)', () => {
       { id: open, app: NOTES, uri: 'ui://notes/board' },
     ])
     expect(restored).toEqual(['a'.repeat(22)])
-    expect(held.get('notes')).toBe(1)
     expect(v.describe(open)?.app).toEqual(OTHER)
     expect(v.describe('b'.repeat(22))).toBeNull()
-    v.close('a'.repeat(22))
-    expect(held.get('notes')).toBe(0)
+  })
+
+  it.each(['frame', 'document'] as const)("keeps the home tool's result until the window asks for the view's %s, which says it arrived", async (ask) => {
+    const { views: v } = await start(source)
+    const { instanceId } = v.open(NOTES, 'ui://notes/board', 1)
+    const key = 'aabbccdd-1234-4567-8123-aabbccddeeff'
+    const home = { instanceId, tool: 'home', resourceUri: 'ui://notes/board', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
+    await v.rememberHome(instanceId, key, async () => home)
+    expect(await v.homeOpen(NOTES, key, 1)).toEqual(home)
+    await (ask === 'frame' ? v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN }) : v.document(instanceId))
+    expect(v.list()).toEqual([{ id: instanceId, app: NOTES, uri: 'ui://notes/board', leased: true }])
   })
 })
 
 describe('ViewHost — a view leased to a window (#392)', () => {
   function leasing(leaseGraceMs?: number) {
-    const held = new Map<string, number>()
-    const source: ViewSource = {
-      readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }),
-      retain(app) {
-        held.set(app.appId, (held.get(app.appId) ?? 0) + 1)
-        return () => void held.set(app.appId, (held.get(app.appId) ?? 0) - 1)
-      },
-    }
+    const source: ViewSource = { readResource: async (_a, uri) => ({ contents: [{ uri, mimeType: VIEW_MIME_TYPE, text: 'x' }] }) }
     const v = new ViewHost({
         allowedOrigins: [HOST_ORIGIN],
       source,
@@ -441,7 +405,7 @@ describe('ViewHost — a view leased to a window (#392)', () => {
       ...(leaseGraceMs === undefined ? {} : { leaseGraceMs }),
     })
     made.push(v)
-    return { v, held }
+    return { v }
   }
   const made: ViewHost[] = []
   afterEach(async () => {
@@ -449,18 +413,15 @@ describe('ViewHost — a view leased to a window (#392)', () => {
   })
   const T = 1_000_000
 
-  it('a window that reloads leaves views no one claims, and they close once the grace has passed, letting their app go', () => {
-    const { v, held } = leasing()
+  it('a window that reloads leaves views no one claims, and they close once the grace has passed', () => {
+    const { v } = leasing()
     const old = [v.open(NOTES, 'ui://notes/board', 1).instanceId, v.open(NOTES, 'ui://notes/board', 1).instanceId]
     v.holderGone(1, T)
     const fresh = v.open(NOTES, 'ui://notes/board', 2).instanceId
-    expect(held.get('notes')).toBe(3)
-
     expect(v.sweepUnclaimed(T + LEASE_GRACE_MS - 1)).toBe(0)
     expect(v.sweepUnclaimed(T + LEASE_GRACE_MS)).toBe(2)
     expect(old.map((id) => v.describe(id))).toEqual([null, null])
     expect(v.describe(fresh)).not.toBeNull()
-    expect(held.get('notes')).toBe(1)
   })
 
   it('a window that reconnects and claims its views keeps them, and is told which are gone', () => {
@@ -514,10 +475,9 @@ describe('ViewHost — a view leased to a window (#392)', () => {
   })
 
   it('closes unclaimed views on its own, without anyone asking for a sweep', async () => {
-    const { v, held } = leasing(50)
+    const { v } = leasing(50)
     const id = v.open(NOTES, 'ui://notes/board', 1).instanceId
     v.holderGone(1)
     await expect.poll(() => v.describe(id), { timeout: 10_000 * SLOW }).toBeNull()
-    expect(held.get('notes')).toBe(0)
   })
 })

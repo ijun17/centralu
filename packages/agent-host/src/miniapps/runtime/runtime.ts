@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
-import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type AgentUse, type MiniappInfo, type HookPoint } from '@cc/protocol'
+import { appKeyOf, appLabel, noSuchAppText, sameApp, secretValueProblem, type AgentUse, type MiniappInfo, type HookPoint } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { MiniappProcess } from '../process/miniapp-process.js'
 import { BrokerDesk, type BrokerHost } from '../broker/desk.js'
@@ -87,7 +87,6 @@ export class Miniapps {
       spawnSpec: (e, pipeId) => this.startEnv.spawnSpec(e, pipeId),
       snapshot: (e, stamp) => void this.handover.snapshot(appKeyOf(e.ref), e.dir, 'started', stamp),
       folderChanged: (e) => this.reflector.folderChanged(e),
-      find: (ref) => this.find(ref),
       label: (ref) => this.label(ref),
       busyRecorded: (e, reason) =>
         this.busyBook.set(appKeyOf(e.ref), reason === null ? null : { projectId: e.ref.projectId, appId: e.ref.appId, reason, at: Date.now() }),
@@ -100,6 +99,7 @@ export class Miniapps {
       label: (ref) => this.label(ref),
       blocker: (e, opts) => this.blocker(e, opts),
       appsChanged: () => this.appsChanged(),
+      shown: (ref) => this.deps.openViews?.().some((v) => sameApp(this.resolve(v.app), ref)) ?? false,
       emitChanged: (ref) => this.deps.emitChanged?.(ref),
     })
     deps.usedIn?.onChanged(({ miniapp }) => this.usedInChanged(miniapp))
@@ -280,11 +280,6 @@ export class Miniapps {
   listResources(ref: MiniappRef, maxPages?: number): Promise<ListResourcesResult['resources']> {
     ref = this.resolve(ref)
     return this.resources.listResources(ref, maxPages)
-  }
-
-  retainView(ref: MiniappRef): () => void {
-    ref = this.resolve(ref)
-    return this.lifecycle.retainView(this.require(ref), ref)
   }
 
   homeView(ref: MiniappRef): Promise<{ tool: string; resourceUri: string }> {

@@ -38,6 +38,8 @@ export function evidenceProjectOf(s: Pick<AppState, 'focusedSessionId' | 'focuse
   return rootAppOf(s, pid) ? null : pid
 }
 
+export const evidencePanelStands = (s: AppState): boolean => s.view === 'focus' && evidenceProjectOf(s) !== null
+
 export function newSessionProjectOf(
   s: Pick<
     AppState,

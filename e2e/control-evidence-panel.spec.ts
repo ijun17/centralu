@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 
 test('3-lane layout: the evidence panel sits alongside the conversation and collapses with ⌘⌥B', async ({
@@ -136,6 +136,50 @@ test('The Git overlay follows the same rule — it does not cover the change lis
   await page.getByTestId('file-notes.md').click()
   await expect(page.getByTestId('viewer-path')).toContainText('notes.md')
 })
+
+const fromPalette = async (page: Page) => {
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByTestId('palette-input').fill('Open Git')
+  await page.keyboard.press('Enter')
+}
+const fromPanel = async (page: Page) => {
+  await page.getByTestId('evidence-open').click()
+  await page.getByTestId('evidence-git-full').click()
+}
+const WAYS_TO_GIT: [string, number, (page: Page) => Promise<void>][] = [
+  ['the palette with the panel closed', 1100, async (page) => {
+    await page.getByTestId('evidence-close').click()
+    await expect(page.getByTestId('evidence-rail')).toBeVisible()
+    await fromPalette(page)
+  }],
+  ['the palette with the panel on another tab', 1100, async (page) => {
+    await page.getByTestId('evidence-tab-files').click()
+    await fromPalette(page)
+  }],
+  ['the palette in a narrow window', 560, fromPalette],
+  ['the panel in a narrow window', 560, fromPanel],
+]
+for (const [from, width, openGit] of WAYS_TO_GIT) {
+  test(`The Git view opened from ${from} has the list it speaks of beside it, and a file picked there is shown (#3553)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 })
+    await setup(page, { projects: ['/tmp/alpha'] })
+    await page.evaluate(() => {
+      const m = (window as any).__mock
+      m.gitState.files = [{ path: 'src/a.ts', staged: false, status: 'M' }]
+      m.gitState.diffs['src/a.ts'] = '@@ -1 +1 @@\n-old()\n+first()'
+    })
+    await newSession(page, 'alpha', 'fix it')
+
+    await openGit(page)
+    await expect(page.getByTestId('overlay')).toContainText('Changes list on the right')
+    const file = page.getByTestId('evidence-panel').getByTestId('evidence-file-src/a.ts')
+    await expect(file).toBeInViewport()
+
+    await file.click()
+    await expect(page.getByTestId('diff-view')).toContainText('first()')
+    await expect(page.getByTestId('evidence-panel')).toHaveCount(width < 600 ? 0 : 1)
+  })
+}
 
 test('Collapsing the panel leaves a rail, and it re-expands from there', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

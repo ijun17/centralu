@@ -152,7 +152,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `themeFileJsonSchema` | `(): Record<string, unknown>` | theme.ts |
 | `themeSlug` | `(name: string): string` | theme.ts |
 | `titleHoldsInput` | `(s: Pick<ToolSummary, 'tool' \| 'title'>): boolean` | centralu-calls.ts |
-| `toolCallLine` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>): string` | centralu-calls.ts |
 | `toolUsable` | `({ state, signIn }: Pick<ToolSetup, 'state' \| 'signIn'>): boolean` | entities/tools.ts |
 | `transition` | `(from: SessionState, event: NormalizedEvent): TransitionResult` | session-state.ts |
 | `trimmed` | `(v: unknown): string \| undefined` | tolerant.ts |
@@ -163,6 +162,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `unseenLoss` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `unseenStop` | `(s: Stopped): boolean` | turn-stop.ts |
 | `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
+| `untrustedRefusal` | `(project: string \| null, boundary: string, remedy = 'trust it from the project menu.'): string` | commands/projects.ts |
 | `updatesAgentClisOf` | `(prefs: Pick<UiPreferences, 'updateAgentClis'>): boolean` | entities/preferences.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |

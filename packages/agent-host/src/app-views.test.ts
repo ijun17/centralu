@@ -144,46 +144,20 @@ describe("the origin method is decided by the manifest's view.origin", () => {
   })
 })
 
-describe('an open view holds the app open', () => {
-  it('the idle shutdown does not fire while the view is open, and the countdown starts once it is closed', async () => {
-    plant('slider')
-    await start({ idleMs: 250 })
-    const { instanceId } = views.open(ref('slider'), 'ui://fixture/main')
-    const pid = await servingPid('slider')
-    await new Promise((r) => setTimeout(r, 900))
-    expect(alive(pid)).toBe(true)
-
-    views.close(instanceId)
-    await until(() => alive(pid), (a) => a === false, 3000)
-    expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('stopped')
-  })
-
-  it('holds the newly started app open even when the manifest changes while the view is open', async () => {
+describe('an open view does not hold the app', () => {
+  it('goes on with the app its next call starts, also after the manifest changed while the view was open', async () => {
     plant('slider')
     await start({ idleMs: 250 })
     const { instanceId } = views.open(ref('slider'), 'ui://fixture/main')
     const first = await servingPid('slider')
+    await until(() => alive(first), (a) => a === false, 3000)
 
     const manifestPath = join(appsDir(), 'slider', MANIFEST_FILE)
     const m = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
     writeFileSync(manifestPath, JSON.stringify({ ...m, description: 'edited while the view is open' }))
-    await until(() => rt.list().find((a) => a.appId === 'slider')?.status, (s) => s === 'stopped')
-    const second = await servingPid('slider')
-    expect(second).not.toBe(first)
-
-    await new Promise((r) => setTimeout(r, 900))
-    expect(alive(second)).toBe(true)
-    views.close(instanceId)
-    await until(() => alive(second), (a) => a === false, 3000)
-  })
-
-  it('a view that was never closed is still released when ViewHost shuts down', async () => {
-    plant('slider')
-    await start({ idleMs: 250 })
-    views.open(ref('slider'), 'ui://fixture/main')
-    const pid = await servingPid('slider')
-    await views.dispose()
-    await until(() => alive(pid), (a) => a === false, 3000)
+    await until(() => rt.list().find((a) => a.appId === 'slider')?.description, (d) => d === 'edited while the view is open')
+    expect(await servingPid('slider')).not.toBe(first)
+    await expect(views.frame({ app: ref('slider'), instanceId, hostOrigin: HOST_ORIGIN })).resolves.toBeDefined()
   })
 })
 

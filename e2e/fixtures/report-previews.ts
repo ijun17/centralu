@@ -103,6 +103,66 @@ export function reportPreviewTests(): void {
     expectNear(touching!, RED, 'the large image')
   })
 
+  test('the copy a preview is drawn from holds the first screen alone, each part where the page has it (#2925)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        ...src,
+        set(this: HTMLImageElement, value: string) {
+          if (value.includes('foreignObject')) console.log(`drawn from ${value}`)
+          src.set!.call(this, value)
+        },
+      })
+    })
+    const copies: string[] = []
+    page.on('console', (said) => {
+      const [, picture] = said.text().split('drawn from data:image/svg+xml;charset=utf-8,')
+      if (picture) copies.push(decodeURIComponent(picture))
+    })
+    await openMock(page)
+    await page.getByTestId('intro-card-claude').click()
+    const list = (tag: string, inside = '') => Array.from({ length: 20 }, (_, i) => `<${tag} class="part">${i < 9 ? `part ${i}` : 'far-below'}${i > 9 ? inside : ''}</${tag}>`).join('')
+    const image = `<img src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><desc>far-below</desc></svg>')}">`
+    await showReport(
+      page,
+      `<!doctype html><title>Long</title><style>body{margin:0;background:#fff}body>*{position:absolute;top:20px}.part{height:100px;margin:0;background:rgb(30,150,50)}td{padding:0}.wide{margin:0}.wide i{display:block;width:200px;height:100px}</style>
+      <div style="left:20px;background:rgb(30,60,210)">${list('p')}<p class="wide"><i>far-below</i></p><b style="position:absolute;left:0;bottom:2000px;width:50px;height:100px;background:rgb(200,30,30)"></b></div>
+      <div style="left:260px;width:200px;display:grid;gap:20px">${list('div', image)}${image}</div>
+      <div style="left:500px;width:200px;height:2380px;display:flex;flex-direction:column;justify-content:center;gap:20px">${list('div')}</div>
+      <table style="left:740px;border-spacing:0">${Array.from({ length: 20 }, (_, i) => `${i % 10 ? '' : '<tbody>'}<tr><td class="part"${i === 1 ? ' style="background:rgb(30,60,210)"' : ''}>${i < 9 ? i : '<p class="wide"><i>far-below</i></p>'}`).join('')}</table>
+      <table style="left:980px;width:200px;border-spacing:0"><tr><td style="background:rgb(30,60,210)">${list('p')}</table>
+      <p style="left:1200px;width:60px;margin:0;line-height:100px">${'<b>word<br></b>'.repeat(20)}<b style="position:absolute;left:0;bottom:1900px;width:50px;height:100px;background:rgb(200,30,30)"></b></p>
+      <div style="width:16px"><p style="height:740px;margin:0"></p><section style="background:rgb(200,30,30)"><h2 style="margin:80px 0 0">far-below</h2></section></div>
+      <svg style="left:1260px" width="20" height="2000"><defs><path id="line"/></defs><rect class="far-below" y="1500" width="9" height="9"/></svg>`,
+    )
+    const [block, foot, grid, column, cell, row, tall, lines, end] = await previewAt(page, [[200, 60], [40, 60], [440, 150], [680, 150], [920, 60], [920, 150], [1160, 60], [1220, 60], [8, 780]])
+    expectNear(block!, GREEN, 'the block as wide as its widest part')
+    expectNear(foot!, RED, 'the mark set from the foot of the block')
+    expectNear(grid!, GREEN, 'the second part of the grid')
+    expectNear(column!, GREEN, 'the second part of the centered column')
+    expectNear(cell!, GREEN, 'the cell as wide as the widest of its column')
+    expectNear(row!, BLUE, 'the second row')
+    expectNear(tall!, GREEN, 'the top of the cell that is taller than the screen')
+    expectNear(lines!, RED, 'the mark set from the foot of the marked words')
+    expectNear(end!, [255, 255, 255], 'the end of the screen, above a heading that begins below it')
+
+    expect(copies.length).toBeGreaterThan(0)
+    for (const copy of copies) {
+      expect(copy).toContain('part 6')
+      expect(copy).not.toContain('far-below')
+    }
+  })
+
+  test('a part that only the page\'s scroll bar moves below the first screen stands in the preview, which has no bar (#2925)', async ({ page }) => {
+    await openMock(page)
+    await page.getByTestId('intro-card-claude').click()
+    const half = (color: Rgb) => `<div style="float:left;width:640px;height:900px;background:rgb(${color.join()})"></div>`
+    await showReport(page, `<!doctype html><title>Bar</title><style>::-webkit-scrollbar{width:40px}body{margin:0}</style>${half(GREEN)}${half(RED)}`)
+    const [left, right] = await previewAt(page, [[300, 400], [900, 400]])
+    expectNear(left!, GREEN, 'the left half')
+    expectNear(right!, RED, 'the right half')
+  })
+
   for (const [mode, colorScheme] of [['dark', 'light'], ['light', 'dark']] as const) {
     test(`a report and its preview are ${mode} when Centralu is, on a ${colorScheme} system (#3131, #3213)`, async ({ page }) => {
       await page.emulateMedia({ colorScheme })

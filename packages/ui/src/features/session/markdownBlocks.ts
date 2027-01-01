@@ -12,17 +12,20 @@ export type MarkdownSplit = {
 
 const parser = unified().use(remarkParse).use(remarkGfm).freeze()
 
-const DEFINITION = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+[ \t>]*)*\[[^\]]*\]:/m
+const holdsDefinition = (node: Block): boolean =>
+  node.type === 'definition' || node.type === 'footnoteDefinition' || ('children' in node && node.children.some(holdsDefinition))
 
-export function wholeSplit(text: string): MarkdownSplit {
-  return { text, blocks: [], tailStart: 0, scannedTo: text.length, whole: DEFINITION.test(text) }
+const defines = (text: string): boolean => text.includes(']:') && parser.parse(text).children.some(holdsDefinition)
+
+export function wholeSplit(text: string, whole = defines(text)): MarkdownSplit {
+  return { text, blocks: [], tailStart: 0, scannedTo: text.length, whole }
 }
 
 export function advanceSplit(prev: MarkdownSplit | null, text: string): MarkdownSplit {
   if (!prev) return wholeSplit(text)
   if (prev.text === text) return prev
-  if (!text.startsWith(prev.text) || prev.whole) return wholeSplit(text)
-  if (DEFINITION.test(text.slice(prev.tailStart))) return wholeSplit(text)
+  if (!text.startsWith(prev.text)) return wholeSplit(text)
+  if (prev.whole || defines(text.slice(prev.tailStart))) return wholeSplit(text, true)
   if (!text.includes('\n', prev.scannedTo)) return { ...prev, text }
   const { starts, children } = topLevel(text, prev.tailStart)
   const keep = closedUpTo(text, prev.tailStart, starts, children)

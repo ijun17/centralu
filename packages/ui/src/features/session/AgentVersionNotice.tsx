@@ -26,7 +26,7 @@ export function AgentVersionNotice({ session }: { session: SessionSummary }) {
         data-testid="agent-version-text"
         title={
           autoApply
-            ? `${text}. It restarts on ${installed} by itself once it is idle; the conversation continues.`
+            ? `${text}. Centralu tries to restart it on ${installed} once it is idle; the conversation continues.`
             : `${text}. The conversation continues after a restart.`
         }
       >

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { toolCallLine } from '@cc/protocol'
 import { agyMcpCall, readAgyCall } from '../antigravity/shape.js'
-import { recordingAt } from '../frames/replay.test-helpers.js'
+import { callLine, recordingAt } from '../frames/replay.test-helpers.js'
 import type { HistoryMessage } from '../contract.js'
 import { ReplayedHistory } from './history.js'
 import { readUpdate, SessionUpdate } from './wire.js'
@@ -61,7 +60,7 @@ describe('a conversation read back from its load replay', () => {
       const u = f.dir === 'in' && f.msg?.method === 'session/update' ? readUpdate(f.msg.params) : null
       return u && 'update' in u ? [u.update] : []
     })
-    const rows = read(calls, 200, { readCall: readAgyCall, mcpCallOf: agyMcpCall }).flatMap((l) => (l.role === 'system' && l.event.type === 'tool_call' ? [toolCallLine(l.event.summary)] : []))
+    const rows = read(calls, 200, { readCall: readAgyCall, mcpCallOf: agyMcpCall }).flatMap((l) => (l.role === 'system' && l.event.type === 'tool_call' ? [callLine(l.event.summary)] : []))
     expect(rows).toEqual(['Mail', 'Sent mail: use LICENSE'])
   })
 })

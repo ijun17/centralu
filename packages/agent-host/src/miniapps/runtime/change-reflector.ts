@@ -13,6 +13,7 @@ export type ReflectHost = {
   label(ref: MiniappRef): string
   blocker(e: MiniappEntry, opts?: { fresh?: boolean }): Blocker | null
   appsChanged(): void
+  shown(ref: MiniappRef): boolean
   emitChanged(ref: MiniappRef): void
 }
 
@@ -42,7 +43,7 @@ export class ChangeReflector {
     const timer = setTimeout(() => {
       this.quietTimers.delete(key)
       const e = this.host.find(ref)
-      if (!e || (!e.life.proc?.alive && (!e.life.gaveUp || e.life.revivedBySave))) return
+      if (!e || (!e.life.proc?.alive && !this.startsOnEdit(e))) return
       if (leftMs < quietMs) {
         const stamp = folderFingerprint(e.dir)
         if (stamp === e.life.stamp) return
@@ -52,6 +53,10 @@ export class ChangeReflector {
     }, Math.min(quietMs, leftMs))
     timer.unref()
     this.quietTimers.set(key, { timer, since, unsettled })
+  }
+
+  private startsOnEdit({ ref, life: L }: MiniappEntry): boolean {
+    return L.gaveUp ? !L.revivedBySave : L.lastError === null && !L.starting && this.host.shown(ref)
   }
 
   reloadIfChanged(ref: MiniappRef, why: string): Promise<boolean> {

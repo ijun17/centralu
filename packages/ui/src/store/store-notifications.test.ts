@@ -271,8 +271,8 @@ describe('agent CLI versions (#297)', () => {
 
   it('the header action’s line says how many moved and how many were busy', () => {
     expect(appliedVersionsText(2, 0)).toBe('Restarted 2 sessions on the installed version')
-    expect(appliedVersionsText(1, 1)).toBe('Restarted 1 session on the installed version; 1 busy keeps its version for now')
-    expect(appliedVersionsText(0, 2)).toBe('Nothing restarted: 2 sessions busy keep their version for now')
+    expect(appliedVersionsText(1, 1)).toBe('Restarted 1 session on the installed version; 1 keeps its version for now')
+    expect(appliedVersionsText(0, 2)).toBe('No session moved: 2 sessions keep their version for now')
     expect(appliedVersionsText(0, 0)).toBe('Every session already runs the installed version')
   })
 })

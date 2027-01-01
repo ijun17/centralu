@@ -50,11 +50,3 @@ export function titleHoldsInput(s: Pick<ToolSummary, 'tool' | 'title'>): boolean
   const cutLine = s.title.endsWith(' …')
   return s.title !== s.tool && !cutArguments && !cutLine
 }
-
-export function toolCallLine(s: Pick<ToolSummary, 'tool' | 'title' | 'centralu'>): string {
-  const c = centraluCallOf(s)
-  if (!c) return s.title
-  const title = centraluCallTitle(s, c)
-  const label = centraluCallLabel(c)
-  return title ? `${label}: ${title}` : label
-}

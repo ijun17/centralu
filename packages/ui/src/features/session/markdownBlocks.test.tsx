@@ -160,6 +160,32 @@ describe('a streamed reply drawn in pieces', () => {
     }
   })
 
+  it('keeps the finished blocks of a reply whose code only looks like a definition', () => {
+    for (const line of ['  [key: string]: number', '  [name]: 1,', '[^1]: x']) {
+      const text = `Before.\n\n\`\`\`ts\n${line}\n\`\`\`\n\nAfter.\n\nMore.\n`
+      const split = stream(text, cuts(text, rng(9), 4))
+      expect(piecesOf(split)).toEqual(['Before.\n\n', `\`\`\`ts\n${line}\n\`\`\`\n\n`, 'After.\n\n', 'More.\n'])
+      expect(renderPieces(split)).toBe(render(text))
+    }
+  })
+
+  it('draws what one parse draws after each letter of a definition, at the top, in a list, in a quote and after code that looks like one', () => {
+    for (const text of [
+      'See [the docs][d].\n\nMore.\n\n[d]: <https://example.com/a> "A title"\n\nEnd.\n',
+      'See [d].\n\nMore.\n\n[d]:\nhttps://example.com\n"A title\nover two lines"\n\nEnd.\n',
+      'See [d].\n\nMore.\n\nwords above\n[d]: https://example.com\n\nEnd.\n',
+      'See [r].\n\nMore.\n\n- item\n\n  [r]: https://example.com/r\n\nEnd.\n',
+      'See [q].\n\nMore.\n\n> [q]: https://example.com/q\n\nEnd.\n',
+      'A claim.[^1]\n\nMore.\n\n[^1]: The source.\n\nEnd.\n',
+      'See [a\\]b].\n\nMore.\n\n[a\\]b]: https://example.com\n\nEnd.\n',
+      'See [two words].\n\nMore.\n\n[two\nwords]: https://example.com\n\nEnd.\n',
+      'See [key].\n\n```ts\n  [key]: 1,\n```\n\nMore.\n\n[key]: https://example.com\n\nEnd.\n',
+    ])
+      stream(text, [...text], (split, sofar) => {
+        expect(renderPieces(split), `after ${JSON.stringify(sofar)}`).toBe(render(sofar))
+      })
+  })
+
   it('keeps the finished blocks of a long reply and parses only what follows them', () => {
     const paragraphs = Array.from({ length: 40 }, (_, i) => `Paragraph ${i} with some **bold** words in it.`)
     const text = paragraphs.join('\n\n') + '\n'

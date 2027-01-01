@@ -113,7 +113,7 @@ describe('moving a session to a newly installed CLI (#297)', () => {
   })
 
   it('tells the window the installed version when the CLI reports its own only with a turn, and the reported one when it opens with another', async () => {
-    for (const [reports, shown] of [[false, '2.1.290'], ['2.1.282', '2.1.282']] as const) {
+    for (const [reports, shown, moved] of [[false, '2.1.290', true], ['2.1.282', '2.1.282', false]] as const) {
       const adapter = new Adapter()
       adapter.reportsOnOpen = reports
       const a = host(adapter)
@@ -124,7 +124,12 @@ describe('moving a session to a newly installed CLI (#297)', () => {
       adapter.cli = '2.1.290'
       await a.svc.check(true)
       const before = a.events.length
-      expect(await a.svc.applyNow()).toEqual({ restarted: [s.id], busy: [] })
+      expect(await a.svc.applyNow()).toEqual(moved ? { restarted: [s.id], busy: [] } : { restarted: [], busy: [s.id] })
+      expect(a.events.slice(before).flatMap((e) => (e.type === 'notice' ? [e.text] : []))).toEqual([
+        moved
+          ? 'Claude Code restarted on 2.1.290 (was 2.1.282). The conversation continues.'
+          : 'Claude Code could not restart on 2.1.290: its new process still reports 2.1.282. The session stays on its current version; restart it to try again.',
+      ])
       expect(a.events.slice(before).filter((e) => e.type === 'agent_version').at(-1)).toEqual({ type: 'agent_version', sessionId: s.id, version: shown })
       expect(a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion).toBe(shown)
     }

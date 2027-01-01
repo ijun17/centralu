@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { failTurn, inboxRows, newSession, setup } from './fixtures/control.js'
+import { countRenders, rendersSince } from './fixtures/renders.js'
 import { screenshots } from './fixtures/screenshots.js'
 
 const YOU = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
@@ -247,44 +248,7 @@ test('a half-written reply is the mail’s: it is there again when the Inbox ope
 })
 
 test('typing in a reply box, or a row that joins the list beside it, never redraws the mail’s pane (docs/architecture.md §1.1)', async ({ page }) => {
-  await page.addInitScript(() => {
-    const NAMES = ['MailView', 'ReplyBox']
-    const w = window as never as { __renders: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
-    w.__renders = Object.fromEntries(NAMES.map((n) => [n, 0]))
-    let seen = new Set<unknown>()
-    const nameOf = (f: any): string | undefined => f.type?.displayName ?? f.type?.name ?? f.elementType?.type?.name
-    w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
-      isDisabled: false,
-      supportsFiber: true,
-      supportsFlight: false,
-      renderers: new Map(),
-      inject: () => 1,
-      checkDCE: () => {},
-      sub: () => {},
-      on: () => {},
-      off: () => {},
-      emit: () => {},
-      onScheduleFiberRoot: () => {},
-      onCommitFiberRoot: (_: unknown, root: any) => {
-        const now = new Set<unknown>()
-        const walk = (f: any) => {
-          for (; f; f = f.sibling) {
-            const name = nameOf(f)
-            if (name && NAMES.includes(name)) {
-              now.add(f)
-              if (!seen.has(f) && f.flags & 1) w.__renders[name]! += 1
-            }
-            walk(f.child)
-          }
-        }
-        walk(root.current)
-        seen = now
-      },
-      onCommitFiberUnmount: () => {},
-      onPostCommitFiberRoot: () => {},
-      setStrictMode: () => {},
-    }
-  })
+  await countRenders(page, ['MailView', 'ReplyBox'])
   await wide(page)
   const other = await newSession(page, 'alpha', 'Cleaner')
   const sid = await newSession(page, 'alpha', 'Lexer')
@@ -292,15 +256,12 @@ test('typing in a reply box, or a row that joins the list beside it, never redra
   await page.getByTestId('counter').click()
   const box = right(page).getByTestId('mail-reply')
   await box.click()
-  await page.evaluate(() => {
-    const w = window as never as { __renders: Record<string, number> }
-    for (const k of Object.keys(w.__renders)) w.__renders[k] = 0
-  })
+  await rendersSince(page)
   await box.pressSequentially('abcde')
   await expect(box).toHaveValue('abcde')
   await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' }, 'r1'), other)
   await expect(page.getByTestId(`inbox-approve-open-${other}`)).toBeVisible()
-  const renders = await page.evaluate(() => (window as never as { __renders: Record<string, number> }).__renders)
+  const renders = await rendersSince(page)
   expect(renders.ReplyBox).toBeGreaterThanOrEqual(5)
   expect(renders.MailView).toBe(0)
 })

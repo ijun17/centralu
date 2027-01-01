@@ -232,7 +232,7 @@ export function gridAppTests(): void {
       expect(await stored(page)).toEqual([{ kind: 'app', projectId: pid, appId: 'slider' }])
       const panel = page.getByTestId(`grid-panel-${app}`)
       await expect(panel.getByTestId('app-panel-title')).toHaveText('Slider')
-      await expect(panel.getByTestId('app-panel-status')).toHaveText('Stopped')
+      await expect(panel.getByTestId('app-panel-status')).toHaveCount(0)
       const view = page.getByTestId(`pinned-app-${viewKey}`)
       await expect(view).toHaveAttribute('data-mode', 'slot')
       await expect(view.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')

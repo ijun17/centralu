@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
+import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, SCREEN_LINE, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
 
 afterEach(() => {
@@ -185,13 +185,6 @@ describe('the affected specs', () => {
     expect(filter(join(tmpdir(), 'repo', 'e2e', 'ux', 'a.spec.ts')).test('/repo/e2e/ux/a.spec.ts')).toBe(true)
   })
 
-  it('when none is picked, say so, and point to a filter only when the change reaches the screen', () => {
-    expect(noSpecLines('0123456789abcdef', false)).toEqual(['e2e: no spec is or imports a file that differs from 0123456789; nothing ran.'])
-    const screen = noSpecLines('0123456789abcdef', true)
-    expect(screen).toHaveLength(2)
-    expect(screen[1]).toContain('`CI=1 pnpm e2e <filter>`')
-  })
-
   it('are measured from where the branch left main, not from main as it is now', () => {
     inTemp((repo) => {
       const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...NO_GIT_MAINTENANCE }
@@ -254,7 +247,7 @@ describe('one --affected run', () => {
         return Promise.resolve(o.codes?.[engine] ?? 0)
       },
       stopCode: () => stop,
-      screen: () => o.screen ?? true,
+      screen: () => o.screen ?? false,
       say: (line) => said.push(line),
     })
     return result.then((code) => ({ code, ran, said, lists }))
@@ -300,11 +293,19 @@ describe('one --affected run', () => {
   })
 
   it('starts no engine when no engine picked a spec, and says why', async () => {
-    expect(await affected({ pick: [], screen: false })).toMatchObject({ code: 0, ran: [], said: noSpecLines('0123456789abcdef', false) })
+    expect(await affected({ pick: [], screen: false })).toMatchObject({ code: 0, ran: [], said: ['e2e: no spec is or imports a file that differs from 0123456789; nothing ran.'] })
+  })
+
+  it('asks for the specs near a change that reaches the screen, whatever it picked, but not once every spec ran', async () => {
+    const lastSaid = async (o: Parameters<typeof affected>[0]) => (await affected({ ...o, screen: true })).said.at(-1)
+    expect(await lastSaid({})).toBe(SCREEN_LINE)
+    expect(await lastSaid({ codes: { webkit: 1 } })).toBe(SCREEN_LINE)
+    expect(await lastSaid({ pick: [] })).toBe(SCREEN_LINE)
+    expect(await lastSaid({ config: ['e2e/warm-engine.ts'] })).toBe('e2e: every spec in webkit')
   })
 
   it('fails, and starts no engine, when a listing fails', async () => {
-    expect(await affected({ listed: { webkit: { why: "Error: Cannot find module './gone'" } } })).toMatchObject({ code: 1, ran: [], said: ["e2e: the specs in webkit could not be listed: Error: Cannot find module './gone'"] })
+    expect(await affected({ listed: { webkit: { why: "Error: Cannot find module './gone'" } }, screen: true })).toMatchObject({ code: 1, ran: [], said: ["e2e: the specs in webkit could not be listed: Error: Cannot find module './gone'"] })
     const why = 'the config names no engine (metadata.e2eBrowser: chromium, webkit or mixed)'
     expect(await affected({ first: { why }, config: ['e2e/warm-engine.ts'] })).toEqual({ code: 1, ran: [], said: [`e2e: the specs could not be listed: ${why}`], lists: [null] })
   })
@@ -312,8 +313,8 @@ describe('one --affected run', () => {
   it('starts nothing further once a signal reached the runner, the listings included', async () => {
     expect(await affected({ stopAfter: 'list-first', config: ['e2e/warm-engine.ts'] })).toMatchObject({ code: 130, ran: [], said: [] })
     expect(await affected({ stopAfter: 'list-chromium' })).toMatchObject({ code: 130, ran: [], said: [] })
-    expect(await affected({ stopAfter: 'list-webkit', pick: [] })).toMatchObject({ code: 130, ran: [], said: [] })
-    expect(await affected({ stopAfter: 'chromium' })).toMatchObject({ code: 130, ran: [['chromium', [A]]] })
+    expect(await affected({ stopAfter: 'list-webkit', pick: [], screen: true })).toMatchObject({ code: 130, ran: [], said: [] })
+    expect(await affected({ stopAfter: 'chromium', screen: true })).toMatchObject({ code: 130, ran: [['chromium', [A]]], said: ['e2e: 1 affected spec(s) in chromium: a.spec.ts'] })
     expect(await affected({ stopAfter: 'chromium', codes: { chromium: 1 } })).toMatchObject({ code: 1, ran: [['chromium', [A]]] })
   })
 })
