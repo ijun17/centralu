@@ -68,6 +68,9 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   `full tier`. A draft pull request runs `changes` alone. A manual run runs everything unless `everything` is unticked.
 - **Check names stay** when a job is split into shards (`macos tests`, `windows tests`), because `ci.quickChecks` and any
   required set name them.
+- **How many jobs.** GitHub gives this account 40 runners at once, five of them macOS, so a full run asks for no more than
+  41 jobs and five Macs: a job over that waits for another to end. To add one, give another job the work of two
+  (`tooling/build-workflow.test.ts` counts them).
 - **Flaky tests.** A failed Playwright test runs once more in CI. A test that passes on the retry is flaky, not green,
   and still one to fix (`e2e/flaky-report.ts`).
 - **Time limits.** Every job that does real work has a `timeout-minutes` near its slowest green run with about half
