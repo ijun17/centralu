@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dayKey, formatBytes, formatCount, formatDayLong, formatDuration, formatReadAt, formatSaidAt } from './format.js'
 
 describe('formatBytes', () => {
@@ -140,6 +140,19 @@ describe('formatSaidAt', () => {
   it('writes midnight and noon as a chat app does', () => {
     expect(spaced(formatSaidAt(new Date(2026, 9, 18, 0, 7).getTime()))).toBe('12:07 AM')
     expect(spaced(formatSaidAt(new Date(2026, 9, 18, 12, 0).getTime()))).toBe('12:00 PM')
+  })
+})
+
+describe('formatSaidAt in another time zone', () => {
+  const home = Intl.DateTimeFormat().resolvedOptions().timeZone
+  afterEach(() => void (process.env.TZ = home))
+
+  it('follows the computer when its time zone changes while the window is open', () => {
+    const at = Date.UTC(2026, 9, 18, 9, 5)
+    process.env.TZ = 'Asia/Seoul'
+    expect(spaced(formatSaidAt(at))).toBe('6:05 PM')
+    process.env.TZ = 'America/New_York'
+    expect(spaced(formatSaidAt(at))).toBe('5:05 AM')
   })
 })
 
