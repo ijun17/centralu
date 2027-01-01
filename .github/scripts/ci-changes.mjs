@@ -243,7 +243,7 @@ function main() {
   const changed = changedFiles()
   const dispatchTier = process.env.DISPATCH_TIER === 'quick' ? 'quick' : 'full'
   const skipPassed = process.env.SKIP_PASSED === 'true'
-  const landing = changed.onMain && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_RUN_ATTEMPT === '1' ? landingBatch() : null
+  const landing = changed.onMain && !dispatch && process.env.GITHUB_RUN_ATTEMPT === '1' ? landingBatch() : null
   const passed = landing ? null : passedRun({ onMain: changed.onMain === true, dispatch, skipPassed, base: changed.base, repo: process.env.PASSED_RUNS_REPO })
   const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, skipPassed, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed, landing })
   const files = process.env.EVERYTHING === 'true' && tier !== 'batch' ? null : changed.files
