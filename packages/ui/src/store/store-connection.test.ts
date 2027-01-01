@@ -149,9 +149,10 @@ describe('the first screen (#3188)', () => {
       const answers: ((p: never) => void)[] = []
       vi.spyOn(mock.projects, 'gitStatus').mockImplementation(() => new Promise((r) => void answers.push(r)))
       const [first, second] = [1, 2].map(() => readProjectGit(id, useStore.setState, useStore.getState))
-      answers[1]!({ git: newer } as never)
+      const row = useStore.getState().projects[id]!
+      answers[1]!({ ...row, git: newer } as never)
       await second
-      answers[0]!({ git: older } as never)
+      answers[0]!({ ...row, git: older } as never)
       await first
       return useStore.getState().projects[id]!.git
     }

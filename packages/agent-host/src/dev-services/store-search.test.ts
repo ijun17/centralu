@@ -14,7 +14,7 @@ let s: Store
 let filed: Store
 const fill = (store: Store) => {
   const bodies = ['Assistant', 'the Assistant and the Assistant', 'nothing here', 'a long line about many other things, and at its end one Assistant']
-  for (const id of ['s1', 's2', 's3', 'gone']) {
+  for (const id of ['s3', 's1', 's2', 'gone']) {
     store.sessions.upsertSession(SessionInfo.parse({ id, projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', createdAt: 1 }))
     store.messages.appendMessages(Array.from({ length: 40 }, (_, i) => ({ sessionId: id, seq: i + 1, ts: 0, role: 'assistant' as const, kind: 'text' as const, payload: { text: `${bodies[(i + id.length) % 4]} ${i % 7}` } })))
   }
@@ -41,6 +41,9 @@ const OLD = {
 describe('a search through every conversation', () => {
   it.each(['Assistant', 'As', 'Assistant 3', 'about many'])('answers what the one query on the host answered, in its order, equal ranks and archived sessions included: %s', async (word) => {
     const [sql, wanted] = word.length < 3 ? [OLD.latest, `%${word}%`] : [OLD.ranked, `"${word}"`]
+    filed.trash.moveToTrash('s1', KEPT)
+    await filed.trash.purgeSession('s1')
+    dbOf(filed).exec('VACUUM')
     for (const store of [s, filed])
       for (const limit of [5, -1]) {
         const before = dbOf(store).prepare<unknown[], { sessionId: string; seq: number; body: string }>(sql).all(wanted, limit)
@@ -88,6 +91,32 @@ it.each([
   dbOf(s).function(MAY_STOP, { varargs: true }, () => (ends++, 1))
   expect(await search(s)).toEqual([])
   expect(ends).toBe(rows)
+})
+
+it('a word of two characters is found though it takes four units to write', async () => {
+  s.messages.appendMessages([{ sessionId: 's1', seq: 41, ts: 0, role: 'assistant', kind: 'text', payload: { text: 'done 🎉🚀' } }])
+  for (const word of ['🎉🚀', '🎉']) expect((await s.messages.placesOf(word)).map(({ sessionId, seq }) => [sessionId, seq])).toEqual([['s1', 41]])
+})
+
+it('the replies of one session that hold a path come from the index, past no other row of it', () => {
+  const path = '/work/"a" 가나/plan.html'
+  const row = (sessionId: string, seq: number, role: 'assistant' | 'user', kind: 'text' | 'reasoning', text: string) => ({ sessionId, seq, ts: 0, role, kind, payload: { text } })
+  s.messages.appendMessages([
+    row('s1', 41, 'assistant', 'text', `see ${path}`), row('s1', 42, 'assistant', 'text', `see ${path}.old`), row('s1', 43, 'user', 'text', `read ${path}`),
+    row('s1', 44, 'assistant', 'reasoning', `maybe ${path}`), row('s2', 41, 'assistant', 'text', `also ${path}`),
+  ])
+  const plan = plansOf(s, () => expect(s.messages.indexedReplyTexts('s1', path).sort()).toEqual([`see ${path}`, `see ${path}.old`]))
+  expect(plan).toContain('SEARCH m USING COVERING INDEX sqlite_autoindex_messages_1 (session_id=?)')
+  expect(plan).toContain('SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)')
+})
+
+it('takes the places of every match from the smallest index, not from the text of each, and can stop at each, when it is found and when it is placed', () => {
+  let looked = 0
+  dbOf(s).function(MAY_STOP, { varargs: true }, () => (looked++, 1))
+  const walk = 'SCAN m USING COVERING INDEX sqlite_autoindex_messages_1'
+  expect(plansOf(s, () => s.messages.placesOf('Assistant'))).toContain(walk)
+  expect(looked).toBe(120 + 90)
+  expect(plansOf(s, () => s.messages.placesOf('Assistant', 20)), 'the first few matches need no walk of that index').not.toContain(walk)
 })
 
 it('a search of the palette goes before those of a find that wait', async () => {

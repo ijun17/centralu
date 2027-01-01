@@ -1,12 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
-import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
+import { FIND_CLI, spawnLocalAgent } from './local-process.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 
@@ -33,11 +33,6 @@ const helperCli = [
 ].join('\n')
 
 describe('a CLI that must end with its host', () => {
-  it('starts behind the host watch, which ends the group once the host’s end of its pipe closes', () => {
-    expect(HOST_WATCH).toContain('exec "$@" 3<&- 4>&-')
-    expect(HOST_WATCH).toContain('kill -9 0')
-  })
-
   it.skipIf(!unix)('ends when its host is SIGKILLed, though it ignores stdin’s end', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
@@ -181,6 +176,58 @@ describe('a CLI that must end with its host', () => {
     started.push(helper, h.pid!)
     h.kill('SIGKILL')
     expect(await goneWithin(helper, 10_000)).toBe(true)
+  })
+
+  it.skipIf(!unix)('has the time to save for what it leaves running at its own end, and what stays deaf to that ends at once when its host goes meanwhile', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const host = join(dir, 'host.mts')
+    const saved = (own: boolean) => join(dir!, `saved-${own}`)
+    const saves = (own: boolean) => `() => setTimeout(() => { require('node:fs').writeFileSync(${JSON.stringify(saved(own))}, ''); process.exit(0) }, 300)`
+    const helpers = [false, true].flatMap((own) => [saves(own), '() => {}'].map((onTerm) => ({ own, script: `process.on('SIGTERM', ${onTerm}); console.log('up'); setInterval(() => {}, 1000)` })))
+    const cli = [
+      "const { spawn } = require('node:child_process')",
+      `const up = ${JSON.stringify(helpers)}.map(({ own, script }) => new Promise((resolve) => {`,
+      "  const h = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'ignore'], detached: own })",
+      "  h.stdout.once('data', () => resolve(h.pid))",
+      '}))',
+      "Promise.all(up).then((pids) => process.stdout.write(pids.join(' ')))",
+      "process.stdin.on('end', () => process.exit(0)).resume()",
+    ].join('\n')
+    writeFileSync(
+      host,
+      [
+        `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
+        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(cli)}], env: process.env, endsWithHost: true })`,
+        "p.stdout.once('data', async (pids) => { await p.noteTree(); p.once('exit', () => process.stdout.write(pids)); p.stdin.end() })",
+        'setInterval(() => {}, 1000)',
+      ].join('\n'),
+    )
+    const h = spawn(process.execPath, ['--import', 'tsx', host], { stdio: ['ignore', 'pipe', 'inherit'] })
+    started.push(h.pid!)
+    const pids = (await new Promise<string>((resolve) => h.stdout.once('data', (d: Buffer) => resolve(String(d))))).split(' ').map(Number)
+    started.push(...pids)
+    await eventually(() => existsSync(saved(false)) && existsSync(saved(true)))
+    h.kill('SIGKILL')
+    for (const pid of pids) expect(await goneWithin(pid, 10_000)).toBe(true)
+  })
+
+  it.skipIf(!unix)('is told to end together with what it started, while the watch beside it stays until the time to end has passed, outside the project', async () => {
+    const signals = vi.spyOn(process, 'kill')
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const holdsNoWatchPipe = '(: <&3) 2>/dev/null && exit 9; '
+    const p = spawnLocalAgent({ command: '/bin/sh', args: ['-c', `${holdsNoWatchPipe}sleep 60 & echo $!; wait`], cwd: dir, env: process.env, endsWithHost: true })
+    const group = -p.pid!
+    const below = await helperPid(p.stdout)
+    started.push(below)
+    const exited = new Promise((r) => p.once('exit', r))
+    p.kill('SIGTERM')
+    await exited
+    expect(p.signalCode).toBe('SIGTERM')
+    expect(await goneWithin(below, KILL_GRACE_MS)).toBe(true)
+    expect(signals).not.toHaveBeenCalledWith(group, 'SIGKILL')
+    const watch = await eventually(() => /^\d+$/.exec(spawnSync('pgrep', ['-g', String(p.pid)]).stdout.toString().trim())?.[0])
+    if (process.platform === 'linux') expect(readlinkSync(`/proc/${watch}/cwd`)).toBe('/')
+    await eventually(() => groupsChanged(new Map([[p.pid!, { left: true }]])), KILL_GRACE_MS + 5000)
   })
 
   const pidFileCli = (file: string) => ({

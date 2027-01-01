@@ -17,7 +17,7 @@ const log = (rec) => {
   if (LOG) appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, at: Date.now(), ...rec })}\n`)
 }
 
-const ENV_SEEN = ['CENTRALU_MINIAPP_ID', 'CENTRALU_MINIAPP_DATA', 'CENTRALU_APP_ID', 'CENTRALU_APP_DATA', 'CENTRALU_MANAGED', 'CENTRALU_HOST_ENTRY', 'CC_HOST_TOKEN', 'CC_DATA_DIR', 'FIXTURE_SECRET', 'UNDECLARED_SECRET', 'SystemRoot']
+const ENV_SEEN = ['CENTRALU_MINIAPP_ID', 'CENTRALU_MINIAPP_DATA', 'CENTRALU_APP_ID', 'CENTRALU_APP_DATA', 'CENTRALU_MANAGED', 'CENTRALU_HOST_ENTRY', 'CC_HOST_TOKEN', 'CC_DATA_DIR', 'FIXTURE_SECRET', 'UNDECLARED_SECRET', 'MallocSpaceEfficient', 'SystemRoot']
 log({ t: 'start', mode: MODE, cwd: process.cwd(), env: Object.fromEntries(ENV_SEEN.map((k) => [k, process.env[k] ?? null])) })
 
 if (MODE === 'crash-on-start' || existsSync(arg('dead-if') ?? '')) {
@@ -129,7 +129,7 @@ serveStdio(() => {
       process.stderr.write('fixture: dying mid-call\n')
       process.exit(7)
     })
-    server.registerTool('slow', { description: 'Waits until cancelled (or 5s)' }, async (ctx) => {
+    server.registerTool('slow', { description: 'Waits until cancelled (or 5s)', annotations: { readOnlyHint: false } }, async (ctx) => {
       const signal = ctx.mcpReq.signal
       const aborted = await new Promise((resolve) => {
         const t = setTimeout(() => resolve(false), 5000)

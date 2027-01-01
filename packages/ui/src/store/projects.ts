@@ -3,7 +3,6 @@ import { errorMessage, type ProjectInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { forgetSessions } from './sessionList.js'
 import { coalescedRead } from './single-flight.js'
-import { machinesHoldingMirror } from './machines.js'
 import { inOrder, omitKey, stillInOrder } from './patch.js'
 import { machineNameOf, worksInProjectFolder } from './names.js'
 import { sessionOnScreen } from './screens.js'
@@ -40,7 +39,7 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
         changed = true
         continue
       }
-      const known = p.trusted === cur.trusted && (cur.gitUnread || cur.git?.unknown || cur.folderMissing !== p.folderMissing) && !p.gitUnread ? withGit(cur, p) : cur
+      const known = !p.gitUnread && (cur.gitUnread || cur.git?.unknown || cur.folderMissing !== p.folderMissing) ? withGitOf(cur, p) : cur
       if (known !== cur) {
         next[p.id] = known
         changed = true
@@ -77,20 +76,24 @@ const gitReads = { begun: 0, newestAnswered: new Map<string, number>() }
 
 export async function readProjectGit(projectId: string, set: StoreSet, get: StoreGet): Promise<void> {
   const mine = ++gitReads.begun
+  const asked = get().projects[projectId]
   const read = await get().platform?.projects.gitStatus({ projectId }).catch(() => null)
   if ((gitReads.newestAnswered.get(projectId) ?? 0) > mine) return
   if (read && !read.git?.unknown) gitReads.newestAnswered.set(projectId, mine)
   set((s) => {
     const cur = s.projects[projectId]
-    if (!read && !cur?.gitUnread) return {}
-    const git = read ? read.git : { isRepo: true, branch: '', changedFiles: 0, unknown: true }
-    const folderMissing = read ? read.folderMissing : cur?.folderMissing
-    if (!cur || (!cur.gitUnread && folderMissing === cur.folderMissing && (sameGit(cur.git, git) || (git?.unknown && cur.git)))) return {}
-    return { projects: { ...s.projects, [projectId]: withGit(cur, { git, folderMissing }) } }
+    if (!cur || !asked || (!read && !cur.gitUnread)) return {}
+    const next = withGitOf(cur, read ?? { ...asked, git: { isRepo: true, branch: '', changedFiles: 0, unknown: true } })
+    if (!cur.gitUnread && next.folderMissing === cur.folderMissing && (sameGit(cur.git, next.git) || (next.git?.unknown && cur.git))) return {}
+    return { projects: { ...s.projects, [projectId]: next } }
   })
 }
 
-const withGit = ({ gitUnread: _read, ...p }: ProjectInfo, { git, folderMissing }: Pick<ProjectInfo, 'git' | 'folderMissing'>): ProjectInfo => ({ ...p, git, folderMissing })
+function withGitOf(row: ProjectInfo, said: ProjectInfo): ProjectInfo {
+  if (said.trusted !== row.trusted || said.path !== row.path) return row
+  const { gitUnread: _read, ...rest } = row
+  return { ...rest, git: said.git, folderMissing: said.folderMissing }
+}
 
 function sameGit(a: ProjectInfo['git'], b: ProjectInfo['git']): boolean {
   if (a === b) return true
@@ -395,11 +398,10 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const platform = get().platform
     if (!platform) return
     const before = get().projects
-    set({ projects: Object.fromEntries(orderedIds.map((id) => [id, before[id]!]).filter(([, v]) => v)) })
+    set({ projects: inOrder(before, orderedIds) })
     try {
       const fresh = await platform.projects.reorder({ orderedIds })
-      set({ projects: Object.fromEntries(fresh.map((p) => [p.id, p])) })
-      for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
+      set((s) => ({ projects: inOrder(s.projects, fresh.map((p) => p.id)) }))
     } catch (e) {
       set((s) => ({
         ...(stillInOrder(s.projects, orderedIds) ? { projects: inOrder(s.projects, Object.keys(before)) } : {}),

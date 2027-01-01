@@ -41,7 +41,7 @@ export function agentVersionsTests(): void {
       await emit(page, id, { type: 'state_change', state: 'working' })
       await emit(page, id, { type: 'message_delta', role: 'assistant', text: 'Working on it' })
       await page.getByTestId('agent-version-apply').click()
-      await expect(page.getByTestId('toast')).toContainText('Nothing restarted: 1 session busy keeps its version for now')
+      await expect(page.getByTestId('toast')).toContainText('No session moved: 1 session keeps its version for now')
       await expect(page.getByTestId('agent-version-notice')).toBeVisible()
 
       await emit(page, id, { type: 'turn_complete' })
@@ -106,7 +106,7 @@ export function agentVersionsTests(): void {
       await box.check()
       expect(await page.evaluate(() => (window as any).__mock.agentVersions.autoApply)).toBe(true)
       await page.keyboard.press('Escape')
-      await expect(page.getByTestId('agent-version-text')).toHaveAttribute('title', /restarts on 2\.1\.290 by itself once it is idle/)
+      await expect(page.getByTestId('agent-version-text')).toHaveAttribute('title', /Centralu tries to restart it on 2\.1\.290 once it is idle/)
     })
   })
 }

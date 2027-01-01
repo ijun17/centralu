@@ -235,7 +235,7 @@ export function useChatScroll({
   }
   const followOnceFolded = () => {
     writtenSinceFold.current = 0
-    closingIn.current = chatRef.current
+    closingIn.current = useStore.getState().chat[sessionId] ?? null
     setAnchoring(false)
   }
   const letGo = () => {
@@ -351,7 +351,7 @@ export function useChatScroll({
     lastHeight.current = el.scrollHeight
     if (writtenSinceFold.current !== null) {
       if (cut > 0) closingIn.current = null
-      const written = writtenSinceFold.current + (closingIn.current === chatRef.current ? 0 : Math.max(0, -cut))
+      const written = writtenSinceFold.current + (closingIn.current === useStore.getState().chat[sessionId] ? 0 : Math.max(0, -cut))
       writtenSinceFold.current = written
       stickToBottom.current = isAtBottom({ scrollTop: el.scrollTop, scrollHeight: el.scrollHeight - written, clientHeight: el.clientHeight })
       setStickToBottom(sessionId, stickToBottom.current)

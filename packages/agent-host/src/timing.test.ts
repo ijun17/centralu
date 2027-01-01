@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { durationText, raceBound, raceTimeout, sleep, waitForEvent, waitForExit, withTimeout } from './timing.js'
+import { durationText, raceTimeout, sleep, sleepSync, waitForExit, withTimeout } from './timing.js'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -52,54 +52,57 @@ describe('raceTimeout', () => {
   })
 })
 
-describe('waitForEvent and waitForExit', () => {
-  it('takes its listeners and its timer away whether the event came or not', async () => {
-    vi.useFakeTimers()
-    const e = new EventEmitter()
-    const fired = waitForEvent(e, ['end', 'close'], 1000)
-    e.emit('close')
-    await expect(fired).resolves.toBe(true)
-    expect(e.listenerCount('end') + e.listenerCount('close')).toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
-    const missed = waitForEvent(e, 'end', 1000)
-    vi.advanceTimersByTime(1000)
-    await expect(missed).resolves.toBe(false)
-    expect(e.listenerCount('end')).toBe(0)
+describe('an answer that arrived in time while the host stood still (#3543)', () => {
+  it.each([
+    ['withTimeout', (answer: Promise<string>) => withTimeout(answer, 20)],
+    ['raceTimeout', (answer: Promise<string>) => raceTimeout(answer, 20, 'none')],
+  ])('is taken, not called late, by %s', async (_name, bounded) => {
+    const { port1, port2 } = new MessageChannel()
+    try {
+      const heard = bounded(new Promise<string>((resolve) => (port1.onmessage = (e) => resolve(String(e.data)))))
+      setImmediate(() => {
+        port2.postMessage('ready')
+        sleepSync(60)
+      })
+      await expect(heard).resolves.toBe('ready')
+    } finally {
+      port1.close()
+    }
   })
 
-  it('a process ended by a signal has ended, though it has no exit code', async () => {
-    const p = Object.assign(new EventEmitter(), { exitCode: null, signalCode: 'SIGTERM' as const })
-    await expect(waitForExit(p, 60_000)).resolves.toBe(true)
+  it('is the one outcome: what a limit does when it ends is not done as well', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ended = vi.fn(() => 'late')
+    let answer!: (said: string) => void
+    const heard = withTimeout(new Promise<string>((resolve) => (answer = resolve)), 20, ended)
+    vi.advanceTimersByTime(20)
+    answer('ready')
+    await expect(heard).resolves.toBe('ready')
+    await new Promise(setImmediate)
+    expect(ended).not.toHaveBeenCalled()
   })
 })
 
-describe('raceBound', () => {
-  const never = new Promise<never>(() => {})
-
-  it('answers the outcome, the bound, or the first wake, and never rejects at the bound', async () => {
-    expect(await raceBound(Promise.resolve('done'), 1_000)).toBe('done')
-    expect(await raceBound(never, 5)).toBe('bound')
-    expect(await raceBound(never, 1_000, undefined, Promise.resolve('asked' as const))).toBe('asked')
-  })
-
-  it('a signal aborted before the call answers at once, not at the bound', async () => {
-    const ctl = new AbortController()
-    ctl.abort()
-    const t0 = Date.now()
-    expect(await raceBound(never, 60_000, ctl.signal)).toBe('aborted')
-    expect(Date.now() - t0).toBeLessThan(1_000)
-  })
-
-  it('an abort during the wait answers, and the listener is gone once it settles', async () => {
-    const ctl = new AbortController()
-    const removed: string[] = []
-    const signal = Object.assign(ctl.signal, {})
-    const remove = signal.removeEventListener.bind(signal)
-    signal.removeEventListener = ((type: string, l: EventListenerOrEventListenerObject) => (removed.push(type), remove(type, l))) as typeof signal.removeEventListener
-    const r = raceBound(never, 60_000, signal)
-    ctl.abort()
-    expect(await r).toBe('aborted')
-    expect(removed).toEqual(['abort'])
+describe('waitForExit', () => {
+  it('takes an end by a signal and one that waits to be read when the limit passes, says no when none came, and leaves no listener or timer (#3553)', async () => {
+    await expect(waitForExit(Object.assign(new EventEmitter(), { exitCode: null, signalCode: 'SIGTERM' as const }), 60_000)).resolves.toBe(true)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const proc = Object.assign(new EventEmitter(), { exitCode: null })
+    const ended = waitForExit(proc, 1000)
+    vi.advanceTimersByTime(1000)
+    proc.emit('exit')
+    await expect(ended).resolves.toBe(true)
+    expect(proc.listenerCount('exit')).toBe(0)
+    const said = vi.fn()
+    const stays = waitForExit(proc, 1000).then(said)
+    vi.advanceTimersByTime(999)
+    await new Promise(setImmediate)
+    expect(said).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    await stays
+    expect(said).toHaveBeenCalledWith(false)
+    expect(proc.listenerCount('exit')).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 

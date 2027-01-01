@@ -29,7 +29,7 @@ export class MiniappStartEnv {
     mkdirSync(dataDir, { recursive: true })
     const appKey = this.appKey(e.ref)
     const secrets = this.secrets.forApp(appKey, m.secrets ?? [])
-    const env: NodeJS.ProcessEnv = {}
+    const env: NodeJS.ProcessEnv = { MallocSpaceEfficient: '1' }
     for (const [k, v] of Object.entries(this.deps.env ?? process.env)) {
       if (k.startsWith('CC_') || k.startsWith('CENTRALU_')) continue
       env[k] = v

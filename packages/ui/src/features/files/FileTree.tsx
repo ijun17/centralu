@@ -236,8 +236,9 @@ function Dir({
   const { version } = useTree()
   const open = defaultOpen
   const stamp = version[path] ?? 0
+  const trusted = useStore((s) => s.projects[projectId]?.trusted)
 
-  const read = useLoad(() => (open ? platform.fs.listDir({ projectId, path }) : null), [open, platform, projectId, path], [stamp])
+  const read = useLoad(() => (open ? platform.fs.listDir({ projectId, path }) : null), [open, platform, projectId, path], [stamp, trusted])
   const entries: FsEntry[] | undefined = read.data
 
   if (!open && depth > 0) return null

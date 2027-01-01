@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -205,12 +206,12 @@ export function linkedHostsUiTests(): void {
         expect(opens).toHaveLength(4)
         expect(new Set(opens.map((c) => c.params.openKey)).size).toBe(4)
         expect(calls.filter((c) => c.method === 'miniapps.recoverView')).toEqual([])
-        for (const { params } of opens) {
-          const { lease: _lease, ...query } = params
-          const recovered = await hubCall(pair.hub.port, 'miniapps.recoverView', query) as { instanceId: string }
-          const key = `${params.projectId}/${params.appId}`
-          const src = await page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').getAttribute('src')
-          expect(src).toContain(`/views/${recovered.instanceId}/`)
+        for (const { params: { appId, projectId } } of opens) {
+          const query = { appId, projectId, openKey: randomUUID() }
+          const { instanceId } = await hubCall(pair.hub.port, 'miniapps.openView', query) as { instanceId: string }
+          expect(instanceId.startsWith(`${MACHINE}.`)).toBe(projectId !== 'p-hub')
+          expect(await hubCall(pair.hub.port, 'miniapps.recoverView', query)).toMatchObject({ instanceId })
+          await hubCall(pair.hub.port, 'miniapps.closeView', { instanceId })
         }
       })
     })
@@ -247,10 +248,12 @@ export function linkedHostsUiTests(): void {
 
       await test.step('this computer’s notes keeps its own runs: none of their calls', async () => {
         await page.getByTestId(`app-row-${OUR_NOTES}`).click()
-        await expect(appView(page, OUR_NOTES).locator('#count')).toHaveText('0', { timeout: 30_000 })
+        const view = appView(page, OUR_NOTES)
+        await expect(view.locator('#count')).toHaveText('0', { timeout: 30_000 })
+        await view.locator('#increment').click()
+        await expect(view.locator('#count')).toHaveText('1')
         await page.getByTestId(`pinned-app-${OUR_NOTES}`).getByTestId('pinned-runs-toggle').click()
-        await expect.poll(async () => (await tools(OUR_NOTES).allTextContents()).length).toBeGreaterThan(0)
-        expect((await tools(OUR_NOTES).allTextContents()).filter((t) => t === 'increment')).toEqual([])
+        await expect(tools(OUR_NOTES)).toHaveText(['increment'])
       })
     })
   })

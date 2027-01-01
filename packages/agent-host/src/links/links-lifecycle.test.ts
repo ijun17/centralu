@@ -493,14 +493,17 @@ describe('a hub linked to another host (#82)', () => {
       onDown() {},
       close: async () => void seen.push('close'),
     }
-    const links = linksOf(withMachine(new Store()), { tunnelFor: () => tunnel }, RELEASE)
+    const told: NormalizedEvent[] = []
+    const links = linksOf(withMachine(new Store()), { tunnelFor: () => tunnel, broadcast: (e) => void told.push(e) }, RELEASE)
     cleanups.push(() => links.stop())
     links.start()
     await eventually(() => seen.includes('open'))
     await links.remove('m1')
+    told.length = 0
     release()
     await eventually(() => seen.at(-1) === 'close' && seen.includes('opened'))
     expect(seen).toEqual(['open', 'close', 'opened', 'close'])
+    expect(told).toEqual([])
   })
 
   it("gives a new machine an id that is never the label this hub's own sessions go under on its machines", async () => {

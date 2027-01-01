@@ -148,11 +148,110 @@ describe('the agent version service (#297)', () => {
       expect(sessions.failed).toEqual([['a', '2.1.290', 'the conversation file is locked']])
       svc.observe({ type: 'turn_complete', sessionId: 'a' })
       await advance(60_000)
-      expect(sessions.restarted).toEqual(['a', 'a'])
+      expect(sessions.restarted).toEqual(['a'])
       expect(sessions.failed).toHaveLength(1)
     } finally {
       quiet.mockRestore()
     }
+  })
+
+  describe('a CLI whose process reports an older version than --version (#3556)', () => {
+    const STILL = ['a', '2.1.290', 'its new process still reports 2.1.282']
+    let svc: AgentVersionService
+    const report = (version: string) => {
+      sessions.sessions.get('a')!.agentVersion = version
+      svc.observe({ type: 'agent_version', sessionId: 'a', version })
+    }
+    const turnEnds = async () => {
+      svc.observe({ type: 'turn_complete', sessionId: 'a' })
+      await advance(120_000)
+    }
+    const restartReports = (whileStarting: string) => {
+      sessions.restartSession = async (id: string) => {
+        sessions.restarted.push(id)
+        report(whileStarting)
+        return { resumed: true }
+      }
+    }
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      sessions.sessions.set('a', session('a'))
+      svc = make()
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('is restarted once, told once that it did not move, and moved again only to a newer version', async () => {
+      restartReports('2.1.282')
+      await svc.check(true)
+      await advance(600_000)
+      await turnEnds()
+      await svc.check(true)
+      await turnEnds()
+      expect(sessions.restarted).toEqual(['a'])
+      expect(sessions.moved).toEqual([])
+      expect(sessions.failed).toEqual([STILL])
+      installed = '2.1.291'
+      restartReports('2.1.291')
+      await svc.check(true)
+      await advance(60_000)
+      expect(sessions.restarted).toEqual(['a', 'a'])
+      expect(sessions.moved).toEqual([['a', '2.1.282', '2.1.291']])
+    })
+
+    it('is moved once to what it brought when it updated itself, is judged the same when it reports only with its first turn, and told once however often it wakes', async () => {
+      installed = '2.1.282'
+      await svc.check(true)
+      report('2.1.282')
+      installed = '2.1.290'
+      await svc.check(true)
+      await turnEnds()
+      expect(sessions.failed).toEqual([])
+      expect(sessions.moved).toEqual([['a', '2.1.282', '2.1.290']])
+      for (let wake = 0; wake < 3; wake++) {
+        report('2.1.290')
+        report('2.1.282')
+        await turnEnds()
+      }
+      expect(sessions.restarted).toEqual(['a'])
+      expect(sessions.failed).toEqual([STILL])
+    })
+
+    it('is still restarted when the person asks, who is told again if it did not move, and it moves once it can', async () => {
+      restartReports('2.1.282')
+      await svc.check(true)
+      await advance(60_000)
+      expect(await svc.applyNow()).toEqual({ restarted: [], busy: ['a'] })
+      expect(sessions.restarted).toEqual(['a', 'a'])
+      expect(sessions.failed).toEqual([STILL, STILL])
+      restartReports('2.1.290')
+      expect(await svc.applyNow()).toEqual({ restarted: ['a'], busy: [] })
+      expect(sessions.moved).toEqual([['a', '2.1.282', '2.1.290']])
+
+      sessions.sessions.get('a')!.tool = 'codex'
+      report('0.177.0')
+      await svc.check(true)
+      sessions.sessions.get('a')!.tool = 'claude'
+      installed = '2.1.282'
+      await svc.check(true)
+      report('2.1.282')
+      expect(sessions.failed).toHaveLength(2)
+      installed = '2.1.290'
+      await svc.check(true)
+      await turnEnds()
+      expect(sessions.moved).toHaveLength(2)
+    })
+
+    it('is told once when its conversation is not taken up either', async () => {
+      await svc.check(true)
+      sessions.restartSession = async (id: string) => {
+        sessions.restarted.push(id)
+        report('2.1.282')
+        return { resumed: false, reason: 'the conversation file is locked' } as never
+      }
+      expect(await svc.applyNow()).toEqual({ restarted: [], busy: ['a'] })
+      expect(sessions.failed).toEqual([STILL])
+    })
   })
 
   it('never restarts a session that is working, waiting on the person or running background work', async () => {

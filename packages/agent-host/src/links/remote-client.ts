@@ -39,7 +39,7 @@ export type RemoteClientEvents = {
   event?: (event: unknown) => void
   terminal?: (frame: { terminalId: string; data?: string; exitCode?: number | null }) => void
   down?: (reason: string, detail: string) => void
-  gaveUp?: (reason: string, cause: LinkLoss) => void
+  gaveUp?: (reason: string, cause: LinkLoss, detail: string) => void
   refused?: (r: RemoteRefusal) => void
   call?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
@@ -75,6 +75,10 @@ export class RemoteClient {
 
   get connected(): boolean {
     return this.ready
+  }
+
+  get trying(): boolean {
+    return this.ws !== null || this.reconnectTimer !== undefined
   }
 
   connect(): void {
@@ -315,13 +319,13 @@ export class RemoteClient {
     this.clearTimers()
     this.failAll('The link dropped')
     if (this.closed) return
-    if (wasReady) this.on.down?.(reason, detail)
     if (this.opts.redials !== undefined && (this.attempt >= this.opts.redials || this.shortLived >= this.opts.redials)) {
-      this.on.gaveUp?.(reason, cause)
+      this.on.gaveUp?.(reason, cause, detail)
       return
     }
     const delay = Math.min(this.opts.maxBackoffMs ?? 5000, 200 * 2 ** this.attempt++)
     this.reconnectTimer = setTimeout(() => this.connect(), delay)
+    if (wasReady) this.on.down?.(reason, detail)
   }
 
   private detach(ws: WebSocket | null): void {

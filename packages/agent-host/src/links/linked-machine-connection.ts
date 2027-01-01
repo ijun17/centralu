@@ -22,10 +22,12 @@ const STABLE_MS = 60_000
 const DELETE_RETRY_MS = 15_000
 
 const KEEPS_TRYING = 'reconnecting'
-export const WAITS_FOR_PERSON = 'press Connect to try again'
+export const WAITS_FOR_PERSON = 'press Reconnect to try again'
 const NEXT_STEP = new RegExp(`; (${KEEPS_TRYING}|asking the machine again|${WAITS_FOR_PERSON})$`)
 
 const AWAY: ReadonlySet<MachineStatus> = new Set(['unreachable', 'away', 'not_running', 'refused', 'stopped'])
+
+type RetryMode = 'backoff' | 'within' | 'reads'
 
 export type LinkInfo = Omit<MachineInfo, 'versions' | 'hostStarted' | 'install' | 'operation' | 'autostart' | 'switchNote' | 'otherCredentials' | 'otherCredentialsMore' | 'ownCredentialGone' | 'credentialFileUnreadable' | 'followHub'>
 
@@ -33,7 +35,7 @@ export type LinkSteps = {
   info(): MachineInfo
   inOperation(): boolean
   stoppedThere(): string | null
-  hostThere(endpoint: Endpoint, readsOnly: boolean): Promise<Endpoint | 'again' | null>
+  hostThere(endpoint: Endpoint): Promise<Endpoint | 'again' | null>
   opensWith(endpoint: Endpoint): void
   admits(remote: Omit<MachineSide, 'version'> & { version?: string }): boolean
   notReached(): void
@@ -57,7 +59,6 @@ export class LinkedMachineConnection {
   private lastConnectedAt: number | null = null
   private forward: Endpoint | null = null
   private socket: RemoteClient | null = null
-  private gaveUp: RemoteClient | null = null
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private attempt = 0
   private stableTimer: ReturnType<typeof setTimeout> | undefined
@@ -75,7 +76,7 @@ export class LinkedMachineConnection {
   private second: string | null = null
   private readsOnly = false
   private quietRetry = false
-  private nextAttemptAt: number | null = null
+  private nextAttemptAt: number | null = Date.now()
 
   constructor(
     private entry: MachineRecord,
@@ -140,19 +141,20 @@ export class LinkedMachineConnection {
     return this.entry.autoReconnect !== false
   }
   get waitsForPerson(): boolean {
-    if (this.reachable || this.opening || this.inOperation()) return false
-    if (this.status === 'connecting' || this.status === 'starting' || this.status === 'versions_differ' || this.status === 'updating') return false
-    if (this.redialing) return false
-    return this.parked || !this.autoReconnect
+    return !(this.reachable || (this.opening !== null && !this.ended) || this.inOperation() || this.redialing || this.nextAttemptAt !== null)
   }
 
   get attemptUnderWay(): boolean {
-    if (this.reachable || this.ended) return false
+    if (this.reachable || this.waitsForPerson) return false
     return this.opening !== null || this.status === 'connecting' || this.status === 'starting'
   }
 
+  get onlyReads(): boolean {
+    return this.readsOnly && !this.autoReconnect
+  }
+
   get redialing(): boolean {
-    return this.socket !== null && this.socket !== this.gaveUp
+    return this.socket?.trying ?? false
   }
 
   get closedToCalls(): boolean {
@@ -204,9 +206,13 @@ export class LinkedMachineConnection {
   }
 
   start(): void {
-    this.ended = false
+    if (this.ended && this.opening) {
+      this.nextAttemptAt = Date.now()
+      return this.setStatus('connecting', null)
+    }
     this.parked = false
-    void this.open()
+    this.ended = false
+    this.reconnect()
   }
 
   connect(opts: { start?: boolean; keepBackoff?: boolean } = {}): void {
@@ -228,10 +234,12 @@ export class LinkedMachineConnection {
 
   setAutoReconnect(on: boolean): void {
     this.entry = { ...this.entry, autoReconnect: on }
-    if (!on && this.status !== 'versions_differ' && !this.inOperation()) this.clearRetry()
-    if (!on && this.status === 'updating' && !this.inOperation()) this.setStatus('unreachable', `The host on ${this.name} was being swapped; ${WAITS_FOR_PERSON}`)
-    this.noteNextStep()
+    if (!on && !this.ended && this.nextAttemptAt !== null && this.status !== 'versions_differ' && !this.inOperation()) {
+      this.clearRetry()
+      if (!AWAY.has(this.status)) this.setStatus('unreachable', `Centralu on ${this.name} was not ready yet; ${WAITS_FOR_PERSON}`)
+    }
     if (on && !this.parked && !this.ended && !this.holding && AWAY.has(this.status)) this.reconnect()
+    this.noteNextStep()
     this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
   }
 
@@ -248,6 +256,7 @@ export class LinkedMachineConnection {
 
   reconnect(keepBackoff = false): void {
     this.clearRetry()
+    this.readsOnly = false
     if (!keepBackoff) this.attempt = 0
     const under = this.opening
     if (under) {
@@ -255,7 +264,7 @@ export class LinkedMachineConnection {
       const set = this.retriesSet
       void under.finally(() => {
         if (this.ended || this.holding || this.opening || this.retriesSet !== set) return
-        if (this.socket === null || this.socket === this.gaveUp) this.retryLater(0, 'within')
+        if (!this.redialing) this.planRetry(0, 'within')
       })
       return
     }
@@ -264,7 +273,6 @@ export class LinkedMachineConnection {
 
   async hold(): Promise<void> {
     this.holding = true
-    this.clearRetry()
     await this.opening?.catch(() => undefined)
     this.clearRetry()
     this.socket?.close()
@@ -281,11 +289,11 @@ export class LinkedMachineConnection {
   holdAtVersions(error: string, retryMs: number): void {
     this.socket?.close()
     this.socket = null
-    this.setStatus('versions_differ', error)
-    this.retryLater(retryMs, 'reads')
+    this.retryLater('versions_differ', error, retryMs, 'reads')
   }
 
   async stop(): Promise<void> {
+    this.parked = false
     this.ended = true
     this.clearRetry()
     this.socket?.close()
@@ -296,25 +304,29 @@ export class LinkedMachineConnection {
 
   private open(): Promise<void> {
     if (this.holding) return Promise.resolve()
-    this.opening ??= this.doOpen().finally(() => {
-      this.opening = null
-      this.reach.changed()
-      if (this.waitsForPerson) this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
-    })
+    if (this.opening) return this.opening
+    let follow!: (attempt: Promise<void>) => void
+    this.opening = new Promise((resolve) => (follow = resolve))
+    follow(
+      this.doOpen().finally(() => {
+        this.opening = null
+        if (this.ended && this.nextAttemptAt !== null) return this.start()
+        this.reach.changed()
+        if (this.waitsForPerson && !this.ended) this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
+      }),
+    )
     return this.opening
   }
 
   private async doOpen(): Promise<void> {
     if (this.ended) return
     this.second = null
-    const readsOnly = this.readsOnly
-    this.readsOnly = false
     const quiet = this.quietRetry
     this.quietRetry = false
     const { dataDir, shell } = this.entry.remote
     const badDir = dataDir ? dataDirError(dataDir, shell) : null
     if (badDir) return this.setStatus('unreachable', `${badDir}; remove ${this.name} and add it again with another`)
-    if (this.socket !== this.gaveUp) {
+    if (this.redialing) {
       this.socket?.close()
       this.socket = null
     }
@@ -324,19 +336,16 @@ export class LinkedMachineConnection {
     let endpoint = await this.openTunnel()
     if (!endpoint) return
     if (this.status === 'away') this.setStatus('connecting', null)
-    const there = await this.steps.hostThere(endpoint, readsOnly)
+    const there = await this.steps.hostThere(endpoint)
     if (there === 'again') return this.doOpen()
     if (!there) return
     endpoint = there
     if (this.holding) return
     this.forward = endpoint
     this.steps.opensWith(endpoint)
-    if (!endpoint.line.hostRunning) {
-      this.setStatus('not_running', `Centralu is installed on ${this.name}, but no \`${this.serveCommand}\` is running there`)
-      return this.retryLater()
-    }
+    if (!endpoint.line.hostRunning) return this.retryLater('not_running', `Centralu is installed on ${this.name}, but no \`${this.serveCommand}\` is running there`)
     if (!this.steps.admits({ version: endpoint.line.version, protocolVersion: endpoint.line.protocolVersion, dev: false })) return
-    if (readsOnly) {
+    if (this.onlyReads) {
       this.setStatus('unreachable', `The versions on ${this.name} agree now; Auto reconnect is off, so ${WAITS_FOR_PERSON}`)
       return
     }
@@ -345,13 +354,11 @@ export class LinkedMachineConnection {
   }
 
   cannotStart(why: string): void {
-    this.setStatus('not_running', why)
-    this.retryLater()
+    this.retryLater('not_running', why)
   }
 
   heldBack(why: string): void {
-    this.setStatus('stopped', why)
-    this.retryLater()
+    this.retryLater('stopped', why)
   }
 
   goneThere(why: string): void {
@@ -368,9 +375,8 @@ export class LinkedMachineConnection {
   }
 
   waitThere(status: 'updating' | 'starting', note: string | null, off: string, retryMs: number): void {
-    this.setStatus(status, note)
-    if (!this.autoReconnect) return this.setStatus('unreachable', off)
-    this.retryLater(retryMs)
+    if (this.autoReconnect) this.retryLater(status, note, retryMs)
+    else this.setStatus('unreachable', off)
   }
 
   mailTermsAnswered(client: RemoteClient, terms: MailTerms): void {
@@ -391,8 +397,7 @@ export class LinkedMachineConnection {
         return null
       }
       const message = (err as Error).message
-      this.setStatus(isNoAnswer(message) ? 'away' : 'unreachable', message)
-      this.retryLater()
+      this.retryLater(isNoAnswer(message) ? 'away' : 'unreachable', message)
       return null
     }
     if (this.ended) {
@@ -415,19 +420,12 @@ export class LinkedMachineConnection {
 
   private unreached(what: string): void {
     if (!this.autoReconnect) void this.tunnel.close().catch(() => {})
-    this.setStatus('unreachable', `${this.name}'s host ${what}; ${this.autoReconnect ? 'asking the machine again' : WAITS_FOR_PERSON}`)
-    this.retryLater()
+    this.retryLater('unreachable', `${this.name}'s host ${what}; ${this.autoReconnect ? 'asking the machine again' : WAITS_FOR_PERSON}`)
   }
 
   private connectClient(url: string, auth: LinkAuth): void {
-    const idle = this.socket !== null && this.socket === this.gaveUp ? this.socket : null
-    this.gaveUp = null
-    if (idle) {
-      idle.updateEndpoint(url, auth)
-      return
-    }
+    if (this.socket && !this.redialing) return this.socket.updateEndpoint(url, auth)
     this.socket?.close()
-    this.socket = null
     const client = new RemoteClient(
       {
         redials: LINK_REDIALS,
@@ -446,14 +444,14 @@ export class LinkedMachineConnection {
           this.deps.log?.(`[links] ${this.name}: the link dropped: ${detail}`)
           this.setStatus('unreachable', `The link to ${this.name} dropped (${reason}); ${KEEPS_TRYING}`)
         },
-        gaveUp: (reason, cause) => {
+        gaveUp: (reason, cause, detail) => {
           if (this.socket !== client) return
+          this.deps.log?.(`[links] ${this.name}: gave up on the link: ${detail}`)
           if (this.holding) {
             client.close()
             this.socket = null
             return
           }
-          this.gaveUp = client
           this.unreached(cause === 'unproven' ? this.unproven : `did not answer on the link (${reason})`)
         },
         refused: (r) => {
@@ -462,11 +460,9 @@ export class LinkedMachineConnection {
           const why = named ?? (r.code === 4002 ? (r.error?.message ?? 'The remote host speaks another protocol') : `${this.name} refused the link's token`)
           if (!this.refusedOnce) {
             this.refusedOnce = true
-            this.setStatus('connecting', why)
-            return this.retryLater(0, 'within')
+            return this.retryLater('connecting', why, 0, 'within')
           }
-          this.setStatus('refused', named ?? `${why}. If its token was rotated, restart \`${this.serveCommand}\` there`)
-          this.retryLater()
+          this.retryLater('refused', named ?? `${why}. If its token was rotated, restart \`${this.serveCommand}\` there`)
         },
       },
     )
@@ -547,8 +543,7 @@ export class LinkedMachineConnection {
     this.socket?.close()
     this.socket = null
     if (this.holding) return
-    this.setStatus('unreachable', `The connection to ${this.name} ended (${reason}); ${this.nextStep()}`)
-    this.retryLater()
+    this.retryLater('unreachable', `The connection to ${this.name} ended (${reason}); ${this.nextStep()}`)
   }
 
   private nextStep(): string {
@@ -565,7 +560,12 @@ export class LinkedMachineConnection {
     this.nextAttemptAt = null
   }
 
-  private retryLater(fixedMs?: number, mode: 'backoff' | 'within' | 'reads' = 'backoff'): void {
+  private retryLater(status: MachineStatus, error: string | null, fixedMs?: number, mode?: RetryMode): void {
+    this.planRetry(fixedMs, mode)
+    this.setStatus(status, error)
+  }
+
+  private planRetry(fixedMs?: number, mode: RetryMode = 'backoff'): void {
     if (this.ended || this.holding) return
     if (mode === 'backoff' && !this.autoReconnect && !this.inOperation()) return
     clearTimeout(this.retryTimer)
@@ -574,13 +574,12 @@ export class LinkedMachineConnection {
     this.retriesSet++
     this.nextAttemptAt = Date.now() + delay
     this.retryTimer = setTimeout(() => {
-      this.readsOnly = mode === 'reads' && !this.autoReconnect
+      if (!this.opening) this.readsOnly = mode === 'reads'
       this.quietRetry = mode === 'backoff' && !this.opening
       this.nextAttemptAt = null
       void this.open()
     }, delay)
     this.retryTimer.unref?.()
-    if (this.status === 'away') this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
   }
 
   private setStatus(status: MachineStatus, error: string | null): void {
@@ -589,10 +588,8 @@ export class LinkedMachineConnection {
     if (status === 'connected') this.reach.connected()
     this.state = status
     this.error = error
-    if (changed) {
-      if (error) this.deps.log?.(`[links] ${this.name}: ${status}: ${error}`)
-      this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
-      this.reach.changed()
-    }
+    if (changed && error) this.deps.log?.(`[links] ${this.name}: ${status}: ${error}`)
+    if (changed || status === 'away') this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
+    if (changed) this.reach.changed()
   }
 }

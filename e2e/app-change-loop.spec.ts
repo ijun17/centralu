@@ -24,7 +24,7 @@ const WATCH_MS = 3000
 
 type Harness = {
   ref: MiniappRef
-  showRuns(): number
+  showCalls(): number
   list(): unknown[]
   agentShows(sessionId: string, callId: string): Promise<void>
   agentSummarizes(sessionId: string): Promise<unknown>
@@ -76,6 +76,12 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     timing: { idleMs: 60_000, graceMs: 1_000, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
+  let shows = 0
+  const call = rt.call.bind(rt)
+  rt.call = (to, tool, ...rest) => {
+    if (tool === 'show') shows += 1
+    return call(to, tool, ...rest)
+  }
   let release: () => void = () => {}
   rt.attachBrokerHost({
     defaultAgentTool: () => 'claude',
@@ -114,7 +120,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
 
   return {
     ref,
-    showRuns: () => rt.runs(ref, 1_000_000).filter((r) => r.tool === 'show').length,
+    showCalls: () => shows,
     list: () => rt.list(),
     agentShows: async (sessionId, callId) => {
       const session = hub.attach({ id: sessionId, kind: 'worker', projectId })
@@ -194,7 +200,7 @@ test('leaving a template app\'s pinned view open produces only the two opening `
   await page.evaluate((l) => (window as any).__mock.setExternalApps(l), host.list())
   await openPinned(page, pid)
   await page.waitForTimeout(WATCH_MS)
-  const runs = host.showRuns()
+  const runs = host.showCalls()
   console.log(`one pinned view: after watching for ${WATCH_MS}ms, show ran ${runs} times`)
   expect(runs).toBeLessThanOrEqual(2)
 })
@@ -207,9 +213,9 @@ test('a pinned view and an inline view open together do not wake each other — 
   const pinned = await openPinned(page, pid)
   const inline = await openInline(page, host, sid)
 
-  const settled = host.showRuns()
+  const settled = host.showCalls()
   await page.waitForTimeout(WATCH_MS)
-  const more = host.showRuns() - settled
+  const more = host.showCalls() - settled
   console.log(`pinned view + inline view: show ran ${settled} times to open, then over the next ${WATCH_MS}ms, ${more} more times`)
   expect(more).toBeLessThanOrEqual(2)
 
@@ -240,9 +246,9 @@ test('even an app whose read tool is missing readOnlyHint has the mutual-wakeup 
   await expect(page.getByTestId('inline-view').getByTestId('app-frame')).toHaveCount(2)
   for (const f of await page.getByTestId('inline-view').getByTestId('app-frame').all()) await expect(f).toHaveAttribute('data-phase', 'ready')
 
-  const settled = host.showRuns()
+  const settled = host.showCalls()
   await page.waitForTimeout(WATCH_MS)
-  const more = host.showRuns() - settled
+  const more = host.showCalls() - settled
   console.log(`unannotated show, two inline views: over ${WATCH_MS}ms, show ran ${more} times`)
   expect(more).toBeGreaterThan(0)
   expect(more).toBeLessThanOrEqual((WATCH_MS / MINIAPP_CHANGE_WINDOW_MS + 1) * 2)
@@ -257,11 +263,11 @@ test('an agent chain raised by a read-only tool shows up in the run panel withou
   const view = page.getByTestId(`pinned-app-${pid}/${APP}`)
   await view.getByTestId('pinned-runs-toggle').click()
   const rows = view.getByTestId('runs-panel').getByTestId('run-row')
-  await expect(rows.getByTestId('run-tool')).toHaveText(['show', 'show'])
+  await expect(view.getByTestId('runs-panel')).toContainText('No runs yet.')
   const shown = await viewShows(page, pinned)
 
   const summarized = host.agentSummarizes(sid)
-  await expect(rows.getByTestId('run-tool')).toHaveText(['summarize', 'run_agent', 'show', 'show'])
+  await expect(rows.getByTestId('run-tool')).toHaveText(['summarize', 'run_agent'])
   await expect(rows.nth(1).getByTestId('run-status')).toHaveText('running')
   await expect(rows.nth(1).getByTestId('run-caller')).toHaveText(`Asked by Counter`)
 

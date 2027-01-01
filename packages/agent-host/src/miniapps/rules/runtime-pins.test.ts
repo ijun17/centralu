@@ -7,7 +7,6 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { linkDir } from '../../link.test-helpers.js'
 
 const SCRIPT = fileURLToPath(new URL('../../../scripts/build-app-runtime.mjs', import.meta.url))
-const PURE_CALLS = fileURLToPath(new URL('../../../../../tooling/pure-calls.mjs', import.meta.url))
 const RELATIVE_INSIDE = fileURLToPath(new URL('../../../../../scripts/relative-inside.mjs', import.meta.url))
 const ESBUILD = realpathSync(fileURLToPath(new URL('../../../node_modules/esbuild', import.meta.url)))
 
@@ -20,7 +19,7 @@ afterEach(() => removeTree(root))
 describe('the version check reads from the install side, not the hoisted side', () => {
   it('is not thrown off by a different version hoisted into NODE_PATH — a real install, a real build', () => {
     const hoisted = join(root, 'hoisted')
-    const others = { '@modelcontextprotocol/core': '2.0.0', '@modelcontextprotocol/server': '2.0.0', '@modelcontextprotocol/client': '2.0.0', '@modelcontextprotocol/ext-apps': '1.0.0', zod: '3.25.0', esbuild: '0.19.0' }
+    const others = { '@modelcontextprotocol/core': '2.0.0', '@modelcontextprotocol/server': '2.0.0', '@modelcontextprotocol/ext-apps': '1.0.0', zod: '3.25.0', esbuild: '0.19.0' }
     for (const [name, version] of Object.entries(others)) {
       mkdirSync(join(hoisted, name), { recursive: true })
       writeFileSync(join(hoisted, name, 'package.json'), JSON.stringify({ name, version, license: 'MIT' }))
@@ -32,7 +31,7 @@ describe('the version check reads from the install side, not the hoisted side', 
     expect(out).toContain('up to date')
   })
 
-  const PINNED = { core: '@modelcontextprotocol/core', server: '@modelcontextprotocol/server', client: '@modelcontextprotocol/client', ext: '@modelcontextprotocol/ext-apps' }
+  const PINNED = { core: '@modelcontextprotocol/core', server: '@modelcontextprotocol/server', ext: '@modelcontextprotocol/ext-apps' }
 
   function pkg(name: string, version: string, deps: Record<string, string> = {}, peers: Record<string, string> = {}): string {
     const dir = join(root, 'node_modules', '.pnpm', `${name.replace('/', '+')}@${version}`, 'node_modules', name)
@@ -50,12 +49,9 @@ describe('the version check reads from the install side, not the hoisted side', 
     const zod = pkg('zod', '4.6.7')
     const core = pkg(PINNED.core, '2.1.0', { zod: '^4.2.0' })
     const server = pkg(PINNED.server, '2.1.0', { zod: '^4.2.0', [PINNED.core]: '2.1.0' })
-    const client = pkg(PINNED.client, '2.1.0', { zod: '^4.2.0', [PINNED.core]: '2.1.0' })
-    const ext = pkg(PINNED.ext, '2.0.0', {}, { [PINNED.client]: '^2.0.0', [PINNED.core]: '^2.0.0', [PINNED.server]: '^2.0.0', zod: '^4.2.0' })
-    for (const d of [core, server, client, ext]) link(beside(d), 'zod', zod)
-    link(beside(client), PINNED.core, core)
+    const ext = pkg(PINNED.ext, '2.0.0', {}, { [PINNED.core]: '^2.0.0', [PINNED.server]: '^2.0.0', zod: '^4.2.0' })
+    for (const d of [core, server, ext]) link(beside(d), 'zod', zod)
     link(beside(ext), PINNED.core, core)
-    link(beside(ext), PINNED.client, client)
     link(beside(ext), PINNED.server, server)
     if (coreBesideServer) {
       const other = coreBesideServer === '2.1.0' ? core : pkg(PINNED.core, coreBesideServer, { zod: '^4.2.0' })
@@ -67,15 +63,13 @@ describe('the version check reads from the install side, not the hoisted side', 
     const host = join(root, 'packages', 'agent-host')
     mkdirSync(join(host, 'scripts'), { recursive: true })
     copyFileSync(SCRIPT, join(host, 'scripts', 'build-app-runtime.mjs'))
-    mkdirSync(join(root, 'tooling'), { recursive: true })
-    copyFileSync(PURE_CALLS, join(root, 'tooling', 'pure-calls.mjs'))
     mkdirSync(join(root, 'scripts'), { recursive: true })
     copyFileSync(RELATIVE_INSIDE, join(root, 'scripts', 'relative-inside.mjs'))
     writeFileSync(
       join(host, 'package.json'),
-      JSON.stringify({ name: '@cc/agent-host', dependencies: { [PINNED.server]: '^2.1.0', [PINNED.client]: '^2.1.0', zod: '^4.6.7' }, devDependencies: { [PINNED.ext]: '2.0.0', esbuild: '^0.28.2' } }),
+      JSON.stringify({ name: '@cc/agent-host', dependencies: { [PINNED.server]: '^2.1.0', zod: '^4.6.7' }, devDependencies: { [PINNED.ext]: '2.0.0', esbuild: '^0.28.2' } }),
     )
-    for (const [name, dir] of [[PINNED.server, server], [PINNED.client, client], [PINNED.ext, ext], ['zod', zod], ['esbuild', ESBUILD]] as const) {
+    for (const [name, dir] of [[PINNED.server, server], [PINNED.ext, ext], ['zod', zod], ['esbuild', ESBUILD]] as const) {
       link(join(host, 'node_modules'), name, dir)
     }
     return join(host, 'scripts', 'build-app-runtime.mjs')

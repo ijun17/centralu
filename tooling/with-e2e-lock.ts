@@ -99,7 +99,7 @@ const code = changed
         pick: (specs) => (everySpec ? specs : specsReaching(specs, changedPaths, root)),
         run: (engine, specs) => runOnce([engineOutput(commandArgs, engine), ...(specs ?? []).map(specFilter)], { E2E_BROWSER: engine }),
         stopCode: () => (passedOn === null ? null : signalExit(passedOn)),
-        screen: () => reachesScreen(changed, root),
+        screen: () => reachesScreen(changed.filter((f) => !f.startsWith('e2e/') || unseenByImports([f])), root),
         say: (line) => console.error(line),
       })
     })()

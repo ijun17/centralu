@@ -267,6 +267,7 @@ export default tseslint.config(
     ],
     languageOptions: { globals: { ...globals.node, WebSocket: 'readonly' } },
   },
+  { name: "a mini app's screen runs in the browser", files: ['packages/agent-host/app-runtime/src/view.mjs'], languageOptions: { globals: globals.browser } },
   { files: ['**/*.mjs'], rules: { 'no-empty': 'off', '@typescript-eslint/no-unused-expressions': 'off' } },
   {
     name: 'the host shares only protocol and common, and logs to stderr: stdout carries only the start handshake, and an app started from Finder has no stdout at all',

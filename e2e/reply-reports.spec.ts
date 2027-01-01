@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { emitEvent, newSession, setup } from './fixtures/control.js'
+import { emitEvent, newSession, nextFrames, setup } from './fixtures/control.js'
 import { openFolds } from './fixtures/folds.js'
 import { answerTo, bubble, mailLine, party, PERSON, seed, twoSessions } from './fixtures/mail-lines.js'
 import { screenshots } from './fixtures/screenshots.js'
@@ -283,6 +283,33 @@ test('a report linked by a path that opens and then by one that does not keeps i
   await expect(page.getByTestId('chat-stream').locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('It is in')
 })
 
+test('a link whose report is gone is not asked for again when the list of reports changes, and gets its card when the report comes', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await page.evaluate(() => {
+    const reports = (window as any).__mock.reports
+    const resolve = reports.resolve.bind(reports)
+    const asked: string[] = ((window as any).__asked = [])
+    reports.resolve = async (link: { path: string }) => (asked.push(link.path), resolve(link))
+  })
+  await page.evaluate(() => {
+    const store = (window as any).__store
+    store.setState({ reportsAsked: true })
+    return store.getState().refreshReports()
+  })
+  await say(page, `Written: ${ROOT}/2026-12-15-costs/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(page.getByTestId('said-at').last()).toBeVisible()
+  await writeReports(page, [{ id: '2026-12-15-plain', title: 'Another', drawn: false }])
+  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().reports.length)).toBe(2)
+  await expect(page.getByTestId('reply-reports')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).__asked)).toEqual([])
+  await writeReports(page, TWO.slice(1))
+  await expect(page.getByTestId('chat-stream').getByTestId('report-card')).toHaveCount(1)
+  expect(await page.evaluate(() => (window as any).__asked)).toEqual([`${ROOT}/2026-12-15-costs/index.html`])
+})
+
 test('mail read right after a mail the agent sent leaves one card and one time in the answer', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'make me a report')
@@ -308,4 +335,33 @@ test('a reply naming a report its session did not write gets no card', async ({ 
   await emitEvent(page, 0, { type: 'turn_complete' })
   await expect(page.getByTestId('said-at').last()).toBeVisible()
   await expect(page.getByTestId('reply-reports')).toHaveCount(0)
+})
+
+test('the end of a reply that is read back after a lost connection, when its turn is over, gets its report card', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await working(page)
+  const start = 'The numbers are in: '
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: start, storedTextLength: start.length })
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(page.getByTestId('chat-stream').getByTestId('said-at')).toHaveCount(2)
+  await page.evaluate(
+    ({ sid, text }) => {
+      const m = (window as any).__mock
+      const load = m.messages.load.bind(m.messages)
+      const gate = new Promise<void>((go) => ((window as any).__letRowsLoad = go))
+      m.messages.load = async (q: unknown) => (await gate, load(q))
+      m.setConnectionState('disconnected')
+      const rows = m.heldMessages.get(sid)
+      const last = rows.at(-1)
+      m.heldMessages.set(sid, [...rows.slice(0, -1), { ...last, payload: { ...last.payload, text } }])
+      m.setConnectionState('resync_required')
+    },
+    { sid, text: `${start}${ROOT}/2026-12-15-sales/index.html` },
+  )
+  await nextFrames(page, 20)
+  await page.evaluate(() => (window as any).__letRowsLoad())
+  await expect(page.getByTestId('chat-stream')).toContainText('2026-12-15-sales')
+  await expect(page.getByTestId('chat-stream').getByTestId('report-card')).toHaveCount(1)
 })
