@@ -105,6 +105,7 @@ const REFUSED: [string, unknown, string][] = [
   ['updates.reportApply', { requestId: 'r', ticket: 't', state: 'failed' }, 'window'],
   ['agents.respondApproval', { sessionId: 's1', requestId: 'r', decision: 'allow' }, 'window'],
   ['workspace.save', {}, 'window'],
+  ['sessions.markRead', { sessionId: 's1', seq: 1, at: 1 }, 'window'],
   ['host.hubOffer', { hub: { id: 'h', name: 'h' } }, 'link'],
   ['host.appCall', { call: 'c', session: 'h1', projectId: 'p1', appId: 'board', tool: 'peek', args: {}, waitMs: 1000 }, 'link'],
   ['places.make', { project: { id: 'p1', name: 'app' }, git: 'https://github.com/me/app.git', branch: 'b', machine: 'm1' }, 'link'],

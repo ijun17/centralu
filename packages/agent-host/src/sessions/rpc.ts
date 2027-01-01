@@ -206,7 +206,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     handler: async ({ sessionId, name }, { sessionSettings }) => ack(sessionSettings.rename(sessionId, name)),
   }),
   declare('sessions.markRead', {
-    rights: 'everyday',
+    rights: 'window',
     route: session(),
     handler: async ({ sessionId, ...mark }, { sessionSettings }) => ack(sessionSettings.markRead(sessionId, mark)),
   }),

@@ -110,7 +110,6 @@ With the limited credential: runs.
 - `reports.resolve`
 - `reports.savePreview`
 - `sessions.list`
-- `sessions.markRead`
 - `sessions.rename`
 - `sessions.reorder`
 - `sessions.setStarred`
@@ -216,6 +215,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `requests.list`
 - `secrets.save`
 - `sessions.clearError`
+- `sessions.markRead`
 - `sessions.stopContinue`
 - `ui.reportCrash`
 - `ui.reportMemory`

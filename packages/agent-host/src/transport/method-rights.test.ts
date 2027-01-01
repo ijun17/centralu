@@ -63,6 +63,10 @@ describe('the method classification (#1405)', () => {
     for (const m of ['assistant.tool', 'assistant.tools']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('bridge')
   })
 
+  it('asks the same right for marking a stop as seen as for Done', () => {
+    for (const m of ['sessions.markRead', 'sessions.clearError']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
+  })
+
   it("never lets the limited credential choose a project's folder, which keeps the project's trust (#3331)", () => {
     expect(limitedRight(METHOD_RIGHTS, 'projects.setFolder', { projectId: 'p1', path: '/tmp/other' })).toBe('window')
   })
