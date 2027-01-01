@@ -15,4 +15,5 @@ export const KNOWN_UPDATES: ReadonlySet<string> = new Set([
   'notice',
   'session/update',
   'session/request_permission',
+  '$/cancel_request',
 ])

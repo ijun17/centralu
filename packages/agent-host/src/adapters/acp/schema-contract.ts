@@ -25,6 +25,7 @@ export const ACP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   SessionInfo: ['sessionId', 'cwd', 'title', 'updatedAt'],
   SessionCapabilities: ['list'],
   CreateElicitationRequest: ['message'],
+  CancelRequestNotification: ['requestId'],
   ElicitationFormMode: ['requestedSchema'],
   StringPropertySchema: ['title', 'description', 'oneOf'],
 }

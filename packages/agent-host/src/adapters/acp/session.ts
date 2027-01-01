@@ -1,5 +1,6 @@
 import type { AdapterCapabilities, NormalizedEvent, QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
+import { asObj } from '../../kernel/json-value.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { bridgePath } from '../bridge-path.js'
@@ -77,7 +78,7 @@ export function acpMcpServers(opts: CreateSessionOpts, channel?: AdapterCapabili
   ]
 }
 
-type QuestionCard = Pick<AcpQuestions, 'callId' | 'questions'> & { answer(answers: QuestionAnswer[] | null): void }
+type QuestionCard = Pick<AcpQuestions, 'callId' | 'questions'> & { request: RpcId; answer(answers: QuestionAnswer[] | null): void }
 
 type Turn = {
   core: RunningTurn
@@ -611,6 +612,7 @@ class AcpWire implements ToolWire {
     if (method !== 'session/update') {
       const read = this.deps.shape?.steer?.read(method, params) ?? null
       if (read && this.holds(read)) this.noteRead(read)
+      if (method === '$/cancel_request') this.releaseCards((card) => card.request === asObj(params).requestId)
       const withdrawn = this.deps.shape?.withdrawnCall?.(method, params)
       if (withdrawn) this.releaseCards((card) => card.callId === withdrawn)
       const agentTurn = this.deps.shape?.agentTurn?.(method, params)
@@ -705,13 +707,13 @@ class AcpWire implements ToolWire {
     return !turn?.core.stopAsked
   }
 
-  private async onRequest(_id: RpcId, method: string, params: unknown): Promise<unknown> {
+  private async onRequest(id: RpcId, method: string, params: unknown): Promise<unknown> {
     const turn = this.turn
     this.resendLostCancel()
     const accepted = this.deps.shape?.acceptedRequests?.[method]
     if (accepted && this.askable(turn)) return accepted
     const form = turn && (formQuestions(method, params) ?? this.deps.shape?.questionsOf?.(method, params))
-    if (form) return form.reply(this.askable(turn) ? await this.question(form) : null)
+    if (form) return form.reply(this.askable(turn) ? await this.question(id, form) : null)
     if (method !== 'session/request_permission') {
       if (!accepted) this.emit(askRefused(this.sessionId, this.label, this.deps.shape?.ownRequests?.[method] ?? `sent ${method}`, params))
       throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
@@ -733,10 +735,10 @@ class AcpWire implements ToolWire {
     return readToolCall(this.deps.shape, call)
   }
 
-  private question({ callId, questions }: AcpQuestions): Promise<QuestionAnswer[] | null> {
+  private question(request: RpcId, { callId, questions }: AcpQuestions): Promise<QuestionAnswer[] | null> {
     const requestId = this.cardIds.next('acp-question')
     return new Promise((resolve) => {
-      this.questions.set(requestId, { callId, questions, answer: resolve })
+      this.questions.set(requestId, { request, callId, questions, answer: resolve })
       this.emit({ type: 'question_request', sessionId: this.sessionId, requestId, questions })
     })
   }
