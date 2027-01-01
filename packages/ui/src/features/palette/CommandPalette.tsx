@@ -138,6 +138,7 @@ export function CommandPalette() {
       { kind: 'action', id: 'nav-back', label: 'Go back', sub: `${nav(-1)} · the screen before`, run: () => useStore.getState().goBack() },
       { kind: 'action', id: 'nav-forward', label: 'Go forward', sub: `${nav(1)} · the screen after`, run: () => useStore.getState().goForward() },
       { kind: 'action', id: 'waiting', label: 'Waiting list', sub: `${sc('mod', 'I')} · everything waiting on you`, run: () => toggleInbox(true) },
+      { kind: 'action', id: 'schedules', label: 'Schedules', sub: 'What starts by itself, and when', run: () => useStore.getState().toggleSchedules(true) },
       {
         kind: 'action',
         id: 'next-waiting',

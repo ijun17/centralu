@@ -58,6 +58,14 @@
 }
 @font-face {
   font-family: 'Centralu Code';
+  src: url('../assets/fonts/CentraluCode-Regular-hangul.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+1100-11FF, U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Centralu Code';
   src: url('../assets/fonts/CentraluCode-Regular-main.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;

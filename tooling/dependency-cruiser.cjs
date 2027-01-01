@@ -107,6 +107,7 @@ const FEATURES_LOW_TO_HIGH = [
   'pinned-miniapp',
   'session',
   'grid', 'inbox', 'settings', 'viewer',
+  'schedules',
   'git', 'project-view', 'sidebar',
   'assistant', 'evidence',
 ]
@@ -133,7 +134,7 @@ module.exports = {
       name: 'below-the-features',
       comment: 'The store, the shared components and the helpers in app know no feature; only the files that put the window together do.',
       severity: 'error',
-      from: { path: '^packages/ui/src/(app|components|store)/', pathNot: '^packages/ui/src/app/(App|RightPanel|TopBarEnd|memoryProbe|windowListeners)\\.tsx?$' },
+      from: { path: '^packages/ui/src/(app|components|store)/', pathNot: '^packages/ui/src/app/(App|RightPanel|TopBar|TopBarEnd|memoryProbe|windowListeners)\\.tsx?$' },
       to: { path: FEATURES },
     },
     ...moduleRules(MAP, hostFiles()),

@@ -38,7 +38,7 @@ export function typographyTests() {
   test('the bundled fonts load from the app and lead the body and code stacks (#731)', async ({ page }) => {
     await openDemo(page)
     const loaded = await page.evaluate(async () => {
-      await Promise.all([document.fonts.load('13px "Centralu Sans"'), document.fonts.load('12px "Centralu Code"')])
+      await Promise.all([document.fonts.load('13px "Centralu Sans"'), document.fonts.load('12px "Centralu Code"', 'a한')])
       return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''))
     })
     expect(loaded).toEqual(expect.arrayContaining(['Centralu Sans', 'Centralu Code']))

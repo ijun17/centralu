@@ -5,12 +5,16 @@ import { Kbd } from '../../components/primitives.jsx'
 import type { PaneShows } from './inboxList.js'
 import { MailView } from './MailView.jsx'
 
-export const INBOX_WIDE = 880
+const INBOX_WIDE = 880
 const INBOX_NARROW = 560
 
-export const besideOrAcross = (room: { right: number; window: number }) => ({
+type Room = { right: number; window: number }
+
+export const roomForPane = (room: Room) => room.window >= INBOX_WIDE
+
+export const besideOrAcross = (room: Room, wide: boolean) => ({
   maxWidth: room.window,
-  left: Math.min(0, room.right - Math.min(INBOX_NARROW, room.window)),
+  left: Math.min(0, room.right - Math.min(wide ? INBOX_WIDE : INBOX_NARROW, room.window)),
 })
 
 export const INBOX_LAYOUTS = ['wide', 'narrow', 'covered'] as const
@@ -89,8 +93,8 @@ function Hint({ keys, word }: { keys: string[]; word: string }) {
   )
 }
 
-export function useRoomRight(panel: RefObject<HTMLElement | null>): { right: number; window: number } | null {
-  const [room, setRoom] = useState<{ right: number; window: number } | null>(null)
+export function useRoomRight(panel: RefObject<HTMLElement | null>): Room | null {
+  const [room, setRoom] = useState<Room | null>(null)
   useLayoutEffect(() => {
     const read = () => {
       const from = panel.current?.offsetParent?.getBoundingClientRect().left

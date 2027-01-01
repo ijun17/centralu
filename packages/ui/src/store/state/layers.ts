@@ -15,6 +15,7 @@ type ToastAction = { label: string; run: () => void }
 export type LayersSlice = {
   overlay: Overlay
   inboxOpen: boolean
+  schedulesOpen: boolean
   toast: string | null
   toastAction: ToastAction | null
   toastAt: number
@@ -34,6 +35,7 @@ export type LayersSlice = {
   openBranches(): void
   closeOverlay(): void
   toggleInbox(open?: boolean): void
+  toggleSchedules: (open?: boolean) => void
   togglePalette(open?: boolean): void
   toggleUsage(open?: boolean): void
   toggleSettings(open?: boolean): void

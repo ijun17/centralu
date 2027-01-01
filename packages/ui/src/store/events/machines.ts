@@ -15,7 +15,10 @@ export function machineEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): 
       set((s) => ({ sessions, workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()) }))
     }
     if (was === 'connected' && e.machine.status === 'connected' && resyncOwed(get().platform, e.machine.id)) void get().recoverMachine(e.machine.id)
-    if (was !== e.machine.status && get().reportsAsked) void get().refreshReports()
+    if (was !== e.machine.status) {
+      void get().refreshSchedules()
+      if (get().reportsAsked) void get().refreshReports()
+    }
     if (was !== 'connected' && e.machine.status === 'connected') {
       get().peekFailedMail()
       askAgain()
@@ -27,6 +30,7 @@ export function machineEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): 
       machineResyncs: { ...s.machineResyncs, [e.machineId]: (s.machineResyncs[e.machineId] ?? 0) + 1 },
     }))
     reloadCommandRuns(get, e.machineId)
+    void get().refreshSchedules()
     void get().recoverMachine(e.machineId)
     return true
   }

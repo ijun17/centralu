@@ -110,7 +110,7 @@ describe('approvalKeyAction — answering from the composer with mod+⇧Y / mod+
 
 describe('approvalCardCovered — which card accepts a key press', () => {
   const open = {
-    inboxOpen: false, usageOpen: false, settingsOpen: false, paletteOpen: false,
+    inboxOpen: false, schedulesOpen: false, usageOpen: false, settingsOpen: false, paletteOpen: false,
     overlay: null as unknown, focusedSessionId: 's1', openLayers: 0, hostRequests: [] as unknown[],
   }
 

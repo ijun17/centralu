@@ -107,7 +107,7 @@ export function narrowWindowTests() {
     ['macOS', { windowControlsInset: 78 }],
     ['Windows', { windowControls: true }],
   ] as const)
-    test(`the Inbox and Settings stay whole beside ${system}'s window buttons, donuts leave first, then the update's words (#3053)`, async ({ page }) => {
+    test(`the Inbox and Settings stay whole beside ${system}'s window buttons, donuts leave first, then the update's words, and the clock last (#3053, #3607)`, async ({ page }) => {
       await page.addInitScript((extra) => {
         let mock: { capabilities: object }
         Object.defineProperty(window, '__mock', {
@@ -123,7 +123,8 @@ export function narrowWindowTests() {
       await page.evaluate(() => (window as any).__store.setState({ update: { current: '0.0.1', latest: '99.9.9', newer: true, phase: 'idle', error: null } }))
       const donuts = page.getByTestId('usage-donuts')
       const update = page.getByRole('button', { name: 'Update', exact: true })
-      const parts = ['sidebar-toggle', 'nav-back', 'nav-forward', 'counter', 'update-line', 'open-settings']
+      const clock = page.getByTestId('clock')
+      const parts = ['sidebar-toggle', 'nav-back', 'nav-forward', 'clock', 'counter', 'update-line', 'open-settings']
       if (system === 'Windows') parts.push('window-controls')
 
       const barAt = async (textSize: number, width: number) => {
@@ -131,24 +132,26 @@ export function narrowWindowTests() {
         await page.setViewportSize({ width, height: 700 })
         await expect
           .poll(async () => {
-            const boxes = await Promise.all(parts.map(async (id) => (await page.getByTestId(id).boundingBox())!))
-            const cut = parts.filter((_, i) => boxes[i]!.x < (i ? boxes[i - 1]!.x + boxes[i - 1]!.width : 0) - 0.5)
+            const shown = (await clock.isVisible()) ? parts : parts.filter((id) => id !== 'clock')
+            const boxes = await Promise.all(shown.map(async (id) => (await page.getByTestId(id).boundingBox())!))
+            const cut = shown.filter((_, i) => boxes[i]!.x < (i ? boxes[i - 1]!.x + boxes[i - 1]!.width : 0) - 0.5)
             return boxes.at(-1)!.x + boxes.at(-1)!.width > width + 0.5 ? [...cut, 'past the window'] : cut
           }, `text ${textSize}, ${width} px`)
           .toEqual([])
         await expect(update).toBeVisible()
         await expect.poll(() => page.getByTestId('usage-slot').evaluate((el) => el.getAnimations().length)).toBe(0)
-        return { donuts: await donuts.isVisible(), words: (await update.boundingBox())!.width > 45 * textSize }
+        return { donuts: await donuts.isVisible(), words: (await update.boundingBox())!.width > 45 * textSize, clock: await clock.isVisible() }
       }
 
       for (const textSize of [0.85, 1, 1.25]) {
         const steps = []
         for (const width of [1000, 640, 560, 480, 480, 560, 640, 1000]) steps.push(await barAt(textSize, width))
-        expect(steps.filter((s) => s.donuts && !s.words)).toEqual([])
-        for (const wide of [steps.at(0), steps.at(-1)]) expect(wide).toEqual({ donuts: true, words: true })
+        expect(steps.filter((s) => (s.donuts && !s.words) || (s.words && !s.clock))).toEqual([])
+        for (const wide of [steps.at(0), steps.at(-1)]) expect(wide).toEqual({ donuts: true, words: true, clock: true })
       }
-      await barAt(1, 380)
-      await expect(donuts).toBeHidden()
-      expect(await donuts.locator('button').first().evaluate((el) => (el.focus(), document.activeElement === el))).toBe(false)
+      expect(await barAt(1, 380)).toEqual({ donuts: false, words: false, clock: system === 'macOS' })
+      const takesFocus = (el: HTMLElement | SVGElement) => (el.focus(), document.activeElement === el)
+      expect(await donuts.locator('button').first().evaluate(takesFocus)).toBe(false)
+      expect(await clock.evaluate(takesFocus)).toBe(system === 'macOS')
     })
 }

@@ -1,6 +1,6 @@
 import { useCapability } from './PlatformProvider.jsx'
 import { WindowControls } from './WindowControls.jsx'
-import { useGivingWay } from '../components/givingWay.js'
+import type { GivingWay } from '../components/givingWay.js'
 import { IconButton } from '../components/IconButton.jsx'
 import { GearIcon, TOP_BAR_GEAR } from '../components/icons.jsx'
 import type { InstalledUpdate } from '../features/settings/apply-update.js'
@@ -8,12 +8,9 @@ import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { UsageDonuts } from '../features/usage/UsageDonuts.jsx'
 import { useStore } from '../store/store.js'
 
-const TIGHTER_BY = 24
-
-export function TopBarEnd({ installed }: { installed: InstalledUpdate }) {
+export function TopBarEnd({ installed, away, refs }: { installed: InstalledUpdate } & GivingWay) {
   const windowControls = useCapability('windowControls')
   const offline = useStore((s) => s.connection !== 'connected')
-  const { away, refs } = useGivingWay(TIGHTER_BY)
   const donutsAway = away > 0 && !offline
   return (
     <span ref={refs.row} className="pointer-events-none flex min-w-0 flex-auto justify-end self-stretch">
