@@ -21,7 +21,7 @@ export const FIND_CLI =
 
 export const HOST_WATCH =
   FIND_CLI +
-  '{ g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
+  '{ trap "" TERM; g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
   'for p in $g $(' +
   watchTreeGroups() +
   '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'
@@ -184,10 +184,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const watch = this.child.stdio[3]
     if (this.spec.opensBrowser && !this.killed) {
       if (watch && 'write' in watch) watch.end('=\n')
-    } else {
-      if (watch && 'destroy' in watch) watch.destroy()
-      this.sweep()
-    }
+    } else this.sweep()
     if (!this.stdout.readableEnded) this.stdout.once('end', () => this.exitReport.drained())
     this.exitReport.exited(this.stdout.readableEnded)
   }
