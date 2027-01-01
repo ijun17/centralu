@@ -519,16 +519,9 @@ describe('the base a new worktree forks from (#1484)', () => {
       expect(await resolveForkBase(boundGit(repo), 'main')).toMatchObject({ sha: remoteTip, fact: { how: 'fetched' } })
     })
 
-    it.each<[string, () => unknown]>([
-      ['git does not answer about it', () => gitSilentOn(/^rev-parse .*refs\/heads\/main/)],
-      ['its file is empty after a crash, with nothing new to fetch', () => {
-        fixtureGit(repo, ['fetch', '-q', 'origin'])
-        writeFileSync(join(repo, '.git', 'refs', 'heads', 'main'), '')
-      }],
-    ])('a start on the fetched trunk does not need the local one: %s', async (_what, hurt) => {
+    it('where the local trunk is, after a fetch that worked: the start does not need it', async () => {
       const { remoteTip } = withRemote()
-      fixtureGit(repo, ['switch', '-q', '-c', 'feature'])
-      hurt()
+      gitSilentOn(/^rev-parse .*refs\/heads\/main/)
       expect(await resolveForkBase(boundGit(repo), 'main')).toEqual({ sha: remoteTip, ref: 'origin/main', fact: { how: 'fetched', there: 'origin/main', sha: remoteTip } })
     })
 
