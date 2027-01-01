@@ -21,11 +21,14 @@ const ACTS: Record<ScheduleAct | 'edit', string> = { run: 'Run now', pause: 'Pau
 const isAct = (what: string): what is keyof typeof ACTS => what in ACTS
 const RESULTS: Record<string, string> = { sent: 'Sent', skipped: 'Skipped', failed: 'Failed' }
 
+export const pressOf = (id: string, what: string): string => `${what} ${id}`
+
 export function whoOf(s: AppState, { to, machine }: Schedule): string {
   if (to.kind === 'person') return 'You'
   const session = to.sessionId ? s.sessions[to.sessionId] : undefined
   if (session) return sessionNameOf(s.machines, session)
-  const name = to.kind === 'new' ? `New session in ${projectLabelOf(s.projects, to.projectId) || to.name || 'a project'}` : (to.name ?? '')
+  const project = to.projectId ? projectLabelOf(s.projects, to.projectId) : ''
+  const name = to.kind === 'new' ? `New session in ${project || to.name || 'a project'}` : [to.name, to.kind === 'miniapp' && project].filter(Boolean).join(' in ')
   return machine ? `${name} on ${machineNameOf(s.machines, machine)}` : name
 }
 
@@ -85,7 +88,7 @@ function ScheduleRow({ schedule, open, leaving, onToggle, ...does }: { schedule:
 }
 
 function ScheduleDetails({ schedule, acting, onAct, onEdit }: { schedule: StartsByItself; onEdit: () => void } & Acting) {
-  const { id, text, by, runs, can, ownTimer } = schedule
+  const { id, text, to, by, runs, can, ownTimer } = schedule
   const place = useRef<HTMLDivElement>(null)
   useKeptFocus(place)
   const [asking, setAsking] = useState(false)
@@ -102,32 +105,33 @@ function ScheduleDetails({ schedule, acting, onAct, onEdit }: { schedule: Starts
       {runs.length > 0 && (
         <ul className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3" aria-label="Last runs">
           {runs.map((run) => (
-            <RunLine key={run.at} run={run} />
+            <RunLine key={run.at} run={run} ofApp={to.kind === 'miniapp'} />
           ))}
         </ul>
       )}
       <div className="mt-2 flex flex-wrap gap-1.5">
         {can.filter(isAct).map((what) => (
-          <Button key={what === 'resume' ? 'pause' : what} size="sm" className="aria-disabled:opacity-50" aria-disabled={acting.includes(id) || undefined} onClick={() => press(what)} data-testid={`schedule-${what}-${id}`}>
+          <Button key={what === 'resume' ? 'pause' : what} size="sm" className="aria-disabled:opacity-50" aria-disabled={acting.includes(pressOf(id, what)) || undefined} onClick={() => press(what)} data-testid={`schedule-${what}-${id}`}>
             {ACTS[what]}
           </Button>
         ))}
       </div>
       <Fold open={asking}>
-        <InlineConfirm text="Delete this schedule? It sends nothing more." yesLabel="Delete" tone="danger" onYes={() => onAct(id, 'delete')} onNo={() => setAsking(false)} testId={`schedule-confirm-${id}`} />
+        <InlineConfirm text="Delete this schedule? It does not run again." yesLabel="Delete" tone="danger" onYes={() => onAct(id, 'delete')} onNo={() => setAsking(false)} testId={`schedule-confirm-${id}`} />
       </Fold>
     </div>
   )
 }
 
-function RunLine({ run: { at, result, why, sessionId } }: { run: ScheduleRun }) {
+function RunLine({ run: { at, result, why, sessionId, runId }, ofApp }: { run: ScheduleRun; ofApp: boolean }) {
   const known = useStore((s) => sessionId !== null && s.sessions[sessionId] !== undefined)
   const open = () => {
     if (sessionId === null) return
     useStore.getState().focusSession(sessionId)
     useStore.getState().toggleSchedules(false)
   }
-  const said = [RESULTS[result] ?? result, why].filter(Boolean).join('. ')
+  const sent = ofApp ? (runId ? 'Ran' : 'Started') : RESULTS.sent
+  const said = [result === 'sent' ? sent : (RESULTS[result] ?? result), why].filter(Boolean).join('. ')
   return (
     <li className="contents">
       <span className="readout text-ink-faint">{formatWhen(at)}</span>

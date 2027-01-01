@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Schedule } from '@cc/protocol/client'
-import { draftFrom, draftNow, isComplete, newDraft, REPEATS, toSave, whenOf, writtenIn, type OpenForm, type ScheduleDraft } from './scheduleDraft.js'
+import { draftFrom, draftNow, isComplete, newDraft, pickedTool, REPEATS, toSave, whenOf, writtenIn, type OpenForm, type ScheduleDraft } from './scheduleDraft.js'
 
-const FRESH = newDraft(new Date(2026, 11, 31, 23, 50), { new: 'p-here', session: 's-here' })
+const FRESH = newDraft(new Date(2026, 11, 31, 23, 50), { new: 'p-here', session: 's-here', miniapp: '' })
 const nobody = { sessionId: null, projectId: null, name: null }
 const kept = (part: Partial<Schedule>): Schedule => ({
   id: 's_1', text: 'Count the words', to: { ...nobody, kind: 'new', projectId: 'p1' }, by: { ...nobody, kind: 'person' },
@@ -58,6 +58,57 @@ describe('when it runs', () => {
   })
 })
 
+describe("a mini app's tool", () => {
+  const SWEEP = pickedTool('Board', { name: 'sweep', title: 'Sweep the board', description: null })
+  const ofBoard = (part: Partial<Schedule['to']> = {}) => kept({ text: 'Board: Look at it', every: '0 9 * * *', to: { ...nobody, kind: 'miniapp', projectId: 'p1', name: 'Board', appId: 'board', tool: 'look', ...part } })
+  const onBoard = { target: 'miniapp', ids: { new: '', session: '', miniapp: 'p1/board' } } as const
+
+  it('goes to the host with its project, and says the mini app and the tool', () => {
+    expect(saved(open(null, { ...onBoard, tool: SWEEP }))).toEqual({ text: 'Board: Sweep the board', projectId: 'p1', appId: 'board', tool: 'sweep', every: '0 9 * * *' })
+  })
+
+  it('needs a tool, and no words', () => {
+    expect(ready(open(null, { ...onBoard, tool: null }))).toBe(false)
+    expect(ready(open(null, { ...onBoard, tool: SWEEP }))).toBe(true)
+    expect(ready(open(null, { ...onBoard, tool: SWEEP }), false)).toBe(false)
+  })
+
+  it('has its name without a title, and the author\'s words on one line as they are', () => {
+    expect(pickedTool('Board', { name: 'sweep', title: '  ', description: null })).toEqual({ name: 'sweep', label: 'sweep', text: 'Board: sweep' })
+    expect(pickedTool('Board', { name: 'sweep', title: '1. Sweep\nthe __board__', description: null }).label).toBe('1. Sweep the __board__')
+    expect(draftFrom(ofBoard({ name: 'Board\n' }), FRESH).tool?.label).toBe('Look at it')
+  })
+
+  it('is left out of a change of the time alone', () => {
+    expect(saved(open(ofBoard(), { time: '07:30' }))).toEqual({ id: 's_1', text: 'Board: Look at it', every: '30 7 * * *' })
+  })
+
+  it('goes back as it was after a look at the others', () => {
+    const now = draftFrom(ofBoard(), FRESH)
+    expect(saved(open(ofBoard(), { tool: now.tool }))).toEqual({ id: 's_1', text: 'Board: Look at it', projectId: 'p1', appId: 'board', tool: 'look' })
+  })
+
+  it('is told apart from the same mini app on another computer', () => {
+    const onBox = { ...ofBoard({ projectId: null }), machine: 'box' }
+    expect(draftFrom(onBox, FRESH).ids.miniapp).not.toBe(draftFrom(ofBoard({ projectId: null }), FRESH).ids.miniapp)
+    expect(saved(open(onBox, { tool: SWEEP }))).toMatchObject({ appId: 'board', tool: 'sweep' })
+  })
+
+  it('names no project for a mini app of the person', () => {
+    expect(saved(open(ofBoard({ projectId: null }), { tool: SWEEP }))).toEqual({ id: 's_1', text: 'Board: Sweep the board', appId: 'board', tool: 'sweep' })
+  })
+
+  it('is called by its name once the mini app is called something else', () => {
+    expect(draftFrom(ofBoard(), FRESH).tool?.label).toBe('Look at it')
+    expect(draftFrom(ofBoard({ name: 'The board' }), FRESH).tool?.label).toBe('look')
+  })
+
+  it('leaves no words for a session', () => {
+    expect(draftFrom(ofBoard(), FRESH).text).toBe('')
+    expect(ready(open(ofBoard(), { target: 'session' }))).toBe(false)
+  })
+})
+
 describe('a change', () => {
   const daily = kept({ every: '0 9 * * *' })
 
@@ -65,7 +116,7 @@ describe('a change', () => {
     expect(saved(open(daily, { text: 'Count the pages' }))).toEqual({ id: 's_1', text: 'Count the pages' })
     expect(saved(open(daily, { time: '18:05' }))).toEqual({ id: 's_1', text: 'Count the words', every: '5 18 * * *' })
     expect(saved(open(daily, { target: 'session' }))).toEqual({ id: 's_1', text: 'Count the words', sessionId: 's-here' })
-    expect(saved(open(daily, { ids: { new: 'p2', session: '' } }))).toEqual({ id: 's_1', text: 'Count the words', projectId: 'p2' })
+    expect(saved(open(daily, { ids: { new: 'p2', session: '', miniapp: '' } }))).toEqual({ id: 's_1', text: 'Count the words', projectId: 'p2' })
   })
 
   it('is made on the schedule as it is now, not as it was when the form opened', () => {
@@ -82,7 +133,7 @@ describe('a change', () => {
 describe('who does it', () => {
   it('is what the schedule has, and the other kind starts at the place on screen', () => {
     const draft = draftFrom(kept({ to: { ...nobody, kind: 'session', sessionId: 's2', projectId: 'p2' } }), FRESH)
-    expect([draft.target, draft.ids]).toEqual(['session', { new: 'p-here', session: 's2' }])
+    expect([draft.target, draft.ids]).toEqual(['session', { new: 'p-here', session: 's2', miniapp: '' }])
   })
 
   it.each(['person', 'something-later'])('is neither choice for a schedule to another kind (%s), and stays what it is unless the person picks one', (kind) => {
