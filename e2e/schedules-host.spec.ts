@@ -37,11 +37,12 @@ test('a schedule made in the window is kept by the host, and a change of its wor
     const id = made!.id
 
     const odd = '*/20 8-18 * * 1-5'
+    const oddWords = 'Every 20 minutes from 08:00 to 18:59, weekdays'
     await hostCall(port, 'schedules.save', { id, text: 'Count the words', every: odd })
-    await expect(page.getByTestId(`schedule-${id}`)).toContainText(odd)
+    await expect(page.getByTestId(`schedule-${id}`)).toContainText(oddWords)
     await page.getByTestId(`schedule-${id}`).click()
     await page.getByTestId(`schedule-edit-${id}`).click()
-    await expect(page.getByTestId('schedule-repeat').locator('option:checked')).toHaveText((await kept())[0]!.words)
+    await expect(page.getByTestId('schedule-repeat').locator('option:checked')).toHaveText(oddWords)
     await page.getByTestId('schedule-text').fill('Count the pages')
     await page.getByTestId('schedule-save').click()
     await expect(page.getByTestId(`schedule-${id}`)).toContainText('Count the pages')
