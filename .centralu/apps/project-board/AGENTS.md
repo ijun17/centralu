@@ -73,7 +73,7 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
 - A move reads the whole board once, and once more to read back what it wrote (`setItemFields` takes the board already read, #2921).
   Stopped by a failure that would repeat (a rate limit), the summary line says so, a sweep's too, and the daily one goes on the next day.
 - A move that fails is one line in the answer ("The board's Status was not set: …"), never a refusal, and never stops
-  the queue. An archived item stays as it is (`set_item_fields` answers "is archived on the board: left as it is"). `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
+  the queue. An archived item stays as it is (`set_item_fields` answers "is archived on the board: left as it is"). `PROJECT_BOARD_STATUSES=off` is for tests only (the queue's and the
   contribution tests run with moves off; `tooling/project-board-statuses.test.ts` turns them on against the queue's
   fake board).
 

@@ -5,7 +5,7 @@ import { linesAnswer, reason } from './reply.mjs'
 import { STATUSES_ON, sweepPlan } from './statuses.mjs'
 
 const SWEEP_FILE = 'board-sweep.json'
-const SWEEP_MS = Number(process.env.PROJECT_BOARD_SWEEP_MS) || 24 * 3_600_000
+const SWEEP_MS = 24 * 3_600_000
 
 async function sweepBoard({ dryRun } = {}) {
   const { add, done, b } = await sweepPlan()
