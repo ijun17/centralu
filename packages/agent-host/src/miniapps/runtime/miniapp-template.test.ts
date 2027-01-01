@@ -89,10 +89,12 @@ describe('the expanded template starts with node alone', () => {
     const bare = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]!).filter((s) => !s.startsWith('.') && !s.startsWith('node:'))
     expect(bare).toEqual([])
 
+    const { args } = (JSON.parse(readFileSync(join(dir, 'centralu.miniapp.json'), 'utf8')) as { server: { args: string[] } }).server
+    expect(args).toContain('--max-semi-space-size=1')
     const data = join(root, 'app-data')
     const connect = async () => {
       const c = new Client({ name: 'host', version: '0' }, { versionNegotiation: { mode: 'auto' } })
-      const transport = new StdioClientTransport({ command: 'node', args: ['--import', onlyInside(dir), '--enable-source-maps', 'server.mjs'], cwd: dir, env: { PATH: process.env.PATH!, CENTRALU_APP_DATA: data }, stderr: 'pipe' })
+      const transport = new StdioClientTransport({ command: 'node', args: ['--import', onlyInside(dir), ...args], cwd: dir, env: { PATH: process.env.PATH!, CENTRALU_APP_DATA: data }, stderr: 'pipe' })
       let stderr = ''
       transport.stderr?.on('data', (b: Buffer) => (stderr += b.toString()))
       await c.connect(transport).catch((e: Error) => {
@@ -137,6 +139,16 @@ describe('the expanded template starts with node alone', () => {
     }
     const leftovers = ['server.mjs', 'AGENTS.md', 'ui/index.html', 'centralu.miniapp.json'].filter((f) => readFileSync(join(dir, f), 'utf8').includes('{{'))
     expect(leftovers).toEqual([])
+  })
+
+  it('ships its runtime in one byte a character: a single wider one doubles what Node keeps of the file', () => {
+    for (const f of ['centralu-app-runtime.mjs', 'mcp-app.js']) expect(readFileSync(join(miniappTemplateDir(), 'runtime', f), 'utf8')).not.toMatch(/[^\0-\xff]/)
+  })
+
+  it("ships zod's error texts in English alone: every language is a third of the file", () => {
+    const runtime = readFileSync(join(miniappTemplateDir(), 'runtime', 'centralu-app-runtime.mjs'), 'utf8')
+    expect(runtime).toContain('Invalid input: expected')
+    expect(runtime).not.toContain('erwartet')
   })
 
   it('names in its guide the limit the reader keeps for one answer', () => {
@@ -209,6 +221,8 @@ describe('the helper', () => {
     expect([add.status, resultText(add.result!)]).toEqual(['ok', '5'])
     const ping = await r.call(ref('plain'), 'ping', {}, { kind: 'session', sessionId: 's1' })
     expect([ping.status, resultText(ping.result!)]).toEqual(['ok', 'pong'])
+    const wrong = await r.call(ref('plain'), 'add', { a: 'two', b: 3 }, { kind: 'session', sessionId: 's1' })
+    expect(JSON.stringify(wrong)).toContain('expected number, received string')
   })
 
   const watcher = (body: string) => {

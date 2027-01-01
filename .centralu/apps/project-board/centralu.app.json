@@ -4,7 +4,7 @@
   "name": "Project board",
   "version": "0.2.0",
   "description": "This repository's issues, pull requests, CI, merge queue and releases on GitHub. Needs the GitHub CLI (gh), logged in.",
-  "server": { "command": "node", "args": ["--enable-source-maps", "server.mjs"] },
+  "server": { "command": "node", "args": ["--enable-source-maps", "--max-semi-space-size=1", "server.mjs"] },
   "home": "show",
   "uses": { "background": "drives the merge queue while it has pull requests to land", "notices": true },
   "view": { "span": { "cols": 2, "rows": 1 } }
