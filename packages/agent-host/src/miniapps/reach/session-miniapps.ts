@@ -79,8 +79,13 @@ export class SessionMiniappsHub implements AttachmentHub {
     return a
   }
 
+  whyGone(ref: MiniappRef, name = ref.appId): string {
+    return this.rt.refusal(ref) ?? this.opts.texts.appNotHere(name)
+  }
+
   async callAs(session: MiniappSessionKey, ref: MiniappRef, tool: string, args: Record<string, unknown>, opts: Pick<AppCallOpts, 'onRun'>): Promise<string | null> {
-    const server = this.refsFor(session).find((h) => sameApp(h.ref, ref))?.server ?? ref.appId
+    const server = this.refsFor(session).find((h) => sameApp(h.ref, ref))?.server
+    if (!server) return this.whyGone(ref)
     const gone = new AbortController()
     const heard = this.onSessionGone((id) => id === session.id && gone.abort())
     return callError(await new Attachment(this, session).call(server, tool, args, { ...opts, signal: gone.signal }).finally(heard))

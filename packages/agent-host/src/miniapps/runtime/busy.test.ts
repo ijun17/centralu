@@ -233,6 +233,9 @@ describe('an app turned off on this computer (#1938)', () => {
     expect(info(r, 'queue')?.busy).toBeUndefined()
     const refused = await r.call(ref('queue'), 'pid', {}, caller)
     expect(refused).toMatchObject({ status: 'rejected', error: "queue is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps)." })
+    const pressed = await r.call(ref('queue'), 'pid', {}, { kind: 'view' })
+    expect(pressed).toMatchObject({ status: 'rejected', error: `${info(r, 'queue')?.name} is turned off, so nothing ran. Turn it on in Settings → Mini apps.` })
+    await expect(r.tools(ref('queue'))).rejects.toThrow('Turn it on in Settings → Mini apps.')
     await pastIdle()
     expect(info(r, 'queue')?.status).toBe('stopped')
 

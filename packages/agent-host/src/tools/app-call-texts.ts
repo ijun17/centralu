@@ -1,3 +1,4 @@
+import { oneLineText } from '@cc/protocol'
 import type { AppToolSpec } from '../adapters/contract.js'
 import type { AttachTexts, MiniappCallTexts, MiniappCheckTexts } from '../miniapps/port.js'
 import { call, FILL } from '../kernel/call-shape.js'
@@ -19,7 +20,8 @@ export const RUN_STATUS_SPEC: Omit<AppToolSpec, 'name'> = {
 
 export const APP_CALL_TEXTS: MiniappCallTexts = {
   appNotHere: (app) => `This session has no Centralu mini app named ${app}.`,
-  appNoTool: (app, tool, tools) => `${app} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.join(', ') || '(none listed yet)'}.`,
+  appNoTool: (app, tool, tools) => `${app} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.join(', ') || '(none)'}.`,
+  appNoList: (app, why) => `${app} did not list its tools: ${oneLineText(why.split('\n')[0], 300)}.`,
   appWrongArgs: (tool, issues, schema) => `${wrongArguments(tool, issues)} Its arguments: ${JSON.stringify(schema)}`,
   runRunning: (runId, seconds) => `Run ${runId} is still running${seconds === undefined ? '' : ` (${seconds} s so far)`}. Check again a little later.`,
   runFinished: (runId, status, durationMs) => `Run ${runId} has finished (${status}${durationMs === undefined ? '' : `, ${durationText(durationMs)}`}). Its result:`,

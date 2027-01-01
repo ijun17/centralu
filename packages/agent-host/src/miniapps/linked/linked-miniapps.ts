@@ -144,8 +144,10 @@ export class LinkedMiniapps {
   }
 
   async tools(sessionId: string, ref: MiniappRef): Promise<LinkedTool[]> {
-    await this.refresh(sessionId, this.knownTools(sessionId, ref) ? LINKED_FRESH_MS : 0, ref)
-    return this.knownTools(sessionId, ref) ?? []
+    const { away } = await this.refresh(sessionId, this.knownTools(sessionId, ref) ? LINKED_FRESH_MS : 0, ref)
+    const known = this.knownTools(sessionId, ref)
+    if (!known) throw new Error(away[0] ? `${away[0].name} ${miniappsNotAsked(away[0].why)}` : 'its computer gave no list')
+    return known
   }
 
   async refresh(sessionId: string, maxAgeMs = 0, start?: MiniappRef, host?: string): Promise<{ away: { name: string; why: string }[] }> {

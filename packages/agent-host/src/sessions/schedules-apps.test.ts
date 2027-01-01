@@ -76,7 +76,13 @@ describe("a schedule of a mini app's tool on a real host", () => {
   it('tells the person in the words their own screen of it has that it is turned off', async () => {
     const id = byPerson('whoami')
     w.usedIn.setOff(ref(), true)
-    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The answer was: "notes is turned off on this computer, so nothing ran.')
+    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow(/^The answer was: ".+ is turned off, so nothing ran\. Turn it on in Settings → Mini apps\."$/)
+  })
+
+  it("tells an agent why its mini app does not run, in an agent's words (#3631)", async () => {
+    const id = await byAgent('whoami')
+    w.usedIn.setOff(ref(), true)
+    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The answer was: "notes is turned off on this computer, so nothing ran. Only the person can turn it on')
   })
 
   it('stops a call that still runs when its maker is gone', async () => {

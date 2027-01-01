@@ -38,6 +38,7 @@ export type AttachmentHub = RunStatusHub & {
   refsFor(session: MiniappSessionKey): NamedMiniapp[]
   knownTools(sessionId: string, ref: MiniappRef): readonly (RuntimeTool | LinkedTool)[] | null
   listTools(sessionId: string, ref: MiniappRef): Promise<readonly (RuntimeTool | LinkedTool)[]>
+  whyGone(ref: MiniappRef, name: string): string
   announce(c: SessionMiniappCall): void
   progress(p: SessionMiniappProgress): void
   release(a: Attachment): void
@@ -81,13 +82,9 @@ export class Attachment implements SessionMiniappAttachment {
     if (!hit) throw new Error(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
     if (hit.withheld) return []
     const known = onAnotherComputer(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
-    if (known) return withRunStatus(known.map(toSpec), this.hub.opts.runStatus)
-    try {
-      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.runStatus)
-    } catch (err) {
-      console.error(`[mini apps] ${server} listed no tools for now: ${errorMessage(err).split('\n')[0]}`)
-      return withRunStatus([], this.hub.opts.runStatus)
-    }
+    const notListed = (err: unknown) => Promise.reject(new Error(this.hub.opts.texts.appNoList(miniappNameOf(server), errorMessage(err))))
+    const tools = known ?? (await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'the start').catch(notListed))
+    return withRunStatus(tools.map(toSpec), this.hub.opts.runStatus)
   }
 
   async call(server: string, tool: string, args: Record<string, unknown>, opts: AppCallOpts = {}): Promise<AppToolResult> {
@@ -103,12 +100,12 @@ export class Attachment implements SessionMiniappAttachment {
     }
     const fit = await this.fitting(server, tool, args)
     if ('refused' in fit) {
-      const refused = fit.unlisted && (await this.callNow(server, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) }))
-      return refused && onAnotherComputer(hit.ref) && fit.unlisted?.every((t) => t.name === RUN_STATUS_TOOL) ? refused : failure(fit.refused)
+      const refused = fit.unlisted && (await this.callNow(hit, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) }))
+      return refused && fit.unlisted === 'unknown' ? refused : failure(fit.refused)
     }
     const running = this.begin(opts.signal)
     try {
-      return await this.callNow(server, tool, args, { signal: running.signal, waitMs: opts.waitMs, callId: opts.callId, onRun: opts.onRun })
+      return await this.callNow(hit, tool, args, { signal: running.signal, waitMs: opts.waitMs, callId: opts.callId, onRun: opts.onRun })
     } finally {
       running.end()
     }
@@ -121,11 +118,12 @@ export class Attachment implements SessionMiniappAttachment {
     return 'refused' in fit ? { refused: fit.refused } : { ref: hit.ref, title: fit.spec.title ?? tool, elsewhere: onAnotherComputer(hit.ref) }
   }
 
-  private async fitting(server: string, tool: string, args: Record<string, unknown>): Promise<{ spec: AppToolSpec } | { refused: string; unlisted?: AppToolSpec[] }> {
+  private async fitting(server: string, tool: string, args: Record<string, unknown>): Promise<{ spec: AppToolSpec } | { refused: string; unlisted?: 'unknown' | 'absent' }> {
     const { texts } = this.hub.opts
-    const tools = await this.tools(server)
+    const tools = await this.tools(server).catch(errorMessage)
+    if (typeof tools === 'string') return { refused: `${tools} Nothing ran.`, unlisted: 'unknown' }
     const spec = tools.find((t) => t.name === tool)
-    if (!spec) return { refused: texts.appNoTool(miniappNameOf(server), tool, tools.map((t) => t.name)), unlisted: tools }
+    if (!spec) return { refused: texts.appNoTool(miniappNameOf(server), tool, tools.map((t) => t.name)), unlisted: 'absent' }
     const issues = schemaIssues(spec.inputSchema, args)
     return issues ? { refused: texts.appWrongArgs(tool, issues, spec.inputSchema) } : { spec }
   }
@@ -146,13 +144,13 @@ export class Attachment implements SessionMiniappAttachment {
   }
 
   private async callNow(
-    server: string,
+    { ref, server }: NamedMiniapp,
     tool: string,
     args: Record<string, unknown>,
     opts: { signal?: AbortSignal; waitMs?: number; callId?: string; notListed?: true; onRun?: AppCallOpts['onRun'] },
   ): Promise<AppToolResult> {
     const hit = this.find(server)
-    if (!hit) return failure(this.hub.opts.texts.appNotHere(miniappNameOf(server)))
+    if (!hit) return failure(this.hub.whyGone(ref, miniappNameOf(server)))
     if (hit.withheld) return failure(hit.withheld)
     if (tool === RUN_STATUS_TOOL) return await runStatusAnswer(this.hub, this.session.id, hit, args)
 

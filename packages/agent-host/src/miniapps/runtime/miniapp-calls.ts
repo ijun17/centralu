@@ -99,7 +99,7 @@ export class MiniappCalls {
     }
 
     const blocked = this.host.blocker(e)
-    if (blocked) return done('rejected', null, blocked.reason)
+    if (blocked) return done('rejected', null, (caller.kind === 'view' && blocked.forPerson) || blocked.reason)
     let parent: OpenRun | null = null
     if (caller.kind === 'app') {
       parent = this.openRuns.get(caller.parentRunId) ?? null

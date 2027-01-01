@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { oneLineText } from '@cc/protocol'
+import { errorMessage, oneLineText } from '@cc/protocol'
 import type { AppToolResult, AppToolSpec } from '../adapters/contract/session-apps.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
@@ -49,7 +49,8 @@ async function findApps(args: { words?: string | string[]; miniapp?: string }, c
     const reached = ctx.appsModule.namedMiniapp(own, args.miniapp) ?? (await attached(args.miniapp, ctx))
     const entry = reached && !('error' in reached) ? reached : undefined
     if (!entry || !live) return unusable('found', args.miniapp, reached, ctx)
-    const tools = await live.tools(entry.server)
+    const tools = await live.tools(entry.server).catch(errorMessage)
+    if (typeof tools === 'string') return toolRefusal('found', tools)
     const help = tools.find((t) => t.name === 'help')
     const here = ctx.appsModule.namedMiniapp(own, args.miniapp) ? ' (this project)' : ''
     return toolDone(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {

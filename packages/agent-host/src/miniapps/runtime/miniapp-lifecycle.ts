@@ -59,7 +59,7 @@ export class MiniappLifecycle {
   private ensureRunning(e: MiniappEntry, stamp?: string): Promise<MiniappProcess> {
     const L = e.life
     const blocked = this.host.blocker(e)
-    if (blocked) throw new MiniappUnavailableError(blocked.reason)
+    if (blocked) throw new MiniappUnavailableError(blocked.forPerson ?? blocked.reason)
     if (L.proc?.alive) return Promise.resolve(L.proc)
     if (L.starting) return L.starting
 

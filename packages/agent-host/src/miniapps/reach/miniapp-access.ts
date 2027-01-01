@@ -3,10 +3,8 @@ import { APP_SERVER_PREFIX, type MiniappInfo, isAssistantKind, sameApp } from '@
 import { unusableAs, type MiniappRef } from '../runtime/runtime.js'
 import { mayCall } from '../rules/reach.js'
 import { onAnotherComputer } from '../rules/ref.js'
-import { TOOL_LIST_WAIT_MS } from './miniapp-call-bounds.js'
 import type { MiniappSessionKey } from './session-key.js'
 import type { OnDemandMiniapps, SessionMiniappsHub } from './session-miniapps.js'
-import { withTimeout } from '../../timing.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import type { ProjectChoice, SessionProjects } from '../../projects/port.js'
 
@@ -37,7 +35,6 @@ export type MiniappAccessDeps = {
   session(sessionId: string): MiniappSessionKey | null
   projects(): readonly { id: string; name: string }[]
   matchProjects: SessionProjects['matchProjects']
-  toolListWaitMs?: number
 }
 
 export type FoundMiniapp = {
@@ -55,7 +52,7 @@ export type NotAttachable =
 
 export type AttachRefused = { ok: false; error: string } | { ok: false; unknown: true } | { ok: false; notAttachable: NotAttachable }
 
-export type AttachOutcome = { ok: true; server: string; tools: string[]; already?: boolean } | AttachRefused
+export type AttachOutcome = { ok: true; server: string; already?: boolean } | AttachRefused
 
 
 const KEY = (sessionId: string) => `session_miniapps:${sessionId}`
@@ -102,7 +99,7 @@ export class MiniappAccess implements OnDemandMiniapps {
     const app = named.app
     const target: MiniappRef = { projectId: app.projectId, appId: app.appId }
     const has = already.find((h) => sameApp(h.ref, target))
-    if (has) return { ok: true, server: has.server, tools: await this.toolNames(sessionId, target), already: true }
+    if (has) return { ok: true, server: has.server, already: true }
     if (!this.candidates(session).some((a) => sameApp(a, app))) {
       return { ok: false, notAttachable: this.whyNot(session, app) }
     }
@@ -111,7 +108,7 @@ export class MiniappAccess implements OnDemandMiniapps {
     const inUse = [...this.deps.hub.refsFor(session).map((h) => h.server), ...kept.map((r) => r.server)]
     const server = this.deps.hub.names.claim(sessionId, target, inUse)
     this.save(sessionId, [...kept, { projectId: app.projectId, appId: app.appId, server, consent: 'none', at: Date.now() }])
-    return { ok: true, server, tools: await this.toolNames(sessionId, target) }
+    return { ok: true, server }
   }
 
   carry(from: string, to: string): void {
@@ -169,9 +166,9 @@ export class MiniappAccess implements OnDemandMiniapps {
     const ref = this.refOf(app)
     if (session.only && !sameApp(app, session.only)) return { ref, why: 'other' }
     if (app.off === true) return { ref, why: 'off' }
-    if (app.projectId === session.projectId) return { ref, why: 'own' }
-    if (app.status === 'untrusted') return { ref, why: 'untrusted' }
+    if (app.status === 'untrusted') return { ref, why: app.projectId === session.projectId ? 'own' : 'untrusted' }
     if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
+    if (app.projectId === session.projectId) return { ref, why: 'own' }
     if (!mayCall(app, session.projectId)) return { ref, why: 'insideProject' }
     return { ref, why: 'other' }
   }
@@ -233,16 +230,6 @@ export class MiniappAccess implements OnDemandMiniapps {
     const label = projectId !== null && onAnotherComputer({ projectId }) ? this.deps.hub.opts.linked?.label(projectId) : undefined
     const slash = label?.indexOf('/') ?? -1
     return label && slash > 0 ? { name: label.slice(0, slash), project: label.slice(slash + 1) } : undefined
-  }
-
-  private async toolNames(sessionId: string, ref: MiniappRef): Promise<string[]> {
-    const known = this.deps.hub.knownTools(sessionId, ref)
-    if (known) return known.map((t) => t.name)
-    try {
-      return (await withTimeout(this.deps.hub.listTools(sessionId, ref), this.deps.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map((t) => t.name)
-    } catch {
-      return []
-    }
   }
 
   private records(sessionId: string): Record_[] {

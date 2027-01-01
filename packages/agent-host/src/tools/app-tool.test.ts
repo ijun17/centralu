@@ -92,6 +92,12 @@ describe('a call at a set time', () => {
   })
 })
 
+it('says why a mini app that lists no tools lists none (#3630)', async () => {
+  const live = { current: () => [{ name: 'board', server: 'app-board' }], tools: () => Promise.reject(new Error('board did not list its tools: it is broken.')) }
+  const r = await runTool(contextFor(PARENT, world(), { apps: { live: () => live } }), 'miniapp', { action: 'find', args: { miniapp: 'board' } })
+  expect(r).toEqual({ isError: true, text: 'Not found: board did not list its tools: it is broken.' })
+})
+
 describe('an app the caller cannot attach', () => {
   const callWith = (notAttachable: NotAttachable) => {
     const apps = {

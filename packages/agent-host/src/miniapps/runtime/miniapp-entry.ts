@@ -37,7 +37,7 @@ export type Life = {
 
 export type MiniappTool = { tool: Tool; visibility: Audience[] }
 
-export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string }
+export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string; forPerson?: string }
 
 export function resetLife(L: Life): void {
   Object.assign(L, { failures: 0, retryAt: 0, lastError: null, gaveUp: false, verdict: undefined })
