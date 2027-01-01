@@ -48,7 +48,7 @@ function readWhen({ at, every }: Pick<Schedule, 'at' | 'every'>): Partial<Schedu
   return days === DAYS.weekdays ? { repeat: 'weekdays', time } : { repeat: 'weekly', day: days, time }
 }
 
-export const writtenIn = (schedule: Schedule): string | undefined => (readWhen(schedule).repeat === 'asWritten' ? (schedule.every ?? schedule.at ?? schedule.words) : undefined)
+export const writtenIn = (schedule: Schedule): string | undefined => (readWhen(schedule).repeat === 'asWritten' ? schedule.words : undefined)
 
 export function draftFrom(schedule: Schedule, fresh: ScheduleDraft): ScheduleDraft {
   const { to, text } = schedule

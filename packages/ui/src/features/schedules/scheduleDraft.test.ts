@@ -49,16 +49,12 @@ describe('when it runs', () => {
         }
   })
 
-  it.each(['*/20 8-18 * * 1-5', '0 9 1 * *', '0 9,17 * * *', '30 * * * *', '0 9 * * 7', '0 9 * * 1,3'])('is shown as written where the form has no choice for it: %s', (every) => {
-    const schedule = kept({ every })
-    expect(writtenIn(schedule)).toBe(every)
+  it.each(['*/20 8-18 * * 1-5', '0 9 1 * *', '0 9,17 * * *', '30 * * * *', '0 9 * * 7', '0 9 * * 1,3'])('is shown in the words of the host where the form has no choice for it: %s', (every) => {
+    const schedule = kept({ every, words: 'Now and then' })
+    expect(writtenIn(schedule)).toBe('Now and then')
     expect(draftFrom(schedule, FRESH).repeat).toBe('asWritten')
     expect(saved(open(schedule, { repeat: 'asWritten' }))).toEqual({ id: 's_1', text: 'Count the words' })
     expect(saved(open(schedule, { repeat: 'daily' }))).toMatchObject({ every: '0 9 * * *' })
-  })
-
-  it('has its words where neither form is known', () => {
-    expect(writtenIn(kept({ words: 'At every full moon' }))).toBe('At every full moon')
   })
 })
 

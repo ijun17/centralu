@@ -226,7 +226,7 @@ test('pause takes it out of the count and off the clock, resume brings it back, 
   await expect(page.getByTestId(`schedule-details-${id}`)).toContainText('Sent')
 })
 
-test('a repeat the form cannot express stays as it is written until the person picks another', async ({ page }) => {
+test('a repeat the form cannot express stands in it in the words of the host, and stays until the person picks another', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   const project = await page.evaluate(() => Object.keys((window as any).__store.getState().projects)[0])
   const every = '*/20 8-18 * * 1-5'
@@ -237,7 +237,7 @@ test('a repeat the form cannot express stays as it is written until the person p
     await page.getByTestId(`schedule-edit-${id}`).click()
   }
   await edit()
-  await expect(page.getByTestId('schedule-repeat').locator('option:checked')).toHaveText(every)
+  await expect(page.getByTestId('schedule-repeat').locator('option:checked')).toHaveText('Every 20 minutes')
   await expect(page.getByTestId('schedule-time')).toHaveCount(0)
   await page.getByTestId('schedule-text').fill('Look at the build and the log')
   await page.getByTestId('schedule-save').click()

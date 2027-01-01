@@ -5,7 +5,7 @@ import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost,
 const PROJECT = 'p-plan'
 const SESSION = 's-plan'
 
-test('a schedule made in the window is kept by the host, and a change of its words leaves its repeat and target alone (#3607)', async ({ page }) => {
+test('a schedule made in the window is kept by the host, and a change of its words leaves its repeat and target alone, and archiving its session says that it ends (#3607)', async ({ page }) => {
   test.setTimeout(60_000)
   const ws = workspace()
   withStore(ws.db, (store) => {
@@ -41,6 +41,7 @@ test('a schedule made in the window is kept by the host, and a change of its wor
     await expect(page.getByTestId(`schedule-${id}`)).toContainText(odd)
     await page.getByTestId(`schedule-${id}`).click()
     await page.getByTestId(`schedule-edit-${id}`).click()
+    await expect(page.getByTestId('schedule-repeat').locator('option:checked')).toHaveText((await kept())[0]!.words)
     await page.getByTestId('schedule-text').fill('Count the pages')
     await page.getByTestId('schedule-save').click()
     await expect(page.getByTestId(`schedule-${id}`)).toContainText('Count the pages')
@@ -53,6 +54,15 @@ test('a schedule made in the window is kept by the host, and a change of its wor
     await page.getByTestId('schedule-save').click()
     await expect(page.getByTestId('schedule-error')).toContainText('Could not save the schedule:')
     await page.getByTestId('schedule-cancel').click()
+
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('schedules-list')).toHaveCount(0)
+    await page.getByTestId(`session-menu-${SESSION}`).click()
+    await page.getByTestId(`delete-session-${SESSION}`).click()
+    await expect(page.getByTestId('delete-losses')).toContainText('A schedule belongs to it ("Count the pages"); it ends.')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
+    await page.getByTestId('clock').click()
 
     await page.getByTestId(`schedule-${id}`).click()
     await page.getByTestId(`schedule-pause-${id}`).click()
