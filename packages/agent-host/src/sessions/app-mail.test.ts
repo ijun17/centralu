@@ -186,7 +186,7 @@ describe('run_agent — a session under the app, whose work is mail from it', ()
     const starredRefusal = { code: 'refused', data: { reason: 'starred' } }
 
     await expect(rpc('agents.deleteSession', { sessionId })).rejects.toMatchObject(starredRefusal)
-    const agent = await mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(sessionId), anyway: true } })
+    const agent = await mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(sessionId) } })
     expect(agent).toMatchObject({ isError: true, text: expect.stringContaining('is starred. To archive it, unstar it first') })
     const app = await rt.call({ projectId, appId: 'notes' }, 'ask_broker', { mode: 'none', tool: 'archive', args: { sessionId } }, { kind: 'view' })
     expect(app.result!.structuredContent).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel(mgr.table.listSessions().find((s) => s.id === sessionId)!)} is starred by the person.` })

@@ -70,9 +70,11 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string; work
   if (s.archived) return toolDone(`${sessionLabel(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
   if (action === 'stop' && cardOrTurn(s) === null) return toolDone(`${sessionLabel(s)} is already resting; nothing changed.`)
   if (action === 'stop') return actedText(await ctx.sessions.stop(ctx.sessionId, s.id), verb, s, ctx)
-  const [at, goes] = await Promise.all([args.worktree ? null : ctx.sessions.worktreeStatus(s.id), args.anyway ? [] : ctx.sessions.archiveLosses(s.id)])
+  if (s.starred) return actedText({ state: 'starred' }, verb, s, ctx)
   const unread = (r: ActRefused) => toolRefusal(verb, 'said' in r ? lossesUnread(r.said, sessionLabel(s)) : r.text)
+  const at = args.worktree ? null : await ctx.sessions.worktreeStatus(s.id)
   if (at && 'state' in at) return unread(at)
+  const goes = args.anyway ? [] : await ctx.sessions.archiveLosses(s.id)
   if ('state' in goes) return unread(goes)
   const work = at && !at.stays ? lossesText(at) : null
   const again = (worktree?: WorktreeChoice) => sessionsCall('archive', { sessionId: shortId(s.id), ...(worktree ? { worktree } : {}), ...(args.anyway || goes.length ? { anyway: true } : {}) })

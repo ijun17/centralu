@@ -140,7 +140,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const r = await start()
     if (!r.ok) throw new Error(r.error)
     const refused = await agent(r.sessionId, {})
-    expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Not archived: A message waits for its answer \("say hello"\); its sender is told it is gone\.\nInstead: sessions\(action="archive", args=\{sessionId: "m1\.\w+", anyway: true\}\) archives it all the same\.$/) })
+    expect(refused).toMatchObject({ isError: true, text: expect.stringMatching(/^Not archived: Remote box says: A message waits for its answer \("say hello"\); its sender is told it is gone\.\nInstead: sessions\(action="archive", args=\{sessionId: "m1\.\w+", anyway: true\}\) archives it all the same\.$/) })
     expect(remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId)).toBe(true)
   })
 
