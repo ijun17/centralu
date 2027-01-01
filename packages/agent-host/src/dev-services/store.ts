@@ -15,6 +15,7 @@ import { LinkedMachineRecords } from './store/linked-machines.js'
 import { mailStoreOf, type MailStore } from './store/mailbox.js'
 import { UserAppAdoptionRecords } from './store/user-app-adoption.js'
 import { MessageRecords } from './store/messages.js'
+import { SearchIndex } from './store/search-index.js'
 import { ReportLinkRecords } from './store/report-links.js'
 import { MigrationRunner } from './store/migrate-runner.js'
 import type { SayStoreWork } from './store/store-work.js'
@@ -70,7 +71,8 @@ export class Store extends MigrationRunner {
     this.projects = new ProjectRecords(this.db, this.projectRoots)
     this.sessions = new SessionRecords(this.db)
     this.grid = new GridRecords(this.db)
-    this.messages = new MessageRecords(this.db, path, os)
+    const index = new SearchIndex(this.db)
+    this.messages = new MessageRecords(this.db, index, path, os)
     this.handoffs = new HandoffMarkers(this.db)
     this.settings = new SettingsRecords(this.db)
     this.subagentSteps = new SubagentStepRecords(this.db)
@@ -78,7 +80,7 @@ export class Store extends MigrationRunner {
     this.keptRuns = new KeptRuns(this.db)
     this.children = new ChildOwnershipRecords(this.db)
     this.mailbox = mailStoreOf(this.db)
-    this.trash = new TrashRecords(this.db, this.sessions, this.mailbox.messages, this.projectRoots)
+    this.trash = new TrashRecords(this.db, this.sessions, this.mailbox.messages, this.projectRoots, index)
     this.machines = new LinkedMachineRecords(this.db, this.settings)
     this.adoption = new UserAppAdoptionRecords(this.db, this.settings, this.projectRoots)
     this.usage = new UsageRecords(this.db)
