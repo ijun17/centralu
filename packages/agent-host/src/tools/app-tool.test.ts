@@ -80,7 +80,7 @@ describe('a call at a set time', () => {
 
   it('calls nothing now, keeps the tool and what it is given, and says how to end it', async () => {
     const { r, wanted } = await scheduled({ ref, title: 'Look\nround', elsewhere: false })
-    expect(wanted).toEqual([[PARENT, { to: { miniapp: ref, tool: 'look', input: { tellMe: true } }, text: 'Board: Look round', needsReply: false, at: undefined, every: '*/10 * * * *' }]])
+    expect(wanted).toEqual([[PARENT, { to: { miniapp: ref, name: 'Board', tool: 'look', input: { tellMe: true } }, text: 'Board: Look round', needsReply: false, at: undefined, every: '*/10 * * * *' }]])
     expect(r.text).toMatch(/^Scheduled s_1 to the tool "look" of "Board": Every 10 minutes, next .* \(UTC\)\. It ends when this session is archived\. To end it: mail\(action="handled", args=\{mailId: "s_1"\}\)\.$/)
   })
 

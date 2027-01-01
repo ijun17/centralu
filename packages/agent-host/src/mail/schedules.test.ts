@@ -476,7 +476,7 @@ describe('who ends and who keeps a schedule', () => {
 })
 
 describe("a mini app's tool", () => {
-  const BOARD = { miniapp: { projectId: 'p1', appId: 'board' }, tool: 'look' }
+  const BOARD = { miniapp: { projectId: 'p1', appId: 'board' }, name: 'Board', tool: 'look' }
   const HOURLY = { text: 'Board: Look', every: '0 * * * *' }
 
   function calling(opts: Opts = {}) {
@@ -567,6 +567,19 @@ describe("a mini app's tool", () => {
     w.hooks.schedulesMove?.('a', 'w')
     await w.settle((c) => c.fail('gone'))
     expect([w.sent(at('a'), 'centralu').length, w.sent(at('w'), 'centralu').length]).toEqual([0, 1])
+  })
+
+  it('shows the name it has now, and the last one once it is gone, also when its time is changed then', () => {
+    const miniapps = new Map([['board', 'Board']])
+    const w = calling({ miniapps })
+    const { id } = w.byPerson()
+    w.byAgent()
+    const names = () => w.schedules.list().map((s) => s.to.name)
+    miniapps.set('board', 'Big board')
+    expect(names()).toEqual(['Big board', 'Big board'])
+    miniapps.clear()
+    w.schedules.save({ id, text: 'Board: Look', projectId: 'p1', appId: 'board', tool: 'look', every: '30 * * * *' }, undefined)
+    expect(names()).toEqual(['Board', 'Board'])
   })
 
   it('takes no mini app or tool that is not there', () => {

@@ -13,6 +13,6 @@ export async function scheduleCall(ctx: ToolContext, live: SessionAppTools, entr
   if ('refused' in planned) return toolRefusal('scheduled', planned.refused)
   if (planned.elsewhere) return ranElsewhere(entry.name, 'another computer')
   return withOps(ctx, 'send', ({ schedules }) =>
-    scheduledText(schedules.add(ctx.sessionId, { to: { miniapp: planned.ref, tool, input }, text: oneLineText(`${entry.title}: ${planned.title}`, 200), needsReply: false, at, every }), ctx.sessionId),
+    scheduledText(schedules.add(ctx.sessionId, { to: { miniapp: planned.ref, name: entry.title, tool, input }, text: oneLineText(`${entry.title}: ${planned.title}`, 200), needsReply: false, at, every }), ctx.sessionId),
   )
 }

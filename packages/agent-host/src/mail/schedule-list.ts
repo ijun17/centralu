@@ -6,7 +6,7 @@ import type { ListSettings } from './untold.js'
 const RUNS_KEPT = 5
 
 const Run = z.object({ at: z.number(), result: z.string(), sessionId: z.string().nullable(), mailId: z.string().nullable(), runId: z.string().optional(), why: z.string().optional() })
-const ScheduledCall = z.object({ miniapp: z.object({ projectId: z.string().nullable(), appId: z.string() }), tool: z.string(), input: z.record(z.string(), z.unknown()).optional() })
+const ScheduledCall = z.object({ miniapp: z.object({ projectId: z.string().nullable(), appId: z.string() }), name: z.string(), tool: z.string(), input: z.record(z.string(), z.unknown()).optional() })
 const Kept = z.object({
   id: z.string(),
   text: z.string(),

@@ -42,7 +42,7 @@ export class ScheduleView {
       const project = s.to.project ?? this.d.session(ownSessionId(s.by, this.d.hostId) ?? '')?.projectId ?? null
       return { kind: 'new', sessionId: null, projectId: project, name: project === null ? null : (this.d.projectName(project) ?? null) }
     }
-    if (callsApp(s.to)) return { kind: 'miniapp', sessionId: null, projectId: s.to.miniapp.projectId, name: this.d.appName(s.to.miniapp) ?? s.to.miniapp.appId, appId: s.to.miniapp.appId, tool: s.to.tool }
+    if (callsApp(s.to)) return { kind: 'miniapp', sessionId: null, projectId: s.to.miniapp.projectId, name: this.d.appName(s.to.miniapp) ?? s.to.name, appId: s.to.miniapp.appId, tool: s.to.tool }
     if (s.to === 'person') return { kind: 'person', sessionId: null, projectId: null, name: null }
     return this.party(this.aimedAt(s), typeof s.to === 'object' && 'shownId' in s.to ? s.to.shownId : null)
   }

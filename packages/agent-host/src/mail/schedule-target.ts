@@ -12,8 +12,9 @@ export function targetOf({ sessionId, projectId, appId, tool }: Given, before: K
   if (appId !== undefined) {
     const miniapp = { projectId: projectId ?? null, appId }
     if (before && callsApp(before.to) && sameApp(before.to.miniapp, miniapp) && before.to.tool === tool) return before.to
-    if (tool === undefined || d.appName(miniapp) === undefined) throw notThere(appId)
-    return { miniapp, tool }
+    const name = d.appName(miniapp)
+    if (tool === undefined || name === undefined) throw notThere(appId)
+    return { miniapp, name, tool }
   }
   if (sessionId !== undefined) {
     if (before && view.aimedAt(before) === sessionId) return before.to

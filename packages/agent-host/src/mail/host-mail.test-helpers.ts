@@ -24,7 +24,7 @@ const SESSIONS: Record<string, Sess> = {
   o: { name: 'orchestrated', projectId: 'p1', askedBy: 'orc' },
 }
 
-export function hostWorld(opts: { hostId?: string; store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>; texts?: MailTexts; signIns?: { signedOut(id: string): Promise<string | null> }; schedules?: HostMailSessions['schedules'] } = {}) {
+export function hostWorld(opts: { hostId?: string; store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>; texts?: MailTexts; signIns?: { signedOut(id: string): Promise<string | null> }; schedules?: HostMailSessions['schedules']; miniapps?: Map<string, string> } = {}) {
   const store = opts.store ?? new Store()
   for (const [id, trusted] of [['p1', true], ['p2', true], ['px', false]] as const) {
     if (!store.projects.listProjects().some((p) => p.id === id)) store.projects.addProject({ id, path: `/${id}`, name: id === 'px' ? 'Pex' : id, trusted })
@@ -53,7 +53,7 @@ export function hostWorld(opts: { hostId?: string; store?: Store; clock?: { t: n
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
     ...(opts.signIns ? { signedOut: opts.signIns.signedOut.bind(opts.signIns) } : {}),
     schedules: opts.schedules ?? { startAs: async () => ({ state: 'refused', text: 'starts nothing' }), startForPerson: async () => ({ error: 'starts nothing' }), archiveIfAtRest: async () => ({}), callApp: async () => Promise.reject(new Error('calls nothing')) },
-    appName: (app) => (app.appId === 'board' ? 'Board' : undefined),
+    appName: (app) => (opts.miniapps ?? new Map([['board', 'Board']])).get(app.appId),
   }
   const m = hostMail(store, sessions, {
     hostId: opts.hostId ?? HOST,
