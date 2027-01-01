@@ -280,8 +280,8 @@ if (args[0] === 'issue' && args[1] === 'view') {
 } else if (path && args.includes('DELETE')) {
   write(['delete', path.split('/heads/')[1]])
 } else if (path && path.startsWith(R + '/issues?state=open')) {
-  // The open issues a board sweep reads (#2899): st.openIssues = [{ number, labels }]
-  out([(st.openIssues ?? []).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((name) => ({ name })) }))])
+  // The open issues a board sweep reads (#2899): st.openIssues = [{ number, labels, by? }]
+  out([(st.openIssues ?? []).map((i) => ({ number: i.number, user: { login: i.by ?? 'ijun17' }, labels: (i.labels ?? []).map((name) => ({ name })) }))])
 } else if (args[0] === 'api' && args[1] === 'graphql') {
   // The project board (#2899): st.board = [{ number, state, status, type?: 'pull', archived? }], one Status field
   const v = {}

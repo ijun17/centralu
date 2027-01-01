@@ -66,7 +66,7 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
 - The queue driver does not import the board's tools: `startQueue` hands it the two moves (`onBoardMoves`). A
   move that fails is caught up by the daily sweep.
 - **`sweep_board`** (`dryRun?`; `sweep-tools.mjs`): every open issue of the repository not on the board, archived
-  items counting as on it, is added as Ready (the decision status with `proposal`), and every closed issue or merged
+  items counting as on it, is added as Ready (the decision status with `proposal`, or when it is not ours, as in "The board's own records"), and every closed issue or merged
   pull request on it that is not Done goes to Done (a pull request closed unmerged stays as it is). The server runs it
   once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
   kept in `board-sweep.json` in the data folder; the first start only writes that down).
@@ -968,7 +968,7 @@ bot's words count for nobody.
 Some of what the board and its agents write on GitHub is read back as a record. A record counts only when one of our accounts wrote
 it: the project's owner, or the account `gh` is logged in as. `isOurs` (`ours.mjs`) is that rule, and `onlyOurs` (`github.mjs`) asks it
 where GitHub's answer does not say who `gh` is. Asked for the guard's issue about a red main, the decision summary and the decision
-after it, the comment an answer is marked recorded with, the comments of the known intermittent failures issue, and what
+after it, the issues `sweep_board` adds as Ready, the comment an answer is marked recorded with, the comments of the known intermittent failures issue, and what
 `waiting_threads` and `look_outside` call ours. A pull request counts only when one of our accounts opened it, from a branch of this
 repository: `prsWithHead` gives no other, and `queue_merge` takes
 only one of ours as what lands (a stack's top, whose text becomes the commit). `read_discussion` marks every other text "(not ours)", and
