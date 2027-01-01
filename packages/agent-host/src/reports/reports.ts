@@ -6,7 +6,7 @@ import type { HttpResponse } from '../transport/http.js'
 import { PageAddresses } from '../transport/page-addresses.js'
 import { nextRun } from './next-run.js'
 import { readReport, reportFileOf, reportNames, reportTitle, servableReport, type ReportFile } from './report-files.js'
-import type { LinkedReportPages, ReportDocument } from './linked-reports.js'
+import type { ReportDocument } from './linked-reports.js'
 import { ReportLooks, type ReportLook } from './report-looks.js'
 import type { ReportPreviews } from './report-previews.js'
 import { documentAnswer, pageAnswer, type ServedPage, type ShownLook } from './shown-document.js'
@@ -19,7 +19,7 @@ const DOCUMENT = 'document'
 
 const SERVED = ['/', `/${DOCUMENT}`]
 
-type ShownPage = ShownLook & { id: string; hostOrigin: string; capture: boolean; machine: string | null; modifiedAt?: number }
+type ShownPage = ShownLook & { id: string; hostOrigin: string; capture: boolean; machine: string | null }
 
 export type ReportFrame = RpcResult<'reports.frame'>
 
@@ -38,7 +38,7 @@ export type ReportsDeps = {
   allowedOrigins: readonly string[]
   hostPort: () => number | null
   changed: () => void
-  linked: LinkedReportPages
+  linked: (machine: string, id: string) => Promise<ReportDocument>
 }
 
 export class Reports {
@@ -46,6 +46,7 @@ export class Reports {
   private readonly allowed: ReadonlySet<string>
   private readonly watchers = new Map<string, { watcher: OsWatcher; ino: bigint | null }>()
   private readonly pages = new PageAddresses<ShownPage>(PAGES_MAX)
+  private waiting: { url: string; html: string } | null = null
   private timer: { cancel(): void } | null = null
   private closed = false
 
@@ -105,10 +106,13 @@ export class Reports {
     return refused ? { url: null, refused } : { url: this.pages.give(port, { id, hostOrigin, capture, machine: null, ...look }), refused: null }
   }
 
-  async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false, modifiedAt?: number, look?: ShownLook): Promise<ReportFrame> {
+  async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false, look?: ShownLook): Promise<ReportFrame> {
     const port = this.portFor(hostOrigin)
-    const refused = await this.deps.linked.load(machine, id, modifiedAt)
-    return refused ? { url: null, refused } : { url: this.pages.give(port, { id, hostOrigin, capture, machine, modifiedAt, ...look }), refused: null }
+    const { html, refused } = await this.deps.linked(machine, id)
+    if (html === null) return { url: null, refused: refused ?? 'gone' }
+    const url = this.pages.give(port, { id, hostOrigin, capture, machine, ...look })
+    this.waiting = { url, html }
+    return { url, refused: null }
   }
 
   async documentHtml(id: string): Promise<ReportDocument> {
@@ -126,11 +130,13 @@ export class Reports {
   async page(key: string, path: string): Promise<HttpResponse | null> {
     const shown = this.pages.at(key)
     if (!shown || !SERVED.includes(path)) return null
-    const { id, hostOrigin, machine, modifiedAt, print } = shown.page
+    const { id, hostOrigin, machine, print } = shown.page
     const address = `${shown.url}${DOCUMENT}`
     const page = this.deps.page(address, hostOrigin)
     if (path === '/' && !print) return pageAnswer(page)
-    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id, modifiedAt)
+    const waiting = this.waiting?.url === shown.url ? this.waiting : null
+    if (waiting && path !== '/') this.waiting = null
+    const { html } = waiting ?? (await (machine === null ? this.documentHtml(id) : this.deps.linked(machine, id)))
     if (!html) return null
     const served = print ? this.deps.printPage(address, reportTitle(html, id)) : page
     return path === '/' ? pageAnswer(served) : documentAnswer(served, html, shown.page)
