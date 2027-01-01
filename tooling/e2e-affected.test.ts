@@ -305,7 +305,7 @@ describe('one --affected run', () => {
   })
 
   it('fails, and starts no engine, when a listing fails', async () => {
-    expect(await affected({ listed: { webkit: { why: "Error: Cannot find module './gone'" } } })).toMatchObject({ code: 1, ran: [], said: ["e2e: the specs in webkit could not be listed: Error: Cannot find module './gone'"] })
+    expect(await affected({ listed: { webkit: { why: "Error: Cannot find module './gone'" } }, screen: true })).toMatchObject({ code: 1, ran: [], said: ["e2e: the specs in webkit could not be listed: Error: Cannot find module './gone'"] })
     const why = 'the config names no engine (metadata.e2eBrowser: chromium, webkit or mixed)'
     expect(await affected({ first: { why }, config: ['e2e/warm-engine.ts'] })).toEqual({ code: 1, ran: [], said: [`e2e: the specs could not be listed: ${why}`], lists: [null] })
   })
@@ -313,8 +313,8 @@ describe('one --affected run', () => {
   it('starts nothing further once a signal reached the runner, the listings included', async () => {
     expect(await affected({ stopAfter: 'list-first', config: ['e2e/warm-engine.ts'] })).toMatchObject({ code: 130, ran: [], said: [] })
     expect(await affected({ stopAfter: 'list-chromium' })).toMatchObject({ code: 130, ran: [], said: [] })
-    expect(await affected({ stopAfter: 'list-webkit', pick: [] })).toMatchObject({ code: 130, ran: [], said: [] })
-    expect(await affected({ stopAfter: 'chromium' })).toMatchObject({ code: 130, ran: [['chromium', [A]]] })
+    expect(await affected({ stopAfter: 'list-webkit', pick: [], screen: true })).toMatchObject({ code: 130, ran: [], said: [] })
+    expect(await affected({ stopAfter: 'chromium', screen: true })).toMatchObject({ code: 130, ran: [['chromium', [A]]], said: ['e2e: 1 affected spec(s) in chromium: a.spec.ts'] })
     expect(await affected({ stopAfter: 'chromium', codes: { chromium: 1 } })).toMatchObject({ code: 1, ran: [['chromium', [A]]] })
   })
 })

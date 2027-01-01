@@ -250,8 +250,9 @@ time. Each engine runs the picked specs Playwright lists for it, so a `-webkit.s
 one-engine run. A change that reaches the config or a file it imports or names (its setup and teardown, its reporters, the
 web server script its commands name; read from the config itself) runs every spec. A file the config names other than
 by a path starting `./` or `../` (one it builds with `join`, or one quoted inside a command) is not followed. Only a few specs import the window's or
-the host's code (the theme, for one), so the specs that open a changed screen are mostly not picked; whenever the change
-reaches the screen by CI's definition (`screenFiles`), the run ends by asking for the specs near it by name (`CI=1 pnpm e2e <filter>`).
+the host's code (the theme, for one), so the specs that open a changed screen are mostly not picked. A run that picks
+none says so. When more than the specs' own code reaches the screen by CI's definition (`screenFiles`), a run of less than every spec
+ends by asking for the specs near it by name (`CI=1 pnpm e2e <filter>`).
 `--affected` takes no filter of its own: one given with it widens the run. Any local run with failures also says which
 of them the known intermittent failures issue lists (#368, the board's project.json `ci.knownFailuresIssue`), read and
 matched by the board as `ci_status` reads and matches it (its body and comments), each with the quote it matched, and
