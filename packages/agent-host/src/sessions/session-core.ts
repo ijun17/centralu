@@ -44,8 +44,8 @@ export type SessionCore = {
   readonly emit: (e: NormalizedEvent) => void
 }
 
-export function liveTools(core: Pick<SessionCore, 'handles' | 'meta'>): ToolName[] {
-  return [...new Set([...core.handles.keys()].map((id) => core.meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))]
+export function toolsWorking(core: Pick<SessionCore, 'meta'>): ToolName[] {
+  return [...new Set([...core.meta.values()].filter((s) => s.state === 'working').map((s) => s.tool))]
 }
 
 export class SessionTable {

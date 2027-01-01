@@ -1,4 +1,4 @@
-import { applyBackgroundTasks, failureExcerpt, isInTurn, lossWithoutStop, nextContext, toolCallLine, unseenLoss } from '@cc/protocol/client'
+import { applyBackgroundTasks, failureExcerpt, isInTurn, lossWithoutStop, nextContext, unseenLoss } from '@cc/protocol/client'
 import type {
   BackgroundTask,
   Interruption,
@@ -25,7 +25,6 @@ export type SessionSummary = {
   waitingSince: number | null
   lastSeq: number
   live: boolean
-  preview: string
   pendingApproval: { requestId: string; detail: ApprovalDetail } | null
   pendingQuestions: { requestId: string; questions: Question[] }[]
   usage: TokenUsage | null
@@ -59,7 +58,7 @@ export type SessionSummary = {
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {
   return {
     autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0,
-    live: true, preview: '', pendingApproval: null, pendingQuestions: [], usage: null, context: null,
+    live: true, pendingApproval: null, pendingQuestions: [], usage: null, context: null,
     limit: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
     worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinking: false, plan: null, kind: 'worker' as const,
     appId: null,
@@ -67,13 +66,15 @@ export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | '
   }
 }
 
-const PREVIEW_MAX = 80
-const truncate = (s: string) => (s.length > PREVIEW_MAX ? s.slice(0, PREVIEW_MAX) + '…' : s)
-
 export const lossCame = (before: Pick<SessionSummary, 'interruption' | 'lostInTurn'>, now: Interruption | null | undefined): boolean =>
   unseenLoss(now) && (before.lostInTurn === true || !unseenLoss(before.interruption))
 
 export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: number): SessionSummary {
+  const next = afterEvent(s, event, now)
+  return Object.entries(next).every(([field, value]) => value === Reflect.get(s, field)) ? s : next
+}
+
+function afterEvent(s: SessionSummary, event: NormalizedEvent, now: number): SessionSummary {
   const { state, illegal, changed: stateChanged, waitingSince, recovered } = stepSessionState(s, event, now)
 
   const activity = event.type === 'activity' ? event.activity : state === 'working' ? s.activity : null
@@ -98,10 +99,6 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
       }
 
   switch (event.type) {
-    case 'message_delta':
-      return { ...next, preview: truncate((s.state === 'working' ? s.preview : '') + event.text) }
-    case 'tool_call':
-      return { ...next, preview: truncate(toolCallLine(event.summary)) }
     case 'question_request':
       return {
         ...next,

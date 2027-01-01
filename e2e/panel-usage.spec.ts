@@ -34,6 +34,45 @@ test('usage gets one donut per tool — the screen never guesses which tool is m
   await expect(page.getByTestId('usage-drop-title')).toHaveText('Claude Code')
 })
 
+test('the panel shows the last reading until the new one is there', async ({ page }) => {
+  await setup(page)
+  await page.evaluate(() => {
+    const m = (window as never as { __mock: any }).__mock
+    const reading = (percent: number) => ({
+      supported: true,
+      usage: { plan: 'max', windows: [{ id: 'session', label: '5 hours', percent, resetsAt: null, scope: null }], daily: [] },
+    })
+    const fresh = new Promise((answer) => (m.answerFresh = () => answer(reading(52))))
+    let reads = false
+    m.agents.usage = async (ask: { poll?: boolean }) => (ask.poll && reads ? reading(41) : ((reads = true), fresh))
+    const history = m.usage.history
+    m.historyAsked = 0
+    m.usage.history = (ask: unknown) => (m.historyAsked++, history.call(m.usage, ask))
+  })
+  await newSession(page, 'alpha', 'claude', "Claude's task")
+  await page.getByTestId('usage-donut-claude').click()
+  await expect(page.getByTestId('usage-panel')).toContainText('41%')
+  const asked = () => page.evaluate(() => (window as never as { __mock: any }).__mock.historyAsked as number)
+  await expect.poll(asked).toBe(1)
+  await page.evaluate(() => (window as never as { __mock: any }).__mock.answerFresh())
+  await expect(page.getByTestId('usage-panel')).toContainText('52%')
+  await expect.poll(asked).toBe(2)
+})
+
+test('the panel waits for the new reading when the last one failed and left no figure', async ({ page }) => {
+  await setup(page)
+  await page.evaluate(() => {
+    const m = (window as never as { __mock: any }).__mock
+    const fresh = new Promise((answer) => (m.answerFresh = () => answer({ supported: true, usage: { plan: 'max', windows: [{ id: 'session', label: '5 hours', percent: 52, resetsAt: null, scope: null }], daily: [] } })))
+    m.agents.usage = async (ask: { poll?: boolean }) => (ask.poll ? { supported: false, reason: 'no network', usage: null } : fresh)
+  })
+  await newSession(page, 'alpha', 'claude', "Claude's task")
+  await page.getByTestId('usage-donut-claude').click()
+  await expect(page.getByTestId('usage-loading')).toBeVisible()
+  await page.evaluate(() => (window as never as { __mock: any }).__mock.answerFresh())
+  await expect(page.getByTestId('usage-panel')).toContainText('52%')
+})
+
 test('a tool that is not logged in gets an signed-out donut, not a usage one (#59)', async ({ page }) => {
   await openMock(page)
   await page.evaluate(() => {

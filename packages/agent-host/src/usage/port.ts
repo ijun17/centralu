@@ -20,7 +20,7 @@ export type HistoryRequest = { from: string; to: string; groupBy: 'day' | 'hour'
 export type HostUsage = {
   readonly ledger: CacheLedger
   readonly recorder: UsageRecorder
-  startHistory(liveTools: () => ToolName[], read: (tool: ToolName) => Promise<unknown>): void
+  startHistory(toolsDue: () => ToolName[], read: (tool: ToolName) => Promise<unknown>): void
   historyFor(p: HistoryRequest): UsageHistory
   readonly addRow: typeof addRow
   readonly tokensOf: typeof tokensOf

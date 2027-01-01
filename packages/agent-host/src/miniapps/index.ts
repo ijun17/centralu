@@ -21,7 +21,7 @@ export { DECLARATIONS } from './rpc/rpc.js'
 export function wire(deps: MiniappsModuleDeps): HostMiniapps {
   const findApp = miniappFinder(deps.projects.findProject)
   return {
-    sessions: new MiniappSessions(deps.host, deps.mail, (...a) => deps.projects.files.workspace(...a)),
+    sessions: new MiniappSessions(deps.host, deps.mail, (...a) => deps.projects.files.gitFor(...a)),
     upkeep: new MiniappUpkeepFlow(deps.host, deps.projects, findApp),
     miniappPlaces,
     insideProjectRefusal,

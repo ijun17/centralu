@@ -147,12 +147,32 @@ pub(crate) fn window_controls_inset() -> u32 {
     }
 }
 
-pub(crate) fn draw_without_acceleration() {
+pub(crate) fn tell_webkit_before_the_page_loads() {
     #[cfg(target_os = "macos")]
     {
-        use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
-        let off = NSDictionary::from_slices(&[ns_string!("WebKitDebugAcceleratedDrawingEnabled")], &[NSNumber::new_bool(false).as_ref()]);
-        unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&off) };
+        draw_without_acceleration();
+        keep_nothing_of_closed_screens();
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn draw_without_acceleration() {
+    use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
+    let off = NSDictionary::from_slices(&[ns_string!("WebKitDebugAcceleratedDrawingEnabled")], &[NSNumber::new_bool(false).as_ref()]);
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&off) };
+}
+
+#[cfg(target_os = "macos")]
+const DOCUMENT_VIEWER: u32 = 0;
+
+#[cfg(target_os = "macos")]
+fn keep_nothing_of_closed_screens() {
+    type SetCacheModel = unsafe extern "C" fn(context: *const std::ffi::c_void, model: u32);
+    unsafe {
+        let set = libc::dlsym(libc::RTLD_DEFAULT, c"WKContextSetCacheModel".as_ptr());
+        if !set.is_null() {
+            std::mem::transmute::<*mut std::ffi::c_void, SetCacheModel>(set)(std::ptr::null(), DOCUMENT_VIEWER);
+        }
     }
 }
 
@@ -327,6 +347,22 @@ pub(crate) fn focus_window(app: AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod webkit_cache_tests {
+    #[test]
+    fn webkit_keeps_nothing_of_closed_screens() {
+        type CacheModel = unsafe extern "C" fn(context: *const std::ffi::c_void) -> u32;
+        let model = unsafe {
+            let found = libc::dlsym(libc::RTLD_DEFAULT, c"WKContextGetCacheModel".as_ptr());
+            assert!(!found.is_null(), "this macOS has no WKContextGetCacheModel");
+            std::mem::transmute::<*mut std::ffi::c_void, CacheModel>(found)
+        };
+        assert_ne!(unsafe { model(std::ptr::null()) }, super::DOCUMENT_VIEWER);
+        super::tell_webkit_before_the_page_loads();
+        assert_eq!(unsafe { model(std::ptr::null()) }, super::DOCUMENT_VIEWER);
     }
 }
 

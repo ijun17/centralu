@@ -14,7 +14,7 @@ export function wire(deps: UsageDeps): HostUsage {
   return {
     ledger,
     recorder,
-    startHistory: (liveTools, read) => {
+    startHistory: (toolsDue, read) => {
       try {
         deps.usage.sweepOrphans()
         const now = Date.now()
@@ -22,7 +22,7 @@ export function wire(deps: UsageDeps): HostUsage {
       } catch (err) {
         console.error(`[usage] could not restore the cache figures: ${errorMessage(err)}`)
       }
-      recorder.start(liveTools, read)
+      recorder.start(toolsDue, read)
     },
     historyFor: (p) => {
       recorder.flush()

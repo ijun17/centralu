@@ -18,7 +18,7 @@ test("a session of an untrusted project says its sessions can't start, and trust
 
   const notice = page.getByTestId('untrusted-notice')
   await expect(notice).toContainText("alpha is not trusted: its sessions can't start")
-  await expect(notice.locator('span').first()).toHaveAttribute('title', /its sessions can't start and its mini apps don't run/)
+  await expect(notice.locator('span').first()).toHaveAttribute('title', /its sessions can't start, its mini apps don't run, and its branch and changes are not read/)
 
   const before = (await trustCalls(page)).length
   await page.getByTestId('untrusted-notice-trust').click()
@@ -26,6 +26,25 @@ test("a session of an untrusted project says its sessions can't start, and trust
   await page.getByTestId('untrusted-notice-trust-card-yes').click()
   await expect.poll(async () => (await trustCalls(page)).at(-1)).toMatchObject({ trusted: true })
   await expect(notice).toHaveCount(0)
+})
+
+test('the Changes and History tabs of an untrusted project say what trusting shows, and show it once trusted', async ({ page }) => {
+  await sessionThatLostTrust(page)
+  await page.evaluate(() => {
+    ;(window as any).__mock.gitState.files = [{ path: 'src/a.ts', staged: false, status: 'M' }]
+  })
+  const line = page.getByTestId('evidence-untrusted')
+
+  await page.getByTestId('evidence-tab-history').click()
+  await expect(line).toContainText('Trust this project to see its history')
+  await page.getByTestId('evidence-tab-git').click()
+  await expect(line).toContainText('Trust this project to see its changes')
+  await expect(page.getByTestId('evidence-branch')).toHaveCount(0)
+
+  await page.getByTestId('evidence-trust').click()
+  await page.getByTestId('evidence-trust-card-yes').click()
+  await expect(page.getByTestId('evidence-file-src/a.ts')).toBeVisible()
+  await expect(page.getByTestId('evidence-branch')).toBeVisible()
 })
 
 test('the notice can be put away', async ({ page }) => {
@@ -44,7 +63,7 @@ test('a trusted project shows no notice', async ({ page }) => {
 
 test("the project row says its sessions can't start while it is not trusted", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'], trusted: false })
-  await expect(page.getByTestId('trust-ask-alpha')).toContainText("its sessions can't start and its mini apps don't run")
+  await expect(page.getByTestId('trust-ask-alpha')).toContainText("its sessions can't start, its mini apps don't run, and its branch and changes are not read")
 })
 
 test('a session in an untrusted project is refused before the press, with Trust beside it', async ({ page }) => {

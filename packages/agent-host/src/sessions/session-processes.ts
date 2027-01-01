@@ -21,7 +21,7 @@ export type SessionProcessesOwn = {
   readonly access: Pick<SessionAccess, 'notBeingRemoved'>
   readonly context: Pick<SessionContext, 'selfCompaction'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState'>
-  readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
+  readonly externals: Pick<ExternalConversations, 'processRested'>
   readonly record: Pick<SessionRecord, 'closeStream'>
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
@@ -171,7 +171,7 @@ export class SessionProcesses {
   }
 
   private processEnded(sessionId: string): void {
-    this.own().externals.stampExternalSynced(sessionId)
+    this.own().externals.processRested(sessionId)
     this.own().record.closeStream(sessionId)
     this.endTurnWithProcess(sessionId)
   }

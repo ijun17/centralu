@@ -42,6 +42,13 @@ it('starts its thread at the first read, keeps it for the next, and answers in t
   await reads.stop()
 })
 
+it('keeps no more pages in memory than the store itself', async () => {
+  make()
+  const reads = realOs().sqlite.onWorker(file)
+  expect(await reads.all('PRAGMA cache_size', [])).toEqual([{ cache_size: -2000 }])
+  await reads.stop()
+})
+
 it('asks one question at a time, and one that goes first before those that wait', async () => {
   make()
   const reads = realOs().sqlite.onWorker(file)

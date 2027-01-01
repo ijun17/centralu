@@ -45,6 +45,21 @@ describe('the instant a turn started (issue #23)', () => {
   })
 })
 
+describe('text of a session that works', () => {
+  it('leaves the list of sessions as it is: only the conversation grows', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('tx-s1', sessionInfo('tx-s1', { state: 'working' }))
+    await useStore.getState().attach(mock)
+    const { sessions } = useStore.getState()
+
+    useStore.getState().dispatchEvent(delta('tx-s1', 'a word'))
+    useStore.getState().dispatchEvent(delta('tx-s1', ' and more'))
+
+    expect(useStore.getState().sessions).toBe(sessions)
+    expect(useStore.getState().chat['tx-s1']).toMatchObject([{ text: 'a word and more' }])
+  })
+})
+
 describe('whether a conversation stood at the bottom (issue #31)', () => {
   it('a session nobody has scrolled is treated as being at the bottom — a conversation starts at its newest line', () => {
     expect(useStore.getState().stickToBottom['sb-s1']).toBeUndefined()

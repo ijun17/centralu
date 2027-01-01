@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -279,6 +279,7 @@ describe('a record unchanged outside is not read again', () => {
       id: string
     }
     await first.call('agents.send', { sessionId: s.id, text: 'do the work' })
+    a.last!.finishTurn()
     a.updatedAt = Date.now() - 1000
     await first.m.tenure.disposeAll()
 
@@ -315,6 +316,131 @@ describe('a record unchanged outside is not read again', () => {
     const second = relaunch(a)
     await second.call('agents.send', { sessionId: s.id, text: 'continue' })
     expect(a.reads).toBe(1)
+  })
+})
+
+describe('a line written while its reading was owed comes back at a later wake (#2792)', () => {
+  class Lines extends FakeAdapter {
+    override readonly capabilities: AdapterCapabilities = { verbosities: [], exclusiveWriter: true }
+    updatedAt = 1
+    reads = 0
+    fail = false
+    lines = ['do the work']
+    async listExternalSessions() { return [{ externalId: 'ext-1', title: 'w', updatedAt: this.updatedAt }] }
+    async readExternalHistory() {
+      this.reads++
+      if (this.fail) throw new Error('busy')
+      return this.lines.map((text, i) => ({ role: i === 0 ? 'user' as const : 'assistant' as const, text, id: `l${i}` }))
+    }
+  }
+  const relaunch = (a: AgentAdapter) => {
+    const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
+    const m = testHost(store, adapters, (e) => events.push(e))
+    return { m, call: createRpcHandler(m, adapters) }
+  }
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
+  afterEach(() => void vi.useRealTimers())
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+  const held = (id: string) => store.messages.loadMessages(id, 50).map((r) => (r.payload as { text?: string }).text)
+  const begin = async (a: Lines) => {
+    const h = relaunch(a)
+    const p = (await trustedProject(h.call, tmpdir())) as { id: string }
+    const s = (await h.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    return { h, id: s.id }
+  }
+  it('the host quits in a turn, soon after a rest', async () => {
+    const a = new Lines()
+    const { h, id } = await begin(a)
+    await h.call('agents.send', { sessionId: id, text: 'do the work' })
+    a.last!.finishTurn()
+    expect(await h.m.processes.sleepSession(id)).toBe(true)
+    await h.call('agents.send', { sessionId: id, text: 'go on' })
+    a.lines.push('go on', 'the last words')
+    a.updatedAt = Date.now()
+    await h.m.tenure.disposeAll()
+    const two = relaunch(a)
+    await two.call('agents.send', { sessionId: id, text: 'continue' })
+    expect(held(id)).toContain('the last words')
+  })
+  it('a terminal wrote right after another wake listed the folder', async () => {
+    const a = new Lines()
+    const { h, id } = await begin(a)
+    await h.call('agents.send', { sessionId: id, text: 'do the work' })
+    a.last!.finishTurn()
+    await h.m.processes.sleepSession(id)
+    await h.m.processes.resumeSession(id)
+    expect(await h.m.processes.sleepSession(id)).toBe(true)
+    a.lines.push('the last words')
+    later(5_000)
+    a.updatedAt = Date.now()
+    later(5_000)
+    await h.m.processes.resumeSession(id)
+    expect(await h.m.processes.sleepSession(id)).toBe(true)
+    const two = relaunch(a)
+    await two.m.processes.resumeSession(id)
+    expect(held(id)).toContain('the last words')
+  })
+  it('a wake could not read the transcript, and the session rested after it', async () => {
+    const a = new Lines()
+    const { h, id } = await begin(a)
+    await h.call('agents.send', { sessionId: id, text: 'do the work' })
+    a.last!.finishTurn()
+    expect(await h.m.processes.sleepSession(id)).toBe(true)
+    later(60_000)
+    a.lines.push('the last words')
+    a.updatedAt = Date.now()
+    later(60_000)
+    a.fail = true
+    await h.m.processes.resumeSession(id)
+    expect(a.reads).toBe(1)
+    expect(await h.m.processes.sleepSession(id)).toBe(true)
+    a.fail = false
+    const two = relaunch(a)
+    await two.m.processes.resumeSession(id)
+    expect(held(id)).toContain('the last words')
+  })
+  it('a turn ended in an error, and the host quit', async () => {
+    const a = new Lines()
+    const { h, id } = await begin(a)
+    await h.call('agents.send', { sessionId: id, text: 'do the work' })
+    a.last!.emitEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'broken', retryable: true } })
+    a.lines.push('the last words')
+    a.updatedAt = Date.now()
+    await h.m.tenure.disposeAll()
+    const two = relaunch(a)
+    await two.m.processes.resumeSession(id)
+    expect(held(id)).toContain('the last words')
+  })
+  it('a terminal wrote while the host still waited for others to end', async () => {
+    const a = new Lines()
+    const { h, id } = await begin(a)
+    await h.call('agents.send', { sessionId: id, text: 'do the work' })
+    a.last!.finishTurn()
+    Object.assign(a, {
+      settle: async () => {
+        later(2_000)
+        a.lines.push('the last words')
+        a.updatedAt = Date.now()
+        later(1_000)
+      },
+    })
+    await h.m.tenure.disposeAll()
+    const two = relaunch(a)
+    await two.m.processes.resumeSession(id)
+    expect(held(id)).toContain('the last words')
+  })
+  it('an import failed, and the session rested after it', async () => {
+    const a = new Lines()
+    a.fail = true
+    a.updatedAt = Date.now()
+    const h = relaunch(a)
+    const p = (await trustedProject(h.call, tmpdir())) as { id: string }
+    const s = (await h.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true })) as { id: string }
+    later(60_000)
+    expect(await h.m.processes.sleepSession(s.id)).toBe(true)
+    a.fail = false
+    await h.m.processes.resumeSession(s.id)
+    expect(held(s.id)).toContain('do the work')
   })
 })
 

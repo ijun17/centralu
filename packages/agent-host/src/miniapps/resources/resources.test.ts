@@ -6,7 +6,7 @@ import { PROJECT_MINIAPPS, plantMiniapp } from '../runtime/test-helpers.js'
 import { miniappTemplateDir } from '../miniapps.test-helpers.js'
 import { scaffoldMiniapp } from '../runtime/miniapp-template.test-helpers.js'
 import { Store } from '../../dev-services/store.js'
-import { runGit } from '../../dev-services/git-exec.js'
+import { boundGit } from '../../dev-services/git-exec.js'
 import { wireHostMail } from '../../sessions/host-mail.test-helpers.js'
 import { trustedProject } from '../../sessions/trusted-project.test-helpers.js'
 import { testHost, type TestHost } from '../../test-host.js'
@@ -28,7 +28,7 @@ type Row = Record<string, unknown> & { id: string }
 async function project(name: string): Promise<{ id: string; path: string }> {
   const path = join(root, name)
   files.mkdirSync(path)
-  await runGit(path, ['init', '-q', '-b', 'main'])
+  await boundGit(path).run(['init', '-q', '-b', 'main'])
   return trustedProject(mgr, path)
 }
 
@@ -142,6 +142,16 @@ describe('what a mini app reads', () => {
     expect(near.updates()).toEqual([])
     miniapps.usedIn.write({ projectId: here.id, appId: board.id, root: true }, [here.id])
     expect(await rows(board)).toEqual([])
+  })
+
+  it('reads the git state of a project a root mini app is used in only while that project is trusted', { timeout: 30_000 * SLOW }, async () => {
+    const [here, elsewhere] = [await project('here'), await project('elsewhere')]
+    const board = miniapp(here, 'board', 'modern', 'root')
+    miniapps.usedIn.write({ projectId: here.id, appId: board.id, root: true }, [here.id, elsewhere.id])
+    const read = () => board.call('read', { uri: `centralu://git/${elsewhere.id}` })
+    expect((await read()).data).toMatchObject({ isRepo: true })
+    await mgr.projects.registry.setProjectTrusted(elsewhere.id, false)
+    expect(await read()).toMatchObject({ ok: false })
   })
 
   it('leaves an archived session out', { timeout: 30_000 * SLOW }, async () => {

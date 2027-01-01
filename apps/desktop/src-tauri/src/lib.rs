@@ -281,7 +281,7 @@ mod traffic_lights;
 pub fn run() {
     #[cfg(target_os = "windows")]
     leave_app_folder();
-    draw_without_acceleration();
+    tell_webkit_before_the_page_loads();
     let supervisor = Supervisor::new();
     let quit_approved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 

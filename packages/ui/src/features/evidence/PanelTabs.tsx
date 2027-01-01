@@ -30,11 +30,11 @@ const TAB_LABELS: Record<PanelTab, string> = {
 export function PanelGroups({
   projectId,
   project,
-  isRepo,
+  gitTabs,
 }: {
   projectId: string
   project: ProjectInfo
-  isRepo: boolean
+  gitTabs: boolean
 }) {
   const groups = useStore((s) => s.panelLayout)
   const setPanelLayout = useStore((s) => s.setPanelLayout)
@@ -47,7 +47,7 @@ export function PanelGroups({
           gi={gi}
           group={g}
           groups={groups}
-          isRepo={isRepo}
+          gitTabs={gitTabs}
           onLayout={setPanelLayout}
           projectId={projectId}
           project={project}
@@ -61,7 +61,7 @@ function TabGroup({
   gi,
   group,
   groups,
-  isRepo,
+  gitTabs,
   onLayout,
   projectId,
   project,
@@ -69,7 +69,7 @@ function TabGroup({
   gi: number
   group: PanelGroup
   groups: PanelGroup[]
-  isRepo: boolean
+  gitTabs: boolean
   onLayout: (groups: PanelGroup[]) => void
   projectId: string
   project: ProjectInfo
@@ -153,7 +153,7 @@ function TabGroup({
                 key={id}
                 id={id}
                 active={group.active === id}
-                disabled={(id === 'git' || id === 'history') && !isRepo}
+                disabled={(id === 'git' || id === 'history') && !gitTabs}
                 groups={groups}
                 onLayout={onLayout}
                 onPick={setPanelTab}

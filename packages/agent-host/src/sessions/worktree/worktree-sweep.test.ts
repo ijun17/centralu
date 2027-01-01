@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { git } from '../../dev-services/git.js'
+import { boundGit } from '../../dev-services/git-exec.js'
 import { recordReads } from '../../dev-services/stored-rows.test-helpers.js'
 import { realOs } from '../../os/real.js'
 import { adapter, create, project, repo, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot } from './manager-worktree.test-helpers.js'
@@ -34,6 +34,13 @@ describe('the sweep of leftover worktrees at a start (#3188)', () => {
     expect(await readsFor(5)).toEqual(one)
   })
 
+  it('takes what a removal left also when trust in its project was taken back', async () => {
+    const path = leftover()
+    store.projects.setProjectTrusted(project.id, false)
+    await wtMgr.worktree.sweepLeftovers()
+    expect(existsSync(path)).toBe(false)
+  })
+
   it('keeps a folder that a session begins to use before the sweep has read who uses what', async () => {
     const path = leftover()
     adapter.hangCreate = true
@@ -48,7 +55,7 @@ describe('the sweep of leftover worktrees at a start (#3188)', () => {
 
   it('goes on past a folder git refuses to give up, and claims no folder that is still a checkout', async () => {
     const [listed, checkout] = ['00000000-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000001'].map((id) => join(wtRoot, project.id, id))
-    for (const path of [listed!, checkout!]) await git(repo, ['worktree', 'add', '-q', '--detach', path])
+    for (const path of [listed!, checkout!]) await boundGit(repo).run(['worktree', 'add', '-q', '--detach', path])
     rmSync(join(listed!, '.git'))
     const last = leftover()
     const claimed = vi.spyOn(wtMgr.worktree.worktrees.worktreeCleanup, 'set')

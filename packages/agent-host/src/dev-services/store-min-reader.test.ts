@@ -234,14 +234,14 @@ describe('which builds can still read the store (#292)', () => {
     raw(file, (db) => expect(floorOf(db)).toBe(String(FLOOR)))
   })
 
-  it('every step from v27 on declares whether it breaks older readers; v28, v32, v56, v69, v74, v75, v76, v78 and v91 do, and v40 and v88 are heavy', () => {
+  it('every step from v27 on declares whether it breaks older readers; v28, v32, v56, v69, v74, v75, v76, v78 and v91 do, and v40, v88 and v93 are heavy', () => {
     type Step = { to: number; breaksOlderReaders: boolean; heavy?: true; minReader?: number }
     const steps = (new Store() as unknown as { migrationSteps(): Step[] }).migrationSteps()
     expect(steps.map((s) => s.to)).toEqual(Array.from({ length: KNOWN - 26 }, (_, i) => i + 27))
     expect(steps.every((s) => typeof s.breaksOlderReaders === 'boolean')).toBe(true)
     expect(steps.filter((s) => s.breaksOlderReaders).map((s) => s.to)).toEqual([28, 32, 56, 69, 74, 75, 76, 78, 91])
     expect(steps.filter((s) => s.minReader !== undefined).map((s) => [s.to, s.minReader])).toEqual([[69, 68], [74, 70], [75, 74], [76, 75], [78, 75], [91, 90]])
-    expect(steps.filter((s) => s.heavy).map((s) => s.to)).toEqual([40, 88])
+    expect(steps.filter((s) => s.heavy).map((s) => s.to)).toEqual([40, 88, 93])
   })
 
   const hostOn = (file: string) => {

@@ -152,20 +152,9 @@ export function isUnknownCard(d: ApprovalDetail): boolean {
   return d.kind === 'other' && d.about === UNKNOWN_CARD
 }
 
-export function projectAddQuestion(d: {
-  name: string
-  path: string
-  machine?: string
-  git: boolean
-  origin: string | null
-}): string {
+export function projectAddQuestion(d: { name: string; path: string; machine?: string }): string {
   const where = d.machine ? `${d.path} on ${d.machine}` : d.path
-  const repo = d.git
-    ? d.origin
-      ? `a git repository (origin ${d.origin})`
-      : 'a git repository with no origin'
-    : 'not a git repository'
-  return `Add the existing folder ${where} as the project ${d.name}? It is ${repo}.`
+  return `Add the existing folder ${where} as the project ${d.name}?`
 }
 
 export const MACHINE_CHANGE = 'machine_change'

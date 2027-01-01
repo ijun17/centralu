@@ -2,7 +2,7 @@ import { useEffect, useRef, type DependencyList } from 'react'
 
 export type OnReturn = 'late' | 'always'
 
-export function createVisibleTicker(env: { hidden: () => boolean; now: () => number }, everyMs: number, onReturn: OnReturn, run: (tick: boolean) => void) {
+export function createVisibleTicker(env: { hidden: () => boolean; now: () => number }, everyMs: number | null, onReturn: OnReturn, run: (tick: boolean) => void) {
   let last = env.now()
   const ask = () => {
     last = env.now()
@@ -15,14 +15,14 @@ export function createVisibleTicker(env: { hidden: () => boolean; now: () => num
     },
     back: () => {
       if (env.hidden()) return
-      if (onReturn === 'always' || env.now() - last >= everyMs) ask()
+      if (onReturn === 'always' || everyMs === null || env.now() - last >= everyMs) ask()
     },
   }
 }
 
 export function useWhileVisible(
   fn: (live: () => boolean, tick: boolean) => void,
-  everyMs: number,
+  everyMs: number | null,
   { immediate = false, onReturn = 'late', onFocus = false, enabled = true }: { immediate?: boolean; onReturn?: OnReturn; onFocus?: boolean; enabled?: boolean } = {},
   restartOn: DependencyList = [],
 ): void {
@@ -33,7 +33,7 @@ export function useWhileVisible(
     let live = true
     const ticker = createVisibleTicker({ hidden: () => document.hidden, now: () => Date.now() }, everyMs, onReturn, (tick) => latest.current(() => live, tick))
     if (immediate) ticker.ask()
-    const timer = setInterval(ticker.tick, everyMs)
+    const timer = everyMs === null ? undefined : setInterval(ticker.tick, everyMs)
     document.addEventListener('visibilitychange', ticker.back)
     if (onFocus) window.addEventListener('focus', ticker.back)
     return () => {

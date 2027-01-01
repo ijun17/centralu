@@ -54,7 +54,7 @@ function gitRepo(path: string, origin?: string): string {
 }
 
 describe('add_project on this computer', () => {
-  it('shows the card with the path, that it is a folder, and the git repository with its origin; nothing is added before Allow', async () => {
+  it('shows the card with the path and that it is a folder; nothing is added before Allow', async () => {
     const site = gitRepo(join(root, 'code', 'site'), 'git@github.com:me/site.git')
     const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: site })
@@ -65,9 +65,9 @@ describe('add_project on this computer', () => {
       path: site,
       exists: true,
       folder: true,
-      git: true,
-      origin: 'git@github.com:me/site.git',
-      text: `Add the existing folder ${site} as the project site? It is a git repository (origin git@github.com:me/site.git).`,
+      git: false,
+      origin: null,
+      text: `Add the existing folder ${site} as the project site?`,
     })
     expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
 
@@ -88,7 +88,6 @@ describe('add_project on this computer', () => {
     const call = addProject(orc.id, { path: `${plain}/` })
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail).toMatchObject({ path: plain, git: false, origin: null })
-    expect(card(orc.id)!.detail.text).toContain('not a git repository')
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
     expect((await call).isError).toBeFalsy()
     const [added] = (await rpc('projects.list', {})) as { id: string; path: string; trusted: boolean }[]

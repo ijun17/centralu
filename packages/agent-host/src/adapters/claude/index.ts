@@ -12,7 +12,7 @@ import { claudeApiUrl } from './api-url.js'
 import { ClaudeLinks, windowsStart, type ExeFs } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import { refuseIfGone } from './conversation-delete.js'
-import { deleteClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
+import { claudeChangedAt, deleteClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
 import { readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
 import { readClaudeModels, type ModelQuery } from './models.js'
 import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateSessionOpts, type DetectResult, type EventSink, type SessionHandle } from '../contract.js'
@@ -225,6 +225,8 @@ export class ClaudeAdapter implements AgentAdapter {
     if (!q) throw new Error(NO_SESSION_FOR_MODELS)
     return readClaudeModels(q)
   }
+
+  externalChangedAt = claudeChangedAt
 
   readExternalHistory(externalId: string, cwd: string, limit: number) {
     return readClaudeHistory(externalId, cwd, limit)

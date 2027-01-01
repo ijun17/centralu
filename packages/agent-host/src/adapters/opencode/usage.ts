@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { UsageSnapshot } from '@cc/protocol'
 import { tryParseJson } from '../../kernel/json-value.js'
-import type { LocalUsage } from '../contract.js'
+import type { LocalUsage, LocalUsageAsk } from '../contract.js'
 import { localUsageReader } from '../usage-read.js'
 
 type Row = NonNullable<UsageSnapshot['totals']>['rows'][number]
@@ -40,7 +40,7 @@ const STATS_RUN_MS = 5 * 60_000
 export function openCodeUsageReader(
   run: (timeoutMs: number) => Promise<string>,
   now: () => number = Date.now,
-): (ask?: { settle?: boolean; seed?: LocalUsage }) => Promise<LocalUsage> {
+): (ask?: LocalUsageAsk) => Promise<LocalUsage> {
   return localUsageReader({
     freshMs: (tookMs) => Math.max(MIN_FRESH_MS, tookMs * FRESH_PER_RUN),
     failMs: FAIL_MS,

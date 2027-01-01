@@ -1,5 +1,4 @@
-import { gitIn } from './git-exec.js'
-import { git, gitIgnoredPaths, type GitAt } from './git.js'
+import { gitIgnoredPaths, type GitIn } from './git.js'
 import { isThere } from './is-there.js'
 import { realOs } from '../os/real.js'
 
@@ -13,9 +12,9 @@ async function firstUnknownFile(root: string, known: ReadonlySet<string>, folder
   return null
 }
 
-export async function gitWorkHiddenFromStatus(at: GitAt): Promise<string | null> {
-  const { cwd } = gitIn(at)
-  const listed = (await git(at, ['ls-files', '-v', '-z', '--cached', '--others', '--exclude-standard'])).split('\0')
+export async function gitWorkHiddenFromStatus(at: GitIn): Promise<string | null> {
+  const { cwd } = at
+  const listed = (await at.run(['ls-files', '-v', '-z', '--cached', '--others', '--exclude-standard'])).split('\0')
   const unwatched: string[] = []
   for (const line of listed) {
     if (/^[a-zS] /.test(line) && (await isThere(realOs().paths.path.join(cwd, line.slice(2))))) unwatched.push(line.slice(2))
@@ -26,9 +25,9 @@ export async function gitWorkHiddenFromStatus(at: GitAt): Promise<string | null>
   return unknown ? `holds a file git says nothing about (${unknown})` : null
 }
 
-export async function gitWorkOutOfStatus(at: GitAt, base: string): Promise<string | null> {
+export async function gitWorkOutOfStatus(at: GitIn, base: string): Promise<string | null> {
   const hidden = await gitWorkHiddenFromStatus(at)
   if (hidden) return hidden
-  const heads = (await git(at, ['log', '--walk-reflogs', '--format=%H', 'HEAD'])).split('\n').filter(Boolean)
+  const heads = (await at.run(['rev-list', '--walk-reflogs', 'HEAD'])).split('\n').filter(Boolean)
   return heads.length > 0 && heads.every((sha) => sha === base) ? null : 'may hold commits of its own'
 }

@@ -230,6 +230,7 @@ describe('the agent version service (#297)', () => {
 
       sessions.sessions.get('a')!.tool = 'codex'
       report('0.177.0')
+      await svc.check(true)
       sessions.sessions.get('a')!.tool = 'claude'
       installed = '2.1.282'
       await svc.check(true)
@@ -546,15 +547,12 @@ describe('the agent version service (#297)', () => {
     })
   })
 
-  it('reads the versions by the clock only while a session has a live process, not for one asleep (#2907)', async () => {
-    sessions.sessions.set('a', session('a', { live: false }))
+  it('reads no version by a clock of its own, with a session live or not (#2907)', async () => {
+    sessions.sessions.set('a', session('a', { agentVersion: '2.1.290' }))
     const svc = make()
     svc.start()
     await advance(60 * 60_000)
     expect(published).toHaveLength(1)
-    sessions.sessions.set('a', session('a', { agentVersion: '2.1.290' }))
-    await advance(10 * 60_000)
-    expect(published).toHaveLength(2)
     svc.stop()
   })
 
@@ -565,6 +563,17 @@ describe('the agent version service (#297)', () => {
     await svc.check(true)
     installed = '2.1.290'
     expect((await svc.check(false)).installed.claude).toBe('2.1.282')
+    svc.observe({ type: 'agent_version', sessionId: 'a', version: '2.1.290' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(svc.current().installed.claude).toBe('2.1.290')
+  })
+
+  it('a process that names its version has a CLI read again whose version could not be read (#2792)', async () => {
+    installed = null
+    sessions.sessions.set('a', session('a'))
+    const svc = make()
+    expect((await svc.check(true)).installed.claude).toBeNull()
+    installed = '2.1.290'
     svc.observe({ type: 'agent_version', sessionId: 'a', version: '2.1.290' })
     await vi.advanceTimersByTimeAsync(0)
     expect(svc.current().installed.claude).toBe('2.1.290')

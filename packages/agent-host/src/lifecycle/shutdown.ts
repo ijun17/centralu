@@ -89,7 +89,7 @@ export class Shutdown {
     return this.began
   }
 
-  leave(): Promise<void> {
+  leave(code = 0): Promise<void> {
     if (this.ending) return this.ending
     this.began = true
     let before: Promise<void> | undefined
@@ -109,7 +109,7 @@ export class Shutdown {
         this.o.log(`[agent-host] shutting down (pid ${this.o.pid}, stopped)`)
         this.exited = true
         this.o.stopLog()
-        this.o.exit(0)
+        this.o.exit(code)
       })
     return this.ending
   }

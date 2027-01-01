@@ -143,6 +143,8 @@ export interface SessionHandle {
 
 export type CacheBilling = 'anthropic' | 'openai'
 
+export type LocalUsageAsk = { settle?: boolean; quiet?: boolean; seed?: LocalUsage; onRun?: () => void }
+
 export type LocalUsage = {
   totals?: NonNullable<UsageSnapshot['totals']>
   provisional?: boolean
@@ -179,11 +181,13 @@ export interface AgentAdapter {
 
   deleteExternalConversation?(externalId: string, cwd: string): Promise<void>
   canDeleteConversations?(): boolean
+  externalChangedAt?(externalId: string, cwd: string): Promise<number | null>
+
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
   listUsage?(): Promise<UsageSnapshot>
 
-  localUsage?(ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
+  localUsage?(ask?: LocalUsageAsk): Promise<LocalUsage>
 
   account?(): Promise<{ loggedIn: boolean | null; fingerprint: string | null }>
 
