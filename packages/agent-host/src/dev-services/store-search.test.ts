@@ -117,6 +117,7 @@ it('takes the places of every match from the smallest index, not from the text o
   expect(plansOf(s, () => s.messages.placesOf('Assistant'))).toContain(walk)
   expect(looked).toBe(120 + 90)
   expect(plansOf(s, () => s.messages.placesOf('Assistant', 20)), 'the first few matches need no walk of that index').not.toContain(walk)
+  for (const limit of [-1, 20]) expect(String(plansOf(s, () => s.messages.placesOf('Assistant', limit))), 'each match asks for its own conversation').not.toMatch(/SCAN sessions/)
 })
 
 it('a search of the palette goes before those of a find that wait', async () => {

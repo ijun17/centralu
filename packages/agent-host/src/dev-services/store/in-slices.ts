@@ -4,9 +4,8 @@ export const SLICE = 250
 
 export const turnForOthers = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-export async function inSlices(db: Database.Database, step: () => boolean): Promise<void> {
-  const once = db.transaction(step)
-  while (!once()) await turnForOthers()
+export async function inSlices(step: () => boolean): Promise<void> {
+  while (!step()) await turnForOthers()
 }
 
 const BEFORE_FIRST = { seq: Number.MIN_SAFE_INTEGER, rowid: Number.MIN_SAFE_INTEGER, trashed_at: Number.MIN_SAFE_INTEGER, parent_call_id: '' }
@@ -22,7 +21,7 @@ export async function sizeInSlices<K extends OrderKey>(
   { table, where, order }: RowsOfOne<K>,
   id: string,
   slice = SLICE,
-  each: (row: OrderedRow<K>) => void = () => {},
+  each: (rows: OrderedRow<K>[]) => void = () => {},
 ): Promise<SizedRows> {
   const keys = order.join(', ')
   const pick = db.prepare<unknown[], OrderedRow<K>>(
@@ -31,10 +30,10 @@ export async function sizeInSlices<K extends OrderKey>(
   )
   const size = { rows: 0, bytes: 0 }
   let after: (string | number)[] = order.map((k) => BEFORE_FIRST[k])
-  await inSlices(db, () => {
+  await inSlices(() => {
     const rows = pick.all(id, ...after, slice)
+    each(rows)
     for (const row of rows) {
-      each(row)
       size.rows++
       size.bytes += row.bytes
     }

@@ -1,5 +1,6 @@
 import type { StoredMessage } from '@cc/protocol'
-import { authorOf } from './transcript-view.js'
+import { asObj, str } from '../kernel/json-value.js'
+import { authorOf, payloadText } from './transcript-view.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionReadOpts } from './ports.js'
 
@@ -38,9 +39,10 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
   const tools = toolLinesOf(opts.tools)
   let afterLeftOutTool = false
   for (const r of rows) {
-    const p = r.payload as { text?: string; summary?: { title?: string; tool?: string } }
+    const { tool, title: whole } = asObj(asObj(r.payload).summary)
+    const title = str(whole)
     if (r.kind === 'text' && r.role === 'assistant') {
-      const text = p.text ?? ''
+      const text = payloadText(r.payload)
       const last = lines[lines.length - 1]
       if (last && last.fields.role === 'assistant' && !afterLeftOutTool) {
         const before = String(last.fields.text ?? '')
@@ -50,15 +52,14 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
       }
       afterLeftOutTool = false
     } else if (r.kind === 'text') {
-      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'user', ...byWhom(r.payload), text: p.text ?? '' } })
+      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'user', ...byWhom(r.payload), text: payloadText(r.payload) } })
     } else if (r.role === 'system' && (r.payload as { type?: unknown } | null)?.type === 'error') {
       const error = (r.payload as { error?: { message?: unknown } }).error
       lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'error', text: String(error?.message ?? '') } })
-    } else if (r.kind === 'tool_call' && p.summary?.title && tools === 'none') {
+    } else if (r.kind === 'tool_call' && title && tools === 'none') {
       afterLeftOutTool = true
-    } else if (r.kind === 'tool_call' && p.summary?.title) {
-      const title = tools === 'full' ? p.summary.title : p.summary.title.split('\n')[0]!.slice(0, 100)
-      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'tool', tool: p.summary.tool ?? '?', title } })
+    } else if (r.kind === 'tool_call' && title) {
+      lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'tool', tool: str(tool, '?'), title: tools === 'full' ? title : title.split('\n')[0]!.slice(0, 100) } })
     }
   }
   return lines

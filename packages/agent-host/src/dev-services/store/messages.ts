@@ -5,12 +5,12 @@ import { CONTINUE_WORDS, errorMessage, type StoredMessage } from '@cc/protocol'
 import { parseJson } from '../../kernel/json.js'
 import type { Os, SqliteReads } from '../../os/port.js'
 import { MAY_STOP } from '../../os/worker-reads.js'
-import { INDEXED_KINDS, indexedText } from './search-index.js'
+import { INDEXED_KINDS, type SearchIndex } from './search-index.js'
 
 const SAVE_MESSAGE = `INSERT INTO messages (session_id, seq, role, kind, payload, ts) VALUES (?, ?, ?, ?, ?, ?)
   ON CONFLICT(session_id, seq) DO UPDATE SET role = excluded.role, kind = excluded.kind, payload = excluded.payload, ts = excluded.ts`
 
-const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL)`
+const OUT_OF_TRASH = `EXISTS (SELECT 1 FROM sessions WHERE id = session_id AND deleted_at IS NULL)`
 
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
@@ -21,10 +21,7 @@ const phrase = (words: string) => `"${words.replaceAll('"', '""').replaceAll('\0
 type Place = { sessionId: string; seq: number }
 
 export function readRows(raw: (StoredMessage & { payload: string })[]): StoredMessage[] {
-  return raw.map((r) => {
-    const payload = parseJson(r.payload)
-    return { ...r, payload: payload === undefined ? {} : payload }
-  })
+  return raw.map((r) => ({ ...r, payload: asObj(parseJson(r.payload)) }))
 }
 
 function readsOnItsOwn(db: Database.Database): SqliteReads {
@@ -37,6 +34,7 @@ export class MessageRecords {
 
   constructor(
     private readonly db: Database.Database,
+    private readonly index: SearchIndex,
     path: string,
     os: Pick<Os, 'sqlite'>,
   ) {
@@ -59,19 +57,11 @@ export class MessageRecords {
   private saveIndexed(msgs: StoredMessage[]): void {
     const stmt = this.db.prepare(SAVE_MESSAGE)
     const rowidOf = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? AND seq = ?`)
-    const fts = this.db.prepare(
-      `INSERT OR REPLACE INTO messages_fts (rowid, body, session_id, seq) VALUES (?, ?, ?, ?)`,
-    )
-    const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     const tx = this.db.transaction((rows: StoredMessage[]) => {
       for (const m of rows) {
         const payload = JSON.stringify(m.payload)
         stmt.run(m.sessionId, m.seq, m.role, m.kind, payload, m.ts)
-        const body = indexedText(m.kind, payload)
-        const rid = rowidOf.get(m.sessionId, m.seq)?.rowid
-        if (rid === undefined) continue
-        if (body) fts.run(rid, body, m.sessionId, m.seq)
-        else dropFts.run(rid)
+        this.index.put(oneRow(rowidOf.get(m.sessionId, m.seq)).rowid, m, payload)
       }
     })
     tx(msgs)

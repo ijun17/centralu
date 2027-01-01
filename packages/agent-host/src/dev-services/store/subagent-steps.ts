@@ -52,9 +52,11 @@ export class SubagentStepRecords {
       const { calls, deletedAt, size } = await this.unmoved(async () => {
         const calls = new Set<string>()
         let deletedAt = 0
-        const size = await sizeInSlices(this.db, which, id, slice, (row) => {
-          calls.add(row.parent_call_id)
-          deletedAt = row.trashed_at ?? 0
+        const size = await sizeInSlices(this.db, which, id, slice, (rows) => {
+          for (const row of rows) {
+            calls.add(row.parent_call_id)
+            deletedAt = row.trashed_at ?? 0
+          }
         })
         return { calls, deletedAt, size }
       })
@@ -74,10 +76,10 @@ export class SubagentStepRecords {
   }
 
   private inMovingSlices(step: () => boolean): Promise<void> {
-    return inSlices(this.db, () => {
+    return inSlices(this.db.transaction(() => {
       this.slicesMoved++
       return step()
-    })
+    }))
   }
 
   async trash(sessionId: string, now = Date.now(), chunk = SLICE): Promise<{ steps: number; bytes: number } | null> {

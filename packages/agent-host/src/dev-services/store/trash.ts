@@ -10,6 +10,7 @@ import { HUB_SELF_KEY } from './store-keys.js'
 import { placeKey } from './projects.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
 import type { ProjectRootsSignal } from './projects.js'
+import type { SearchIndex } from './search-index.js'
 import { inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
 
 export type TrashRecord = {
@@ -64,6 +65,7 @@ export class TrashRecords {
     private readonly sessions: SessionRecords,
     private readonly mailbox: Pick<MailMessages, 'purgeParty'>,
     private readonly roots: ProjectRootsSignal,
+    private readonly index: SearchIndex,
   ) {}
 
   private nextDeletedAt(): number {
@@ -99,24 +101,18 @@ export class TrashRecords {
   }
 
   async dropTrashedIndex(sessionId: string, chunk = SLICE): Promise<void> {
-    const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
-    await this.measure(sessionId, chunk, (row) => dropFts.run(row.rowid))
+    await this.measure(sessionId, chunk, (rows) => this.index.takeOut(rows))
   }
 
   async purgeSession(sessionId: string, chunk = SLICE): Promise<boolean> {
     if (!this.isTrashed(sessionId)) return false
     const pick = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? ORDER BY seq LIMIT ?`)
-    const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     const dropMsg = this.db.prepare(`DELETE FROM messages WHERE rowid = ?`)
     const pickSub = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM subagent_messages WHERE session_id = ? LIMIT ?`)
     const dropSize = this.db.prepare(`UPDATE sessions SET trash = json_remove(trash, '$.bytes') WHERE id = ? AND json_valid(trash)`)
     const dropSub = this.db.prepare(`DELETE FROM subagent_messages WHERE rowid = ?`)
-    await inSlices(this.db, () => {
-      const rows = pick.all(sessionId, chunk)
-      for (const { rowid } of rows) {
-        dropFts.run(rowid)
-        dropMsg.run(rowid)
-      }
+    const drop = this.db.transaction((rows: { rowid: number }[]): boolean => {
+      for (const { rowid } of rows) dropMsg.run(rowid)
       if (rows.length === chunk) return false
       const subs = pickSub.all(sessionId, chunk)
       dropSize.run(sessionId)
@@ -127,15 +123,17 @@ export class TrashRecords {
       this.db.prepare(`UPDATE miniapp_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE miniapp_runs SET caller_session_id = NULL WHERE caller_session_id = ?`).run(sessionId)
       const host = this.db.prepare<[string], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(HUB_SELF_KEY)?.value
-      if (host) {
-        const address = `session:${host}/${sessionId}`
-        this.mailbox.purgeParty(address)
-      }
+      if (host) this.mailbox.purgeParty(`session:${host}/${sessionId}`)
       this.db.prepare(`DELETE FROM mail_turns WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`DELETE FROM app_settings WHERE ${SESSION_SETTING_OF}`).run({ sessionId })
       this.db.prepare(`DELETE FROM usage_buckets WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`DELETE FROM sessions WHERE id = ? AND deleted_at IS NOT NULL`).run(sessionId)
       return true
+    })
+    await inSlices(() => {
+      const rows = pick.all(sessionId, chunk)
+      this.index.takeOut(rows)
+      return drop(rows)
     })
     return true
   }
@@ -193,7 +191,7 @@ export class TrashRecords {
     return started
   }
 
-  private async measure(sessionId: string, slice: number, each?: (row: { rowid: number }) => void): Promise<HeldSize> {
+  private async measure(sessionId: string, slice: number, each?: (rows: { rowid: number }[]) => void): Promise<HeldSize> {
     const range = this.db.prepare<unknown[], SeqRange>(`SELECT ${SEQ_RANGE} FROM sessions s WHERE s.id = ?`).get(sessionId)
     const conversation = await sizeInSlices(this.db, CONVERSATION, sessionId, slice, each)
     const steps = await sizeInSlices(this.db, SUBAGENT_STEPS, sessionId, slice)
@@ -243,7 +241,6 @@ export class TrashRecords {
       }>(`SELECT id FROM sessions WHERE project_id = ? AND deleted_at IS NULL ORDER BY sidebar_order, created_at, rowid`).all(projectId)
       const first = this.nextDeletedAt()
       for (const [i, { id }] of left.entries()) {
-        this.db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT rowid FROM messages WHERE session_id = ?)`).run(id)
         this.db
           .prepare(`UPDATE sessions SET deleted_at = ?, trash = ?, project_id = NULL WHERE id = ? AND deleted_at IS NULL`)
           .run(first + left.length - 1 - i, JSON.stringify(record), id)
