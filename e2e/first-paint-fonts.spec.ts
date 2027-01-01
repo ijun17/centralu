@@ -2,17 +2,20 @@ import { expect, test, type Page } from '@playwright/test'
 
 const FONT_WAIT_MS = 3000
 
-const FACES = {
-  'CentraluSans-Regular-main': '400 Centralu Sans main',
-  'CentraluSans-Regular-rest': '400 Centralu Sans rest',
-  'CentraluCode-Regular-main': '400 Centralu Code main',
-  'CentraluCode-Regular-rest': '400 Centralu Code rest',
-  'CentraluSans-Medium-main': '500 Centralu Sans main',
-  'CentraluSans-Medium-rest': '500 Centralu Sans rest',
-  'CentraluSans-SemiBold-main': '600 Centralu Sans main',
-  'CentraluSans-SemiBold-rest': '600 Centralu Sans rest',
-}
 const EVERY_CHARACTER = 'U+0-10FFFF'
+const HANGUL = 'U+1100-11FF, U+AC00-D7A3'
+
+const FACES = {
+  'CentraluSans-Regular-main': `400 Centralu Sans ${EVERY_CHARACTER}`,
+  'CentraluSans-Regular-rest': `400 Centralu Sans ${HANGUL}`,
+  'CentraluCode-Regular-main': `400 Centralu Code ${EVERY_CHARACTER}`,
+  'CentraluCode-Regular-hangul': `400 Centralu Code ${HANGUL}`,
+  'CentraluCode-Regular-rest': '400 Centralu Code U+1100-11FF, U+3000-FFEF',
+  'CentraluSans-Medium-main': `500 Centralu Sans ${EVERY_CHARACTER}`,
+  'CentraluSans-Medium-rest': `500 Centralu Sans ${HANGUL}`,
+  'CentraluSans-SemiBold-main': `600 Centralu Sans ${EVERY_CHARACTER}`,
+  'CentraluSans-SemiBold-rest': `600 Centralu Sans ${HANGUL}`,
+}
 
 const ENTRIES = {
   desktop: {
@@ -42,11 +45,11 @@ const drawnFrames = (page: Page) =>
 
 const faces = (page: Page, are: 'in' | 'missing') =>
   page.evaluate(
-    ({ loaded, every }) =>
+    (loaded) =>
       [...document.fonts]
         .filter((f) => (f.status === 'loaded') === loaded)
-        .map((f) => `${f.weight} ${f.family.replace(/["']/g, '')} ${f.unicodeRange.toUpperCase() === every ? 'main' : 'rest'}`),
-    { loaded: are === 'in', every: EVERY_CHARACTER },
+        .map((f) => `${f.weight} ${f.family.replace(/["']/g, '')} ${f.unicodeRange.toUpperCase()}`),
+    are === 'in',
   )
 
 for (const [name, entry] of Object.entries(ENTRIES)) {
