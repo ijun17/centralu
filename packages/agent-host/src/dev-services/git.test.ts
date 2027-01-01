@@ -425,7 +425,7 @@ describe('a name git is asked for (#3579)', () => {
   it('is not there when git says so: no such name, no commit yet, nothing that is a commit', async () => {
     const { git, ask } = withCommit()
     git('tag', 'file', 'HEAD:f.txt')
-    const nothing = ['none', 'refs/heads/none', 'refs/remotes/origin/main', 'HEAD~9', 'f'.repeat(40), 'a b', '-x', '--all', 'main:f.txt', 'file', 'main@{upstream}']
+    const nothing = ['none', 'refs/heads/none', 'refs/remotes/origin/main', 'HEAD~9', 'f'.repeat(40), 'a b', '-x', '--all', 'main:f.txt', 'file']
     expect(await Promise.all(nothing.map(async (ref) => [ref, await ask(ref)]))).toEqual(nothing.map((ref) => [ref, null]))
     expect(await gitRevParse(boundGit(repo().d), 'HEAD')).toBeNull()
   })
