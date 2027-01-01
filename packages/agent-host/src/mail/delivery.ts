@@ -9,7 +9,7 @@ import { HOUR_MS } from '../kernel/time-constants.js'
 export type ReceiverState =
   | { kind: 'gone' }
   | { kind: 'busy'; why: 'turn' }
-  | { kind: 'ready'; live: boolean; quiet: boolean; joins?: boolean; stoppedAt?: number }
+  | { kind: 'ready'; live: boolean; quiet: boolean; joins?: 'turn' | 'card'; stoppedAt?: number }
 
 export class MailNotAtRest extends Error {
   constructor() {
@@ -109,10 +109,11 @@ export class MailDelivery {
   }
 
   poke(sessionId: string): void {
-    this.look(this.hooks.address(sessionId))
+    if (this.running) this.look(this.hooks.address(sessionId))
   }
 
   async sweep(): Promise<void> {
+    if (!this.running) return
     const due = this.records.delivery.dueRecipients()
     for (const [what, fn] of [
       ['retention', () => this.hooks.sweepStore()],
@@ -138,7 +139,8 @@ export class MailDelivery {
   }
 
   async remind(sessionId: string, text: string): Promise<boolean> {
-    if (!this.atRest(sessionId)) return false
+    const state = this.sessions.receiver(sessionId)
+    if (state.kind !== 'ready' || state.joins) return false
     try {
       await this.sessions.deliver(sessionId, { text, line: 'A reminder from Centralu' })
       return true
@@ -146,11 +148,6 @@ export class MailDelivery {
       if (!(e instanceof MailNotAtRest)) console.error(`[mail] a reminder to ${sessionId} failed: ${errorMessage(e)}`)
       return false
     }
-  }
-
-  private atRest(sessionId: string): boolean {
-    const state = this.sessions.receiver(sessionId)
-    return state.kind === 'ready' && !state.joins
   }
 
   private sessionHere(recipient: string): string | null {
@@ -217,8 +214,9 @@ export class MailDelivery {
       )
     } catch (e) {
       if (at !== undefined) return void console.error(`[mail] ${recipient}: after the tool took the mail: ${errorMessage(e)}`)
-      if (e instanceof MailNotAtRest || (state.joins && this.atRest(sessionId))) return this.records.delivery.takeBack(recipient, ids)
-      return this.records.delivery.failedTry(recipient, ids, errorMessage(e))
+      if (e instanceof MailNotAtRest || state.joins === 'turn') return this.records.delivery.takeBack(recipient, ids)
+      this.records.delivery.failedTry(recipient, ids, errorMessage(e))
+      return
     } finally {
       for (const w of waiting) this.unread.delete(w)
     }

@@ -57,7 +57,7 @@ describe('delivery', () => {
 
   it('joins a turn its tool takes input into, as the input of that turn', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: 'turn' })
     const m = send(w, 'Also the docs.')
     await w.advance(0)
     expect(w.to('b')).toHaveLength(1)
@@ -83,7 +83,7 @@ describe('delivery', () => {
   it('that always fails is tried once, then once a minute, also when each failure changes the session, and while a card is open in it (#3612)', async () => {
     for (const [changes, card] of [[false, false], [true, false], [true, true]]) {
       const w = world()
-      if (card) w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
+      if (card) w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: 'card' })
       w.behaviour.fail = new Error('the tool refused it')
       w.behaviour.failing = (id) => changes && w.to(id).length < 200 && w.delivery.poke(id)
       send(w, 'Merge it.')
@@ -124,7 +124,7 @@ describe('delivery', () => {
 
   it('that did not get into a running turn opens its own at the end of it, and waits for the sweep only when that fails', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: 'turn' })
     w.behaviour.fail = new Error('the turn was over')
     w.behaviour.failing = () => w.states.delete('b')
     const m = send(w, 'Also the docs.')
@@ -327,7 +327,7 @@ describe('a stopped session', () => {
 
   it('is not woken by the mail that was on its way at the stop', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: 'turn' })
     send(w, 'Which branch?', true)
     await w.advance(0)
     stopped(w, w.clock.t)
