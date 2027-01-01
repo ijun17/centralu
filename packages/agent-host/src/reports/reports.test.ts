@@ -6,7 +6,7 @@ import type { OsFamily } from '../os/rules.js'
 import { REPORT_MAX_BYTES, reportTitle } from './report-files.js'
 import { DECLARATIONS } from './rpc.js'
 import { forPrint } from './print-script.js'
-import { LinkedReportPages } from './linked-reports.js'
+import { linkedReports } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
 import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT, SETTLED_STYLE, withLinkRelay } from './report-scripts.js'
@@ -73,7 +73,7 @@ function rig(as: OsFamily): Rig {
     allowedOrigins: [ORIGIN],
     hostPort: () => 4100,
     changed: () => changes.push(os.clock.now()),
-    linked: new LinkedReportPages(call),
+    linked: linkedReports(call),
   })
   return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked, linkAway }
 }
@@ -461,59 +461,60 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(r.linkedAsked).toHaveLength(3)
   })
 
-  it("asks a linked machine for a report again only once it changed, or when nothing says whether it did (#3200)", async () => {
+  it('keeps nothing of a linked report once its document was served: asked again, it comes from its machine (#2792)', async () => {
     const r = rig(as)
-    const open = async (modifiedAt?: number) => (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, modifiedAt)).url
-    r.linkedDocs.set('m1/2026-12-15-plan', '<p>\uD55C\uAE00</p>')
-    await open(1)
-    expect((await served(r, await open(1)))?.body).toBe(withLinkRelay('<p>\uD55C\uAE00</p>'))
-    expect(r.linkedAsked).toHaveLength(1)
-    r.linkedDocs.set('m1/2026-12-15-plan', '<p>second</p>')
-    expect((await served(r, await open(2)))?.body).toBe(withLinkRelay('<p>second</p>'))
-    expect(r.linkedAsked).toHaveLength(2)
-    await open()
-    await open()
-    expect(r.linkedAsked).toHaveLength(4)
-  })
-
-  it('shows a linked report as it is now though an answer from before its last change came in later (#3200)', async () => {
-    const r = rig(as)
-    const open = async (html: string, modifiedAt: number) => {
-      r.linkedDocs.set('m1/2026-12-15-plan', html)
-      return (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, modifiedAt)).url
-    }
-    const url = await open('<p>second</p>', 2)
-    await open('<p>first</p>', 1)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>first</p>')
+    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
+    expect((await served(r, url))?.body).toBe(withLinkRelay('<p>first</p>'))
     r.linkedDocs.set('m1/2026-12-15-plan', '<p>second</p>')
     expect((await served(r, url))?.body).toBe(withLinkRelay('<p>second</p>'))
+    expect(r.linkedAsked).toHaveLength(2)
+  })
+
+  it('fetches a linked report once to print it, for its title and its document (#2792)', async () => {
+    const r = rig(as)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<title>Plans</title>')
+    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, { print: true })
+    expect((await served(r, url))?.body).toBe(forPrint('<title>Plans</title>'))
+    expect(r.linkedAsked).toHaveLength(1)
+  })
+
+  it('shows two linked reports opened one after the other each at its own address, and holds the later one alone (#2792)', async () => {
+    const r = rig(as)
+    const open = async (id: string) => {
+      r.linkedDocs.set(`m1/${id}`, `<p>${id}</p>`)
+      return (await r.reports.linkedFrame('m1', id, ORIGIN)).url
+    }
+    const plan = await open('2026-12-15-plan')
+    const costs = await open('2026-12-15-costs')
+    expect((await served(r, plan))?.body).toBe(withLinkRelay('<p>2026-12-15-plan</p>'))
+    expect(r.linkedAsked).toHaveLength(3)
+    expect((await served(r, costs))?.body).toBe(withLinkRelay('<p>2026-12-15-costs</p>'))
+    expect(r.linkedAsked).toHaveLength(3)
+  })
+
+  it('shows one linked report in two windows, neither with what was fetched for the other (#3200)', async () => {
+    const r = rig(as)
+    const open = async (html: string) => {
+      r.linkedDocs.set('m1/2026-12-15-plan', html)
+      return (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)).url
+    }
+    const one = await open('<p>now</p>')
+    const other = await open('<p>an answer from before</p>')
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>now</p>')
+    expect((await served(r, one))?.body).toBe(withLinkRelay('<p>now</p>'))
+    expect(r.linkedAsked).toHaveLength(3)
+    expect((await served(r, other))?.body).toBe(withLinkRelay('<p>an answer from before</p>'))
+    expect(r.linkedAsked).toHaveLength(3)
   })
 
   it('says why a linked report cannot be read once its machine went away before the page was loaded (#3200)', async () => {
     const r = rig(as)
     r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
-    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 1)
-    await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 2)
+    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
+    await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
     r.linkAway.reason = 'm1 is not reachable right now'
     await expect(served(r, url)).rejects.toThrow('m1 is not reachable right now')
-  })
-
-  it('lets go of the oldest linked reports once those kept pass twice the size cap (#3200)', async () => {
-    const r = rig(as)
-    const open = (id: string) => r.reports.linkedFrame('m1', id, ORIGIN, false, 1)
-    r.linkedDocs.set('m1/2026-12-15-small', '<p>small</p>')
-    for (const id of ['2026-12-15-a', '2026-12-15-b']) r.linkedDocs.set(`m1/${id}`, '\uD55C'.repeat(Math.floor(REPORT_MAX_BYTES / 3)))
-    await open('2026-12-15-small')
-    await open('2026-12-15-a')
-    await open('2026-12-15-b')
-    await open('2026-12-15-a')
-    await open('2026-12-15-b')
-    expect(r.linkedAsked).toHaveLength(3)
-    await open('2026-12-15-small')
-    expect(r.linkedAsked).toHaveLength(4)
-    await open('2026-12-15-b')
-    expect(r.linkedAsked).toHaveLength(4)
-    await open('2026-12-15-a')
-    expect(r.linkedAsked).toHaveLength(5)
   })
 
   it('answers reports.frame with a machine from that machine, and without one from this computer (#2919)', async () => {
@@ -559,7 +560,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     write(r, '2026-12-15-plan', html)
     r.linkedDocs.set('m1/2026-12-15-plan', html)
     const look = { mode: 'light', print: true } as const
-    for (const { url } of [r.reports.frame('2026-12-15-plan', ORIGIN, false, look), await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 1, look)]) {
+    for (const { url } of [r.reports.frame('2026-12-15-plan', ORIGIN, false, look), await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, look)]) {
       const page = await answerAt(r, url ?? '')
       expect(page?.headers).toMatchObject({ 'Content-Security-Policy': 'frames the printed document', 'Cache-Control': 'no-store' })
       expect(JSON.parse(String(page?.body))).toEqual({ documentUrl: `${url}document`, title: 'Costs & plans' })

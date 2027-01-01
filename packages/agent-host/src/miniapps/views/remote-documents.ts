@@ -48,10 +48,11 @@ export class RemoteDocuments {
     return shown
   }
 
-  async served(instanceId: string): Promise<ShownView | null> {
-    const cached = this.docs.get(instanceId)
-    if (cached && Date.now() - cached.at < REMOTE_DOC_TTL_MS) return cached.shown
-    return this.read(instanceId).catch(() => null)
+  async served(instanceId: string, lastOf: OriginMode): Promise<ShownView | null> {
+    const held = this.docs.get(instanceId)
+    const shown = held && Date.now() - held.at < REMOTE_DOC_TTL_MS ? held.shown : await this.read(instanceId).catch(() => null)
+    if (shown?.mode === lastOf) this.docs.delete(instanceId)
+    return shown
   }
 
   clear(): void {

@@ -125,6 +125,11 @@ function pageConfig(body: string): Record<string, string> {
   return JSON.parse(m[1]) as Record<string, string>
 }
 
+async function shownAt(url: string, load = get) {
+  const page = pageConfig((await load(url)).body)
+  return page.mode === 'app' ? (await load(page.src!)).body : page.html
+}
+
 const BOARD: MiniappRef = { projectId: 'p1', appId: 'board' }
 const HUB_BOARD: MiniappRef = { projectId: 'm1.p1', appId: 'board' }
 
@@ -218,6 +223,23 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     const h2 = await hub(remote.m, { remote: liar })
     await expect(h2.views.frame({ app: { projectId: 'm2.p1', appId: 'board' }, instanceId: id, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
     expect(h2.book.assigned()).toEqual({})
+  })
+
+  it.each(['opaque', 'app'] as const)('keeps nothing of a machine’s %s view once it is shown: fetched once, again when its page is loaded again, and as it is then though a reconnect asked for it before (#2792)', async (mode) => {
+    const docs = { 'p1/board ui://board/main': { html: '<p>first</p>' } }
+    const remote = machine(docs, { 'p1/board': mode })
+    const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
+    const h = await hub(remote.m)
+    const ask = () => h.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })
+    const { url } = await ask()
+    expect(await shownAt(url)).toContain('first')
+    expect(remote.m.asked).toHaveLength(1)
+    docs['p1/board ui://board/main'].html = '<p>second</p>'
+    expect(await shownAt(url)).toContain('second')
+    expect(remote.m.asked).toHaveLength(2)
+    expect((await ask()).url).toBe(url)
+    docs['p1/board ui://board/main'].html = '<p>third</p>'
+    expect(await shownAt(url, laterGet)).toContain('third')
   })
 
   it('an instance closed on its machine is no longer served', async () => {

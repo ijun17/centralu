@@ -8,9 +8,9 @@ type ReportsContext = { reports?: Reports }
 
 const reportsOf = ({ reports }: ReportsContext) => requireService(reports, 'Reports are unavailable')
 
-async function frameFor(reports: Reports, { id, hostOrigin, capture, machine, modifiedAt, mode, print }: RpcParams<'reports.frame'>): Promise<ReportFrame> {
+async function frameFor(reports: Reports, { id, hostOrigin, capture, machine, mode, print }: RpcParams<'reports.frame'>): Promise<ReportFrame> {
   const look = { mode, print }
-  const frame = machine === undefined ? reports.frame(id, hostOrigin, capture, look) : await reports.linkedFrame(machine, id, hostOrigin, capture, modifiedAt, look)
+  const frame = machine === undefined ? reports.frame(id, hostOrigin, capture, look) : await reports.linkedFrame(machine, id, hostOrigin, capture, look)
   return print ? { ...frame, prints: true } : frame
 }
 
