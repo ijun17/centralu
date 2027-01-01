@@ -172,6 +172,36 @@ export function reportPreviewTests(): void {
     wanted.forEach(([what, , color], i) => expectNear(seen[i]!, color, what))
   })
 
+  test("a card's preview shows its report as it is once everything has moved into place (#3588)", async ({ page }) => {
+    await openMock(page)
+    await page.getByTestId('intro-card-claude').click()
+    await showReport(
+      page,
+      `<!doctype html><title>Photos</title><style>
+      @keyframes fade{from{opacity:0}to{opacity:1}}
+      @keyframes slide{from{transform:translateY(2000px)}}
+      @keyframes flash{from{background:rgb(200,30,30)}to{background:rgb(30,60,210)}}
+      body{margin:0;background:#fff;animation:fade 1s}
+      div,.around::before,.around::after{background:rgb(30,150,50)}
+      .fade{animation:fade 1s}
+      .hidden{opacity:0;animation:fade 1s .5s forwards}
+      .around{background:none}
+      .around::before,.around::after{content:"";position:absolute;inset:0 50% 0 0;animation:fade 1s both}
+      .around::after{inset:0 0 0 50%}
+      .slide{animation:slide 1s both}
+      .own{animation:fade 1s both!important}
+      .start{transition:opacity 1s .5s;@starting-style{opacity:0}}
+      .flash{animation:flash 1s}
+      .pulse{animation:fade 1s infinite alternate-reverse}
+      </style>
+      <div class="fade" ${at(20, 20)}></div><div class="hidden" ${at(240, 20)}></div><div class="around" ${at(460, 20)}></div><div class="slide" ${at(680, 20)}></div>
+      <div class="own" ${at(20, 200)}></div><div class="start" ${at(240, 200)}></div><div class="flash" ${at(460, 200)}></div><div class="pulse" ${at(680, 200)}></div>`,
+    )
+    const places = { 'that fades in': [120, 80], 'that fades in late and stays': [340, 80], 'before an element': [500, 80], 'after an element': [620, 80], 'that moves in from below the first screen': [780, 80], 'whose report insists on its animation': [120, 260], 'with a starting style': [340, 260], 'that flashes once': [560, 260], 'that pulses': [780, 260] } as const
+    const seen = await previewAt(page, Object.values(places))
+    Object.keys(places).forEach((which, i) => expectNear(seen[i]!, GREEN, `the block ${which}`))
+  })
+
   test('the copy a preview is drawn from holds the first screen alone, each part where the page has it (#2925)', async ({ page }) => {
     await page.addInitScript(() => {
       const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!

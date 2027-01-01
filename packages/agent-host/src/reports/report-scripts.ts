@@ -132,7 +132,9 @@ export function withLinkRelay(html: string): string {
   return withFirst(html, `<script>${LINK_RELAY_SCRIPT}</script>`)
 }
 
+export const SETTLED_STYLE = '@layer{*,::before,::after{animation-duration:0s!important;animation-delay:0s!important;transition-property:none!important}}'
+
 export function captureOnly(html: string, nonce: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'">`
-  return `${withFirst(html, policy)}<script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`
+  return `${withFirst(html, `${policy}<style>${SETTLED_STYLE}</style>`)}<script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`
 }
