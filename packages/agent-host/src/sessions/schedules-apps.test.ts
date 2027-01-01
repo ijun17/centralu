@@ -68,6 +68,7 @@ describe("a schedule of a mini app's tool on a real host", () => {
 
   it('ends with the project of its mini app', async () => {
     byPerson('whoami')
+    expect(w.mail.schedules.list()).toMatchObject([{ to: { kind: 'miniapp' } }])
     await w.rpc('projects.delete', { projectId: w.projectId })
     expect(w.mail.schedules.list()).toEqual([])
   })
