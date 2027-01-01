@@ -299,7 +299,7 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
 }
 
 async function integrateWrites({ repo, name, defaultBranch, title, sections, verified, owner, j, body }) {
-  const open = (await prsWithHead(repo, name)).find((p) => p.state === 'OPEN' && !p.isCrossRepository) ?? null
+  const open = (await prsWithHead(repo, name)).find((p) => p.state === 'OPEN') ?? null
   if (open && open.baseRefName !== defaultBranch)
     return refused(`#${open.number} is open from ${name} into ${open.baseRefName}, not ${defaultBranch}; the integrator lands nothing stacked. Close it, or land it with queue_merge.`, { kind: 'stacked', pr: open.number })
   const labelled = open ? labelTier(open.labels) : null

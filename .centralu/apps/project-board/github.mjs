@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { CANCELED_NOTE, LOST_RUNNER_NOTE, shutdownAt } from './run-failure.mjs'
 import { short } from './util.mjs'
 import { doneStatus } from './ci.mjs'
+import { isOurs } from './ours.mjs'
 import { now as clock } from './clock.mjs'
 
 const GH_TIMEOUT_MS = 30_000
@@ -460,7 +461,7 @@ async function issueView(repo, number, fields) {
 
 export async function readIssueText(repo, number) {
   const j = await issueView(repo, number, 'body,comments,state')
-  const comments = (j.comments ?? []).map((c) => c?.body ?? '').filter((b) => !b.startsWith(GUARD_NOTE))
+  const comments = (j.comments ?? []).filter((c) => isOurs(c?.author?.login, c?.viewerDidAuthor)).map((c) => c?.body ?? '').filter((b) => !b.startsWith(GUARD_NOTE))
   return { text: [j.body ?? '', ...comments].join('\n\n'), state: j.state ?? null }
 }
 
@@ -601,14 +602,14 @@ export const THREAD_MAX_COMMENTS = 1000
 const COMMENTS = `comments(last: ${THREAD_PAGE}, before: $before) {
   totalCount
   pageInfo { hasPreviousPage startCursor }
-  nodes { id url body createdAt author { login } }
+  nodes { id url body createdAt viewerDidAuthor author { login } }
 }`
 const THREAD_QUERY = `query($owner: String!, $name: String!, $number: Int!, $before: String) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { number title url state stateReason body createdAt author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
-      ... on PullRequest { number title url state isDraft merged body createdAt author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
+      ... on Issue { number title url state stateReason body createdAt viewerDidAuthor author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
+      ... on PullRequest { number title url state isDraft merged body createdAt viewerDidAuthor author { login } labels(first: 50) { nodes { name } } ${COMMENTS} }
     }
   }
 }`
@@ -641,7 +642,7 @@ export async function readThread(repo, number, { max = THREAD_MAX_COMMENTS } = {
   const comments = pages
     .flat()
     .slice(-max)
-    .map((n) => ({ id: n.id, url: n.url ?? null, author: n.author?.login ?? 'ghost', createdAt: n.createdAt ?? null, body: n.body ?? '' }))
+    .map((n) => ({ id: n.id, url: n.url ?? null, author: n.author?.login ?? 'ghost', ours: isOurs(n.author?.login, n.viewerDidAuthor), createdAt: n.createdAt ?? null, body: n.body ?? '' }))
   return {
     type: item.__typename === 'PullRequest' ? 'pull' : 'issue',
     repository: repo,
@@ -652,6 +653,7 @@ export async function readThread(repo, number, { max = THREAD_MAX_COMMENTS } = {
     stateReason: item.stateReason ?? null,
     draft: item.isDraft === true,
     author: item.author?.login ?? 'ghost',
+    ours: isOurs(item.author?.login, item.viewerDidAuthor),
     createdAt: item.createdAt ?? null,
     body: item.body ?? '',
     labels: (item.labels?.nodes ?? []).map((l) => l?.name).filter(Boolean),
@@ -660,9 +662,8 @@ export async function readThread(repo, number, { max = THREAD_MAX_COMMENTS } = {
   }
 }
 
-const WORD = '__typename author { __typename login } url reactionGroups { viewerHasReacted }'
+const WORD = '__typename viewerDidAuthor author { __typename login } url reactionGroups { viewerHasReacted }'
 const touchedQuery = (list, reviews = '') => `query($owner: String!, $name: String!, $after: String) {
-  viewer { login }
   repository(owner: $owner, name: $name) {
     touched: ${list}(first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
@@ -676,9 +677,8 @@ export async function threadsSince(repo, since) {
   checkRepo(repo)
   const [owner, name] = repo.split('/')
   const readPage = async (query, after) => {
-    const { viewer, repository } = await graphql(query, { owner, name, after })
-    const { nodes, pageInfo } = repository.touched
-    const threads = nodes.filter((t) => t.updatedAt >= since).map((t) => [t.number, { ...t, viewer: viewer.login }])
+    const { nodes, pageInfo } = (await graphql(query, { owner, name, after })).repository.touched
+    const threads = nodes.filter((t) => t.updatedAt >= since).map((t) => [t.number, t])
     return { threads, next: threads.length === nodes.length && pageInfo.hasNextPage ? pageInfo.endCursor : null }
   }
   const readAll = async (query) => {
@@ -772,7 +772,7 @@ export async function prsWithHead(repo, branch) {
   if (!REF.test(String(branch))) return []
   const out = await runGh(['pr', 'list', '-R', repo, '--head', branch, '--state', 'all', '--limit', '10', '--json', 'number,state,isDraft,headRefName,baseRefName,headRefOid,mergeCommit,isCrossRepository,labels'])
   const list = parseJson(out)
-  return Array.isArray(list) ? list.sort((a, b) => b.number - a.number) : []
+  return Array.isArray(list) ? list.filter((p) => !p.isCrossRepository).sort((a, b) => b.number - a.number) : []
 }
 
 export async function postComment(repo, number, body) {
@@ -796,6 +796,8 @@ export async function viewerLogin() {
   if (!user?.login) throw new GitHubError('github', 'GitHub did not say which account gh is using.')
   return user.login
 }
+
+export const isByUs = async (login) => isOurs(login) || login === (await viewerLogin())
 
 export async function editComment(repo, id, body) {
   checkRepo(repo)

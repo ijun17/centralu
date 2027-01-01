@@ -159,6 +159,8 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const body = JSON.parse(stdin)
   write(['status', path.split('/statuses/')[1], body.state, body.context, body.description])
   out({ id: 1, state: body.state })
+} else if (args[0] === 'api' && args[1] === 'user') {
+  out({ login: st.viewer ?? 'ijun17' })
 } else if (path === R) {
   out({ permissions: st.permissions, default_branch: 'main' })
 } else if (path && path.includes('/protection/required_status_checks')) {
@@ -250,7 +252,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   out([])
 } else if (path && path.startsWith(R + '/issues?state=all')) {
   if (st.issuesDown === 'after' && st.issues) fail('Server Error (HTTP 502)')
-  out((st.issues ?? []).map((i, n) => ({ number: 501 + n, title: i.title, body: i.body })).reverse())
+  out((st.issues ?? []).map((i, n) => ({ number: 501 + n, title: i.title, body: i.body, user: { login: i.by ?? 'ijun17' } })).reverse())
 } else if (path === R + '/issues' && args.includes('POST')) {
   const body = JSON.parse(stdin)
   if (st.issuesDown === 'before') fail('Server Error (HTTP 502)')
@@ -320,7 +322,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
     }
     // touchedMeanwhile: what the threads are once the first page was read
     if (st.touchedMeanwhile && kind === 'Issue') { st.touched = st.touchedMeanwhile; delete st.touchedMeanwhile; save() }
-    data({ viewer: { login: st.viewer ?? 'ijun17' }, repository: { touched: { nodes: list.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < list.length, endCursor: String(from + 2) } } } })
+    data({ repository: { touched: { nodes: list.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < list.length, endCursor: String(from + 2) } } } })
   } else if (query.includes('issueOrPullRequest')) {
     data({ repository: { issueOrPullRequest: { __typename: 'Issue', id: 'content-' + v.number, number: v.number, title: 'Issue ' + v.number, url: 'https://github.com/ijun17/centralu/issues/' + v.number } } })
   } else if (query.includes('projectV2(number')) {

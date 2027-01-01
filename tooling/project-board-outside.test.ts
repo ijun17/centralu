@@ -23,8 +23,8 @@ const touchedReads = () => ghCalls().filter((a) => a.join(' ').includes('touched
 const numbersIn = (lines: string[] = []) => lines.map((l) => Number(/#(\d+)/.exec(l)![1]))
 
 describe('threads that wait for our answer (#3606)', { timeout: 60_000 * SLOW }, () => {
-  const waiting = async (touched: object[], args = {}, state = {}) => {
-    runtime(ghState({ touched, ...state }), IDLE_SERVER)
+  const waiting = async (touched: object[], args = {}) => {
+    runtime(ghState({ touched }), IDLE_SERVER)
     const r = await call('waiting_threads', args)
     expect(r.isError, r.text).toBe(false)
     return r
@@ -65,9 +65,9 @@ describe('threads that wait for our answer (#3606)', { timeout: 60_000 * SLOW },
   })
 
   it('takes the account gh is logged in as for ours too', async () => {
-    const touched = [thread(1, 'kim', ago(9), { comments: [comment('helper', ago(8))] })]
+    const touched = [thread(1, 'kim', ago(9), { comments: [comment('helper', ago(8), { viewerDidAuthor: false })] })]
     expect((await waiting(touched)).data.threads).toHaveLength(1)
-    expect((await waiting(touched, {}, { viewer: 'helper' })).data.threads).toBeUndefined()
+    expect((await waiting([thread(1, 'kim', ago(9), { comments: [comment('helper', ago(8), { viewerDidAuthor: true })] })])).data.threads).toBeUndefined()
   })
 
   it('reads every page back to the day asked for, and stops there', async () => {
