@@ -66,6 +66,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Mini app panel**: a mini app placed on the grid, with its own view instance and a span (not widget).
 - **Span**: how many grid cells, columns by rows, a mini app panel takes (`GridSpan`; not size).
 - **Mini app run**: one recorded call of a mini app's tool or of the broker, chained by `parentRunId` (`AppRun`; not invocation).
+  A call from its own screen to a tool marked `readOnlyHint: true` that ends well is not recorded.
 - **Broker**: the MCP server the host offers a mini app to ask Centralu for things, such as `run_agent`.
 - **Capability**: what a mini app may ask the broker for, declared in the manifest's `uses` and granted by the person once per mini app (not permission).
 - **Mini app secret**: a value a mini app's manifest names, kept on this machine and never in the store.

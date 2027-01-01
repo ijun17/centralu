@@ -72,7 +72,7 @@ export class MiniappCalls {
       args,
       redact,
     )
-    row.open()
+    if (caller.kind !== 'view') row.open()
     let sent = false
     let readOnly = false
     let callee: MiniappProcess | null = null
@@ -120,12 +120,13 @@ export class MiniappCalls {
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
         if (caller.kind === 'app' && !chainStart(this.openRuns, caller.parentRunId)) return done('rejected', null, 'The call that started this chain has ended')
         if (upstream.some((sig) => sig.aborted)) return done('cancelled', null, 'Cancelled while the mini app was starting')
+        readOnly = found.tool.annotations?.readOnlyHint === true
+        if (!readOnly) row.open()
         const abort = new AbortController()
         const onUp = () => abort.abort(new Error('the caller cancelled this call'))
         for (const sig of upstream) sig.addEventListener('abort', onUp, { once: true })
         this.openRuns.set(runId, { entry: e, pipeId: e.life.pipeId, tool: name, caller, abort })
         sent = true
-        readOnly = found.tool.annotations?.readOnlyHint === true
         callee = proc
         const origin = this.chainOrigin(runId)
         const notice = origin?.kind === 'session' ? this.host.noticeAddress(e, origin.sessionId) : null
