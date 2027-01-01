@@ -37,7 +37,7 @@ it('refuses an ask to oneself with the corrected call', async () => {
 
 it.each([
   [{ to: 'self' }, /give at for one time or every for a repeat/],
-  [{ to: 'new' }, /give at for one time or every for a repeat/],
+  [{ to: 'new', kind: 'ask' }, /give at for one time or every for a repeat/],
   [{ to: '9b3e10f2', at: 'noon' }, /at "noon" is not a time.\nInstead: give "2027-01-03 09:00"/],
   [{ to: '9b3e10f2', at: '2027-01-04 07:00' }, /is past: it is 2027-01-04 08:00 on this computer/],
   [{ to: '9b3e10f2', every: 'daily' }, /every "daily" is no repeat with a next time/],
@@ -52,9 +52,16 @@ it.each([
   expect(w.schedules.list()).toEqual([])
 })
 
+it.each([{ kind: 'note' }, { kind: 'ask', choices: ['A', 'B'] }])('refuses %j to a new session with the corrected call', async (given) => {
+  const r = await send('a', { to: 'new', every: '0 9 * * *', ...given })
+  expect(r.isError).toBe(true)
+  expect(r.text).toContain('mail to "new" is an ask, without choices.\nInstead: mail(action="send", args={to: "new", kind: "ask"')
+  expect(w.schedules.list()).toEqual([])
+})
+
 it('sends to a session at its time as any mail of its maker, choices included, and shows who made it to the one it goes to', async () => {
   await send('a', { to: '9b3e10f2', kind: 'ask', text: 'Ship it?', choices: ['Yes', 'No'], at: '1h' })
-  expect((await w.tool(BETA, 'find', { scheduled: true })).text).toBe(`- ${only().id} to you, Jan 4 at 09:00, next Mon Jan 04 2027 09:00, made by "alpha" (a): "Ship it?"`)
+  expect((await w.tool(BETA, 'find', { scheduled: true })).text).toBe(`- ${only().id} to you, 2027-01-04 09:00, next Mon Jan 04 2027 09:00, made by "alpha" (a): "Ship it?"`)
   await w.advance(HOUR_MS)
   expect(w.store.mailbox.messages.feedOf(at(BETA), { limit: 5 })).toMatchObject([{ sender: at('a'), body: 'Ship it?', needsReply: true, choices: ['Yes', 'No'] }])
 })
@@ -64,7 +71,7 @@ it('says what was scheduled, what did not run and what ended', () => {
   expect(SCHEDULE_TEXTS.scheduled(about.text)).toBe('[Centralu] Notice: You scheduled this for now:\n> Look at the run\n> and the log')
   expect(SCHEDULE_TEXTS.scheduleFailed({ ...about, once: false, why: 'It is gone.' })).toContain('The schedule "Look at the run" (Every hour) did not run. It is gone.\nIt stays and is tried at its next time')
   expect(SCHEDULE_TEXTS.scheduleFailed({ ...about, once: true, why: 'It is gone.' })).toContain('not tried again')
-  expect(SCHEDULE_TEXTS.scheduleEnded(about, { id: 'a', name: 'alpha' })).toBe('[Centralu] Notice: "alpha" (a) was archived, so your schedule "Look at the run" (Every hour) for it ended.')
+  expect(SCHEDULE_TEXTS.scheduleEnded(about, { id: 'a', name: 'alpha' })).toBe('[Centralu] Notice: "alpha" (a) is gone, so your schedule "Look at the run" (Every hour) for it ended.')
 })
 
 it.each([

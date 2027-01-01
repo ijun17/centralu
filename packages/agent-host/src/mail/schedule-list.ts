@@ -25,12 +25,13 @@ export type When = { at: number; every?: undefined } | { at?: undefined; every: 
 
 export function dueAt(s: Kept): number | null {
   if (s.paused) return null
-  if (s.at !== undefined) return s.at
+  if (s.at !== undefined) return s.runs.some((r) => r.at >= s.since) ? null : s.at
   const repeat = repeatOf(s.every ?? '')
   return repeat && nextOf(repeat, s.since)
 }
 
 export const lastSent = (s: Kept): Run | undefined => s.runs.find((r) => r.result === 'sent')
+export const begun = (r: Run): boolean => r.sessionId !== null || r.mailId !== null
 export const startsNew = (to: ScheduleTo): to is { project: string | null } => typeof to === 'object' && 'project' in to
 
 export class ScheduleList {
@@ -67,10 +68,12 @@ export class ScheduleList {
   note(id: string, run: Run): void {
     const s = this.find(id)
     if (!s) return
-    if (s.at !== undefined) return this.remove(id)
+    if (s.at !== undefined) return (dueAt(s) ?? Infinity) <= run.at || begun(run) ? this.remove(id) : void this.put({ ...s, runs: run.result === 'sent' ? [run] : [] })
     const [newest, ...older] = s.runs.filter((r) => r.at !== run.at)
     const kept = !newest ? [] : newest.result === run.result && run.result !== 'sent' ? older : [newest, ...older]
-    this.put({ ...s, since: Math.max(s.since, run.at), runs: [run, ...kept].slice(0, RUNS_KEPT) })
+    const runs = [run, ...kept]
+    const last = runs.find((r) => r.result === 'sent')
+    this.put({ ...s, since: Math.max(s.since, run.at), runs: runs.filter((r, i) => i < RUNS_KEPT || r === last) })
   }
 
   private write(all: readonly Kept[]): void {

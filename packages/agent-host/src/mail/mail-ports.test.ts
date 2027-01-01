@@ -110,7 +110,7 @@ describe('the one mailbox port', () => {
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),
       records: { message: (id) => { const m = w.records.messages.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.messages.recipient(id, r), roleVia: w.records.messages.roleVia,
         recipients: (id) => w.records.messages.recipients(id).map((r) => (farB.on && r.recipient === B ? { ...r, recipient: FAR } : r)) },
-      across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null },
+      across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null, away: () => false, computerOf: () => null },
       note: () => {},
       stillOwed: () => null,
       owedAbove: () => null,

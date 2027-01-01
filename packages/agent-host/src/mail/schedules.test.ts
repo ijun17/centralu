@@ -139,7 +139,7 @@ describe('a schedule to a session', () => {
     const w = open()
     w.more.set('b', { interruption: limit() })
     w.schedules.save({ text: 'Once', sessionId: 'b', at: '2027-01-04 09:30' }, undefined)
-    expect(w.only()).toMatchObject({ at: '2027-01-04 09:30', words: 'Jan 4 at 09:30' })
+    expect(w.only()).toMatchObject({ at: '2027-01-04 09:30', words: 'Once' })
     await w.advance(90 * MINUTE_MS)
     expect(w.sent(at('b'))).toHaveLength(1)
     expect(w.schedules.list()).toEqual([])
@@ -308,6 +308,100 @@ describe('a schedule to a new session', () => {
   })
 })
 
+describe('runs of a new session that overlap or were cut off', () => {
+  it('starts no second one while the first still starts', async () => {
+    const s = starting()
+    let begun = 0
+    const w = s.run({ schedules: { ...s.schedules, startForPerson: () => (begun++, new Promise(() => {})) } })
+    w.schedules.save({ text: 'Slow', projectId: 'p1', every: '* * * * *' }, undefined)
+    await w.advance(3 * MINUTE_MS)
+    expect(begun).toBe(1)
+  })
+
+  it('starts a one-time one once, however often it is run by hand while it starts and when its time comes', async () => {
+    const s = starting()
+    const done: ((r: { child: { id: string } } | { error: string }) => void)[] = []
+    const w = s.run({ schedules: { ...s.schedules, startForPerson: () => new Promise((answer) => void done.push(answer)) } })
+    const { id } = w.schedules.save({ text: 'Slow', projectId: 'p1', at: '2m' }, undefined)
+    const first = w.schedules.act(id, 'run')
+    await w.schedules.act(id, 'run')
+    await w.advance(5 * MINUTE_MS)
+    expect(done).toHaveLength(1)
+    done[0]!({ error: 'no room' })
+    await expect(first).rejects.toThrow('no room')
+    await w.advance(MINUTE_MS)
+    expect(done).toHaveLength(2)
+  })
+
+  it('starts none beside one of the project it was for before', async () => {
+    const s = starting()
+    let begun = 0
+    const w = s.run({ schedules: { ...s.schedules, startForPerson: () => (begun++, new Promise(() => {})) } })
+    const { id } = w.schedules.save({ text: 'Slow', projectId: 'p1', every: '* * * * *' }, undefined)
+    await w.advance(MINUTE_MS)
+    w.schedules.save({ id, text: 'Slow', projectId: 'p2' }, undefined)
+    await w.advance(2 * MINUTE_MS)
+    expect(begun).toBe(1)
+  })
+
+  it('archives the session of every earlier run that is still there, also when one was cut off between', async () => {
+    const s = starting()
+    const w = s.run()
+    const { id } = w.daily({ projectId: 'p1' })
+    await w.schedules.act(id, 'run')
+    w.clock.t += MINUTE_MS
+    await w.schedules.act(id, 'run')
+    w.clock.t += MINUTE_MS
+    w.stop()
+    const cut = s.run({ store: w.store, clock: w.clock, schedules: { ...s.schedules, archiveIfAtRest: async () => ({}), startForPerson: () => new Promise(() => {}) } })
+    void cut.schedules.act(id, 'run')
+    cut.stop()
+    w.clock.t += MINUTE_MS
+    s.archived.length = 0
+    const next = s.run({ store: w.store, clock: w.clock })
+    Object.assign(next.table, { n1: { name: 'n1', projectId: 'p1' }, n2: { name: 'n2', projectId: 'p1' } })
+    await next.advance(HOUR_MS)
+    expect(s.archived).toEqual(['n2', 'n1'])
+  })
+
+  it('archives the one that took over from the run before', async () => {
+    const s = starting()
+    const w = s.run()
+    const { id } = w.daily({ projectId: 'p1' })
+    await w.schedules.act(id, 'run')
+    expect(w.hooks.schedulesMove?.('n1', 'w')).toEqual([])
+    await w.schedules.act(id, 'run')
+    expect(s.archived).toEqual(['w'])
+  })
+
+  it('leaves the session it went to before it was given a new one each time', async () => {
+    const s = starting()
+    const w = s.run()
+    const { id } = w.daily()
+    await w.schedules.act(id, 'run')
+    w.schedules.save({ id, text: 'Check the build', projectId: 'p1' }, undefined)
+    await w.schedules.act(id, 'run')
+    expect(s.calls).toEqual(['start in p1: Check the build'])
+  })
+
+  it('still knows the run before after many that failed or were skipped', async () => {
+    let signedOut: string | null = null
+    const w = open({ signIns: { signedOut: async () => signedOut } })
+    const { id } = w.hooks.mail!.schedules.add('a', { to: { sessionId: 'b' }, text: 'Look', needsReply: false, every: '0 9 * * *' })
+    w.behaviour.hold = new Promise(() => {})
+    await w.schedules.act(id, 'run')
+    for (let n = 0; n < 4; n++) {
+      await w.advance(DAY_MS)
+      signedOut = 'Codex'
+      await w.schedules.act(id, 'run').catch(() => {})
+      signedOut = null
+    }
+    expect(results(w).filter((r) => r === 'sent')).toHaveLength(1)
+    await w.advance(DAY_MS)
+    expect(w.sent(at('b'), at('a'))).toHaveLength(1)
+  })
+})
+
 describe('mail to oneself', () => {
   it('arrives as a note from Centralu, which needs no answer', async () => {
     const w = open()
@@ -348,6 +442,22 @@ describe('who ends and who keeps a schedule', () => {
     expect(w.sent(at('w'), 'centralu').map((m) => m.body).join()).toContain('mine')
   })
 
+  it('still goes to the parent of the one that made it after a handoff', async () => {
+    const w = open()
+    w.hooks.mail!.schedules.add('w', { to: 'parent', text: 'Report', needsReply: false, every: '0 9 * * *' })
+    w.hooks.schedulesMove?.('w', 'b')
+    await w.advance(HOUR_MS)
+    expect(w.sent(at('a'), at('b')).map((m) => m.body)).toEqual(['Report'])
+  })
+
+  it('ends with the parent it goes to, whose dialog names it', () => {
+    const w = open()
+    w.hooks.mail!.schedules.add('w', { to: 'parent', text: 'Report', needsReply: false, every: '0 9 * * *' })
+    expect(w.hooks.lostWith?.('a')?.schedules).toEqual(['Report'])
+    w.hooks.sessionGone('a', { deleted: false, heir: false })
+    expect(w.schedules.list()).toEqual([])
+  })
+
   it('ends with its project', () => {
     const w = three()
     w.daily({ projectId: 'p2' })
@@ -379,6 +489,69 @@ describe('the window', () => {
     await w.schedules.act(id, 'delete')
     expect(w.schedules.list()).toEqual([])
     await expect(w.schedules.act(id, 'run')).rejects.toThrow(/bad_schedule/)
+  })
+
+  it('keeps a one-time schedule whose run by hand failed, and uses it up when it worked', async () => {
+    let signedOut: string | null = 'Codex'
+    const w = open({ signIns: { signedOut: async () => signedOut } })
+    const { id } = w.hooks.mail!.schedules.add('a', { to: { sessionId: 'b' }, text: 'Once', needsReply: true, at: '2027-01-05 09:00' })
+    await expect(w.schedules.act(id, 'run')).rejects.toThrow(/signed_out/)
+    expect(w.only()).toMatchObject({ id, at: '2027-01-05 09:00' })
+    signedOut = null
+    await w.schedules.act(id, 'run')
+    expect(w.schedules.list()).toEqual([])
+    expect(w.sent(at('b'), at('a'))).toHaveLength(1)
+  })
+
+  it('sends what it says now when it is changed while a run begins', async () => {
+    const asked: ((tool: null) => void)[] = []
+    const w = open({ signIns: { signedOut: () => new Promise((done) => asked.push(done)) } })
+    const { id } = w.hooks.mail!.schedules.add('a', { to: { sessionId: 'b' }, text: 'old', needsReply: true, every: '0 9 * * *' })
+    await w.advance(HOUR_MS)
+    w.schedules.save({ id, text: 'new' }, undefined)
+    asked.splice(0).forEach((done) => done(null))
+    await w.advance(MINUTE_MS)
+    asked.splice(0).forEach((done) => done(null))
+    await w.advance(0)
+    expect(w.sent(at('b'), at('a')).map((m) => m.body)).toEqual(['new'])
+  })
+
+  it('sends once at the time a repeat that already ran is changed to', async () => {
+    const w = open()
+    const { id } = w.daily()
+    await w.advance(HOUR_MS)
+    w.answer('b')
+    await w.advance(MINUTE_MS)
+    w.schedules.save({ id, text: 'Once more', at: '30m' }, undefined)
+    expect(w.only().next).toBe(w.clock.t + 30 * MINUTE_MS)
+    await w.advance(30 * MINUTE_MS)
+    expect(w.sent(at('b')).map((m) => m.body).sort()).toEqual(['Check the build', 'Once more'])
+    expect(w.schedules.list()).toEqual([])
+  })
+
+  it('goes to another session though the one before still owes its answer', async () => {
+    const w = open()
+    const { id } = w.daily()
+    await w.advance(HOUR_MS)
+    w.schedules.save({ id, text: 'Check the build', sessionId: 'c' }, undefined)
+    await w.advance(DAY_MS)
+    expect(w.sent(at('c'))).toHaveLength(1)
+  })
+
+  it('takes a new text for a paused one-time schedule whose time is past', async () => {
+    const w = open()
+    const { id, at: time } = w.schedules.save({ text: 'old', sessionId: 'b', at: '30m' }, undefined)
+    await w.schedules.act(id, 'pause')
+    await w.advance(HOUR_MS)
+    expect(w.schedules.save({ id, text: 'new', at: time }, undefined)).toMatchObject({ text: 'new', at: time })
+  })
+
+  it("leaves an agent's own project as it was when it is given back", () => {
+    const s = starting()
+    const w = s.run()
+    const { id } = w.hooks.mail!.schedules.add('a', { to: { project: null }, text: 'old', needsReply: true, every: '0 9 * * *' })
+    w.schedules.save({ id, text: 'new', projectId: 'p1' }, undefined)
+    return w.advance(HOUR_MS).then(() => expect(s.calls).toEqual(['start as a: new']))
   })
 
   it('changes the text and leaves everything it was not given, an agent as maker and a repeat of its own included', () => {

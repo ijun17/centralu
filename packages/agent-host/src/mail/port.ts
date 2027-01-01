@@ -43,7 +43,7 @@ export type Refusal =
   | { why: 'unknown_session'; word: string }
   | { why: 'bad_schedule'; fault: ScheduleFault; given: string; clock: string }
 
-export type ScheduleFault = 'when' | 'time' | 'past' | 'repeat' | 'self_ask' | 'target' | 'unknown'
+export type ScheduleFault = 'when' | 'time' | 'past' | 'repeat' | 'self_ask' | 'new_task' | 'target' | 'unknown'
 
 export class MailRefused extends Error {
   constructor(readonly refusal: Refusal) {
@@ -87,6 +87,7 @@ export type AgentSchedules = {
 export type SendPort = {
   send(caller: string, mail: { to: MailTo; text: string; needsReply: boolean; choices?: readonly string[]; also?: (mailId: string | null) => void }): Promise<{ id: string; to: string } & Owing>
   reaches(caller: string, to: MailTo): string
+  awayFrom(caller: string, to: MailTo): MailRefused | null
 }
 
 export type MailPort = Pick<SendPort, 'send'> & {

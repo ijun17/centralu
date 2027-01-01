@@ -26,6 +26,7 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'agents.deleteAssistantSkill',
   'projects.create',
   'agents.signInWithKey',
+  'schedules.act',
 ])
 
 const GIT_WRITE_BUDGET_MS = GIT_WRITE_TIMEOUT_MS + 60_000

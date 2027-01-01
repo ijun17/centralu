@@ -66,19 +66,32 @@ export function momentOf(text: string, now: number): number | null {
 
 export const momentText = (at: number): string => new Date(at).toLocaleString('sv-SE').slice(0, 16)
 
-export function momentWords(at: number, now: number): string {
-  const d = new Date(at)
-  const year = d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' as const }
-  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...year })} at ${momentText(at).slice(11)}`
+const PLAIN = /^\d\d?$/
+const atHour = (hour: string, minute: string) => `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
+
+function timeWords(minute: string, hour: string): string | null {
+  const plain = PLAIN.test(minute)
+  if (plain && PLAIN.test(hour)) return `at ${atHour(hour, minute)}`
+  const n = minute === '*' ? 1 : Number(/^\*\/(\d\d?)$/.exec(minute)?.[1])
+  const often = plain ? 'hour' : n === 1 ? 'minute' : n < 60 && 60 % n === 0 ? `${n} minutes` : null
+  const [, first, last] = /^(\d\d?)-(\d\d?)$/.exec(hour) ?? []
+  if (often === null || (hour !== '*' && !(Number(first) < Number(last)))) return null
+  if (first && last) return `Every ${often} from ${atHour(first, plain ? minute : '0')} to ${atHour(last, plain ? minute : '59')}`
+  return `Every ${often}${plain && Number(minute) > 0 ? ` at :${minute.padStart(2, '0')}` : ''}`
+}
+
+function dayWords(day: string, weekday: string): string | null {
+  if (PLAIN.test(day) && Number(day) <= 28 && weekday === '*') return `Day ${Number(day)} of every month`
+  if (day !== '*') return null
+  if (weekday === '*') return 'Every day'
+  if (weekday === '1-5') return 'Weekdays'
+  return /^\d(,\d)*$/.test(weekday) ? `Every ${[...new Set(weekday.split(',').map((d) => DAYS[Number(d) % 7]))].join(', ').replace(/, (\w+)$/, ' and $1')}` : null
 }
 
 export function repeatWords(text: string): string {
-  const [minute = '', hour = '', day, month, weekday = ''] = text.trim().split(/\s+/)
-  const plain = /^\d\d?$/
-  if (day !== '*' || month !== '*' || !plain.test(minute)) return text
-  const past = `:${minute.padStart(2, '0')}`
-  if (hour === '*' && weekday === '*') return past === ':00' ? 'Every hour' : `Every hour at ${past}`
-  if (!plain.test(hour)) return text
-  const on = weekday === '*' ? 'Every day' : weekday === '1-5' ? 'Weekdays' : plain.test(weekday) ? `Every ${DAYS[Number(weekday) % 7]}` : null
-  return on === null ? text : `${on} at ${hour.padStart(2, '0')}${past}`
+  const [minute = '', hour = '', day = '', month, weekday = ''] = text.trim().split(/\s+/)
+  const [time, days] = [timeWords(minute, hour), dayWords(day, weekday)]
+  if (time === null || days === null || month !== '*') return text
+  if (time.startsWith('at')) return `${days} ${time}`
+  return days === 'Every day' ? time : `${time}, ${days.charAt(0).toLowerCase()}${days.slice(1)}`
 }

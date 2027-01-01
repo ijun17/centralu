@@ -26,6 +26,8 @@ export function scheduleRefusal({ fault, given, clock }: Extract<Refusal, { why:
       return toolRefusal(what, `every ${trustedJsonText(given)} is no repeat with a next time.`, `give ${EVERY_FORMS}.`)
     case 'self_ask':
       return toolRefusal(what, 'you cannot answer yourself, so mail to "self" is a note.', `${call('mail', 'send', { to: 'self', kind: 'note', text: FILL, at: '2h' })}.`)
+    case 'new_task':
+      return toolRefusal(what, 'a new session is given a task, so mail to "new" is an ask, without choices.', `${call('mail', 'send', { to: 'new', kind: 'ask', text: FILL, every: '0 9 * * 1-5' })}.`)
     case 'target':
       return toolRefusal(what, 'name a session or a project on this computer for it.')
     case 'unknown':
@@ -37,7 +39,7 @@ export const SCHEDULE_TEXTS: Pick<MailTexts, 'scheduled' | 'scheduleFailed' | 's
   scheduled: (text) => `${notice('You scheduled this for now:')}\n${quoted(text)}`,
   scheduleFailed: ({ text, words, once, why }) =>
     notice(`The schedule ${firstWords(text)} (${words}) did not run. ${why}\n${once ? 'It was for one time and is not tried again.' : 'It stays and is tried at its next time; you are not told again until a run works.'}`),
-  scheduleEnded: ({ text, words }, by) => notice(`${sessionLabel(by)} was archived, so your schedule ${firstWords(text)} (${words}) for it ended.`),
+  scheduleEnded: ({ text, words }, by) => notice(`${sessionLabel(by)} is gone, so your schedule ${firstWords(text)} (${words}) for it ended.`),
 }
 
 function toText({ to }: Schedule, me: string): string {
@@ -52,10 +54,10 @@ const nextText = (s: Schedule) => (s.paused ? 'paused' : s.next === null ? 'no n
 export function scheduleLine(s: Schedule, me: string): string {
   const by = s.by.sessionId === me ? '' : `, made by ${s.by.sessionId === null ? 'the person' : sessionLabel({ id: s.by.sessionId, name: s.by.name ?? '' })}`
   const last = s.runs[0] ? `, last ${s.runs[0].result}` : ''
-  return `${s.id} to ${toText(s, me)}, ${s.words}, ${nextText(s)}${last}${by}: ${firstWords(s.text)}`
+  return `${s.id} to ${toText(s, me)}, ${s.at ?? s.words}, ${nextText(s)}${last}${by}: ${firstWords(s.text)}`
 }
 
 export const scheduledText = (s: Schedule, me: string): string =>
-  `Scheduled ${s.id} to ${toText(s, me)}: ${s.words}, ${nextText(s)} (${s.zone}). It ends when this session is archived. To end it: ${call('mail', 'handled', { mailId: s.id })}.`
+  `Scheduled ${s.id} to ${toText(s, me)}: ${s.at ?? s.words}, ${nextText(s)} (${s.zone}). It ends when this session is archived. To end it: ${call('mail', 'handled', { mailId: s.id })}.`
 
 export const unscheduledText = (s: Schedule): string => `Ended the schedule ${s.id} ${firstWords(s.text)}; it runs no more.`
