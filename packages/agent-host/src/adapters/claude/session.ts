@@ -9,7 +9,7 @@ import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
 import type { AgentProcess, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
-import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
+import { endInput, startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
@@ -222,7 +222,7 @@ export class ClaudeSession implements SessionHandle {
   private async read(q: QueryHandle): Promise<void> {
     try {
       for await (const msg of q) {
-        if (this.closed) break
+        if (this.closed) continue
         this.spoke = true
         this.onMessage(q, msg)
       }
@@ -616,7 +616,6 @@ export class ClaudeSession implements SessionHandle {
     this.turnStart.stop()
     this.ledger.close()
     this.stopMidTurnRead()
-    this.notify?.()
     this.settleGoalKnown()
     this.opts.apps?.close()
     if (!this.turnStart.receipts) this.opts.inputs?.took(this.writtenUpTo(this.turnInput))
@@ -624,14 +623,18 @@ export class ClaudeSession implements SessionHandle {
     this.raceRetry.cancel()
     this.cards.releaseQuestions('Session closed')
     this.releaseAgents()
-    if (this.query) {
-      liveQueries.delete(this.query)
-      this.query.close()
+    const query = this.query
+    if (query) {
+      liveQueries.delete(query)
       const ended = this.ended
       if (!this.launch.closing.has(ended)) {
         this.launch.closing.add(ended)
         void ended.then(() => this.launch.closing.delete(ended))
       }
+      await endInput(this.proc, () => {
+        this.notify?.()
+        query.close()
+      })
     }
     this.ledger.lose(new Error('The session closed before the parent note finished'))
   }

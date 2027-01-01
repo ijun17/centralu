@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
+import type { AcpProfile } from '../adapters/acp/profile.js'
+import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
+import { CodexAdapter } from '../adapters/codex/index.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
 import { alive, goneWithin, killLeftovers, ownCli } from '../adapters/fake-agent-cli.test-helpers.js'
+import { grokProfile } from '../adapters/grok/index.js'
 import { spawnLocalAgent, type LocalAgentProcess, type LocalSpawnSpec } from '../adapters/local-process.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
 import { realOs } from '../os/real.js'
+import { parentOf } from '../process.test-helpers.js'
 import { testHost } from '../test-host.js'
 import { SLOW, quietFor } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -39,7 +44,7 @@ const running = [startsAnother(), ...commands()]
 process.on('SIGUSR2', () => running.slice(1).forEach((c) => c.stdin.end()))
 `
 
-const opencode = (programs: string) => `${PROGRAM}
+const acp = (programs: string) => `${PROGRAM}
 function hears(m) {
   const answer = (result) => say({ jsonrpc: '2.0', id: m.id, result })
   if (m.method === 'initialize') answer({ protocolVersion: 1, agentCapabilities: {}, authMethods: [] })
@@ -48,13 +53,24 @@ function hears(m) {
   else if (m.id !== undefined) answer({})
 }`
 
-const claude = (programs: string) => `${PROGRAM}
+const codex = (programs: string) => `${PROGRAM}
+function hears(m) {
+  const answer = (result) => say({ id: m.id, result })
+  if (m.method === 'thread/start') starts(${programs}, () => answer({ thread: { id: 'thread-1' } }))
+  else if (m.id !== undefined) answer({})
+}`
+
+const IN_BACKGROUND = "say({ type: 'system', subtype: 'background_tasks_changed', session_id, uuid: m.uuid, tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'a server' }] })"
+const AT_REST = "(say({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id, uuid: m.uuid, usage: {} }), say({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id, uuid: m.uuid }))"
+const TALKING = "setInterval(() => say({ type: 'system', subtype: 'status', status: null, session_id, uuid: m.uuid }), 1)"
+
+const claude = (programs: string, then: string) => `${PROGRAM}
 const session_id = '00000003-0000-4000-8000-000000000002'
 function hears(m) {
   if (m.type === 'control_request') return say({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { commands: [], models: [], account: {} } } })
   if (m.type !== 'user') return
   say({ type: 'system', subtype: 'init', session_id, uuid: m.uuid, claude_code_version: '2.1.296', slash_commands: [] })
-  starts(${programs}, () => say({ type: 'system', subtype: 'background_tasks_changed', session_id, uuid: m.uuid, tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'a server' }] }))
+  starts(${programs}, () => ${then})
 }`
 
 let store: Store
@@ -87,18 +103,35 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   return { mgr, id, agent: () => agent, looks: () => looks.mock.results, pids: () => pids }
 }
 
-class InstalledOpenCode extends AcpAdapter {
-  readonly tool = 'opencode'
-  constructor() {
-    super({ ...openCodeProfile({ version: async () => '2.7.0' }), launch: async () => ({ command: os.env.execPath, args: [] }), installedVersion: async () => '2.7.0' })
+class Installed extends AcpAdapter {
+  constructor(readonly tool: ToolName, profile: AcpProfile, version: string) {
+    super({ ...profile, launch: async () => ({ command: os.env.execPath, args: [] }), installedVersion: async () => version })
   }
 }
 
-const startOpenCode = (programs = '[startsAnother()]', extra = '') => running('opencode', new InstalledOpenCode(), opencode(programs) + extra)
+const startsAcp = (tool: ToolName, profile: () => AcpProfile, version: string) => (programs = '[startsAnother()]', extra = '') => running(tool, new Installed(tool, profile(), version), acp(programs) + extra)
+const startOpenCode = startsAcp('opencode', () => openCodeProfile({ version: async () => '2.7.0' }), '2.7.0')
+const startGrok = startsAcp('grok', grokProfile, '1.0.0')
+const startAntigravity = startsAcp('antigravity', antigravityProfile, '1.0.0')
+const startCodex = (programs = '[startsAnother()]', extra = '') => running('codex', new CodexAdapter(), codex(programs) + extra)
 
-async function startClaude(programs = '[startsAnother()]', extra = '') {
-  const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), claude(programs) + extra)
+async function asksClaude(then: string, programs = '[startsAnother()]', extra = '') {
+  const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), claude(programs, then) + extra)
   await s.mgr.inputs.send(s.id, 'start the server')
+  await s.pids()
+  return s
+}
+
+async function claudeAtRest(programs?: string, extra?: string) {
+  const s = await asksClaude(AT_REST, programs, extra)
+  await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.state).toBe('waiting_input'), 10_000 * SLOW)
+  return s
+}
+
+const claudeTalking = () => asksClaude(TALKING)
+
+async function startClaude(programs?: string, extra?: string) {
+  const s = await asksClaude(IN_BACKGROUND, programs, extra)
   await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.backgroundTasks).toHaveLength(1), 10_000 * SLOW)
   await Promise.all(s.looks().map((l) => l.value))
   return s
@@ -111,8 +144,12 @@ const ends = {
 }
 
 describe.skipIf(process.platform === 'win32')('the programs an agent started, once its process has ended', () => {
-  it('ends the MCP server of an archived OpenCode session that ran no command, though the server ignores the end of its input', async () => {
-    const s = await startOpenCode()
+  it.each([
+    ['OpenCode', startOpenCode],
+    ['Claude Code at rest', claudeAtRest],
+    ['Claude Code in the middle of a turn', claudeTalking],
+  ] as const)('ends the MCP server of an archived session of %s that ran no command, though the server ignores the end of its input', async (_agent, start) => {
+    const s = await start()
     const [server] = (await s.pids()) as [number]
     expect(alive(server)).toBe(true)
     await ends.archived(s)
@@ -129,15 +166,19 @@ describe.skipIf(process.platform === 'win32')('the programs an agent started, on
   it.each([
     ['OpenCode', 'archived', startOpenCode],
     ['OpenCode', 'crashed', startOpenCode],
+    ['Codex', 'archived', startCodex],
+    ['Grok Build', 'archived', startGrok],
+    ['Antigravity', 'archived', startAntigravity],
     ['Claude Code', 'archived', startClaude],
+    ['Claude Code at rest', 'archived', claudeAtRest],
     ['Claude Code', 'crashed', startClaude],
   ] as const)('leaves alone, when %s is %s, a server a command let go of with & or in a group of its own, though a look came while the command still ran', async (_agent, end, start) => {
     const s = await start('running', LETS_GO)
-    const [held, withAmpersand, inOwnGroup, , ...commands] = (await s.pids()) as [number, number, number, number, number, number]
+    const [held, withAmpersand, inOwnGroup, , shell, command] = (await s.pids()) as [number, number, number, number, number, number]
     await s.agent().noteTree()
     os.processes.signal(s.agent().pid!, 'SIGUSR2')
-    for (const command of commands) expect(await goneWithin(command, GONE_MS)).toBe(true)
-    await s.agent().noteTree()
+    await vi.waitFor(() => expect([parentOf(withAmpersand) === shell, parentOf(inOwnGroup) === command]).toEqual([false, false]), GONE_MS)
+    if (end === 'crashed') await s.agent().noteTree()
     await ends[end](s)
     expect(await goneWithin(held, GONE_MS)).toBe(true)
     await quietFor(KILL_GRACE_MS)
