@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, codexCodec, loadRecording, newestVersion, of, recordedFolders, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
-import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
+import { drive, scenariosFor, UNREAD_ID } from '../frames/scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, RECORDED_BEFORE, recordedVersion } from './recorded.test-helpers.js'
 import { readCodexUsage } from './usage-client.js'
 
-type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
+type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[]; dropped: string[] }
 
 async function replay(dir: string, name: string): Promise<Replayed> {
   const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === dir)!.file(name))
@@ -17,12 +17,14 @@ async function replay(dir: string, name: string): Promise<Replayed> {
   const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd, { since: RECORDED_BEFORE }))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
+  const dropped: string[] = []
+  const inputs = { took: () => {}, lost: () => {}, dropped: (ids: readonly string[]) => void dropped.push(...ids) }
   const events = await drive(new CodexAdapter({ spawn }), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'codex',
-    session: { ...CODEX_REPLAY_SESSION, spawn },
+    session: { ...CODEX_REPLAY_SESSION, spawn, inputs },
     replay: state,
   }).finally(() => folder.remove())
-  return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started }
+  return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started, dropped }
 }
 
 const played = recordedFolders(CODEX_RECORDINGS).map(({ dir, names }) => ({ dir, names: names.filter((n) => scenariosFor('codex').some((s) => s.name === n)) }))
@@ -226,6 +228,12 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     expect(of(events, 'error')).toHaveLength(1)
     expect(events.at(-1)).toMatchObject({ type: 'goal', goal: null })
   })
+})
+
+it('message-unread: a message the app-server answered but never named comes back at the Stop, and the next turn is without it (#3603)', async () => {
+  const { dropped, events } = await replay('codex-0.180.0', 'message-unread')
+  expect(dropped).toEqual([UNREAD_ID])
+  expect([stops(events), ended(events), said(events)]).toEqual([1, 1, 'ok'])
 })
 
 describe('a revoked sign-in, as the app-server says it (#2903)', () => {

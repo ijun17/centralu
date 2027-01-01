@@ -38,6 +38,8 @@ test('ArrowUp moves the caret on every wrapped line before it recalls history, a
     }
     await input.press('ArrowUp')
     if ((await state()).value !== 'sent message') wrong.push(`${count} words: ArrowUp on the first row did not recall history`)
+    await input.press('ArrowDown')
+    await input.fill('')
   }
   expect(rowsSeen.size).toBeGreaterThan(4)
   expect(wrong).toEqual([])

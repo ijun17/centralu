@@ -4,7 +4,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { quietFor } from '../../../../tooling/test-timing.js'
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { forAll, type Rng } from '../property.test-helpers.js'
-import { acpAdapter, claudeSdk, standing, tellsTo, tools } from './message-fate.test-helpers.js'
+import { acpAdapter, claudeSdk, CodexServer, standing, tellsTo, tools } from './message-fate.test-helpers.js'
 
 vi.mock('../dev-services/path-guard.js', async (original) => ({ ...(await original<typeof import('../dev-services/path-guard.js')>()), folderMissing: async () => false }))
 
@@ -52,6 +52,10 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['a message lost to the sign-in refresh with another behind it', 'claude', ['say', 'say', 'take', 'race', 'take', 'take', 'update']],
   ['an update as a restart closes a tool that waits on a pick', 'grok', ['pick', 'say', 'restart', 'update']],
   ['an archive as a restart closes Codex on an unanswered message', 'codex', ['say', 'archive while it restarts']],
+  ['a Stop on a turn with one message Codex has read and two it has not', 'codex', ['say', 'take', 'say', 'say', 'say', 'take', 'stop', 'say', 'take', 'update']],
+  ['a mail Codex has not read as the turn is stopped', 'codex', ['say', 'take', 'mail', 'stop', 'update']],
+  ['the end of a turn with a message and a mail Codex has not read', 'codex', ['say', 'take', 'say', 'mail', 'end', 'update']],
+  ['a crash and a restart with a message Codex has not read', 'codex', ['say', 'take', 'say', 'crash', 'say', 'take', 'say', 'restart', 'let go', 'update']],
   ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],
   ['a crash with a message behind one that waits on a pick', 'grok', ['pick', 'say', 'say', 'crash']],
   ['an update as a card stands that no turn asked for', 'claude', ['card', 'update']],
@@ -390,5 +394,36 @@ it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while 
   letGo()
   await restarting
   await Promise.all([killed.host.tenure.disposeAll(), next.host.tenure.disposeAll()])
+  store.close()
+})
+
+it("a turn that a hook of Codex ends before it reads its input gives a person's words back, and starts no second turn for a mail (#3603)", async () => {
+  const store = new Store()
+  tellsTo({ took: () => {}, lost: () => {}, closing: new Map() })
+  const adapter = standing(new CodexAdapter())
+  const back: unknown[] = []
+  const host = testHost(store, new Map([[adapter.tool, adapter]]), (e) => e.type === 'notice' && e.undelivered && back.push(e.undelivered))
+  const mail = wireHostMail(host, store)
+  const project = await trustedProject(host, place.path)
+  const session = async () => (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'codex' })).id
+  const [asker, id] = [await session(), await session()]
+  const codex = tools.get(id) as CodexServer
+  const blocked = async () => {
+    await settle()
+    codex.hookBlocks()
+    await settle()
+  }
+  await host.inputs.send(id, 'words', undefined, { fromPerson: true })
+  await blocked()
+  expect(back).toEqual([['words']])
+  mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true })
+  void mail.delivery.process(addressOf(id))
+  await blocked()
+  await mail.delivery.process(addressOf(id))
+  await settle()
+  expect(codex.held).toEqual([])
+  expect(back).toHaveLength(1)
+  mail.delivery.stop()
+  await host.tenure.disposeAll()
   store.close()
 })
