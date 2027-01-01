@@ -35,6 +35,7 @@ const RULES = {
   rows: 'rows are sent in the order they are stored',
   update: 'an update goes on with a turn only if the tool took its message',
   mail: 'a mail counts as delivered exactly when the tool took it',
+  marked: 'a stored message says that it was not delivered exactly when it was given back',
   card: 'a session shows a card exactly as long as one waits for its answer',
 } as const
 
@@ -286,11 +287,15 @@ class Session {
       if (m.mail && !takenThenRefreshFailedThenItsProcessGone && wrong) this.breaks('mail', `${text}: taken ${m.taken}, delivered ${m.sent}`)
       if (!m.mail && m.sent && m.taken + m.back === 0) this.breaks('neither', text)
     }
+    for (const { payload } of this.w.store.messages.loadUserRowsFrom(this.id, 0)) {
+      const { text, undelivered } = payload as { text: string; undelivered?: true }
+      if ((undelivered === true) !== ((this.messages.get(text)?.back ?? 0) > 0)) this.breaks('marked', text)
+    }
     if (continued && this.unbegun) this.breaks('update', `the tool ran nothing`)
   }
 }
 
-type World = { host: ReturnType<typeof testHost>; closing: Map<string, Promise<void>>; starting: Map<string, Promise<void>> }
+type World = { store: InstanceType<typeof Store>; host: ReturnType<typeof testHost>; closing: Map<string, Promise<void>>; starting: Map<string, Promise<void>> }
 let place: ReturnType<typeof temporaryFolder>
 beforeEach(() => {
   place = temporaryFolder('cc-fate-')
@@ -319,7 +324,7 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
     }, closing, starting })
   const project = await trustedProject(host, place.path)
   for (const run of all) {
-    const s = new Session(run, { host, closing, starting })
+    const s = new Session(run, { store, host, closing, starting })
     s.id = (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: run.tool })).id
     sessions.set(s.id, s)
     bySeed.set(String(run.seed), s)

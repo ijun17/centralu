@@ -743,7 +743,7 @@ describe('a message the process closed on (#3111)', () => {
     expect(store.trash.isTrashed(id)).toBe(true)
     expect(a.mgr.processes.running.has(id)).toBe(false)
     const kept = await a.mgr.archive.trash.readTrashed(id, 50)
-    expect(kept.map((m) => m.payload).filter((p) => JSON.stringify(p).includes('undelivered'))).toEqual([expect.objectContaining({ type: 'notice', undelivered: ['and the docs'] })])
+    expect(kept.map((m) => m.payload).filter((p) => JSON.stringify(p).includes('undelivered'))).toEqual([{ text: 'and the docs', byPerson: true, inputId: expect.any(String), undelivered: true }, expect.objectContaining({ type: 'notice', undelivered: ['and the docs'] })])
   })
 
   it('a session is archived although the close it waited for failed (#3198)', async () => {
