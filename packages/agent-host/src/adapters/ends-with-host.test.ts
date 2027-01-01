@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
-import { SLOW, eventually, quietFor } from '../../../../tooling/test-timing.js'
+import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 
 const unix = process.platform !== 'win32'
@@ -147,8 +147,7 @@ describe('a CLI that must end with its host', () => {
     started.push(held, server, h.pid!)
     h.kill('SIGKILL')
     expect(await goneWithin(held, 10_000)).toBe(true)
-    await quietFor(500)
-    expect(alive(server)).toBe(true)
+    expect(await goneWithin(server, 500)).toBe(false)
   })
 
   it.skipIf(!unix)('sees, at a look asked for while another still reads, a helper started in between', async () => {
@@ -159,7 +158,7 @@ describe('a CLI that must end with its host', () => {
     started.push(p.pid!)
     vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
     const early = p.noteTree()
-    await eventually(() => existsSync(read))
+    await eventually(() => spawnSync('test', ['-e', read]).status === 0)
     p.stdin.write('start it')
     const helper = await helperPid(p.stdout)
     started.push(helper)
