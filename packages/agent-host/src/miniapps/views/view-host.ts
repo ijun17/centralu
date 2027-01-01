@@ -361,21 +361,21 @@ export class ViewHost {
     return { app: inst.app, uri: inst.uri, doc, mode: this.originMode(inst.app), key: originKey(inst.app), own: true }
   }
 
-  private async servedView(instanceId: string): Promise<ShownView | null> {
+  private async servedView(instanceId: string, lastOf: OriginMode): Promise<ShownView | null> {
     if (INSTANCE_ID.test(instanceId)) {
       const inst = this.instances.get(instanceId)
       return inst ? this.localShown(inst, false).catch(() => null) : null
     }
-    return isRemoteInstance(instanceId) ? this.remotes.served(instanceId) : null
+    return isRemoteInstance(instanceId) ? this.remotes.served(instanceId, lastOf) : null
   }
 
   private async servedAt(instanceId: string, key: string): Promise<ShownView | null> {
     const inst = this.instances.get(instanceId)
-    return inst && originKey(inst.app) !== key ? null : this.servedView(instanceId)
+    return inst && originKey(inst.app) !== key ? null : this.servedView(instanceId, 'app')
   }
 
   private async proxyPage({ instanceId, hostOrigin }: ViewPage): Promise<HttpResponse | null> {
-    const shown = await this.servedView(instanceId)
+    const shown = await this.servedView(instanceId, 'opaque')
     if (!shown) return null
     const { doc } = shown
     const allow = allowAttribute(doc.permissions)
