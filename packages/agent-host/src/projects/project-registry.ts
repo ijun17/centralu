@@ -59,6 +59,11 @@ export class ProjectRegistry {
     return this.host.registryTexts.untrusted(name, boundary, callerId !== null)
   }
 
+  requireTrusted(projectId: string, boundary: string, askedBy?: string): void {
+    const untrusted = this.trustGate(askedBy ?? null, projectId, boundary)
+    if (untrusted) throw rpcError(untrusted, 'refused', { data: { reason: 'untrusted_project' } })
+  }
+
   cwdOf(projectId: string | null): string {
     if (projectId === null) return assistantHome()
     const p = this.requireProject(projectId)
@@ -67,25 +72,30 @@ export class ProjectRegistry {
 
   async projectInfo(id: string, path: string): Promise<ProjectInfo> {
     if (await folderMissing(path)) return { ...this.infoWithoutGit(id, path), git: null, folderMissing: true }
-    const git = await gitSummary(this.files().workspace(id, path).git)
-    return { ...this.infoWithoutGit(id, path), git: git.isRepo ? git : null }
+    const { git } = this.files().workspace(id, path)
+    const summary = git && (await gitSummary(git))
+    return { ...this.infoWithoutGit(id, path), git: summary?.isRepo ? summary : null }
   }
 
   async settleInFolder(projectId: string, from: string): Promise<ProjectInfo> {
     const { path } = this.requireProject(projectId)
     if (path !== from) this.files().forgetProject(projectId, from)
-    await this.joinWorktrees(projectId, path).catch((e: unknown) => {
-      console.error(`[projects] worktrees not joined to ${path} again: ${errorMessage(e).trim()}`)
-    })
+    await this.joinWorktrees(projectId)
     this.host.emit({ type: 'projects_changed' })
     return this.projectInfo(projectId, path)
   }
 
-  private async joinWorktrees(projectId: string, path: string): Promise<void> {
-    const linked = (await gitWorktreeList(path)).filter((w) => !w.main)
-    const joined = await Promise.all(linked.map((w) => isRepo(w.path)))
-    if (linked.length === 0 || joined.includes(true)) return
-    await this.files().workspace(projectId, path).git.run(['worktree', 'repair'])
+  async joinWorktrees(projectId: string): Promise<void> {
+    const { path } = this.requireProject(projectId)
+    const { git } = this.files().workspace(projectId, path)
+    if (!git) return
+    try {
+      const linked = (await gitWorktreeList(git)).filter((w) => !w.main)
+      const joined = await Promise.all(linked.map((w) => isRepo(git.at(w.path))))
+      if (linked.length > 0 && !joined.includes(true)) await git.run(['worktree', 'repair'])
+    } catch (e) {
+      console.error(`[projects] worktrees not joined to ${path} again: ${errorMessage(e).trim()}`)
+    }
   }
 
   projectsWithoutGit(): ProjectInfo[] {

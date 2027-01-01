@@ -51,6 +51,7 @@ export function useRelaunchCheck(): RelaunchCheck | null | undefined {
   const relaunch = useStore((s) => s.platform?.relaunch)
   const phase = useStore((s) => s.update?.phase)
   const [check, setCheck] = useState<RelaunchCheck | null>(null)
+  const waits = useStore((s) => installedUpdate(s.update, APP_VERSION, check)?.phase === 'restart_required')
   useEffect(() => {
     if (!relaunch) setCheck(null)
   }, [relaunch])
@@ -68,7 +69,7 @@ export function useRelaunchCheck(): RelaunchCheck | null | undefined {
         if (checking.current === live) checking.current = null
       }
     },
-    RECHECK_MS,
+    waits ? RECHECK_MS : null,
     { immediate: true, onReturn: 'always', onFocus: true, enabled: !!relaunch },
     [relaunch, phase],
   )

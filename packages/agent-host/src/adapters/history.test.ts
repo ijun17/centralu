@@ -4,6 +4,7 @@ import { isInputId, newInputId } from '@cc/protocol'
 import {
   __setSessionApiForTest,
   AGENT_REPORT_NOT_RECORDED,
+  claudeChangedAt,
   listClaudeSessions,
   readClaudeHistory,
   UNSUPPORTED as CLAUDE_UNSUPPORTED,
@@ -44,6 +45,14 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
     expect(out[0]).toMatchObject({ updatedAt: 1000, branch: 'main' })
     expect(out[2]!.createdAt).toBe(500)
+  })
+
+  it('says when one conversation changed last, and null for one it does not know (#2792)', async () => {
+    __setSessionApiForTest({ getSessionInfo: async (id, o) => (id === 'a' && o?.dir === '/p' ? { sessionId: 'a', lastModified: 1000 } : undefined) })
+    expect(await claudeChangedAt('a', '/p')).toBe(1000)
+    expect(await claudeChangedAt('b', '/p')).toBeNull()
+    __setSessionApiForTest(null)
+    expect(await claudeChangedAt('a', '/p')).toBeNull()
   })
 
   it('reads tool calls and their results back as the live normalizer reads the same messages (#843)', async () => {

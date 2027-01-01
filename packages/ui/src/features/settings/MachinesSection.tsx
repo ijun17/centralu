@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useCopied } from '../../app/useCopied.js'
 import { UNLINK_EFFECT, errorMessage, sentenceStart, type HostActivity, type MachineInfo, type StoppingChange } from '@cc/protocol/client'
 import {
+  type ExplainedLine,
+  accessNote,
   autostartRow,
   changeStops,
   changeWaits,
@@ -20,6 +22,8 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { Button } from '../../components/Button.jsx'
 import { MachineStatusMark } from '../machines/MachineStatusMark.jsx'
 import { AwayNote } from '../machines/AwayNote.jsx'
+import { WhyMark } from '../machines/WhyMark.jsx'
+import { formatDay } from '../../app/format.js'
 import { connectAction, isTrying } from '../machines/connectAction.js'
 import { AddMachineForm, SHELL_LABEL, withCode } from './AddMachineForm.jsx'
 import { useLoad } from '../../app/useLoad.js'
@@ -38,14 +42,15 @@ export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category:
       title="Machines"
       lead={
         <>
-          Other computers reached over your own ssh and keys. Nothing is opened to the network.
+          Other computers, reached over your own ssh and keys.
           <More>
-            Their sessions and projects show here, each under its own name in the sidebar. Each one runs Centralu itself
-            (<code className="font-mono">centralu serve</code>); this computer reaches it over your own ssh and keys.
+            Nothing is opened to the network. Their sessions and projects show here, each under its own name in the sidebar.
+            Each one runs Centralu itself (<code className="font-mono">centralu serve</code>).
           </More>
           {follows && (
-            <span className="mt-1 block" data-testid="machines-follow-hub">
-              {follows}
+            <span className="block" data-testid="machines-follow-hub">
+              {follows.text}
+              <More>{follows.more}</More>
             </span>
           )}
         </>
@@ -79,20 +84,22 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
   const [confirming, setConfirming] = useState(false)
   const [removing, setRemoving] = useState(false)
   const problem = machineProblem(m)
-  const started = hostStartNote(m)
   const operation = operationNote(m)
   const followFailed = followHubNote(m)
-  const elevated = elevatedNote(m)
-  const logon = logonNote(m)
   const where = [m.sshTarget, SHELL_LABEL[m.shell], m.shell === 'wsl' ? m.wslDistro : null, m.command ? `runs ${m.command}` : null]
     .filter(Boolean)
     .join(' · ')
   return (
     <SettingsCard as="li" testId={`machine-row-${m.id}`} data-status={m.status}>
       <div className="px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium text-ink">{m.name}</span>
-          <MachineStatusMark status={m.status} testId={`machine-row-status-${m.id}`} />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex min-w-0 flex-[1_1_6rem] flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 truncate text-sm font-medium text-ink">{m.name}</span>
+            <MachineStatusMark status={m.status} testId={`machine-row-status-${m.id}`} />
+            <WhyMark why={elevatedNote(m)} testId={`machine-elevated-${m.id}`} />
+            <WhyMark why={logonNote(m)} testId={`machine-logon-${m.id}`} />
+            <WhyMark why={hostStartNote(m)} testId={`machine-started-${m.id}`} />
+          </span>
           <span className="ml-auto flex shrink-0 items-center gap-1">
             {m.status !== 'connected' && !m.operation && (
               <Button
@@ -127,7 +134,7 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
         </p>
         {confirming && (
           <InlineConfirm
-            text={`Remove ${m.name}? ${sentenceStart(UNLINK_EFFECT)}`}
+            text={`Remove ${m.name}? ${sentenceStart(UNLINK_EFFECT)} Linking it again brings them back.`}
             yesLabel="Remove"
             busy={removing}
             onYes={() => {
@@ -149,6 +156,7 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
             {(m.operation?.step === 'wait_idle' || m.operation?.step === 'wait_open' || m.operation?.step === 'wait_unread') && (
               <>
                 {' '}
+                <WhyMark why={m.operation.step === 'wait_open' ? { title: `Cancel, then Update, closes ${m.operation.count === 1 ? 'it' : 'them'}.`, more: null } : null} />
                 <Button variant="ghost" size="sm" onClick={() => void cancelUpdate(m.id)} data-testid={`machine-update-cancel-${m.id}`}>
                   Cancel
                 </Button>
@@ -157,45 +165,19 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
           </p>
         )}
         {m.switchNote && !m.operation && (
-          <p className="mt-1.5 text-xs leading-body text-ink-muted" data-testid={`machine-switch-note-${m.id}`}>
-            {m.switchNote}
+          <p className="mt-1.5 flex flex-wrap gap-x-1 *:last:basis-full text-xs leading-body text-ink-muted" data-testid={`machine-switch-note-${m.id}`}>
+            <span className="min-w-0 flex-1 truncate">{m.switchNote}</span>
+            <More>{m.switchNote}</More>
           </p>
         )}
-        {followFailed && !m.operation && (
-          <p className="mt-1.5 text-xs leading-body text-ink-muted" data-testid={`machine-follow-failed-${m.id}`}>
-            {followFailed}
-          </p>
-        )}
-        {elevated && (
-          <div className="mt-1.5 text-xs leading-body" data-testid={`machine-elevated-${m.id}`}>
-            <p className="text-ink">{elevated.title}</p>
-            <p className="mt-0.5 text-ink-muted">{elevated.fix}</p>
-          </div>
-        )}
-        {logon && (
-          <div className="mt-1.5 text-xs leading-body" data-testid={`machine-logon-${m.id}`}>
-            <p className="text-ink">{logon.title}</p>
-            <p className="mt-0.5 text-ink-muted">{logon.fix}</p>
-          </div>
-        )}
-        <OtherCredentials m={m} />
-        {started && (
-          <p className="mt-1.5 text-xs leading-body text-ink-muted" data-testid={`machine-started-${m.id}`} data-how={m.hostStarted?.how}>
-            {started}
-          </p>
-        )}
-        {confirming && (
-          <p className="mt-1.5 text-xs leading-body text-ink-muted">
-            Its sessions and projects leave this computer&apos;s lists. Nothing on {m.name} changes, and linking it again brings
-            them back.
-          </p>
-        )}
+        {followFailed && !m.operation && <CardLine {...followFailed} testId={`machine-follow-failed-${m.id}`} />}
+        <FullAccess m={m} />
         {problem && m.status !== 'versions_differ' && (
-          <div className="mt-1.5 text-xs leading-body" data-testid={`machine-problem-${m.id}`}>
-            <p className={m.status === 'away' ? 'text-ink-muted' : 'text-ink'}>{problem.title}</p>
-            {problem.fix && <p className="mt-0.5 text-ink-muted">{withCode(problem.fix)}</p>}
+          <p className="mt-1.5 text-xs leading-body text-ink-muted" data-testid={`machine-problem-${m.id}`}>
+            <span className={m.status === 'away' ? '' : 'text-ink'}>{problem.title}</span>
             <AwayNote m={m} testId={`machine-away-${m.id}`} />
-          </div>
+            {problem.fix && <> · {withCode(problem.fix)}</>} <WhyMark why={problem.more ? { title: problem.more, more: null } : null} />
+          </p>
         )}
         <VersionPrompt m={m} onOpenCategory={onOpenCategory} />
       </div>
@@ -203,6 +185,14 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
       <AutoReconnectSwitch m={m} />
       <AutostartSwitch m={m} />
     </SettingsCard>
+  )
+}
+
+function CardLine({ text, why, testId, strong = false }: ExplainedLine & { testId: string; strong?: boolean }) {
+  return (
+    <p className="mt-1.5 text-xs leading-body text-ink-muted" data-testid={testId}>
+      <span className={strong ? 'text-ink' : ''}>{text}</span> <WhyMark why={why} />
+    </p>
   )
 }
 
@@ -262,15 +252,18 @@ function InstalledRow({ m }: { m: MachineInfo }) {
   const previous = m.install?.previous
   return (
     <div className="px-4 py-3" data-testid={`machine-installed-${m.id}`}>
-      <div className="flex items-center gap-3">
-        <span className="min-w-0 flex-1 text-sm text-ink-muted">{note}</span>
-        <span className="flex shrink-0 items-center gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="flex shrink-0 items-center gap-2 text-sm text-ink-muted">
+          {note.text}
+          <WhyMark why={note.dev} testId={`machine-dev-build-${m.id}`} />
+        </span>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
           {previous && !m.rollbackRefused && (
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking('rollback')} data-testid={`machine-rollback-${m.id}`}>
               Roll back to {previous.version}
             </Button>
           )}
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking('uninstall')} data-testid={`machine-uninstall-${m.id}`}>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking('uninstall')} title="It was installed from this computer" data-testid={`machine-uninstall-${m.id}`}>
             Uninstall
           </Button>
         </span>
@@ -302,7 +295,7 @@ function AutoReconnectSwitch({ m }: { m: MachineInfo }) {
         <span data-testid={`machine-auto-reconnect-note-${m.id}`}>
           {m.autoReconnect
             ? 'Connects when Centralu starts and again after every drop.'
-            : 'Tries once when Centralu starts. After a drop it stays away until you press Connect, and agents do not connect it for you.'}
+            : 'Tries once when Centralu starts. After a drop, only you connect it again, not an agent.'}
         </span>
       }
       control={
@@ -329,7 +322,13 @@ function AutostartSwitch({ m }: { m: MachineInfo }) {
   return (
     <SettingsRow
       label={<label htmlFor={`machine-autostart-input-${m.id}`}>{row.label}</label>}
-      hint={row.note ? <span data-testid={`machine-autostart-note-${m.id}`}>{withCode(row.note)}</span> : undefined}
+      hint={
+        row.note ? (
+          <span data-testid={`machine-autostart-note-${m.id}`}>
+            {withCode(row.note)} <WhyMark why={row.why} />
+          </span>
+        ) : undefined
+      }
       control={
         <Switch
           id={`machine-autostart-input-${m.id}`}
@@ -359,7 +358,7 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
   return (
     <div className="mt-2.5 rounded-md border border-line bg-surface-floor px-3 py-2.5" data-testid={`machine-versions-${m.id}`}>
       <p className="text-xs leading-body text-ink" data-testid={`machine-versions-text-${m.id}`}>
-        {p.text}
+        {p.text} <WhyMark why={p.why} />
       </p>
       {p.older === 'hub' && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -382,8 +381,7 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       {p.remoteCommand && !p.updateHere && (
         <div className="mt-2">
           <p className="text-xs leading-body text-ink-muted">
-            This computer cannot update {m.name} from here. On {m.name}, run this, then restart{' '}
-            <code className="font-mono">{p.centralu} serve</code>:
+            It cannot be updated from here. Run this there, then restart <code className="font-mono">{p.centralu} serve</code>:
           </p>
           <div className="mt-1 flex items-center gap-2">
             <code
@@ -402,37 +400,42 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
   )
 }
 
-function OtherCredentials({ m }: { m: MachineInfo }) {
-  const others = m.otherCredentials
-  if (!others?.length && !m.ownCredentialGone && !m.credentialFileUnreadable) return null
-  const count = (others ?? []).filter((c) => !c.gone).length + m.otherCredentialsMore
+function FullAccess({ m }: { m: MachineInfo }) {
+  const others = m.otherCredentials ?? []
+  if (!others.length && !m.ownCredentialGone && !m.credentialFileUnreadable) return null
   return (
-    <div className="mt-1 text-xs leading-body" data-testid={`machine-credentials-${m.id}`}>
+    <div data-testid={`machine-credentials-${m.id}`}>
       {m.ownCredentialGone && (
-        <p className="text-ink" data-testid={`machine-own-credential-gone-${m.id}`}>
-          This computer's own access there was replaced or withdrawn by something else while it was linked. The machine closed the link, and Centralu paired again.
-        </p>
+        <CardLine
+          strong
+          text="This computer's access there was replaced, and it paired again"
+          why={{ title: 'Something else replaced or withdrew it while this computer was linked.', more: 'The machine closed the link, and Centralu paired again.' }}
+          testId={`machine-own-credential-gone-${m.id}`}
+        />
       )}
       {m.credentialFileUnreadable && (
-        <p className="text-ink" data-testid={`machine-credential-file-unreadable-${m.id}`}>
-          This machine's credential file cannot be read there, so it refuses new connections with full access until it can.
-        </p>
+        <CardLine
+          strong
+          text="New full access is refused: the credential file there cannot be read"
+          why={{ title: 'Only new connections are refused, until the file can be read.', more: null }}
+          testId={`machine-credential-file-unreadable-${m.id}`}
+        />
       )}
-      {count > 0 && <p className="text-ink">{count === 1 ? 'Something else also has full access to this machine' : `${count} others also have full access to this machine`}</p>}
-      {count === 0 && others?.some((c) => c.gone) && <p className="text-ink">Full access was used here, then withdrawn</p>}
-      <ul className="mt-0.5">
-        {(others ?? []).map((c, i) => (
-          <li key={`${c.id}-${i}`} className="flex items-center gap-2 text-ink-muted" data-testid={`machine-credential-${c.id}`}>
-            <span>
-              {JSON.stringify(c.label)}
-              {c.created ? `, since ${new Date(c.created).toLocaleDateString()}` : ''}
-              {c.hubsName ? ', under this computer’s own name but not made by it' : c.replaced ? ', which replaced an earlier one of that name' : ''}
-              {c.gone ? ', used, then withdrawn' : ''}
+      <ul className="mt-1 text-xs leading-body text-ink">
+        {others.map((c, i) => (
+          <li key={`${c.id}-${i}`} className="flex min-h-6 flex-wrap items-center gap-x-2" data-testid={`machine-credential-${c.id}`}>
+            <span className="flex min-w-0 flex-[1_1_6rem] flex-wrap items-center gap-x-2">
+              <span className="min-w-0 max-w-max flex-[1_1_9rem] truncate" title={c.label}>
+                Full access: {JSON.stringify(c.label)}
+              </span>
+              {c.created > 0 && <span className="shrink-0 text-ink-muted">since {formatDay(c.created)}</span>}
+              <WhyMark why={accessNote(c)} testId={`machine-credential-note-${c.id}`} />
             </span>
             {!c.gone && (
               <Button
                 variant="danger-quiet"
                 size="sm"
+                className="ml-auto shrink-0"
                 onClick={() => void useStore.getState().revokeMachineCredential(m.id, c.id)}
                 data-testid={`machine-credential-revoke-${c.id}`}
                 title="Its connections to this machine are closed, and the next is refused"
@@ -444,8 +447,8 @@ function OtherCredentials({ m }: { m: MachineInfo }) {
         ))}
       </ul>
       {m.otherCredentialsMore > 0 && (
-        <p className="text-ink-muted" data-testid={`machine-credentials-more-${m.id}`}>
-          And {m.otherCredentialsMore} more: <code>centralu serve --connection</code> there lists them all
+        <p className="text-xs leading-body text-ink-muted" data-testid={`machine-credentials-more-${m.id}`}>
+          {m.otherCredentialsMore} more: <code>centralu serve --connection</code> there lists them all
         </p>
       )}
     </div>

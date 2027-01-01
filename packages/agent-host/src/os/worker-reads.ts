@@ -6,6 +6,8 @@ type Answer = { rows: never[] } | { error: unknown }
 
 export const MAY_STOP = 'may_stop'
 
+export const SQLITE_CACHE = 'cache_size = -2000'
+
 export class WorkerReads implements SqliteReads {
   private worker: Worker | null = null
   private asked: AskedRead | undefined
@@ -44,7 +46,7 @@ export class WorkerReads implements SqliteReads {
   }
 
   private start(): Worker {
-    const worker = new Worker(new URL('./sqlite-worker.mjs', import.meta.url), { execArgv: [], workerData: { path: this.path, mayStop: MAY_STOP, stop: this.stopping } })
+    const worker = new Worker(new URL('./sqlite-worker.mjs', import.meta.url), { execArgv: [], workerData: { path: this.path, mayStop: MAY_STOP, cache: SQLITE_CACHE, stop: this.stopping } })
     worker.on('message', (answer: Answer) => {
       if ('rows' in answer) this.asked?.resolve(answer.rows)
       else this.asked?.reject(answer.error)

@@ -64,6 +64,13 @@ describe('the worktree of a start that its host did not live to finish', () => {
     expect(said).toMatch(/\(ignored files that go with it: \.env(, \d+\.local){49} and 7 more\)$/)
   })
 
+  it('goes also when trust in its project was taken back', async () => {
+    const path = await held()
+    store.projects.setProjectTrusted(project.id, false)
+    await removedAtNextStart()
+    expect([existsSync(path), git(repo, 'branch', '--format=%(refname:short)')]).toEqual([false, 'main'])
+  })
+
   it.each<[string, (path: string) => void]>([
     ['a changed file', (path) => writeFileSync(join(path, 'a.txt'), 'changed\n')],
     ['an untracked file', (path) => writeFileSync(join(path, 'new.txt'), 'new\n')],

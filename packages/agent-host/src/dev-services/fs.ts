@@ -7,7 +7,7 @@ import { copyFile, lstat, mkdir, open, readdir, readlink, realpath, stat, symlin
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { folderNameError, IMAGE_PREVIEW_MAX_BYTES, wireBaseName, wireJoin, type FsEntry, type FsFile } from '@cc/protocol'
 import { assertCreatePath, assertExistingPath, assertInside, canonicalPath, insideOnDisk, MissingPathError, pathParts, UnsafePathError } from './path-guard.js'
-import { gitIn, type GitAt, type GitIn } from './git-exec.js'
+import type { GitIn } from './git-exec.js'
 import { clonesFiles, familyOf, HOST_PLATFORM, traitsFor, type Platform } from '../os.js'
 import { folderOverOther } from '../os/copy.js'
 import { realOs } from '../os/real.js'
@@ -156,15 +156,13 @@ async function ignoredIn(g: GitIn, names: string[], dir: string): Promise<Set<st
   return set
 }
 
-export async function listDir(at: GitAt, rel: string): Promise<FsEntry[]> {
-  const g = gitIn(at)
-  const root = g.cwd
+export async function listDir(root: string, git: GitIn | null, rel: string): Promise<FsEntry[]> {
   const dir = safeJoin(root, rel)
   const dirInfo = await assertExistingPath(root, rel)
   if (!dirInfo.isDirectory()) fail(`${rel || '.'} is not a folder`)
   const entries = await readdir(dir, { withFileTypes: true })
   const visible = entries.filter((e) => e.name !== '.git')
-  const ignored = await ignoredIn(g, visible.map((e) => e.name), dir)
+  const ignored = git ? await ignoredIn(git, visible.map((e) => e.name), dir) : new Set<string>()
 
   return visible
     .map((e) => ({

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { boundGit } from './git-exec.js'
 import { filesEndingWith, heldFileIndexes, invalidateFileIndex, score, searchFiles } from './file-search.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
@@ -59,8 +60,8 @@ describe('searchFiles — Korean file names', () => {
     writeFileSync(join(d, '한글파일.md'), '')
     writeFileSync(join(d, 'plain.md'), '')
 
-    expect((await searchFiles(d, '한글')).map((h) => h.path)).toEqual(['한글파일.md'])
-    expect((await searchFiles(d, '')).map((h) => h.path).sort()).toEqual(['plain.md', '한글파일.md'])
+    expect((await searchFiles(d, boundGit(d), '한글')).map((h) => h.path)).toEqual(['한글파일.md'])
+    expect((await searchFiles(d, boundGit(d), '')).map((h) => h.path).sort()).toEqual(['plain.md', '한글파일.md'])
   })
 
   it('finds a name whichever way its letters are stored and typed, and names the file as the disk does (#3467)', async () => {
@@ -70,8 +71,8 @@ describe('searchFiles — Korean file names', () => {
       mkdirSync(join(d, 'notes'))
       writeFileSync(join(d, path), stored)
       for (const typed of ['NFC', 'NFD']) {
-        expect(await searchFiles(d, '회의록'.normalize(typed)), `${stored}, typed ${typed}`).toEqual([{ path, name: path.slice('notes/'.length) }])
-        expect(await filesEndingWith(d, ['회의록.md'.normalize(typed)]), `${stored}, asked ${typed}`).toEqual([[path]])
+        expect(await searchFiles(d, boundGit(d), '회의록'.normalize(typed)), `${stored}, typed ${typed}`).toEqual([{ path, name: path.slice('notes/'.length) }])
+        expect(await filesEndingWith(d, boundGit(d), ['회의록.md'.normalize(typed)]), `${stored}, asked ${typed}`).toEqual([[path]])
       }
     }
   })
@@ -82,7 +83,7 @@ describe('searchFiles — Korean file names', () => {
     writeFileSync(join(d, path), '')
     writeFileSync(join(d, `my-${path}`), '')
 
-    expect(await filesEndingWith(d, ['회의록.md'.normalize('NFC')])).toEqual([[path]])
+    expect(await filesEndingWith(d, boundGit(d), ['회의록.md'.normalize('NFC')])).toEqual([[path]])
   })
 
   it('finds a name stored as single letters in a repository too, and what it returns opens', async () => {
@@ -90,7 +91,7 @@ describe('searchFiles — Korean file names', () => {
     execFileSync('git', ['init', '-q'], { cwd: d })
     writeFileSync(join(d, '회의록.md'.normalize('NFD')), 'the minutes')
 
-    const hits = await searchFiles(d, '회의록'.normalize('NFC'))
+    const hits = await searchFiles(d, boundGit(d), '회의록'.normalize('NFC'))
     expect(hits.map((h) => readFileSync(join(d, h.path), 'utf8'))).toEqual(['the minutes'])
   })
 
@@ -99,7 +100,7 @@ describe('searchFiles — Korean file names', () => {
     mkdirSync(join(d, 'src', 'deep'), { recursive: true })
     writeFileSync(join(d, 'src', 'deep', 'Widget.tsx'), '')
 
-    expect(await searchFiles(d, 'Widget')).toEqual([{ path: 'src/deep/Widget.tsx', name: 'Widget.tsx' }])
+    expect(await searchFiles(d, boundGit(d), 'Widget')).toEqual([{ path: 'src/deep/Widget.tsx', name: 'Widget.tsx' }])
   })
 })
 
@@ -118,9 +119,9 @@ describe('the file index cache lets go of roots nobody searches any more (#392)'
     writeFileSync(join(b, 'two.ts'), '')
     const now = Date.now()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
-    await searchFiles(a, 'one', 5)
+    await searchFiles(a, boundGit(a), 'one', 5)
     clock.mockReturnValue(now + 60_000)
-    await searchFiles(b, 'two', 5)
+    await searchFiles(b, boundGit(b), 'two', 5)
     clock.mockRestore()
     expect(heldFileIndexes()).toBe(1)
   })

@@ -71,12 +71,12 @@ export class ProjectsMock {
         : { ...info, trusted: true, git: null }
       this.projectStore.list = this.projectStore.list.map((p) => (p.id === info.id ? made : p))
       this.emit({ type: 'projects_changed' })
-      return made
+      return this.projectStore.withGit(made)
     },
     createPreview: async ({ name, parent, machine, source }) => this.newProjectTarget(name, parent, machine, source),
     add: async ({ path, machine }) => {
       const existing = this.projectStore.list.find((p) => p.path === path && (p.machine ?? null) === (machine ?? null))
-      if (existing) return existing
+      if (existing) return this.projectStore.withGit(existing)
       const info = mockProjectInfo({
         id: machine ? `${machine}.mock-project-${this.clock.next()}` : `mock-project-${this.clock.next()}`,
         ...(machine ? { machine } : {}),
@@ -85,7 +85,7 @@ export class ProjectsMock {
         defaultTool: this.projectStore.lastPicked,
       })
       this.projectStore.list.push(info)
-      return info
+      return this.projectStore.withGit(info)
     },
     setFolder: async ({ projectId, path }) => {
       const at = this.projectStore.list.findIndex((x) => x.id === projectId)

@@ -59,6 +59,8 @@ import {
   PAIR_LABEL_RE,
   CREDENTIAL_ID_RE,
 } from '../packaging/npm/centralu/bin/serve.mjs'
+import { holderOf } from '../packaging/npm/centralu/bin/serve-args.mjs'
+import { holderOf as hostHolderOf } from '../packages/agent-host/src/links/tunnel.js'
 import { hostDirIn } from '../packaging/npm/centralu/bin/platform.mjs'
 import { bundleInfoText, HOST_NODE_FLAGS } from '../packages/agent-host/scripts/bundle-host.mjs'
 import { renameRetrying, replaceFile } from '../packaging/npm/centralu/bin/serve-util.mjs'
@@ -122,6 +124,7 @@ describe('the data folder and the state file', () => {
   it('lists exactly the full credentials the host takes: an entry nothing would list opens nothing (#1405)', () => {
     expect(HOST_ID_RE.source).toBe(CREDENTIAL_ID_RE.source)
     expect(HOST_LABEL_RE.source).toBe(PAIR_LABEL_RE.source)
+    for (const label of ['window', 'hub:mac', 'hub:Mac.lan-fe00ba70', 'hub:a-b-fe00ba70', 'hub:-fe00ba70', 'hub:mac-FE00BA70', 'agent-fe00ba70']) expect(hostHolderOf(label)).toBe(holderOf(label))
     const d = tempDir()
     const key = 'k'.repeat(43)
     const v = verifierOf('h'.repeat(43))
@@ -618,6 +621,7 @@ describe('how the host is started', () => {
     const e = hostEnv(env, { dataDir: '/d', version: '1.0.0', hostDir: '/h' })
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'CC_KEEPER', 'CC_DEV']) expect(e[k]).toBeUndefined()
     expect(e.CC_DATA_DIR).toBe('/d')
+    expect(e.MallocSpaceEfficient).toBe('1')
     expect(e.PATH).toBe('/usr/bin')
     expect(JSON.parse(e.CC_HOST_SOURCE)).toEqual({ version: '1.0.0', bundlePath: '/h' })
   })

@@ -9,7 +9,6 @@ import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../kernel/linked-sessions.js'
 import { removeData } from '../dev-services/data-folder.js'
-import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
@@ -38,6 +37,8 @@ export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'store'> & Pick<Ses
   readonly linkedReader: LinkedSessions | null
   readonly worktreeRoot: string
 }
+
+const NO_GIT_BEFORE_TRUST = { git: false, origin: null }
 
 export type FolderFacts = RpcResult<'projects.inspect'>
 
@@ -87,11 +88,9 @@ export class ProjectCreation {
       found = null
     }
     const folder = found?.isDirectory() === true
-    const git = folder ? await isRepo(path).catch(() => false) : false
-    const origin = git ? await gitOriginUrl(path) : null
     const kept = folder ? this.projectAt(path) : undefined
     const project = kept ? { id: kept.id, name: this.host.store.projects.listProjects().find((p) => p.id === kept.id)?.name ?? basename(kept.path) } : null
-    return { path, exists: found !== null, folder, git, origin, project }
+    return { path, exists: found !== null, folder, ...NO_GIT_BEFORE_TRUST, project }
   }
 
   async addFolderAsked(sessionId: string, path: string, signal?: AbortSignal): Promise<FolderAdded> {
@@ -127,7 +126,7 @@ export class ProjectCreation {
   }
 
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {
-    const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
+    const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, ...NO_GIT_BEFORE_TRUST }
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal)
     return decision === 'allow' ? null : this.host.creationTexts.projectCard(decision, 'added')
   }

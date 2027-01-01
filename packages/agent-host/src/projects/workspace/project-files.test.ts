@@ -16,7 +16,10 @@ afterEach(async () => {
 
 function project(trusted: boolean): { files: ProjectFiles; r: PlantedRepo } {
   const r = plantedRepo()
-  const files = new ProjectFiles({ rootOf: () => r.dir, trusted: () => trusted, session: () => undefined, store, emit: () => {} })
+  const requireTrusted = (_p: string, boundary: string) => {
+    if (!trusted) throw new Error(boundary)
+  }
+  const files = new ProjectFiles({ rootOf: () => r.dir, trusted: () => trusted, requireTrusted, session: () => undefined, store, emit: () => {} })
   opened.push({ files, r })
   return { files, r }
 }
@@ -32,10 +35,8 @@ const READS: [string, (files: ProjectFiles, r: PlantedRepo) => Promise<unknown>]
 ]
 
 describe("a project's workspace binds its trust (#407)", () => {
-  it.each(READS)('%s of an untrusted project runs none of its programs', async (_name, read) => {
-    const { files, r } = project(false)
-    await read(files, r)
-    expect(r.ran()).toEqual([])
+  it('has no git without it', () => {
+    expect(project(false).files.workspace('p').git).toBeNull()
   })
 
   it.each(READS)('%s of a trusted project runs them', async (_name, read) => {
@@ -44,10 +45,16 @@ describe("a project's workspace binds its trust (#407)", () => {
     expect(r.ran()).not.toEqual([])
   })
 
-  it("an untrusted project's stage and commit run its filter and hooks, as plain git does (B14)", async () => {
-    const { files, r } = project(false)
+  it("a trusted project's stage and commit run its filter and hooks, as plain git does (B14)", async () => {
+    const { files, r } = project(true)
     await files.gitStage('p', ['a.txt'])
     expect(await files.gitCommit('p', 'x')).toEqual({ ok: true })
     expect(r.ran()).toEqual(expect.arrayContaining(['clean', 'hook-reference-transaction']))
+  })
+
+  it.each([['switching its branch', (f) => f.gitCheckout('p', 'signed')], ['staging', (f) => f.gitStage('p', ['a.txt'])], ['committing', (f) => f.gitCommit('p', 'x')], ['pushing', (f) => f.gitPush('p')]] satisfies [string, (f: ProjectFiles) => Promise<unknown>][])('%s is refused without it', async (boundary, write) => {
+    const { files, r } = project(false)
+    await expect(write(files)).rejects.toThrow(boundary)
+    expect(r.ran()).toEqual([])
   })
 })

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { __forgetPrograms } from '../../tool-launch.js'
+import { boundGit } from '../../dev-services/git-exec.js'
 import { gitBranchPr } from './git-pr.js'
 import { eventually, SLOW } from '../../../../../tooling/test-timing.js'
 import { fileHolding, ownProcesses } from '../../process.test-helpers.js'
@@ -60,7 +61,7 @@ describe('gh stopped by an abort (#368)', () => {
     __forgetPrograms()
 
     const stop = new AbortController()
-    const answer = gitBranchPr(project, 'feat/x', stop.signal)
+    const answer = gitBranchPr(boundGit(project), 'feat/x', stop.signal)
     const [ghPid, child] = await pids(project, 10_000)
     childPid = child
     expect(alive(child)).toBe(true)
@@ -90,7 +91,7 @@ describe('gh stopped by an abort (#368)', () => {
     __forgetPrograms()
 
     const stop = new AbortController()
-    const answer = gitBranchPr(project, 'feat/x', stop.signal)
+    const answer = gitBranchPr(boundGit(project), 'feat/x', stop.signal)
     const [ghPid, child] = await pids(project, 20_000)
     childPid = child
     stop.abort()
@@ -121,7 +122,7 @@ describe('gh stopped by an abort (#368)', () => {
 
     const bound = 3_000 * SLOW
     const started = Date.now()
-    const answer = gitBranchPr(project, 'feat/x', undefined, bound)
+    const answer = gitBranchPr(boundGit(project), 'feat/x', undefined, bound)
     const [ghPid, child] = await pids(project, 20_000)
     childPid = child
     expect(await answer).toBeNull()
@@ -148,7 +149,7 @@ describe('gh stopped by an abort (#368)', () => {
     vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`)
     __forgetPrograms()
 
-    const answer = gitBranchPr(project, 'feat/x', undefined, 3_000 * SLOW)
+    const answer = gitBranchPr(boundGit(project), 'feat/x', undefined, 3_000 * SLOW)
     const [ghPid, child] = await pids(project, 20_000)
     childPid = child
     expect(await answer).toBeNull()
@@ -177,7 +178,7 @@ describe('a gh that is a batch file', () => {
     vi.stubEnv('PATH', bin)
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     __forgetPrograms()
-    const answer = await gitBranchPr(project, 'feat/x')
+    const answer = await gitBranchPr(boundGit(project), 'feat/x')
     expect({ answer, plantedRan: existsSync(join(project, 'planted-ran')) }).toEqual({ answer: 'unavailable', plantedRan: false })
   })
 
@@ -193,7 +194,7 @@ describe('a gh that is a batch file', () => {
     vi.stubEnv('PATH', bin)
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     __forgetPrograms()
-    const answer = await gitBranchPr(project, 'feat/x')
+    const answer = await gitBranchPr(boundGit(project), 'feat/x')
     expect({ answer, plantedRan: existsSync(join(project, 'planted-ran')) }).toEqual({ answer: 'unavailable', plantedRan: false })
   })
 })
@@ -223,8 +224,8 @@ describe('a gh lookup that fails (#841)', () => {
   it('says why in the host log, once, and still reads as unknown', { timeout: 30_000 * SLOW }, async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const project = ghSaying('HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login\n')
-    expect(await gitBranchPr(project, 'feat/x')).toBeNull()
-    expect(await gitBranchPr(project, 'feat/x')).toBeNull()
+    expect(await gitBranchPr(boundGit(project), 'feat/x')).toBeNull()
+    expect(await gitBranchPr(boundGit(project), 'feat/x')).toBeNull()
     const said = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('Bad credentials'))
     expect(said).toEqual(['[git] gh could not read the pull request of feat/x: HTTP 401: Bad credentials (https://api.github.com/graphql)'])
   })
@@ -238,7 +239,7 @@ describe('a gh lookup that fails (#841)', () => {
 setTimeout(() => { process.stderr.write(Buffer.from([0xac, 0x0a])); process.exitCode = 1 }, 300)
 `,
     )
-    expect(await gitBranchPr(project, 'feat/z')).toBeNull()
+    expect(await gitBranchPr(boundGit(project), 'feat/z')).toBeNull()
     expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('price'))).toEqual([
       '[git] gh could not read the pull request of feat/z: price €',
     ])
@@ -247,7 +248,7 @@ setTimeout(() => { process.stderr.write(Buffer.from([0xac, 0x0a])); process.exit
   it('says nothing when the branch has no pull request, which is an answer', { timeout: 30_000 * SLOW }, async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const project = ghSaying('no pull requests found for branch "feat/y"\n')
-    expect(await gitBranchPr(project, 'feat/y')).toBeNull()
+    expect(await gitBranchPr(boundGit(project), 'feat/y')).toBeNull()
     expect(log.mock.calls.filter((c) => String(c[0]).includes('gh could not'))).toEqual([])
   })
 })

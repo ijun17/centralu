@@ -10,6 +10,7 @@ export class ProjectStore {
 
   withGit(p: ProjectInfo): ProjectInfo {
     const defaultTool = p.defaultTool ?? this.lastPicked
+    if (!p.trusted) return { ...p, defaultTool, git: null }
     return p.git ? { ...p, defaultTool, git: { ...p.git, changedFiles: this.changedFiles() } } : { ...p, defaultTool }
   }
 }

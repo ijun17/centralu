@@ -614,7 +614,8 @@ and the tick drives the running batch before any item, under the same lease. A b
 - **Building**: each member is read again (still open, not a draft, not DIRTY, the same head, a squash subject within 72
   characters: a title edited after the poll that made it a candidate sends it back to its own poll, #1593). A
   branch `queue/batch-<n>` is made at the default branch (never moved: one that exists ends the
-  batch), and each head is merged into it in order on GitHub (`POST /merges`); one that conflicts
+  batch, and the next takes the next name; a branch GitHub refuses for any other reason counts as an error of the batch:
+  after three, its members are tried alone, then their sessions are told in GitHub's words), and each head is merged into it in order on GitHub (`POST /merges`); one that conflicts
   goes back to the queue and is tried alone once on that head; so does one GitHub will not merge
   into it for another reason (a 404 or 422, a head gone, already in main). **A lost answer is not a
   refusal** (#1961, as #1958 for a squash): a `POST /merges` that fails on the connection ("EOF") or with a 5xx

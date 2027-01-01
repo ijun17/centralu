@@ -505,10 +505,10 @@ export class LinkedMachineConnection {
     this.stableTimer = setTimeout(() => {
       if (this.socket !== client || !client.connected) return
       this.attempt = 0
+      this.refusedOnce = false
       this.steps.stayedUp()
     }, this.deps.stableMs ?? STABLE_MS)
     this.stableTimer.unref?.()
-    this.refusedOnce = false
     const elevated = h.elevated ?? null
     if (elevated && !this.elevated) this.deps.log?.(`[links] ${this.name}: its host runs with administrator rights, and so does every agent it starts`)
     this.elevated = elevated

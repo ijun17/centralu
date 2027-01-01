@@ -2,7 +2,7 @@ import type { SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import ts from 'typescript'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { SessionTable, type SessionCore } from './session-core.js'
+import { SessionTable, toolsWorking, type SessionCore } from './session-core.js'
 
 type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false
 type WritableKeys<T> = { [K in keyof T]-?: Same<Pick<T, K>, { -readonly [P in K]: T[P] }> extends true ? K : never }[keyof T]
@@ -30,6 +30,12 @@ describe('SessionCore', () => {
     const wider = `export type SessionCore = {\n${Array.from({ length: MOST_MEMBERS + 1 }, (_, i) => `  m${i}: number`).join('\n')}\n}`
     expect(coreMembers(wider).length).toBeGreaterThan(MOST_MEMBERS)
   })
+})
+
+it('names each tool with a turn running once, and none whose sessions all rest', () => {
+  const rows = [['claude', 'working'], ['claude', 'working'], ['codex', 'idle'], ['antigravity', 'waiting_approval'], ['grok', 'error']] as const
+  const meta = new Map(rows.map(([tool, state], i) => [String(i), { tool, state } as SessionInfo]))
+  expect(toolsWorking({ meta })).toEqual(['claude'])
 })
 
 function moduleWrites(core: Pick<SessionCore, 'meta' | 'writeSession'>, sessionId: string): void {

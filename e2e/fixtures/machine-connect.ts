@@ -43,7 +43,7 @@ export function machineConnectTests(): void {
       await expect(page.getByTestId('machine-auto-reconnect-note-laptop')).toContainText('Connects when Centralu starts')
       await box.click()
       await expect(box).not.toBeChecked()
-      await expect(page.getByTestId('machine-auto-reconnect-note-laptop')).toContainText('stays away until you press Connect')
+      await expect(page.getByTestId('machine-auto-reconnect-note-laptop')).toContainText('only you connect it again, not an agent')
       expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.machinesList[0].autoReconnect)).toBe(false)
     })
 

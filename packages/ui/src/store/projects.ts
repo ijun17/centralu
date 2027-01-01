@@ -40,7 +40,7 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
         changed = true
         continue
       }
-      const known = (cur.gitUnread || cur.git?.unknown || cur.folderMissing !== p.folderMissing) && !p.gitUnread ? withGit(cur, p) : cur
+      const known = p.trusted === cur.trusted && (cur.gitUnread || cur.git?.unknown || cur.folderMissing !== p.folderMissing) && !p.gitUnread ? withGit(cur, p) : cur
       if (known !== cur) {
         next[p.id] = known
         changed = true
@@ -49,17 +49,18 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
         if (projectWrites.flying.has(p.id)) projectWrites.held.add(p.id)
         else if ((projectWrites.last.get(p.id) ?? 0) > began) again = true
         else {
-          next[p.id] = p.path !== cur.path ? p : { ...known, ...Object.fromEntries(PROJECT_SETTING_KEYS.map((k) => [k, p[k]])) }
+          next[p.id] = p.path !== cur.path || p.trusted !== cur.trusted ? p : { ...known, ...Object.fromEntries(PROJECT_SETTING_KEYS.map((k) => [k, p[k]])) }
           changed = true
         }
       }
     }
     return changed ? { projects: next } : {}
   })
-  for (const { id, path } of Object.values(get().projects)) {
-    if (!before[id] || before[id]?.path === path) continue
+  for (const { id, path, trusted } of Object.values(get().projects)) {
+    const was = before[id]
+    if (!was || (was.path === path && was.trusted === trusted)) continue
     get().refreshProjectGit(id)
-    if (before[id]?.folderMissing) for (const x of Object.values(get().sessions)) if (x.projectId === id && worksInProjectFolder(x, before[id]) && sessionOnScreen(get(), x.id)) void get().wake(x.id)
+    if (was.folderMissing && was.path !== path) for (const x of Object.values(get().sessions)) if (x.projectId === id && worksInProjectFolder(x, was) && sessionOnScreen(get(), x.id)) void get().wake(x.id)
   }
   return again
 }
@@ -197,8 +198,9 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
         await platform.projects.setTrusted({ projectId, trusted })
         set((s) => {
           const p = s.projects[projectId]
-          return p ? { projects: { ...s.projects, [projectId]: { ...p, trusted } } } : {}
+          return p ? { projects: { ...s.projects, [projectId]: { ...p, trusted, git: null, gitUnread: true } } } : {}
         })
+        void readProjectGit(projectId, set, get)
         forgetArrivalsOf(get, set, projectId)
         const running = Object.values(get().sessions).some((x) => x.projectId === projectId && x.live)
         if (running) set({ toast: 'Running sessions here pick up the new trust when they restart or resume.' })

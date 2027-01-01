@@ -286,28 +286,22 @@ describe('guard/agent-start', () => {
 describe('guard/repo-programs', () => {
   const file = 'packages/agent-host/src/sessions/x.ts'
   it.each([
-    ['runGit(cwd, args, { allowRepoPrograms: trust.trusted === true })'],
-    ["streamGit(cwd, args, take, { ...opts, 'allowRepoPrograms': true })"],
-    ['boundGit(cwd, true)'],
-    ['git.boundGit(cwd, trusted)'],
-    ['opts.allowRepoPrograms = true'],
-    ["opts['allowRepoPrograms'] = trusted"],
+    ['boundGit(cwd)'],
+    ['git.boundGit(cwd).run(args)'],
     ["import { boundGit as bind } from '../dev-services/git-exec.js'"],
     ["export { boundGit } from './git-exec.js'"],
   ])('reports %s', async (code) => {
     expect(await lines(file, code, 'repo-programs')).toEqual([1])
   })
   it.each([
-    ['runGit(cwd, args, { input })'],
-    ['const { allowRepoPrograms } = opts'],
-    ['gitArgv(cwd, args, opts.allowRepoPrograms)'],
-    ['gitIn(cwd)'],
+    ['files.workspace(projectId).git?.run(args)'],
+    ['repo.at(checkout)'],
     ["import type { boundGit } from './git-exec.js'"],
   ])('does not report %s', async (code) => {
-    await quiet(file, 'repo-programs', code, 'runGit(cwd, args, { allowRepoPrograms: true })')
+    await quiet(file, 'repo-programs', code, 'boundGit(cwd)')
   })
   it('lets git-exec.ts and the workspace through, not a read of the same folder, and reads no test', async () => {
-    const code = 'boundGit(cwd, true)'
+    const code = 'boundGit(cwd)'
     expect(await lines('packages/agent-host/src/dev-services/git-exec.ts', code, 'repo-programs')).toEqual([])
     expect(await lines('packages/agent-host/src/projects/workspace/project-files.ts', code, 'repo-programs')).toEqual([])
     expect(await lines('packages/agent-host/src/dev-services/git.ts', code, 'repo-programs')).toEqual([1])

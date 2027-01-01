@@ -172,6 +172,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |
 | A name with a fainter text beside it | `NameAndNote`: the name stays whole and the note gives way first, to nothing. With `anyLength`, for a name a person or a mini app wrote, the name is cut first. Two `truncate` texts written side by side in one row fail `guard/name-and-note` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |
+| A fact about a thing on its card or row (a linked computer runs as an administrator) | One line for each. A lasting property is a mark beside the name, a `Pill` of size `label`; what does not fit in a line stands behind the mark `Details`. The tooltip says why and the way out, opens by pointer and keyboard, and is the mark's accessible description (`WhyMark`). A step the person has to take now is never only in the tooltip |
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
 | A small uppercase label | `Badge` |
 | A framed text field | `TextInput`, or `TextField` with its label, hint and problem |

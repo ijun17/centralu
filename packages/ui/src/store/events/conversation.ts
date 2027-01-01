@@ -88,7 +88,7 @@ export function conversationEvent(
   if (lockedLate !== null) withSeq = { ...withSeq, live: false }
 
   set((st) => {
-    const sessions = { ...st.sessions, [sessionId]: withSeq }
+    const sessions = withSeq === cur ? st.sessions : { ...st.sessions, [sessionId]: withSeq }
     const workingSince = trackWorkingSince(st.workingSince, sessions, Date.now())
     const stop = stopAfter(st.stopping[sessionId], cur.state, withSeq.state, workingSince[sessionId])
     const shown = sessionId === st.focusedSessionId || sessionOnScreen(st, sessionId)

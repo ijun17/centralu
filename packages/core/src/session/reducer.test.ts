@@ -417,10 +417,13 @@ describe('why a turn stopped (#698)', () => {
   })
 })
 
-describe("a session's preview of a tool call (#730)", () => {
-  it('says what a Centralu call did, with its title; an ordinary call keeps its title', () => {
-    const centralu = ev({ type: 'tool_call', callId: 'c2', summary: { tool: 'mcp__centralu__start_agent', title: 'write the parser', paths: [], centralu: { tool: 'start_agent', label: 'Started an agent' } } })
-    expect(applyEvent(s0(), centralu, NOW).preview).toBe('Started an agent: write the parser')
-    expect(applyEvent(s0(), TURN[1]!, NOW).preview).toBe('npm run build')
+describe('an event that changes no fact of the session', () => {
+  it('gives back the same summary: text, thinking under way and output of a running call', () => {
+    const working = replay([])
+    expect(applyEvent(working, ev({ type: 'message_delta', role: 'assistant', text: 'more' }), NOW + 1)).toBe(working)
+    expect(applyEvent(working, ev({ type: 'tool_output_delta', callId: 'c1', text: 'a line' }), NOW + 1)).toBe(working)
+    const thinking = applyEvent(working, ev({ type: 'reasoning_delta', text: 'hm' }), NOW + 1)
+    expect(thinking.thinking).toBe(true)
+    expect(applyEvent(thinking, ev({ type: 'reasoning_delta', text: 'still' }), NOW + 2)).toBe(thinking)
   })
 })

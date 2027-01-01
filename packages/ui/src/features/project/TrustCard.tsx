@@ -15,7 +15,7 @@ export const trustCardIds = (testId: string): TrustCardIds => ({
   app: (key) => `${testId}-app-${key}`,
 })
 
-export const UNTRUSTED_OFF = "its sessions can't start and its mini apps don't run"
+export const UNTRUSTED_OFF = "its sessions can't start, its mini apps don't run, and its branch and changes are not read"
 
 export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; onAnswer: (trust: boolean) => void; ids: TrustCardIds }) {
   const apps = useProjectApps(project.id)

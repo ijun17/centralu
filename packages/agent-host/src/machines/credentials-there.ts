@@ -5,7 +5,7 @@ import { DAY_MS } from '../kernel/time-constants.js'
 import type { LinkDeps } from '../links/link-deps.js'
 import type { LinkedMachineConnection } from '../links/linked-machine-connection.js'
 import type { RemoteClient, RemoteRefusal } from '../links/remote-client.js'
-import { credentialsOf, type ConnectionLine, type Endpoint, type RemoteCredential } from '../links/tunnel.js'
+import { credentialsOf, holderOf, type ConnectionLine, type Endpoint, type RemoteCredential } from '../links/tunnel.js'
 import { CREDENTIAL_FILE_UNREADABLE } from '../transport/host-proof.js'
 
 const CREDENTIALS_MS = 30_000
@@ -38,6 +38,9 @@ export class CredentialsThere {
   }
 
   opensWith({ auth }: Endpoint): void {
+    this.listed = null
+    this.usedUnderHubLabels = []
+    this.fileUnreadable = false
     if (auth) this.pairedHere.add(auth.key.publicKey.text)
   }
 
@@ -78,8 +81,9 @@ export class CredentialsThere {
       const gone = rows(told)
       return { otherCredentials: gone.length ? gone : null, otherCredentialsMore: 0, ownCredentialGone: this.ownTaken, credentialFileUnreadable }
     }
-    const named = new Set(all.filter((c) => !this.isPairedHere(c)).map((c) => c.id))
-    const others = [...all, ...this.notPairedHere(line, all), ...told.filter((c) => !named.has(c.id))].filter((c) => !this.isPairedHere(c) && !this.revokedAt.has(c.id))
+    const held = all.filter((c) => !this.underEarlierName(c, line))
+    const named = new Set(held.filter((c) => !this.isPairedHere(c)).map((c) => c.id))
+    const others = [...held, ...this.notPairedHere(line, held), ...told.filter((c) => !named.has(c.id))].filter((c) => !this.isPairedHere(c) && !this.revokedAt.has(c.id))
     const ownGone = this.listed !== null && !!line.keyId && !this.listed.some((c) => this.isCurrent(c, line) && !c.gone)
     const more = others.slice(OTHER_CREDENTIALS_SHOWN).filter((c) => !c.gone).length
     return { otherCredentials: rows(others), otherCredentialsMore: more, ownCredentialGone: ownGone || this.ownTaken, credentialFileUnreadable }
@@ -104,14 +108,19 @@ export class CredentialsThere {
     return c.id === line.keyId && this.isPairedHere(c)
   }
 
+  private underEarlierName(c: RemoteCredential, { pairedAs }: ConnectionLine): boolean {
+    return c.gone === true && !!pairedAs && c.label !== pairedAs && holderOf(c.label) === holderOf(pairedAs)
+  }
+
   private notPairedHere(line: ConnectionLine, listed: readonly RemoteCredential[]): RemoteCredential[] {
     if (!line.pairedAs) return []
+    const holder = holderOf(line.pairedAs)
     const first = this.usedUnderHubLabels.findIndex((u) => this.isPairedHere(u))
     if (first < 0) return []
     const named = new Set(listed.map((c) => this.keyOf(c)))
     return this.usedUnderHubLabels
       .slice(first)
-      .filter((u) => u.label === line.pairedAs && !this.isPairedHere(u) && !named.has(this.keyOf(u)))
+      .filter((u) => holderOf(u.label) === holder && !this.isPairedHere(u) && !named.has(this.keyOf(u)))
       .map((u) => ({ ...u, replaced: false, gone: true }))
   }
 
@@ -155,8 +164,6 @@ export class CredentialsThere {
 
   watch(client: RemoteClient): void {
     clearInterval(this.timer)
-    this.listed = null
-    this.fileUnreadable = false
     const stop = () => {
       clearInterval(this.timer)
       if (this.read === read) this.read = null
@@ -185,9 +192,9 @@ export class CredentialsThere {
           this.forgetRevoked(known, listed, startedAt)
           for (const u of this.reportedUsed) if (u.seq <= told) u.answered = true
           this.listed = listed
+          this.usedUnderHubLabels = credentialsOf(r.usedUnderHubLabels) ?? []
         }
         this.fileUnreadable = unreadable
-        this.usedUnderHubLabels = credentialsOf(r.usedUnderHubLabels) ?? []
         if (JSON.stringify(this.info()) !== before) this.changed()
       } catch (err) {
         this.deps.log?.(`[links] ${this.link.name}: could not read its full credentials: ${errorMessage(err)}`)

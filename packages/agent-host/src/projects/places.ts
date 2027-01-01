@@ -4,7 +4,6 @@ import { errorMessage, gitSourceError } from '@cc/protocol'
 import type { SessionCore } from '../sessions/port.js'
 import { removeData } from '../dev-services/data-folder.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
-import { runGit } from '../dev-services/git-exec.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
@@ -37,24 +36,19 @@ export async function makePlace(
   const parent = placeFolder(host, id)
   host.store.projects.beginPlace(id, { hub, project: spec.project })
   realOs().files.mkdirSync(parent, { recursive: true })
-  let base: string
-  let forkedAt: string
-  let from: string | null
+  let started: Awaited<ReturnType<typeof startBranch>>
   let target: ProjectFolderTarget
   try {
     target = projectFolderTarget({ name: spec.project.name, parent }, null)
     makeProjectFolder(target)
     console.error(`[projects] cloning ${shownRepository(spec.git)} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
     await clone(spec.git, target.path, parent)
-    const cloned = (await runGit(target.path, ['rev-parse', '--symbolic-full-name', 'HEAD'])).trim().replace(/^refs\/heads\//, '')
-    from = await startBranch(target.path, spec.branch, [spec.callerBranch, spec.trunk])
-    forkedAt = (await runGit(target.path, ['rev-parse', 'HEAD'])).trim()
-    base = `${from ?? cloned} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
+    started = await startBranch(target.path, spec.branch, [spec.callerBranch, spec.trunk])
     host.store.together(() => {
       host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
       keepSettings(host, id, spec)
     })
-    await registry.setWorktreeTrunk(id, spec.trunk ?? cloned).catch((e: unknown) => console.error(`[projects] ${id} keeps no trunk: ${errorMessage(e)}`))
+    await registry.setWorktreeTrunk(id, spec.trunk ?? started.checkedOut).catch((e: unknown) => console.error(`[projects] ${id} keeps no trunk: ${errorMessage(e)}`))
   } catch (e) {
     await removeData(parent)
     host.store.projects.forgetPlace(id)
@@ -62,6 +56,7 @@ export async function makePlace(
     throw e
   }
   host.emit({ type: 'projects_changed', added: id })
+  const { from, base, forkedAt } = started
   return { ...(await registry.projectInfo(id, target.path)), base, forkedAt, fromCaller: from !== null && from === spec.callerBranch }
 }
 

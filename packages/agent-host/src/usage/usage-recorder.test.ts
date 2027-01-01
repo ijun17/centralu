@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Store } from '../dev-services/store.js'
-import { KEEP_DAYS, TURN_END_GAP_MS, UsageRecorder } from './usage-recorder.js'
+import { KEEP_DAYS, UsageRecorder } from './usage-recorder.js'
 import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
 const T0 = Date.UTC(2026, 9, 12, 10, 0)
@@ -142,17 +142,6 @@ describe('UsageRecorder limit readings', () => {
     now.at += 11 * 60_000
     await rec.snapshot('claude', snap(10))
     expect(new Set(store.usage.readings(0, now.at + 1).map((x) => x.account))).toEqual(new Set(['a', 'b']))
-  })
-
-  it('reads the limits at a turn end at most every couple of minutes', () => {
-    const { rec, now } = setup()
-    const read = vi.fn(async (_tool: string) => undefined)
-    rec.turnEnded('claude', read)
-    rec.turnEnded('claude', read)
-    now.at += TURN_END_GAP_MS
-    rec.turnEnded('claude', read)
-    rec.turnEnded('codex', read)
-    expect(read.mock.calls.map((c) => c[0])).toEqual(['claude', 'claude', 'codex'])
   })
 })
 

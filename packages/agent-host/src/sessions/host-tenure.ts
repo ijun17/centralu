@@ -1,7 +1,7 @@
 import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
 import type { InterruptionWatch } from './interruption-watch.js'
 import type { ToolQueries } from './tool-queries.js'
-import { type HostValues, liveTools, type SessionCore, type SessionTable } from './session-core.js'
+import { type HostValues, toolsWorking, type SessionCore, type SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/port.js'
 import type { SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
@@ -37,7 +37,7 @@ export type HostTenureOwn = {
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'stop'>
   readonly events: Pick<SessionEvents, 'applyStateHint' | 'closeHandle' | 'settleState' | 'turnStarts'>
-  readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
+  readonly externals: Pick<ExternalConversations, 'processRested'>
   readonly handoffs: Pick<SessionHandoff, 'handoffFlow' | 'handoffNotes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'markTurnLost' | 'stopAll'>
@@ -46,7 +46,7 @@ export type HostTenureOwn = {
   readonly record: Pick<SessionRecord, 'closeStream' | 'flushStream' | 'streams'>
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns'>
-  readonly toolQueries: Pick<ToolQueries, 'usageFor'>
+  readonly toolQueries: Pick<ToolQueries, 'usageFor' | 'limits'>
   readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'queueAfterUpdate' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
   readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
 }
@@ -136,6 +136,7 @@ export class HostTenure {
       const neverBegan = this.own().events.turnStarts.neverBegan(id)
       await this.own().processes.processesClosing.get(id)
       await this.own().events.closeHandle(id, h)
+      this.own().externals.processRested(id)
       if (!neverBegan() || standing.has(id)) return
       unbegun.add(id)
       const m = this.host.meta.get(id)
@@ -150,7 +151,6 @@ export class HostTenure {
       this.modules().updates.recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
     }
     for (const id of [...this.host.handles.keys()]) {
-      this.own().externals.stampExternalSynced(id)
       this.host.dropHandle(id)
     }
   }
@@ -168,7 +168,7 @@ export class HostTenure {
 
   restore(): void {
     this.modules().usage.startHistory(
-      () => liveTools(this.host),
+      () => [...new Set([...toolsWorking(this.host), ...this.own().toolQueries.limits.owed])],
       (tool) => this.own().toolQueries.usageFor(tool),
     )
     this.restoreAtStart()

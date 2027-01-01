@@ -25,11 +25,11 @@ export function machineCredentialsTests(): void {
       mock.emit({ type: 'machine_status', machine: { ...row } })
     })
     const list = page.getByTestId('machine-credentials-box')
-    await expect(list).toContainText('2 others also have full access to this machine')
-    await expect(page.getByTestId('machine-credential-bbbb2222')).toContainText('"agent-script"')
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(page.getByTestId('machine-credential-bbbb2222')).toContainText('Full access: "agent-script"')
     await page.getByTestId('machine-credential-revoke-bbbb2222').click()
     await expect(page.getByTestId('machine-credential-bbbb2222')).toHaveCount(0)
-    await expect(list).toContainText('Something else also has full access to this machine')
+    await expect(list.getByRole('listitem')).toHaveCount(1)
     await page.getByTestId('machine-credential-revoke-aaaa1111').click()
     await expect(list).toHaveCount(0)
   })
@@ -56,11 +56,12 @@ export function machineCredentialsTests(): void {
       mock.emit({ type: 'machine_status', machine: { ...row } })
     })
     const list = page.getByTestId('machine-credentials-box')
-    await expect(list).toContainText('5 others also have full access to this machine')
-    await expect(page.getByTestId('machine-credential-aaaa1111')).toContainText('which replaced an earlier one of that name')
-    await expect(page.getByTestId('machine-credential-bbbb2222')).toContainText('under this computer’s own name but not made by it')
-    await expect(page.getByTestId('machine-credentials-more-box')).toContainText('And 3 more')
-    await expect(page.getByTestId('machine-own-credential-gone-box')).toContainText("This computer's own access there was replaced or withdrawn")
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(page.getByTestId('machine-credential-note-aaaa1111')).toHaveText('Replacement')
+    await expect(page.getByTestId('machine-credential-note-bbbb2222')).toHaveText('Not made here')
+    await expect(page.getByTestId('machine-credential-note-bbbb2222')).toHaveAccessibleDescription("It has this computer's name, but this computer did not make it. If you do not know it, press Revoke.")
+    await expect(page.getByTestId('machine-credentials-more-box')).toContainText('3 more')
+    await expect(page.getByTestId('machine-own-credential-gone-box')).toContainText("This computer's access there was replaced, and it paired again")
   })
 
   test("a machine whose credential file cannot be read says so, and not that this computer's access was taken", async ({ page }) => {
@@ -80,7 +81,7 @@ export function machineCredentialsTests(): void {
       row.credentialFileUnreadable = true
       mock.emit({ type: 'machine_status', machine: { ...row } })
     })
-    await expect(page.getByTestId('machine-credential-file-unreadable-box')).toContainText("This machine's credential file cannot be read there")
+    await expect(page.getByTestId('machine-credential-file-unreadable-box')).toContainText('New full access is refused: the credential file there cannot be read')
     await expect(page.getByTestId('machine-own-credential-gone-box')).toHaveCount(0)
   })
 
@@ -100,9 +101,8 @@ export function machineCredentialsTests(): void {
       row.otherCredentials = [{ id: 'cccc3333', label: 'agent-script', created: Date.UTC(2026, 9, 21), gone: true }]
       mock.emit({ type: 'machine_status', machine: { ...row } })
     })
-    await expect(page.getByTestId('machine-credentials-box')).toContainText('Full access was used here, then withdrawn')
     await expect(page.getByTestId('machine-credential-cccc3333')).toContainText('"agent-script"')
-    await expect(page.getByTestId('machine-credential-cccc3333')).toContainText(', used, then withdrawn')
+    await expect(page.getByTestId('machine-credential-note-cccc3333')).toHaveText('Withdrawn')
     await expect(page.getByTestId('machine-credential-revoke-cccc3333')).toHaveCount(0)
   })
 

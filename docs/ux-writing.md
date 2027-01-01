@@ -45,6 +45,7 @@ Words for how Centralu is built (host, keeper, swap, sidecar, RPC, adapter, mani
 ### 1.10 Tooltips are short
 
 A phrase that names what a control does, or adds the one thing the label could not hold.
+The tooltip of a mark that stands for a fact says the reason and the way out in at most three short sentences.
 
 ### 1.11 A confirmation asks, says what follows, and repeats the verb
 

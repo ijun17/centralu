@@ -201,7 +201,7 @@ export class SessionStarts {
 
     let handle: SessionHandle
     const discard = async () => {
-      if (worktree && params.projectId) return this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere)
+      if (worktree && params.projectId) return this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, branchWasThere)
       await this.own().worktree.folders.endUnowned(cwd, params.fromHub && params.inWorktree ? 'delete' : undefined)
       return []
     }

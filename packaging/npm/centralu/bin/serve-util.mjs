@@ -4,8 +4,18 @@ import { renameWaitsForReaders } from './platform.mjs'
 
 let sink = (text) => process.stderr.write(text)
 
+export const SAID = '[centralu serve] '
+
 export function say(line) {
-  sink(`[centralu serve] ${line}\n`)
+  sink(`${SAID}${line}\n`)
+}
+
+export function logEnd(file) {
+  try {
+    const last = readFileSync(file, 'utf8').split(SAID).slice(1).at(-1)
+    if (last) return `; its log ends with: ${last.trimEnd()}`
+  } catch {}
+  return `; its output is in ${file}`
 }
 
 export function answerLine(write, key, value) {

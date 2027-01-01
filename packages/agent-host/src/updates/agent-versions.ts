@@ -33,8 +33,6 @@ export type AgentVersionDeps = {
   quietMs?: number
 }
 
-const CHECK_INTERVAL_MS = 10 * 60 * 1000
-
 const UPDATE_INTERVAL_MS = 6 * HOUR_MS
 
 const FOCUS_FRESH_MS = 30 * 1000
@@ -88,8 +86,7 @@ export class AgentVersionService {
     this.stopped = false
     void this.check(true)
     void this.rounds.run()
-    const oneRuns = () => this.deps.sessions.listSessions().some((s) => s.live)
-    this.timers = [setInterval(() => void (oneRuns() && this.check(true)), CHECK_INTERVAL_MS), setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
+    this.timers = [setInterval(() => void this.rounds.run(), UPDATE_INTERVAL_MS)]
     for (const t of this.timers) t.unref?.()
   }
 
@@ -169,7 +166,7 @@ export class AgentVersionService {
     }
     if (e.type === 'agent_version') {
       const tool = this.deps.sessions.listSessions().find((s) => s.id === e.sessionId)?.tool
-      if (tool && runsOlderCli(this.status.installed[tool], e.version)) void this.check(true)
+      if (tool && (!this.status.installed[tool] || runsOlderCli(this.status.installed[tool], e.version))) void this.check(true)
     }
     if (this.status.autoApply && MAY_SETTLE.has(e.type)) this.lookSoon(e.sessionId)
   }

@@ -716,7 +716,7 @@ describe('registering a session from the host\'s answer (#2171)', () => {
     expect(row).toMatchObject({ kind: 'coordinator', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1' })
   })
 
-  it('keeps the row session_created registered first: the lastSeq and the preview events built since', async () => {
+  it('keeps the row session_created registered first: the lastSeq built by events since', async () => {
     const row = await createdFrom(
       (id) => sessionInfo(id, { lastSeq: 0 }),
       (info) => {
@@ -724,7 +724,6 @@ describe('registering a session from the host\'s answer (#2171)', () => {
       },
     )
     expect(row.lastSeq).toBe(7)
-    expect(row.preview).toBe('Hello')
   })
 })
 

@@ -42,7 +42,7 @@ import {
 import { isAlive } from '../packaging/npm/centralu/bin/serve-util.mjs'
 import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'
-import { CLI, POSIX, ROOT, SOURCE_HOST, askHost, cli, cliEnv, connection, fakeClock, hello, keyLink, pastTheGrace, serve, tempDir, useServeHarness } from './launcher-serve.test-helpers.js'
+import { CLI, HOW, POSIX, ROOT, SOURCE_HOST, askHost, cli, cliEnv, connection, fakeClock, hello, keyLink, pastTheGrace, serve, tempDir, useServeHarness } from './launcher-serve.test-helpers.js'
 
 useServeHarness()
 
@@ -495,13 +495,14 @@ describe('a --stop during a start (#2150)', () => {
       write: (l: string) => void lines.push(l),
     })
     expect(code).toBe(1)
+    expect(JSON.parse(lines.join('')).detach).toMatchObject({ reason: 'timeout', message: `the host did not answer within 0 s; its output is in ${join(d, 'serve.log')}` })
     expect(readStarting(d)).toEqual([])
   })
 
   const standIn = (steps: string) => {
     const fake = join(tempDir(), 'host.mjs')
     writeFileSync(join(fake, '..', 'bundle-info.json'), JSON.stringify({ protocolVersion: PROTOCOL_VERSION }))
-    writeFileSync(fake, `import { existsSync } from 'node:fs'\nconst wait = async (f) => { while (!existsSync(f)) await new Promise((r) => setTimeout(r, 20)) }\nprocess.stdin.once('data', async () => {\n${steps}\n})\n`)
+    writeFileSync(fake, `import { spawn } from 'node:child_process'\nimport { existsSync, writeSync } from 'node:fs'\nconst wait = async (f) => { while (!existsSync(f)) await new Promise((r) => setTimeout(r, 20)) }\nprocess.stdin.once('data', async () => {\n${steps}\n})\n`)
     return fake
   }
   const launch = async (d: string, entry: string) => runServe({ env: { CC_DATA_DIR: d }, home: d, entry, version: '1.0.0', cliPath: null, port: await freePort() })
@@ -520,6 +521,47 @@ describe('a --stop during a start (#2150)', () => {
     writeFileSync(end, '')
     expect(await running).toBe(0)
   }, 60_000 * SLOW)
+
+  const refusal = 'Could not use the store: file is not a database'
+  it.each<[string, (d: string) => string, (d: string) => string]>([
+    ['the reason its host gave, not the stack before it', () => standIn(`  console.error('Error: x\\n    at main.ts')\n  writeSync(1, ${JSON.stringify(refusal)} + '\\n')\n  process.exit(1)`), () => `: ${refusal}`],
+    ['a reason that arrives after its host has ended', () => standIn(`  spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => console.log(${JSON.stringify(refusal)}), 500)`)}], { detached: true, stdio: ['ignore', 'inherit', 'ignore'] })\n  process.exit(1)`), () => `: ${refusal}`],
+    ['where to read on, from a host that gave none', () => standIn("  console.error('SyntaxError: x')\n  process.exit(1)"), (d) => ` without saying why; its output is in ${join(d, 'serve.log')}`],
+    ['what the host it ships says of a damaged store', (d) => {
+      writeFileSync(join(d, 'store.db'), 'this is not a database, and it is longer than a SQLite header'.repeat(4))
+      return SOURCE_HOST
+    }, (d) => `: Could not use ${join(d, 'store.db')}: file is not a database`],
+  ])('--detach hands on %s (#3528)', async (_what, host, why) => {
+    const d = tempDir()
+    ensureServeState(d)
+    const { code, line } = await cli(d, ['--detach', '--port', String(await freePort())], { CENTRALU_HOST_ENTRY: host(d) })
+    expect(code).toBe(1)
+    const said = HOW === 'wsl' ? 'the host did not answer within 30 s' : `centralu serve exited${HOW === 'setsid' ? ' (1)' : ''} before its host answered`
+    expect(line.detach).toMatchObject({ ok: false, reason: HOW === 'wsl' ? 'timeout' : 'exited', message: `${said}; its log ends with: the host exited (1)${why(d)}` })
+  }, 60_000 * SLOW)
+
+  it('--detach that cannot see its launcher end, as in WSL, says with its timeout what the log ends with', async () => {
+    const d = tempDir()
+    const lines: string[] = []
+    const code = await runDetach({
+      env: { CC_DATA_DIR: d },
+      home: d,
+      entry: SOURCE_HOST,
+      version: '1.0.0',
+      cliPath: null,
+      platform: 'linux',
+      how: 'wsl',
+      start: async () => {
+        writeFileSync(join(d, 'serve.log'), `[centralu serve] started\nError: x\n    at main.ts\n[centralu serve] the host exited (1): ${refusal}\n`)
+        return { ok: true, pid: 1, alive: null, stop: null }
+      },
+      timeoutMs: 0,
+      look: async () => ({ hostRunning: false }),
+      write: (l: string) => void lines.push(l),
+    })
+    expect(code).toBe(1)
+    expect(JSON.parse(lines.join('')).detach).toMatchObject({ reason: 'timeout', message: `the host did not answer within 0 s; its log ends with: the host exited (1): ${refusal}` })
+  })
 
   it('the launcher leaves no record when its host exits before it was ready', async () => {
     const d = tempDir()

@@ -290,6 +290,7 @@ test('when there is no git repository, the history tab is disabled just like the
       defaultTool: 'claude',
       commands: [],
       git: null,
+      trusted: true,
     })
     await store.getState().addProject('/tmp/nogit')
   })
