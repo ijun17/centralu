@@ -1,4 +1,4 @@
-import { runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { errorMessage, runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 import { CliUpdateRounds, type UpdatedTool } from './cli-update-rounds.js'
@@ -41,6 +41,8 @@ const FOCUS_FRESH_MS = 30 * 1000
 
 const QUIET_MS = 60 * 1000
 
+type Move = { to: string; restarting: boolean; failed: boolean }
+
 export class AgentVersionService {
   private status: AgentVersions
   private readonly deps: Required<AgentVersionDeps>
@@ -50,8 +52,7 @@ export class AgentVersionService {
   private inFlight: Promise<AgentVersions> | null = null
   private lastEvent = new Map<string, number>()
   private looks = new Map<string, ReturnType<typeof setTimeout>>()
-  private restarting = new Set<string>()
-  private failedSaid = new Set<string>()
+  private moves = new Map<string, Move>()
   private readonly since: number
 
   constructor(deps: AgentVersionDeps) {
@@ -96,6 +97,10 @@ export class AgentVersionService {
   stop(): void {
     this.stopped = true
     for (const t of this.timers.splice(0)) clearInterval(t)
+    this.dropLooks()
+  }
+
+  private dropLooks(): void {
     for (const t of this.looks.values()) clearTimeout(t)
     this.looks.clear()
   }
@@ -137,10 +142,9 @@ export class AgentVersionService {
     if (this.status.autoApply === enabled) return
     this.status = { ...this.status, autoApply: enabled, notUpdated: {} }
     this.deps.publish(this.current())
-    if (enabled) void this.rounds.run()
-    if (enabled) for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
-    else for (const t of this.looks.values()) clearTimeout(t)
-    if (!enabled) this.looks.clear()
+    if (!enabled) return this.dropLooks()
+    void this.rounds.run()
+    for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
   }
 
   async applyNow(opts: { keepQuiet?: boolean } = {}): Promise<{ restarted: string[]; busy: string[] }> {
@@ -162,20 +166,26 @@ export class AgentVersionService {
     this.lastEvent.set(e.sessionId, this.deps.now())
     if (e.type === 'session_deleted') {
       this.lastEvent.delete(e.sessionId)
-      const t = this.looks.get(e.sessionId)
-      if (t) clearTimeout(t)
+      clearTimeout(this.looks.get(e.sessionId))
       this.looks.delete(e.sessionId)
+      this.moves.delete(e.sessionId)
       return
     }
     if (e.type === 'agent_version') {
-      const tool = this.deps.sessions.listSessions().find((s) => s.id === e.sessionId)?.tool
-      if (tool && runsOlderCli(this.status.installed[tool], e.version)) void this.check(true)
+      const s = this.sessionOf(e.sessionId)
+      const to = s && this.status.installed[s.tool]
+      if (runsOlderCli(to, e.version)) void this.check(true)
+      if (to && runsOlderCli(e.version, to)) this.moveFailed(s, to, `its new process still reports ${e.version}`)
     }
     if (this.status.autoApply && MAY_SETTLE.has(e.type)) this.lookSoon(e.sessionId)
   }
 
+  private sessionOf(id: string): SessionInfo | undefined {
+    return this.deps.sessions.listSessions().find((s) => s.id === id)
+  }
+
   private decide(s: SessionInfo, quietMs: number): RestartDecision {
-    if (this.restarting.has(s.id)) return { restart: false, why: 'restarting' }
+    if (this.moves.get(s.id)?.restarting) return { restart: false, why: 'restarting' }
     let idle: SessionIdle
     try {
       idle = this.deps.processes.sessionIdle(s.id)
@@ -193,10 +203,9 @@ export class AgentVersionService {
   }
 
   private lookSoon(sessionId: string): void {
-    const s = this.deps.sessions.listSessions().find((x) => x.id === sessionId)
-    if (!s || !s.live || !runsOlderCli(s.agentVersion, this.status.installed[s.tool])) return
-    const prev = this.looks.get(sessionId)
-    if (prev) clearTimeout(prev)
+    const s = this.sessionOf(sessionId)
+    if (!s?.live || !runsOlderCli(s.agentVersion, this.status.installed[s.tool])) return
+    clearTimeout(this.looks.get(sessionId))
     const wait = Math.max(0, this.deps.quietMs - (this.deps.now() - (this.lastEvent.get(sessionId) ?? this.since)))
     const t = setTimeout(() => {
       this.looks.delete(sessionId)
@@ -208,38 +217,33 @@ export class AgentVersionService {
 
   private async lookNow(sessionId: string): Promise<void> {
     if (!this.status.autoApply) return
-    const s = this.deps.sessions.listSessions().find((x) => x.id === sessionId)
-    if (!s) return
+    const s = this.sessionOf(sessionId)
+    const last = this.moves.get(sessionId)
+    if (!s || (last?.failed && last.to === this.status.installed[s.tool])) return
     const d = this.decide(s, this.deps.quietMs)
     if (d.restart) await this.restart(s)
     else if (d.why === 'recent') this.lookSoon(sessionId)
   }
 
-  private moveFailed(s: SessionInfo, to: string | null | undefined, why: string): void {
+  private moveFailed(s: SessionInfo, to: string, why: string): void {
+    const move = this.moves.get(s.id)
+    if (move?.to !== to || move.failed) return
+    move.failed = true
     console.error(`[agent-versions] could not move ${s.id.slice(0, 8)} to ${s.tool} ${to}: ${why}`)
-    const key = `${s.id} ${to}`
-    if (!to || this.failedSaid.has(key)) return
-    this.failedSaid.add(key)
     this.deps.notes.noteAgentMoveFailed(s.id, to, why)
   }
 
   private async restart(s: SessionInfo): Promise<boolean> {
     const from = s.agentVersion
     const to = this.status.installed[s.tool]
-    this.restarting.add(s.id)
-    try {
-      const r = await this.deps.processes.restartSession(s.id)
-      if (!r.resumed) {
-        this.moveFailed(s, to, r.reason ?? 'unknown')
-        return false
-      }
-      if (from && to) this.deps.notes.noteAgentMoved(s.id, from, to)
-      return true
-    } catch (err) {
-      this.moveFailed(s, to, (err as Error).message)
-      return false
-    } finally {
-      this.restarting.delete(s.id)
-    }
+    if (!from || !to) return false
+    const move = { to, restarting: true, failed: false }
+    this.moves.set(s.id, move)
+    const r = await this.deps.processes.restartSession(s.id).catch((err: unknown) => ({ resumed: false, reason: errorMessage(err) }))
+    move.restarting = false
+    if (!r.resumed) this.moveFailed(s, to, r.reason ?? 'unknown')
+    const moved = r.resumed && !move.failed
+    if (moved) this.deps.notes.noteAgentMoved(s.id, from, to)
+    return moved
   }
 }
