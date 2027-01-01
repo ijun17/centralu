@@ -17,6 +17,18 @@ const call = (seq: number, tool: string, path: string, body: string): StoredMess
   row(seq + 1, 'system', 'tool_result', { callId: `c${seq}`, ok: true, summary: body }),
 ]
 
+describe('a tool call whose stored summary is not as it is written today', () => {
+  it.each<[unknown, string]>([
+    [{ tool: 'Read', title: 'a.ts', paths: 'a.ts' }, 'Read a.ts'],
+    [{ tool: 'Read', title: 'a.ts', paths: [7, 'a.ts'] }, 'Read a.ts'],
+    [{ tool: 7, title: null }, '?'],
+    ['Read a.ts', '?'],
+  ])('is written as far as it can be read: %j', (summary, line) => {
+    const text = buildHandoffRecord({ ...base, rows: [row(1, 'user', 'text', { text: 'go' }), row(2, 'system', 'tool_call', { callId: 'c', summary })] })
+    expect(text).toContain(`[2] ${line}\n`)
+  })
+})
+
 describe("whose words the record says they are (#694 review)", () => {
   it("only the person's rows are [user]: a session's or an app's text is labelled and JSON-quoted, as read_session does", () => {
     const text = buildHandoffRecord({

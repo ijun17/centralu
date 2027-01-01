@@ -81,7 +81,7 @@ const stored = (seq: number | undefined): { storedSeq?: number } =>
   seq === undefined ? {} : { storedSeq: seq }
 
 const withAttachments = (all: ChatAttachment[] | undefined): { attachments?: ChatAttachment[] } =>
-  all?.length ? { attachments: all.map(({ data, ...a }) => (data ? { ...a, readable: true } : a)) } : {}
+  Array.isArray(all) && all.length ? { attachments: all.map(({ data, ...a }) => (data ? { ...a, readable: true } : a)) } : {}
 
 function holds(items: ChatItem[], seq: number | undefined): boolean {
   return seq !== undefined && items.some((i) => i.storedSeq === seq)
@@ -126,7 +126,7 @@ function toolItem(
     ...storedSeq,
     tool: summary.tool,
     title: summary.title,
-    ...(summary.paths?.length ? { paths: summary.paths } : {}),
+    ...(Array.isArray(summary.paths) && summary.paths.length ? { paths: summary.paths } : {}),
     ...(summary.centralu ? { centralu: summary.centralu } : {}),
     ...(callId ? { callId } : {}),
   }
@@ -452,7 +452,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         kind: m.kind === 'text' ? 'assistant' : 'reasoning',
         seq: m.seq,
         storedSeq: m.seq,
-        text: e.text ?? '',
+        text: String(e.text ?? ''),
         ...(e.messageId ? { messageId: e.messageId } : {}),
       })
     } else if (m.kind === 'marker') {

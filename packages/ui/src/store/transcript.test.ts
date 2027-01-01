@@ -256,6 +256,19 @@ describe('messagesToChat — restoration', () => {
     ])
   })
 
+  it('a stored row is drawn as far as its fields can be read', () => {
+    const said = (seq: number, role: StoredMessage['role'], kind: StoredMessage['kind'], payload: unknown): StoredMessage => ({ sessionId: 's', seq, role, kind, payload, ts: seq })
+    const items = messagesToChat([
+      said(1, 'assistant', 'text', { text: 7 }),
+      said(2, 'assistant', 'reasoning', { text: null }),
+      said(3, 'user', 'text', { text: 'look', attachments: 'shot.png' }),
+      said(4, 'system', 'tool_call', { callId: 'c', summary: { tool: 'Read', title: 'a.ts', paths: 'a.ts' } }),
+    ])
+    expect(items.map((i) => ('text' in i ? i.text : i.kind))).toEqual(['7', '', 'look', 'tool'])
+    expect(items[2]).not.toHaveProperty('attachments')
+    expect(items[3]).not.toHaveProperty('paths')
+  })
+
   it('a result with no match is discarded — never creates a row that never existed', () => {
     expect(messagesToChat([result(1, 'output with no owner')])).toEqual([])
   })

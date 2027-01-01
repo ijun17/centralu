@@ -2,7 +2,7 @@ import { withAttachmentPaths, type StoredMessage } from '@cc/protocol'
 import { z } from 'zod'
 import { scriptLabel } from '../transport/script-label.js'
 import { num, textHead } from '../kernel/quoting.js'
-import { trustedJsonText } from '../kernel/json-value.js'
+import { asObj, isFilled, str, trustedJsonText } from '../kernel/json-value.js'
 
 export const RESULT_HEAD = 500
 const TOUCHED_MAX = 60
@@ -54,13 +54,13 @@ export function toEntries(rows: StoredMessage[]): Entry[] {
       const kept = p.note ? `, not kept: ${escapedLine(p.note)}` : p.path ? `: ${escapedLine(p.name ?? p.path)}` : ', not kept'
       out.push({ kind: 'text', seq: r.seq, text: `[agent] (a picture from its work${kept})`, picture: true })
     } else if (r.kind === 'tool_call') {
-      const s = (p.summary ?? {}) as { tool?: string; title?: string; paths?: string[] }
+      const s = asObj(p.summary)
       const e: ToolEntry = {
         kind: 'tool',
         seq: r.seq,
-        tool: s.tool ?? '?',
-        title: s.title ?? '',
-        paths: s.paths ?? [],
+        tool: str(s.tool, '?'),
+        title: str(s.title),
+        paths: Array.isArray(s.paths) ? s.paths.filter(isFilled) : [],
         ok: null,
         result: '',
       }
