@@ -287,6 +287,7 @@ export function ChatStream({
                     ends={answerEnds.has(v.index)}
                     after={links.has(v.index) ? <ReplyReports sessionId={sessionId} written={links.get(v.index) ?? []} /> : undefined}
                     item={item}
+                    place={loaded.lastIndexOf(item)}
                     projectRoot={projectRoot}
                     projectId={projectId}
                     sessionId={sessionId}
@@ -334,8 +335,8 @@ export function ChatStream({
   )
 }
 
-function StreamedRow({ part, ends, after, ...row }: { part: BubblePart | null; ends: boolean; after?: ReactNode } & ComponentProps<typeof ChatRow>) {
-  const item = useStreamedRow(row.sessionId, row.item)
+function StreamedRow({ part, ends, after, place, ...row }: { part: BubblePart | null; ends: boolean; after?: ReactNode; place: number } & ComponentProps<typeof ChatRow>) {
+  const item = useStreamedRow(row.sessionId, row.item, place)
   return (
     <AnswerBubble part={part} at={ends ? item.at : undefined} after={after}>
       <ChatRow {...row} item={item} />

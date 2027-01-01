@@ -21,6 +21,7 @@ export function useChatRows(sessionId: string): ChatItem[] {
   return useStore(rowsSinceDrawn(sessionId))
 }
 
-export function useStreamedRow(sessionId: string, row: ChatItem): ChatItem {
-  return useStore((s) => s.chat[sessionId]?.findLast((it) => it.seq === row.seq)) ?? row
+export function useStreamedRow(sessionId: string, row: ChatItem, place: number): ChatItem {
+  const now = useStore((s) => s.chat[sessionId]?.[place])
+  return now?.seq === row.seq ? now : row
 }

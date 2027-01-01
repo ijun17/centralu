@@ -42,3 +42,27 @@ test('a piece of text, thinking or output draws its own row and time, not the co
 
   expect((await drawnFor(() => emitEvent(page, 0, { type: 'tool_call', callId: 't2', summary: { tool: 'Bash', title: 'pnpm lint', paths: [] } }), 'All good.')).ChatStream).toBeGreaterThan(0)
 })
+
+test('of two rows that share a number, the one being written grows and the other keeps its own words, whichever comes first', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'look into it')
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  await page.evaluate((id) => {
+    const store = (window as any).__store
+    const rows = [
+      { kind: 'tool', seq: 900, tool: 'Bash', title: 'pnpm test', callId: 'c1' },
+      { kind: 'assistant', seq: 900, text: 'Second passage.' },
+    ]
+    store.setState({ chat: { ...store.getState().chat, [id]: [...store.getState().chat[id], ...rows] } })
+  }, sid)
+  await openFolds(page)
+  const call = page.getByTestId('tool-card')
+  await call.getByRole('button').first().click()
+  await emitEvent(page, 0, { type: 'tool_output_delta', callId: 'c1', text: 'one ' })
+  await emitEvent(page, 0, { type: 'tool_output_delta', callId: 'c1', text: 'two' })
+  await expect(call).toContainText('one two')
+  await expect(page.getByTestId('msg-assistant')).toHaveText('Second passage.')
+  await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: ' It goes on.' })
+  await expect(page.getByTestId('msg-assistant')).toHaveText('Second passage. It goes on.')
+  await expect(call).toContainText('one two')
+})
