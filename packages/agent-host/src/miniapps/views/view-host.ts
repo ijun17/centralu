@@ -16,7 +16,6 @@ import type { MiniappRef } from '../rules/ref.js'
 export interface ViewSource {
   readResource(app: MiniappRef, uri: string): Promise<unknown>
   originMode?(app: MiniappRef): OriginMode
-  retain?(app: MiniappRef): () => void
   exists?(app: MiniappRef): boolean
   onAppsChanged?(listener: () => void): () => void
 }
@@ -43,7 +42,6 @@ type Instance = {
   app: MiniappRef
   uri: string
   doc: ViewDocument | null
-  release: (() => void) | null
   lease: Lease | null
   home?: HomeOpen
 }
@@ -103,14 +101,14 @@ export class ViewHost {
 
   open(app: MiniappRef, uri: string, holder?: number): { instanceId: string } {
     const ref = { projectId: app.projectId ?? null, appId: app.appId }
-    const release = this.opts.source?.retain?.(ref) ?? null
+    if (this.opts.source?.exists?.(ref) === false) fail('This mini app is no longer available')
     const id = randomBytes(16).toString('base64url')
     if (this.instances.size >= MAX_INSTANCES) {
       const oldest = this.instances.keys().next().value
       if (oldest !== undefined) this.drop(oldest)
     }
     const lease = holder === undefined ? null : { holder, orphanSince: null }
-    this.instances.set(id, { id, app: ref, uri, doc: null, release, lease })
+    this.instances.set(id, { id, app: ref, uri, doc: null, lease })
     return { instanceId: id }
   }
 
@@ -141,8 +139,6 @@ export class ViewHost {
       return outcome
     }, (e: unknown) => {
       inst.home!.error = e instanceof Error ? e.message : String(e)
-      inst.release?.()
-      inst.release = null
       inst.lease = { holder: null, orphanSince: Date.now() }
       this.scheduleSweep()
       throw e
@@ -254,11 +250,8 @@ export class ViewHost {
       if (typeof v.uri !== 'string' || typeof v.app?.appId !== 'string') continue
       if (this.instances.size >= MAX_INSTANCES) break
       const ref = { projectId: v.app.projectId ?? null, appId: v.app.appId }
-      let release: (() => void) | null
-      try {
-        release = this.opts.source?.retain?.(ref) ?? null
-      } catch (err) {
-        this.log(`[agent-host] view ${v.uri} (${originKey(ref)}) not restored: ${(err as Error).message}`)
+      if (this.opts.source?.exists?.(ref) === false) {
+        this.log(`[agent-host] view ${v.uri} (${originKey(ref)}) not restored: the mini app is gone`)
         continue
       }
       let lease = v.leased === true ? { holder: null, orphanSince: now } : null
@@ -268,12 +261,8 @@ export class ViewHost {
         home = { key: v.home.key, ...(outcome.success && outcome.data.instanceId === v.id ? { outcome: outcome.data as HomeView } : {}),
           ...(typeof v.home.error === 'string' ? { error: v.home.error } : {}) }
       }
-      if (home && !home.outcome) {
-        release?.()
-        release = null
-        lease = { holder: null, orphanSince: now }
-      }
-      this.instances.set(v.id, { id: v.id, app: ref, uri: v.uri, doc: null, release, lease, ...(home ? { home } : {}) })
+      if (home && !home.outcome) lease = { holder: null, orphanSince: now }
+      this.instances.set(v.id, { id: v.id, app: ref, uri: v.uri, doc: null, lease, ...(home ? { home } : {}) })
       opened.push(v.id)
     }
     if (opened.some((id) => this.instances.get(id)?.lease)) this.scheduleSweep()
@@ -294,6 +283,7 @@ export class ViewHost {
     if (port === null) fail('The host is not listening yet')
     const shown = inst ? await this.localShown(inst, true) : await this.remotes.read(p.instanceId)
     if (!sameApp(shown.app, p.app)) fail('This mini app view is not open')
+    delete inst?.home
     const csp = buildViewCsp(shown.doc.csp)
     if (csp.dropped.length) {
       this.log(`[agent-host] view ${shown.uri} (${shown.key}): CSP entries not allowed: ${csp.dropped.join(', ')}`)
@@ -312,6 +302,7 @@ export class ViewHost {
     const inst = INSTANCE_ID.test(instanceId) ? this.instances.get(instanceId) : undefined
     if (!inst) fail('This mini app view is not open')
     const resource = await this.source().readResource(inst.app, inst.uri)
+    delete inst.home
     return { app: { ...inst.app }, uri: inst.uri, origin: this.originMode(inst.app), resource }
   }
 
@@ -344,7 +335,6 @@ export class ViewHost {
     const inst = this.instances.get(instanceId)
     if (!inst) return
     this.instances.delete(instanceId)
-    inst.release?.()
     if (!this.disposed) this.closeGoneOrigins()
   }
 

@@ -149,7 +149,7 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
   expect(await trustCalls(page)).toEqual([])
   await card.getByTestId('external-app-trust-card-yes').click()
   await expect.poll(() => trustCalls(page)).toEqual([{ projectId: pid, trusted: true }])
-  await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
+  await expect(row.getByTestId('external-app-status')).toHaveText('')
   await expect(row.getByTestId('external-app-trust')).toHaveCount(0)
 })
 

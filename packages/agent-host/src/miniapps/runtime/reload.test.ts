@@ -15,12 +15,14 @@ let root = ''
 let dataRoot = ''
 let projRoot = ''
 let rt: Miniapps
+let told: string[] = []
 
 const ID = 'counter'
 const ref: MiniappRef = { projectId: 'p1', appId: ID }
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
 beforeEach(() => {
+  told = []
   root = tempRoot('cc-app-reload-')
   dataRoot = join(root, 'data')
   projRoot = join(root, 'proj')
@@ -38,6 +40,7 @@ function make(opts: { timing?: Partial<RuntimeTiming> } = {}) {
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
+    emitChanged: (r) => void told.push(r.appId),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, reloadQuietMs: 400, ...opts.timing },
   })
   rt.refresh()
@@ -167,6 +170,20 @@ describe('restarts after going quiet', () => {
     rt.refresh()
     await until(known, (names) => names.includes('fixed'))
     expect(status()).toBe('running')
+  })
+
+  it('an edit while the app is stopped tells its open screens, whose next read starts the new code', async () => {
+    plant()
+    make({ timing: { idleMs: 200 } })
+    await rt.tools(ref)
+    await until(status, (s) => s === 'stopped')
+    addTool('added')
+    rt.refresh()
+    await until(() => told, (ids) => ids.length > 0)
+    expect(told).toEqual([ID])
+    expect(status()).toBe('stopped')
+    await pid()
+    expect(known()).toContain('added')
   })
 
   it('never wakes a non-running app because of an edit', async () => {

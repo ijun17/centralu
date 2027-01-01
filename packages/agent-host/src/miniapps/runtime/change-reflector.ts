@@ -42,7 +42,8 @@ export class ChangeReflector {
     const timer = setTimeout(() => {
       this.quietTimers.delete(key)
       const e = this.host.find(ref)
-      if (!e || (!e.life.proc?.alive && (!e.life.gaveUp || e.life.revivedBySave))) return
+      if (!e || (e.life.gaveUp && e.life.revivedBySave)) return
+      if (!e.life.proc?.alive && !e.life.gaveUp) return this.host.emitChanged(ref)
       if (leftMs < quietMs) {
         const stamp = folderFingerprint(e.dir)
         if (stamp === e.life.stamp) return

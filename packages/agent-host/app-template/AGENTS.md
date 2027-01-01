@@ -102,8 +102,9 @@ Items 10 to 13 throw an error that says what Centralu answered. What the manifes
 with no question: the person trusted the mini app with it. A refusal comes back as that error: show it
 plainly instead of retrying.
 
-**Background work.** Centralu stops a mini app with no open screen and no call for 5 minutes. A mini app
-with work on its own clock (a timer that polls, a queue it drives) declares it in the manifest,
+**Background work.** Centralu stops a mini app that got no call for 5 minutes, also while its screen is
+open; the next call starts it again. Save what must outlive that (rule 7). A mini app with work on its own
+clock (a timer that polls, a queue it drives) declares it in the manifest,
 `"uses": { "background": "what it does, in a few words" }`, and calls `centralu.busy('what it is
 doing now')` while there is work and `centralu.busy(false)` once there is none: anywhere, a timer
 included. Meanwhile it keeps running, and its sidebar row has a Stop icon that says "Running: <what it is doing now>"; the person

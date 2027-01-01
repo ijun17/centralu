@@ -5,7 +5,6 @@ export function runtimeViewSource(apps: Miniapps): ViewSource {
   return {
     readResource: (app, uri) => apps.readResource(app, uri),
     originMode: (app) => apps.viewOrigin(app),
-    retain: (app) => apps.retainView(app),
     exists: (app) => apps.exists(app),
     onAppsChanged: (listener) => apps.onAppsChanged(listener),
   }

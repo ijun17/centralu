@@ -1,4 +1,3 @@
-import { appKeyOf } from '@cc/protocol'
 import { MiniappProcess, MiniappStartError, type SpawnSpec } from '../process/miniapp-process.js'
 import { folderFingerprint } from '../found/fingerprint.js'
 import { keepsVersions, type MiniappEntry, type MiniappTool, type Blocker } from './miniapp-entry.js'
@@ -19,7 +18,6 @@ export type LifecycleHost = {
   spawnSpec(e: MiniappEntry, pipeId: number): SpawnSpec
   snapshot(e: MiniappEntry, stamp: string): void
   folderChanged(e: MiniappEntry): void
-  find(ref: MiniappRef): MiniappEntry | undefined
   label(ref: MiniappRef): string
   busyRecorded(e: MiniappEntry, reason: string | null): void
 }
@@ -27,7 +25,6 @@ export type LifecycleHost = {
 export class MiniappLifecycle {
   constructor(private host: LifecycleHost) {}
 
-  private viewHolds = new Map<string, number>()
   private pipeSeq = 0
   private spawned = new Set<MiniappProcess>()
 
@@ -230,10 +227,10 @@ export class MiniappLifecycle {
   armIdle(e: MiniappEntry): void {
     this.clearIdle(e)
     const L = e.life
-    if (L.inflight > 0 || this.viewsOf(e) > 0 || !L.proc || this.busyReason(e) !== null) return
+    if (L.inflight > 0 || !L.proc || this.busyReason(e) !== null) return
     L.idle = setTimeout(() => {
       L.idle = null
-      if (L.inflight === 0 && this.viewsOf(e) === 0 && this.busyReason(e) === null) void this.halt(e, `idle for ${this.host.timing.idleMs}ms`)
+      if (L.inflight === 0 && this.busyReason(e) === null) void this.halt(e, `idle for ${this.host.timing.idleMs}ms`)
     }, this.host.timing.idleMs)
     L.idle.unref()
   }
@@ -261,10 +258,6 @@ export class MiniappLifecycle {
     return null
   }
 
-  private viewsOf(e: MiniappEntry): number {
-    return this.viewHolds.get(appKeyOf(e.ref)) ?? 0
-  }
-
   async haltWhenDrained(e: MiniappEntry, why: string): Promise<void> {
     while (e.life.inflight > 0) await this.drain(e, 60_000)
     await this.halt(e, why)
@@ -273,22 +266,6 @@ export class MiniappLifecycle {
   clearIdle(e: MiniappEntry): void {
     if (e.life.idle) clearTimeout(e.life.idle)
     e.life.idle = null
-  }
-
-  retainView(e: MiniappEntry, ref: MiniappRef): () => void {
-    const key = appKeyOf(e.ref)
-    this.viewHolds.set(key, (this.viewHolds.get(key) ?? 0) + 1)
-    this.clearIdle(e)
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      const left = (this.viewHolds.get(key) ?? 1) - 1
-      if (left > 0) this.viewHolds.set(key, left)
-      else this.viewHolds.delete(key)
-      const now = this.host.find(ref)
-      if (now) this.armIdle(now)
-    }
   }
 
   async stopAll(all: MiniappEntry[], { awaitTree = false }: { awaitTree?: boolean } = {}): Promise<void> {

@@ -87,7 +87,6 @@ export class Miniapps {
       spawnSpec: (e, pipeId) => this.startEnv.spawnSpec(e, pipeId),
       snapshot: (e, stamp) => void this.handover.snapshot(appKeyOf(e.ref), e.dir, 'started', stamp),
       folderChanged: (e) => this.reflector.folderChanged(e),
-      find: (ref) => this.find(ref),
       label: (ref) => this.label(ref),
       busyRecorded: (e, reason) =>
         this.busyBook.set(appKeyOf(e.ref), reason === null ? null : { projectId: e.ref.projectId, appId: e.ref.appId, reason, at: Date.now() }),
@@ -280,11 +279,6 @@ export class Miniapps {
   listResources(ref: MiniappRef, maxPages?: number): Promise<ListResourcesResult['resources']> {
     ref = this.resolve(ref)
     return this.resources.listResources(ref, maxPages)
-  }
-
-  retainView(ref: MiniappRef): () => void {
-    ref = this.resolve(ref)
-    return this.lifecycle.retainView(this.require(ref), ref)
   }
 
   homeView(ref: MiniappRef): Promise<{ tool: string; resourceUri: string }> {

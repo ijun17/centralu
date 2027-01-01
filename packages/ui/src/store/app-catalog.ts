@@ -6,7 +6,7 @@ import { isApp, useStore } from './store.js'
 import { appTitleOf, machineNameOf } from './names.js'
 
 export type AppStatusView = {
-  label: string
+  label: string | null
   reason: string | null
   runnable: boolean
   tone: 'quiet' | 'busy' | 'alert'
@@ -40,7 +40,7 @@ export function appStatus(info: MiniappInfo, machines: MachineNames = {}): AppSt
     case 'running':
       return { label: 'Running', reason: null, runnable: true, tone: 'quiet' }
     case 'stopped':
-      return { label: 'Stopped', reason: null, runnable: true, tone: 'quiet' }
+      return { label: null, reason: null, runnable: true, tone: 'quiet' }
     case 'starting':
       return { label: 'Starting', reason: null, runnable: true, tone: 'busy' }
     case 'crashed':

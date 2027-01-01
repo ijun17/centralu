@@ -70,7 +70,7 @@ export function appAccessTests(): void {
     await expect(row.getByTestId('external-app-status')).not.toHaveText('Off')
     await chip(shop).click()
     await expect(row.getByTestId('external-app-used-in')).toContainText('no project')
-    await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
+    await expect(row.getByTestId('external-app-status')).toHaveText('')
     await expect(runs).toBeChecked()
 
     await row.getByTestId('external-app-used-in-add').click()
@@ -100,7 +100,7 @@ export function appAccessTests(): void {
     await expect(row.getByTestId('external-app-reason')).toHaveText('It is turned off on this computer, so it does not start here. Turn it on in Settings → Mini apps.')
     await box.check()
     await expect(box).toBeChecked()
-    await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
+    await expect(row.getByTestId('external-app-status')).toHaveText('')
     await expect(row.getByTestId('external-app-reason')).toBeHidden()
   })
 }

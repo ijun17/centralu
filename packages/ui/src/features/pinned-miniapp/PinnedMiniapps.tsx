@@ -173,7 +173,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               </NameAndNote>
               <span className="flex min-w-0 shrink-[9999] items-center gap-2">
                 <NameAndNote>
-                  {app && (
+                  {app?.status.label && (
                     <span className="text-2xs text-ink-faint" data-testid="pinned-status">
                       {app.status.label}
                     </span>
@@ -388,7 +388,7 @@ function Skeleton({ label }: { label: string }) {
   )
 }
 
-function Notice({ testId, title, children }: { testId: string; title: string; children?: ReactNode }) {
+function Notice({ testId, title, children }: { testId: string; title: string | null; children?: ReactNode }) {
   return (
     <div className="m-auto max-w-md px-6 py-10 text-center" data-testid={testId}>
       <p className="text-md text-ink">{title}</p>

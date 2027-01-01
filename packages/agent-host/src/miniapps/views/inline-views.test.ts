@@ -256,18 +256,18 @@ describe('paths that close a view', () => {
     expect(inline.owner(id)).toBeNull()
   })
 
-  it("deleting a session closes that session's view and releases the app it held, so it shuts down as idle", async () => {
+  it("a view in a conversation outlives its app's process, and showing it starts the app again; deleting the session closes it", async () => {
     const { sessionId, apps } = await start(300)
     await apps.call('app-viewer', 'show', { q: 'x' }, { callId: 'toolu_D' })
     await until(miniappViews, (v) => v.some((e) => e.phase === 'result'))
     const id = miniappViews()[0]!.instanceId!
     const pid = viewerPid()
-    await new Promise((r) => setTimeout(r, 900))
-    expect(alive(pid)).toBe(true)
+    await until(() => alive(pid), (a) => a === false, 4000)
+    await expect(frame(id)).resolves.toBeDefined()
+    expect(viewerPid()).not.toBe(pid)
 
     await rpc('agents.deleteSession', { sessionId })
     await expect(frame(id)).rejects.toThrow(/not open/)
-    await until(() => alive(pid), (a) => a === false, 4000)
   })
 
   it('closes the view with a reason when the app disappears', async () => {
