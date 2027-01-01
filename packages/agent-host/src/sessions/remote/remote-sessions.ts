@@ -91,6 +91,11 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       host.remote().archived(sessionId)
       return { state: 'done', session, ...(r.end?.folder ? { worktree: { folder: r.end.folder, reason: r.end.reason ?? '' } } : {}) }
     },
+    archiveLosses: async (sessionId) => {
+      const r = await host.reader()?.archiveLosses(sessionId)
+      if (!r) return { state: 'refused', text: host.noLinks }
+      return r.ok ? r.asks : refused(r)
+    },
     worktreeStatus: async (sessionId) => {
       const r = await host.reader()?.worktreeStatus(sessionId)
       if (!r) return { state: 'refused', text: host.noLinks }

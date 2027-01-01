@@ -11,6 +11,7 @@ export type ActionSpec<C> = {
   detail?: string
   args: z.ZodObject<z.ZodRawShape>
   example?: CallArgs
+  toldByRefusal?: string
   tags?: readonly string[]
   run(args: unknown, ctx: C): Promise<ToolOutput> | ToolOutput
 }
@@ -41,7 +42,7 @@ export function argLine(schema: z.ZodObject<z.ZodRawShape>, optional = true): st
   return `{${ordered.map(([k, f]) => (isOptional(f) ? `${k}?` : k)).join(', ')}}`
 }
 
-export const actionLine = (a: ActionSpec<unknown>, optional = true) => [a.name, argLine(a.args, optional)].filter(Boolean).join(' ')
+export const actionLine = (a: ActionSpec<unknown>, optional = true) => [a.name, argLine(a.toldByRefusal === undefined ? a.args : a.args.omit({ [a.toldByRefusal]: true }), optional)].filter(Boolean).join(' ')
 
 export function toolDescription<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], standing: Standing = FIRST_LEVEL): string {
   return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${actionLine(a, spec.optionalNames === true)}: ${a.summary}`).join('\n')}`

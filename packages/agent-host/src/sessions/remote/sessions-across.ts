@@ -44,6 +44,7 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => Acr
     read: (caller, sessionId, o) => of(sessionId).read(caller, sessionId, o),
     stop: (caller, sessionId) => of(sessionId).stop(caller, sessionId),
     archive: (caller, sessionId, worktree) => of(sessionId).archive(caller, sessionId, worktree),
+    archiveLosses: (sessionId) => of(sessionId).archiveLosses(sessionId),
     worktreeStatus: (sessionId) => of(sessionId).worktreeStatus(sessionId),
     updateSettings: (sessionId, s, hand) => of(sessionId).updateSettings(sessionId, s, hand),
     start: async (caller, o) => {

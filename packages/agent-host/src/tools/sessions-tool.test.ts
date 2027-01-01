@@ -32,9 +32,38 @@ describe('sessions stop and archive', () => {
   })
 
   it('lets the Assistant archive a session it did not start', async () => {
-    const r = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(OTHER) } }, { archive: done(OTHER, 'fix tests'), worktreeStatus: async () => null })
+    const r = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(OTHER) } }, { archive: done(OTHER, 'fix tests'), worktreeStatus: async () => null, archiveLosses: async () => [] })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'worktreeStatus', args: [OTHER] }, { name: 'archive', args: [ASSISTANT, OTHER, undefined] }])
+    expect(r.calls).toEqual([{ name: 'worktreeStatus', args: [OTHER] }, { name: 'archiveLosses', args: [OTHER] }, { name: 'archive', args: [ASSISTANT, OTHER, undefined] }])
+  })
+
+  describe('of a session that something is lost with', () => {
+    const SCHEDULE = 'A schedule belongs to it ("look at the issues"); it ends.'
+    const unsaved = { path: '/w', branch: 'b', dirty: true, changedFiles: 2 }
+    const archive = (args: Record<string, unknown>, lost: string[], at: unknown = null) =>
+      run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING), ...args } }, { archive: done(SIBLING, 'docs'), worktreeStatus: async () => at, archiveLosses: async () => lost })
+    const archived = (r: { calls: Calls }) => r.calls.filter((c) => c.name === 'archive')
+
+    it.each([
+      ['what it holds', {}, [SCHEDULE], null, `Not archived: ${SCHEDULE}\nInstead: sessions(action="archive", args={sessionId: "c3000000", anyway: true}) archives it all the same.`],
+      ['what it holds, with the choice already made', { worktree: 'delete' }, [SCHEDULE], null, `Not archived: ${SCHEDULE}\nInstead: sessions(action="archive", args={sessionId: "c3000000", worktree: "delete", anyway: true}) archives it all the same.`],
+      ['both at once', {}, [SCHEDULE], unsaved, `Not archived: its worktree holds 2 uncommitted files. ${SCHEDULE}\nInstead: sessions(action="archive", args={sessionId: "c3000000", worktree: "delete", anyway: true}) archives it and deletes the worktree, sessions(action="archive", args={sessionId: "c3000000", worktree: "keep", anyway: true}) archives it and leaves the worktree where it is.`],
+      ['only unsaved work', {}, [], unsaved, 'Not archived: its worktree holds 2 uncommitted files.\nInstead: sessions(action="archive", args={sessionId: "c3000000", worktree: "delete"}) archives it and deletes the worktree, sessions(action="archive", args={sessionId: "c3000000", worktree: "keep"}) archives it and leaves the worktree where it is.'],
+      ['unsaved work, though it said anyway', { anyway: true }, [], unsaved, 'Not archived: its worktree holds 2 uncommitted files.\nInstead: sessions(action="archive", args={sessionId: "c3000000", worktree: "delete", anyway: true}) archives it and deletes the worktree, sessions(action="archive", args={sessionId: "c3000000", worktree: "keep", anyway: true}) archives it and leaves the worktree where it is.'],
+    ])('says %s before, with the call to make, and archives nothing', async (_, args, lost, at, text) => {
+      const r = await archive(args, lost, at)
+      expect(r).toMatchObject({ isError: true, text })
+      expect(archived(r)).toEqual([])
+    })
+
+    it('archives it when the call says anyway', async () => {
+      expect(archived(await archive({ anyway: true }, [SCHEDULE]))).toHaveLength(1)
+    })
+
+    it('names anyway in the help, never in the definition every request carries', async () => {
+      expect(toolDescription(SESSIONS_TOOL, SESSIONS_TOOL.actions)).not.toContain('anyway')
+      expect((await run(PARENT, { action: 'help', args: { action: 'archive' } })).text).toContain('anyway (boolean): only as a refusal names it')
+    })
   })
 
   it('runs nothing for a name where an id goes, and lists the sessions of that name', async () => {
@@ -157,7 +186,7 @@ describe('sessions create_sub and create', () => {
 
 describe('a starred session', () => {
   it('is archived by no session: the Assistant is told to unstar it first, any other session to mail them or ask the person', async () => {
-    const starred = { archive: async () => ({ state: 'starred' as const }), worktreeStatus: async () => null }
+    const starred = { archive: async () => ({ state: 'starred' as const }), worktreeStatus: async () => null, archiveLosses: async () => [] }
     const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
     expect(mine).toMatchObject({
       isError: true,

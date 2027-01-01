@@ -100,7 +100,7 @@ export type SettingsHand = 'person' | AgentHand
 export type AgentHand = 'assistant' | { session: string }
 export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
 
-export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings' | 'worktreeStatus'> & {
+export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'archiveLosses' | 'updateSettings' | 'worktreeStatus'> & {
   sidebar(): Promise<Sidebar>
   recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallMatch[][]; notSearched?: AcrossFact[] }>
   start(caller: string, opts: StartOpts & AskedStart, place: StartPlace): Promise<StartOutcome>
@@ -114,6 +114,7 @@ export type SessionsPort = {
   callerRefusal(caller: string): string | null
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string, worktree?: WorktreeChoice): Promise<ActOutcome>
+  archiveLosses(sessionId: string): Promise<string[] | ActRefused>
   worktreeStatus(sessionId: string): Promise<WorktreeStatus | null | ActRefused>
   compact(caller: string, focus?: string, then?: string): CompactOutcome
   updateSettings(sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>

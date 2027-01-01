@@ -40,8 +40,8 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
 
 export const notAsked = (all: readonly AcrossFact[]): string => all.map((said) => `${'computer' in said ? said.computer : 'a machine'} (${notAskedWhy(said)})`).join(', ')
 
-export const worktreeUnread = (said: AcrossFact, to: string): string =>
-  said.fact === 'no_answer' || said.fact === 'dropped' ? awayRefusal(said.computer, said, 'what its worktree holds is not known') : acrossRefused(said, to)
+export const lossesUnread = (said: AcrossFact, to: string): string =>
+  said.fact === 'no_answer' || said.fact === 'dropped' ? awayRefusal(said.computer, said, 'what would be lost with it is not known') : acrossRefused(said, to)
 
 export function acrossRefused(said: AcrossFact, to = 'that session'): string {
   switch (said.fact) {
