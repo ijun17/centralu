@@ -5,6 +5,7 @@ import { KILL_GRACE_MS, groupsChanged, hasProcessGroups, killTree, noteGroups, s
 import { killHandle, spawnGrouped, sweepLeftovers, tracked, type GroupedChild } from '../dev-services/grouped-child.js'
 import { ExitAfterDrain } from '../exit-after-drain.js'
 import { Tail } from '../kernel/stream-text.js'
+import { errorMessage } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from './contract.js'
 
 export type LocalProcessOs = KillOs
@@ -20,15 +21,26 @@ export const FIND_CLI =
   '[ -e "$f" ] && e=1; done; exit $e); case $? in 1) echo eacces >&4; exit 126;; 2) echo enoent >&4; exit 127;; esac;; esac; '
 
 export const HOST_WATCH =
-  FIND_CLI +
-  '{ trap "" TERM; cd /; g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
-  'kill -STOP "$$"; for p in $g $(' +
+  'trap "" TERM; g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done <&3; kill -STOP -"$1"; for p in $g $(' +
   watchTreeGroups() +
-  '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'
+  ') "$1"; do kill -9 -"$p"; done'
+
+function startWatch(pid: number, input: Writable, env: AgentSpawnSpec['env'], platform?: NodeJS.Platform): ChildProcess | null {
+  const unwatched = (e: unknown) => console.error(`[agent] nothing watches over pid ${pid}: ${errorMessage(e)}`)
+  try {
+    const { child } = spawnGrouped('/bin/sh', ['-c', HOST_WATCH, 'centralu-watch', String(pid)], { cwd: '/', env, stdio: ['ignore', 'ignore', 'ignore', 'pipe', input] }, platform)
+    child.on('error', unwatched)
+    child.stdio[3]?.on('error', () => {})
+    return child
+  } catch (e) {
+    unwatched(e)
+    return null
+  }
+}
 
 function watchTreeGroups(): string {
   return (
-    'ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$$" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
+    'ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$1" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
     'do { c = 0; for (k in p) if (!(k in d) && (p[k] in d)) { d[k] = 1; c = 1 } } while (c); ' +
     'for (k in d) if (g[k] != g[r] && g[k] > 1) print g[k] }\''
   )
@@ -43,6 +55,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   readonly stdout: Readable
   readonly stderr: Readable | null
   killed = false
+  private readonly watch: ChildProcess | null
   private readonly tail = new Tail(STDERR_TAIL)
   private groups: NotedGroups = new Set()
   private groupClock: ReturnType<typeof setInterval> | null = null
@@ -62,7 +75,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     this.stderr = child.stderr
     child.stderr?.on('data', (d: Buffer) => this.tail.push(d))
     child.stdin?.on('error', () => {})
-    child.stdio[3]?.on('error', () => {})
+    this.watch = spec.endsWithHost && this.grouped && child.pid !== undefined ? startWatch(child.pid, this.stdin, spec.env, os?.platform) : null
     this.status = this.readStatus(child.stdio[4])
     child.on('error', (e) => {
       this.emit('error', e)
@@ -76,7 +89,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     try {
       const watched = !!spec.endsWithHost && hasProcessGroups(os?.platform)
       started = watched
-        ? spawnGrouped('/bin/sh', ['-c', HOST_WATCH, 'centralu-agent', spec.command, ...spec.args], { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] }, os?.platform)
+        ? spawnGrouped('/bin/sh', ['-c', FIND_CLI + 'exec "$@" 3<&- 4>&-', 'centralu-agent', spec.command, ...spec.args], { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe', 'ignore', 'pipe'] }, os?.platform)
         : spawnGrouped(spec.command, spec.args, { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe'] }, os?.platform)
     } catch (err) {
       started = tracked(notStarted(err as Error), Date.now())
@@ -140,7 +153,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   }
 
   private tellWatch(before: NotedGroups, after: NotedGroups): void {
-    const watch = this.child.stdio[3]
+    const watch = this.watch?.stdio[3]
     if (!watch || !('write' in watch) || watch.destroyed) return
     const lines = [...[...after].filter((g) => !before.has(g)).map((g) => `+${g}`), ...[...before].filter((g) => !after.has(g)).map((g) => `-${g}`)]
     if (lines.length) watch.write(lines.join('\n') + '\n')
@@ -179,7 +192,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   }
 
   private onExit(): void {
-    const watch = this.child.stdio[3]
+    const watch = this.watch?.stdio[3]
     if (this.spec.opensBrowser && !this.killed) {
       if (watch && 'write' in watch) watch.end('=\n')
     } else this.sweep()
@@ -192,6 +205,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     if (pid === undefined) return
     this.stopGroupClock()
     for (const g of this.groups) stopGroup(g, KILL_GRACE_MS)
+    setTimeout(() => this.watch?.kill('SIGKILL'), KILL_GRACE_MS).unref()
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
       if (ended.length > 0) console.error(`[agent] ended ${ended.length} process(es) pid ${pid} left running: ${ended.join(', ')}`)
     })

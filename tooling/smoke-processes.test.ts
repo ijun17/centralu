@@ -6,16 +6,12 @@ const psOf = (agent: string) =>
   [
     '  100     1 node --import tsx packages/agent-host/src/main.ts --port 0',
     ` 4242   100 ${agent}`,
-    ` 4243  4242 /bin/sh -c ${HOST_WATCH} sh ${agent}`,
+    ` 4243  4242 ${agent}`,
+    ` 4244   100 /bin/sh -c ${HOST_WATCH} centralu-watch 4242`,
     ' 4300   100 /bin/zsh -c echo hi',
   ].join('\n')
 
 describe('the agent processes a smoke counts', () => {
-  it('counts an agent once, not its host watch, whose command line names the agent too', () => {
-    const opencode = agentProcesses(parseProcesses(psOf('/usr/local/bin/opencode acp')), (cmd: string) => /opencode/i.test(cmd) && /\bacp\b/.test(cmd))
-    expect(opencode.map((p: { pid: string }) => p.pid)).toEqual(['4242'])
-  })
-
   it('counts two agents of one host as two', () => {
     const two = `${psOf('/usr/local/bin/opencode acp')}\n 5000   100 /usr/local/bin/opencode acp`
     expect(agentProcesses(parseProcesses(two), (cmd: string) => /opencode.*\bacp\b/.test(cmd)).map((p: { pid: string }) => p.pid)).toEqual(['4242', '5000'])
