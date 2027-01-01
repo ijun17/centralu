@@ -1,8 +1,9 @@
 import { startNumberedLists } from '@cc/core'
 import { errorMessage } from '@cc/protocol/client'
-import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { unified } from 'unified'
 import { useCapability } from '../../app/PlatformProvider.jsx'
 import { contextMenu } from '../../components/contextMenu.js'
 import { Modal } from '../../components/Modal.jsx'
@@ -19,19 +20,9 @@ import { useWideBlocks } from './wideBlocks.js'
 
 export const Markdown = memo(function Markdown({
   text: written,
-  projectRoot,
-  projectId = null,
-  sessionId = null,
-  linkSessionId = null,
   tone = 'normal',
-}: {
-  text: string
-  projectRoot: string | null
-  tone?: MarkdownTone
-  projectId?: string | null
-  sessionId?: string | null
-  linkSessionId?: string | null
-}) {
+  ...scope
+}: LinkScopeProps & { text: string; tone?: MarkdownTone }) {
   const split = useRef<MarkdownSplit | null>(null)
   const text = startNumberedLists(written)
   if (split.current?.text !== text) split.current = advanceSplit(split.current, text)
@@ -42,13 +33,7 @@ export const Markdown = memo(function Markdown({
       {piecesOf(split.current).map((piece, i) => (
         <Fragment key={i}>
           {i > 0 && '\n'}
-          <MarkdownBlock
-            text={piece}
-            projectRoot={projectRoot}
-            projectId={projectId}
-            sessionId={sessionId}
-            linkSessionId={linkSessionId}
-          />
+          <MarkdownBlock text={piece} {...scope} />
         </Fragment>
       ))}
     </div>
@@ -62,7 +47,13 @@ const TONE_CLASS: Record<MarkdownTone, string> = {
   muted: 'text-ink-muted [&_strong]:text-ink-muted [&_a]:text-ink-muted [&_h1]:text-ink-muted [&_h2]:text-ink-muted [&_h3]:text-ink-muted [&_h4]:text-ink-muted [&_th]:text-ink-muted',
 }
 
-const REMARK_PLUGINS: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
+const GFM = unified().use(remarkGfm, { singleTilde: false }).freeze().data()
+
+const REMARK_PLUGINS: Options['remarkPlugins'] = [
+  function withGfm() {
+    this.data(GFM)
+  },
+]
 
 const SHORT_CELL_CHARS = 10
 
@@ -76,81 +67,74 @@ const charsIn = (node: MarkdownNode | MarkdownNode['children'][number]): number 
 
 const cellWrap = (node: ExtraProps['node']) => (node && charsIn(node) <= SHORT_CELL_CHARS ? 'whitespace-nowrap' : undefined)
 
-const TABLE_CELLS: Options['components'] = {
+type LinkScope = Record<'projectRoot' | 'projectId' | 'sessionId' | 'linkSessionId', string | null>
+
+type LinkScopeProps = Pick<LinkScope, 'projectRoot'> & Partial<LinkScope>
+
+const LinkScopeContext = createContext<LinkScope>({ projectRoot: null, projectId: null, sessionId: null, linkSessionId: null })
+
+const COMPONENTS: Options['components'] = {
   th: ({ node, ...props }) => <th {...props} className={cellWrap(node)} />,
   td: ({ node, ...props }) => <td {...props} className={cellWrap(node)} />,
+  img: function Image({ node: _node, src, alt, ...props }) {
+    const { sessionId } = useContext(LinkScopeContext)
+    const label = typeof alt === 'string' ? alt : ''
+    if (typeof src !== 'string' || !src) return label ? <span>{label}</span> : null
+    if (/^https?:/i.test(src)) return <img {...props} src={src} alt={label} />
+    const path = localImagePath(src)
+    if (path === null) return label ? <span>{label}</span> : null
+    if (!sessionId) return <span className={`${label ? '' : 'font-mono '}text-ink-faint`}>{label || path}</span>
+    return <ReplyImage key={path} path={path} alt={label} sessionId={sessionId} />
+  },
+  a: function Anchor({ node: _node, href, children, ...props }) {
+    const { projectRoot, projectId, sessionId, linkSessionId } = useContext(LinkScopeContext)
+    if (typeof href === 'string' && /^(https?:|mailto:)/i.test(href)) {
+      return (
+        <WebLink {...props} href={href}>
+          {children}
+        </WebLink>
+      )
+    }
+    if (typeof href === 'string') {
+      const ref = parseMarkdownFileRef(href, projectRoot)
+      if (ref) {
+        return (
+          <CheckedFileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId} plain={children}>
+            {children}
+          </CheckedFileLink>
+        )
+      }
+      const local = sessionId ? localLinkPath(href) : null
+      if (local && sessionId) {
+        return (
+          <ExternalFileLink key={local} written={local} sessionId={sessionId}>
+            {children}
+          </ExternalFileLink>
+        )
+      }
+    }
+    return <>{children}</>
+  },
+  code: function Code({ node: _node, children, ...props }) {
+    const { projectRoot, projectId, linkSessionId } = useContext(LinkScopeContext)
+    const ref = typeof children === 'string' ? parseFileRef(children, projectRoot) : null
+    const plain = <code {...props}>{children}</code>
+    if (!ref) return plain
+    return (
+      <CheckedFileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId} plain={plain}>
+        <code>{children}</code>
+      </CheckedFileLink>
+    )
+  },
 }
 
-export const MarkdownBlock = memo(function MarkdownBlock({
-  text,
-  projectRoot,
-  projectId,
-  sessionId = null,
-  linkSessionId = null,
-}: {
-  text: string
-  projectRoot: string | null
-  projectId: string | null
-  sessionId?: string | null
-  linkSessionId?: string | null
-}) {
+export const MarkdownBlock = memo(function MarkdownBlock({ text, projectRoot, projectId = null, sessionId = null, linkSessionId = null }: LinkScopeProps & { text: string }) {
   return (
-    <ReactMarkdown
-      remarkPlugins={REMARK_PLUGINS}
-      urlTransform={keepLocalDestinations}
-      components={{
-        ...TABLE_CELLS,
-        img: ({ node: _node, src, alt, ...props }) => {
-          const label = typeof alt === 'string' ? alt : ''
-          if (typeof src !== 'string' || !src) return label ? <span>{label}</span> : null
-          if (/^https?:/i.test(src)) return <img {...props} src={src} alt={label} />
-          const path = localImagePath(src)
-          if (path === null) return label ? <span>{label}</span> : null
-          if (!sessionId) return <span className={`${label ? '' : 'font-mono '}text-ink-faint`}>{label || path}</span>
-          return <ReplyImage key={path} path={path} alt={label} sessionId={sessionId} />
-        },
-        a: ({ node: _node, href, children, ...props }) => {
-          if (typeof href === 'string' && /^(https?:|mailto:)/i.test(href)) {
-            return (
-              <WebLink {...props} href={href}>
-                {children}
-              </WebLink>
-            )
-          }
-          if (typeof href === 'string') {
-            const ref = parseMarkdownFileRef(href, projectRoot)
-            if (ref) {
-              return (
-                <CheckedFileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId} plain={children}>
-                  {children}
-                </CheckedFileLink>
-              )
-            }
-            const local = sessionId ? localLinkPath(href) : null
-            if (local && sessionId) {
-              return (
-                <ExternalFileLink key={local} written={local} sessionId={sessionId}>
-                  {children}
-                </ExternalFileLink>
-              )
-            }
-          }
-          return <>{children}</>
-        },
-        code: ({ node: _node, children, ...props }) => {
-          const ref = typeof children === 'string' ? parseFileRef(children, projectRoot) : null
-          const plain = <code {...props}>{children}</code>
-          if (!ref) return plain
-          return (
-            <CheckedFileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId} plain={plain}>
-              <code>{children}</code>
-            </CheckedFileLink>
-          )
-        },
-      }}
-    >
-      {text}
-    </ReactMarkdown>
+    <LinkScopeContext value={{ projectRoot, projectId, sessionId, linkSessionId }}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} urlTransform={keepLocalDestinations} components={COMPONENTS}>
+        {text}
+      </ReactMarkdown>
+    </LinkScopeContext>
   )
 })
 

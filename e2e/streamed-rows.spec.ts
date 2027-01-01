@@ -43,6 +43,26 @@ test('a piece of text, thinking or output draws its own row and time, not the co
   expect((await drawnFor(() => emitEvent(page, 0, { type: 'tool_call', callId: 't2', summary: { tool: 'Bash', title: 'pnpm lint', paths: [] } }), 'All good.')).ChatStream).toBeGreaterThan(0)
 })
 
+test('a count of tokens draws nothing, the context draws its gauge, and a new row draws the list but not the pane around it', async ({ page }) => {
+  await countRenders(page, ['SessionPane', 'SessionHeader', 'Composer', 'ChatStream', 'ComposerFooter'])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'look into it')
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  const still = { SessionPane: 0, SessionHeader: 0, Composer: 0, ChatStream: 0, ComposerFooter: 0 }
+  const drawnFor = async (event: Record<string, unknown>) => {
+    await expect.poll(async () => (await nextFrames(page, 4), rendersSince(page))).toEqual(still)
+    await emitEvent(page, 0, event)
+    await nextFrames(page, 4)
+    return rendersSince(page)
+  }
+  expect(await drawnFor({ type: 'usage_update', tokens: { inputTokens: 9, outputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 0 } })).toEqual(still)
+  expect(await drawnFor({ type: 'context_update', used: 5_000, window: 100_000, exactness: 'exact' })).toEqual({ ...still, ComposerFooter: 1 })
+  const row = await drawnFor({ type: 'tool_call', callId: 't1', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
+  expect(row.ChatStream).toBeGreaterThan(0)
+  expect({ ...row, ChatStream: 0, ComposerFooter: 0 }).toEqual(still)
+})
+
 test('of two rows that share a number, the one being written grows and the other keeps its own words, whichever comes first', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'look into it')

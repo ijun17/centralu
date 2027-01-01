@@ -3,23 +3,21 @@ import type { DragEvent, ReactNode, RefObject } from 'react'
 import { pendingProposals } from '@cc/core'
 import { unseenStop } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { useKeptFocus } from '../../components/keptFocus.js'
-import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
+import { useFocusedSessionId, usePaneSession, useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
 import { MINIAPP_LINK_DROP_EVENT, type MiniappLinkDrop } from '../miniapp-frame/dragRelay.js'
 import { paneTakes } from './dragLink.js'
-import { ChatStream } from './chat-stream/ChatStream.jsx'
+import { SessionChat } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
 import { Composer } from './Composer.jsx'
 import { DOCK_SHADOW, MessageDock, useHeightAs } from './MessageDock.jsx'
 import type { ComposerDrop } from './useComposerDrop.jsx'
 import { SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
-import { useChatRows } from './chatRows.js'
 import { UntrustedNotice } from '../project/UntrustedNotice.jsx'
 import { COMPOSER_REACH } from './foldedComposer.js'
 
@@ -35,10 +33,10 @@ const CommandRunnerOverlay = lazyComponent(() =>
 )
 
 export function SessionView() {
-  const session = useFocusedSession()
+  const sessionId = useFocusedSessionId()
   const listed = useStore((s) => s.connection === 'connected' || Object.keys(s.sessions).length > 0)
 
-  if (!session) {
+  if (!sessionId) {
     if (!listed) return <div className="flex-1" data-testid="empty-focus-waiting" />
     return (
       <EmptyState
@@ -55,7 +53,7 @@ export function SessionView() {
     )
   }
 
-  return <SessionPane sessionId={session.id} />
+  return <SessionPane sessionId={sessionId} />
 }
 
 export function SessionPane({
@@ -69,8 +67,9 @@ export function SessionPane({
   headerExtra?: ReactNode
   headerDrag?: (e: DragEvent<HTMLElement>) => void
 }) {
-  const session = useStore((s) => s.sessions[sessionId])
-  const chat = useChatRows(sessionId)
+  const session = usePaneSession(sessionId)
+  const unheard = useStore((s) => s.sessions[sessionId]?.lastSeq === 0)
+  const empty = useStore((s) => !s.chat[sessionId]?.length)
   const proposals = useStore((s) => (s.assistantId === sessionId ? pendingProposals(s).length : 0))
   const projectRoot = useSessionFolder(sessionId)
 
@@ -140,9 +139,9 @@ export function SessionPane({
     session.kind === 'worker' &&
     !!session.projectId &&
     !session.appId &&
-    session.lastSeq === 0 &&
+    unheard &&
     (loaded || !session.machine) &&
-    chat.length === 0
+    empty
 
   return (
     <section
@@ -210,12 +209,11 @@ export function SessionPane({
       {starting && session?.projectId && (
         <SessionStart sessionId={sessionId} projectId={session.projectId} tool={session.tool} />
       )}
-      <ChatStream
+      <SessionChat
         yieldSpace={starting}
         folded={fold}
         dockUp={composerUp}
         scrollRef={scrollRef}
-        chat={chat}
         pending={session.pendingApproval}
         questions={session.pendingQuestions}
         proposals={proposals}

@@ -3,7 +3,7 @@ import { errorMessage, handoffBar, type SessionInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { sessionFromInfo } from '../sessionList.js'
 
-export function handoffBarred(s: Pick<AppState, 'assistantId'>, session: SessionSummary): string | null {
+export function handoffBarred(s: Pick<AppState, 'assistantId'>, session: Pick<SessionSummary, 'id' | 'kind' | 'projectId' | 'appId'>): string | null {
   return session.id !== s.assistantId && handoffBar(session) ? "Only a project's own sessions can be handed off." : null
 }
 
