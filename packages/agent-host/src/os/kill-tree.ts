@@ -186,9 +186,7 @@ function shoot(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = 
 export type NotedGroups = ReadonlySet<number>
 
 export function notedGroups(rows: ProcRow[], root: number, known: NotedGroups, self: number): NotedGroups {
-  if (!rows.some((r) => r.pid === root)) return known
-  const startedByRoot = (g: number) => rows.some((r) => r.pid === g && rows.some((p) => p.pid === r.ppid && p.pgid === root))
-  return new Set(killTargets(rows, root, self).filter((g) => g !== root && startedByRoot(g)))
+  return rows.some((r) => r.pid === root) ? new Set(killTargets(rows, root, self).filter((g) => g !== root)) : known
 }
 
 export function groupsChanged(known: NotedGroups): boolean {

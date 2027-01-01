@@ -103,14 +103,14 @@ describe('a CLI that must end with its host', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it.skipIf(!unix)('ends, when its host is SIGKILLed, a helper it started in a group of its own, once its tree was noted', async () => {
+  it.skipIf(!unix)('ends, when its host is SIGKILLed, a helper it started in a group of its own, once its tree was noted, though it ends at once itself', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
     writeFileSync(
       host,
       [
         `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
-        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(helperCli)}], env: process.env, endsWithHost: true })`,
+        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(`${helperCli}\nprocess.stdin.on('end', () => process.exit(0))`)}], env: process.env, endsWithHost: true })`,
         "p.stdout.once('data', async (d) => { await p.noteTree(); process.stdout.write(d) })",
         'setInterval(() => {}, 1000)',
       ].join('\n'),
@@ -122,7 +122,7 @@ describe('a CLI that must end with its host', () => {
     expect(await goneWithin(helper, 10_000)).toBe(true)
   })
 
-  it.skipIf(!unix)('leaves alone, when its host is SIGKILLed, what a command it noted let go of with & before it returned', async () => {
+  it.skipIf(!unix)('leaves alone, when its host is SIGKILLed, what a noted command let go of with &, once a look came after it returned', async () => {
     const letsGo = [
       "const { spawn } = require('node:child_process')",
       "const own = (script) => spawn('/bin/sh', ['-c', script], { stdio: ['pipe', 'pipe', 'ignore'], detached: true })",
@@ -139,7 +139,7 @@ describe('a CLI that must end with its host', () => {
       [
         `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
         `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(letsGo)}], env: process.env, endsWithHost: true })`,
-        "p.stdout.once('data', async (pids) => { await p.noteTree(); p.stdout.once('data', () => process.stdout.write(pids)); p.stdin.write('return') })",
+        "p.stdout.once('data', async (pids) => { await p.noteTree(); p.stdout.once('data', async () => { await p.noteTree(); process.stdout.write(pids) }); p.stdin.write('return') })",
       ].join('\n'),
     )
     const h = spawn(process.execPath, ['--import', 'tsx', host], { stdio: ['ignore', 'pipe', 'inherit'] })

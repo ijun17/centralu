@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, type Writable } from 'node:stream'
-import { KILL_GRACE_MS, groupsChanged, hasProcessGroups, killTree, noteGroups, pidAlive, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, groupsChanged, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
 import { killHandle, spawnGrouped, sweepLeftovers, tracked, type GroupedChild } from '../dev-services/grouped-child.js'
 import { ExitAfterDrain } from '../exit-after-drain.js'
 import { Tail } from '../kernel/stream-text.js'
@@ -22,7 +22,7 @@ export const FIND_CLI =
 export const HOST_WATCH =
   FIND_CLI +
   '{ g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
-  'for p in $(for p in $g; do kill -0 "$p" && echo "$p"; done; ' +
+  'for p in $g $(' +
   watchTreeGroups() +
   '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'
 
@@ -193,7 +193,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const pid = this.child.pid
     if (pid === undefined) return
     this.stopGroupClock()
-    for (const g of this.groups) if (pidAlive(g)) stopGroup(g, KILL_GRACE_MS)
+    for (const g of this.groups) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
       if (ended.length > 0) console.error(`[agent] ended ${ended.length} process(es) pid ${pid} left running: ${ended.join(', ')}`)
     })

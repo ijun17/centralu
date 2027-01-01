@@ -24,9 +24,8 @@ const PROGRAM = [
   "const own = (command, args) => spawn(command, args, { stdio: ['pipe', 'pipe', 'ignore'], detached: process.platform !== 'win32' })",
   "const node = (script) => own(process.execPath, ['-e', script])",
   "const IDLE = 'setInterval(() => {}, 1000)'",
-  'const APART = `const h = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(IDLE)}], { stdio: "ignore", detached: true }); console.log(h.pid); process.stdin.on("end", () => process.exit(0)).resume()`',
-  'const held = () => node(`console.log(process.pid); process.stdin.resume(); ${IDLE}`)',
-  "const commands = () => [own('/bin/sh', ['-c', 'sleep 60 & echo $!; read done']), node(APART)]",
+  'const startsAnother = () => node(`const h = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(IDLE)}], { stdio: "ignore", detached: true }); console.log(h.pid); process.stdin.on("end", () => process.exit(0)).resume()`)',
+  "const commands = () => [own('/bin/sh', ['-c', 'sleep 60 & echo $!; read done']), startsAnother()]",
   "const pidSaid = (c) => new Promise((resolve) => c.stdout.once('data', (d) => resolve(String(d).trim())))",
   'const starts = (programs, then) => Promise.all(programs.map(pidSaid)).then((said) => {',
   "  process.stderr.write([...said, ...programs.map((c) => c.pid)].join(' '))",
@@ -37,7 +36,7 @@ const PROGRAM = [
 ].join('\n')
 
 const LETS_GO = `
-const running = [held(), ...commands()]
+const running = [startsAnother(), ...commands()]
 process.on('SIGUSR2', () => running.slice(1).forEach((c) => c.stdin.end()))
 `
 
@@ -98,9 +97,9 @@ class InstalledOpenCode extends AcpAdapter {
   }
 }
 
-const startOpenCode = (programs = '[held()]', extra = '') => running('opencode', new InstalledOpenCode(), opencode(programs) + extra)
+const startOpenCode = (programs = '[startsAnother()]', extra = '') => running('opencode', new InstalledOpenCode(), opencode(programs) + extra)
 
-async function startClaude(programs = '[held()]', extra = '') {
+async function startClaude(programs = '[startsAnother()]', extra = '') {
   const s = await running('claude', new ClaudeAdapter({ executable: () => os.env.execPath, startGapMs: 0 }), claude(programs) + extra)
   await s.rpc('agents.send', { sessionId: s.id, text: 'start the server' })
   await vi.waitFor(() => expect(s.mgr.table.listSessions()[0]?.backgroundTasks).toHaveLength(1), 10_000 * SLOW)
@@ -111,7 +110,10 @@ async function startClaude(programs = '[held()]', extra = '') {
 type Running = Awaited<ReturnType<typeof running>>
 const ends = {
   archived: (s: Running) => s.rpc('agents.deleteSession', { sessionId: s.id }),
-  crashed: async (s: Running) => os.processes.signal(s.agent().pid!, 'SIGKILL'),
+  crashed: async (s: Running) => {
+    await s.agent().noteTree()
+    os.processes.signal(s.agent().pid!, 'SIGKILL')
+  },
 }
 
 describe.skipIf(process.platform === 'win32')('the programs an agent started, once its process has ended', () => {
@@ -126,7 +128,7 @@ describe.skipIf(process.platform === 'win32')('the programs an agent started, on
   it('ends the background command of a Claude Code that crashed', async () => {
     const s = await startClaude()
     const [command] = (await s.pids()) as [number]
-    await ends.crashed(s)
+    os.processes.signal(s.agent().pid!, 'SIGKILL')
     expect(await goneWithin(command, GONE_MS)).toBe(true)
   })
 

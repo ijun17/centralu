@@ -803,19 +803,32 @@ describe.skipIf(process.platform === 'win32')('groupsChanged', () => {
       leader.kill('SIGKILL')
     }
   })
+  it('says so when the leader has returned, though what it started with & is still in the group', async () => {
+    const command = spawn('/bin/sh', ['-c', 'sleep 60 & echo up; read done'], { stdio: ['pipe', 'pipe', 'ignore'], detached: true })
+    try {
+      await new Promise((resolve) => command.stdout.once('data', resolve))
+      expect(groupsChanged(new Set([command.pid!]))).toBe(false)
+      const returned = new Promise((resolve) => command.once('exit', resolve))
+      command.stdin.end()
+      await returned
+      expect(groupsChanged(new Set([command.pid!]))).toBe(true)
+    } finally {
+      process.kill(-command.pid!, 'SIGKILL')
+    }
+  })
 })
 
 describe('notedGroups', () => {
   const rows = (s: string) => parsePs(s)
 
-  it('takes the groups the CLI’s own group started, not its own, the host’s, nor one a command made for what it lets go of', () => {
-    const table = rows('  100  900  100\n  101  100  100\n  200  101  200\n  300  100  300\n  301  300  300\n  400  300  400\n  900   50  900\n')
+  it('takes every group below the CLI, also one a program of it started, not its own nor the host’s', () => {
+    const table = rows('  100  900  100\n  200  100  200\n  300  200  300\n  900   50  900\n')
     expect(notedGroups(table, 100, new Set(), 900)).toEqual(new Set([200, 300]))
   })
 
-  it('forgets a group whose leader has returned, though what it started with & is still in it', () => {
+  it('forgets what is no longer below the CLI, in the group of a command that returned or in one of its own', () => {
     const table = rows('  100  900  100\n  200  100  200\n  301    1  300\n  400    1  400\n')
-    expect(notedGroups(table, 100, new Set([200, 300]), 900)).toEqual(new Set([200]))
+    expect(notedGroups(table, 100, new Set([200, 300, 400]), 900)).toEqual(new Set([200]))
   })
 
   it.each([['ps could not be read', ''], ['the CLI has ended', '  200    1  200\n']])('keeps what it knew when %s', (_when, table) => {
