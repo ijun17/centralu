@@ -970,7 +970,8 @@ it: the project's owner, or the account `gh` is logged in as. `isOurs` (`ours.mj
 where GitHub's answer does not say who `gh` is. Asked for the guard's issue about a red main, the decision summary and the decision
 after it, the comment an answer is marked recorded with, the comments of the known intermittent failures issue, and what
 `waiting_threads` and `look_outside` call ours. A pull request counts only when one of our accounts opened it, from a branch of this
-repository: `prsWithHead` gives no other, and `queue_merge` takes no other. `read_discussion` marks every other text "(not ours)", and
+repository: `prsWithHead` gives no other, and `queue_merge` takes
+only one of ours as what lands (a stack's top, whose text becomes the commit). `read_discussion` marks every other text "(not ours)", and
 indents what follows a text's first line, so each entry starts at the margin. A new reader of a record asks it too.
 
 A batch is judged on the run the queue started for it (`workflow_dispatch`) and on no other of the same branch. Labels, commit statuses

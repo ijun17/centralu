@@ -408,9 +408,9 @@ describe('the main guard only reports (#3320)', { timeout: 120_000 * SLOW }, () 
   })
 
   it('takes its issue about a red main only from the accounts that write it: the owner, and the one gh is logged in as', async () => {
+    const repo = twoCommits()
+    const [a, b] = repo.shas as [string, string]
     for (const [by, viewer, count, told] of [['someone', 'helper', 2, 502], ['helper', 'helper', 1, 501]] as const) {
-      const repo = twoCommits()
-      const [a, b] = repo.shas as [string, string]
       seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)], { acting: { red: b, found: { red: { red: b, run: 990, jobs: ['verify'], kind: 'test', green: repo.green, commits: [] } } } })
       guardRuntime(repo, { ...redOn(repo, b), viewer, issues: [{ title: 'Main is red', body: `failed at ${b}`, by }] })
       await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')

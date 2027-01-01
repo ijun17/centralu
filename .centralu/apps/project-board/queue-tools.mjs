@@ -174,7 +174,7 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   const p = await readPr(top.repo, top.number)
   const problems = []
   if (p.state !== 'OPEN') problems.push(`${top.ref} is ${String(p.state).toLowerCase()}, not open.`)
-  if (!(await onlyOurs([p], (x) => x.author?.login)).length) problems.push(`${top.ref} was opened by ${p.author?.login ?? 'ghost'}, and the board lands only what its own accounts opened. Close it and open one from the branch with open_pr.`)
+  if (!(await onlyOurs([p], (x) => x.author?.login)).length) problems.push(`${top.ref} was opened by ${p.author?.login ?? 'ghost'}, and the queue lands only what the board's own accounts opened. Leave it open and tell the person, who can merge it by hand.`)
   if (p.isDraft) problems.push(`${top.ref} is a draft; mark it ready for review first.`)
   if (p.state === 'OPEN' && !(await readPrePr(top.repo, p.headRefOid))) problems.push(`${top.ref}'s head ${short(p.headRefOid)} has no pre-pr status: pnpm pre-pr has not passed on it through open_pr or pre_pr. ${prePrAsk(top.ref, p.headRefOid)}`)
   const lowerPrs = []

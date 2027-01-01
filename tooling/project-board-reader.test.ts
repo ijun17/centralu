@@ -277,7 +277,7 @@ if (query.includes('comments(last:')) {
   const end = v.before ? Number(v.before) : t.comments.length
   const start = Math.max(0, end - 100)
   const { comments: kept, ...rest } = t
-  const comments = kept.map((c) => ({ ...c, ...(query.includes('viewerDidAuthor') ? { viewerDidAuthor: c.author.login === (st.viewer ?? 'owner') } : {}) }))
+  const comments = kept.map((c) => ({ ...c, ...(/nodes \{[^{}]*viewerDidAuthor/.test(query) ? { viewerDidAuthor: c.author.login === (st.viewer ?? 'owner') } : {}) }))
   out({ repository: { issueOrPullRequest: { ...rest, comments: { totalCount: comments.length, pageInfo: { hasPreviousPage: start > 0, startCursor: String(start) }, nodes: comments.slice(start, end) } } } })
 } else if (query.includes('projectV2(number')) {
   out({ repositoryOwner: { projectV2: {
