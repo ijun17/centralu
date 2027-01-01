@@ -7,6 +7,7 @@ import { projectsResults } from './commands/methods/projects.results.js'
 import { sessionsResults } from './commands/methods/sessions.results.js'
 import { settingsResults } from './commands/methods/settings.results.js'
 import { reportsResults } from './commands/methods/reports.results.js'
+import { schedulesResults } from './commands/methods/schedules.results.js'
 import { terminalResults } from './commands/methods/terminal.results.js'
 import { parseTolerant } from './tolerant.js'
 
@@ -20,6 +21,7 @@ const RpcResults = {
   ...mailResults,
   ...settingsResults,
   ...reportsResults,
+  ...schedulesResults,
 }
 
 export const rpcMethodNames: readonly string[] = Object.keys(RpcResults)

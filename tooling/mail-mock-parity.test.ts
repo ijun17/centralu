@@ -45,7 +45,7 @@ function hostDriver(): Driver {
 }
 
 function mockDriver(): Driver {
-  const mock = new MailMock(new MockClock(() => Date.now()), () => {})
+  const mock = new MailMock(new MockClock(() => Date.now()), () => {}, () => null)
   const from = mockSessionParty('a', 'a')
   return {
     async asks() {

@@ -60,8 +60,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | sessions | 2 |
 | machines | sessions/remote | 1 |
 | mail | base/agents | 3 |
-| mail | base/kernel | 41 |
-| mail | base/link | 8 |
+| mail | base/kernel | 42 |
+| mail | base/link | 10 |
 | mail | base/store | 19 |
 | mail | base/transport | 1 |
 | mail | miniapps/main | 2 |
@@ -307,7 +307,7 @@ other's port is no cycle.
 | mail | sessions port | 2 |
 | mail | sessions/context port | 1 |
 | mail | sessions/remote port | 1 |
-| mail port | mail | 14 |
+| mail port | mail | 15 |
 | mcp | machines port | 2 |
 | mcp | mail port | 8 |
 | mcp | miniapps/main port | 7 |

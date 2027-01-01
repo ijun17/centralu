@@ -108,6 +108,7 @@ With the limited credential: runs.
 - `reports.preview`
 - `reports.resolve`
 - `reports.savePreview`
+- `schedules.list`
 - `sessions.list`
 - `sessions.rename`
 - `sessions.reorder`
@@ -212,6 +213,8 @@ With the limited credential: refused, never a card: the person's own answers and
 - `projects.setFolder`
 - `requests.answer`
 - `requests.list`
+- `schedules.act`
+- `schedules.save`
 - `secrets.save`
 - `sessions.clearError`
 - `sessions.markRead`

@@ -96,6 +96,7 @@ export type { Mailbox } from './mailbox.js'
 export type { AppMail } from './mail-reads.js'
 export type { MailHooks, MailSessionTexts } from './mail-sessions.js'
 export type { MailTexts, StopReason } from './mail-texts.js'
+export type { SchedulesDoor } from './schedules-rpc.js'
 export type { MailAcross, MailNotAtRest, MailPerson, MailSessionsHost, MailSessionsView }
 
 export type MailDeps = { readonly host: MailSessionsHost }

@@ -733,6 +733,29 @@ describe('the hub router', () => {
       ])
     })
 
+    it("lists every reachable machine's schedules with the hub's, each in the hub's ids, and sends a change to the machine that keeps it (#3607)", async () => {
+      const { router, localAnswers, m1, m2 } = rig()
+      const row = { id: 's_1', text: 'x', words: 'w', zone: 'UTC' }
+      localAnswers['schedules.list'] = { schedules: [{ ...row, to: { kind: 'session', sessionId: 'h1' }, by: { kind: 'person' } }] }
+      m1.answers['schedules.list'] = { schedules: [{ ...row, to: { kind: 'new', projectId: 'p1' }, by: { kind: 'session', sessionId: 's1' }, runs: [{ at: 1, result: 'sent', sessionId: 's2', mailId: 'hub-x.m_1' }] }] }
+      m2.reachable = false
+      expect(await router.handle('schedules.list', {})).toEqual({
+        schedules: [
+          expect.objectContaining({ id: 's_1', to: { kind: 'session', sessionId: 'h1' } }),
+          expect.objectContaining({ id: 'm1.s_1', to: { kind: 'new', projectId: 'm1.p1' }, by: { kind: 'session', sessionId: 'm1.s1' }, runs: [{ at: 1, result: 'sent', sessionId: 'm1.s2', mailId: 'm1.hub-x.m_1' }], machine: 'm1' }),
+        ],
+        unreached: [{ machineId: 'm2', name: expect.any(String) as string }],
+      })
+      m1.answers['schedules.save'] = { ...row, to: { kind: 'session', sessionId: 's1' }, by: { kind: 'person' } }
+      expect(await router.handle('schedules.save', { id: 'm1.s_1', text: 'x', sessionId: 'm1.s1', every: '0 9 * * *' })).toMatchObject({ id: 'm1.s_1', to: { sessionId: 'm1.s1' } })
+      await router.handle('schedules.act', { id: 'm1.s_1', act: 'pause' })
+      expect(m1.calls.slice(-2)).toEqual([
+        { method: 'schedules.save', params: { id: 's_1', text: 'x', sessionId: 's1', every: '0 9 * * *' } },
+        { method: 'schedules.act', params: { id: 's_1', act: 'pause' } },
+      ])
+      await expect(router.handle('schedules.save', { id: 'm1.s_1', text: 'x', sessionId: 'h1', every: '0 9 * * *' })).rejects.toThrow()
+    })
+
     describe('reports of a machine that answers late (#3220)', () => {
       const window = { client: 1, rights: 'full', window: true } as const
       const report = (id: string, modifiedAt: number) => ({ id, modifiedAt, sessionId: null, projectId: null })
@@ -903,7 +926,7 @@ describe('the hub router', () => {
       })
 
       it('ends every other merged read of a window before the window’s own limit, and leaves an agent’s reads their time', async () => {
-        const reads = ['messages.search', 'trash.list', 'subagents.usage', 'reports.list']
+        const reads = ['messages.search', 'trash.list', 'subagents.usage', 'reports.list', 'schedules.list']
         const { router, m1 } = rig()
         for (const method of reads) await router.handle(method, {}, window)
         for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)

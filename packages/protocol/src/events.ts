@@ -356,6 +356,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   z.object({ ...appScoped, type: z.literal('miniapps_changed') }),
   z.object({ ...appScoped, type: z.literal('themes_changed') }),
   z.object({ ...appScoped, type: z.literal('reports_changed') }),
+  z.object({ ...appScoped, type: z.literal('schedules_changed') }),
   z.object({ ...appScoped, type: z.literal('programs_changed') }),
   z.object({ ...appScoped, type: z.literal('prefs_changed') }),
   z.object({ ...appScoped, type: z.literal('grid_changed') }),
