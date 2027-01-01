@@ -13,7 +13,7 @@ import type { HostServer } from './transport/server.js'
 import { assemble, link, type AssembleDeps } from './assembly.js'
 import { PERSON } from './kernel/address.js'
 import { Store, StoreRefusedError } from './dev-services/store.js'
-import { createAdapters } from './adapters/registry.js'
+import { createAdapters, removeOwnPrograms } from './adapters/registry.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { copySwapMayPrompt } from './os.js'
 import { OWNERSHIP_FILE, acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
@@ -346,6 +346,7 @@ function startPrograms(): void {
   links.start()
   void mgr.worktree.removeUnstarted()
   void mgr.worktree.sweepLeftovers()
+  void removeOwnPrograms(dataRoot(), realOs())
   void mgr.tenure.tidy()
   mgr.apps.lateTexts.goOnAfterRestart()
   agentVersions.start()

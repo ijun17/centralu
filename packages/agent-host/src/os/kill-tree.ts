@@ -225,7 +225,7 @@ export function stopGroup(pgid: number, graceMs: number): void {
   }
   const t = setTimeout(() => {
     const now = snapshot()
-    const targets = now.length > 0 ? survivorTargets(now, members, process.pid) : [pgid]
+    const targets = rows.length > 0 && now.length > 0 ? survivorTargets(now, members, process.pid) : [pgid]
     fireGroups(targets, 'SIGKILL')
   }, graceMs)
   t.unref?.()

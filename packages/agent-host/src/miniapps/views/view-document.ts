@@ -1,4 +1,5 @@
 import type { ViewCspDomains, ViewPermissions } from './csp.js'
+import { withOwnBridge } from './own-bridge.js'
 import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../rules/view-html.js'
 
 export type ViewDocument = {
@@ -27,5 +28,5 @@ export function viewDocumentFromResource(result: unknown, uri: string): ViewDocu
   const ui = item._meta?.ui
   const csp = ui?.csp && typeof ui.csp === 'object' ? (ui.csp as ViewCspDomains) : undefined
   const permissions = ui?.permissions && typeof ui.permissions === 'object' ? (ui.permissions as ViewPermissions) : undefined
-  return { html, csp, permissions }
+  return { html: withOwnBridge(html), csp, permissions }
 }

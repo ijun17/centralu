@@ -35,9 +35,10 @@ export function runChild(
       const stop = os.processes.stop(child, options.stopGraceMs ?? RUN_STOP_GRACE_MS, { sweep: why !== 'stopped' }).catch(() => {})
       if (why !== 'stopped') stopping = stop
     }
-    const onAbort = () => {
-      if (child.exitCode === null && child.signalCode === null) stopFor('aborted')
+    const stopIfRunning = (why: 'aborted' | 'timeout') => {
+      if (child.exitCode === null && child.signalCode === null) stopFor(why)
     }
+    const onAbort = () => stopIfRunning('aborted')
     const done = (finish: () => void) => {
       if (settled) return
       settled = true
@@ -107,7 +108,7 @@ export function runChild(
     })
     child.once('close', (code, signal) => done(() => resolve(result(code, signal))))
     if (options.timeoutMs !== undefined)
-      timers.push(os.clock.setTimeout(() => stopFor('timeout'), options.timeoutMs))
+      timers.push(os.clock.setTimeout(() => setImmediate(stopIfRunning, 'timeout'), options.timeoutMs))
     if (options.signal) {
       if (options.signal.aborted) stopFor('aborted')
       else options.signal.addEventListener('abort', onAbort, { once: true })
