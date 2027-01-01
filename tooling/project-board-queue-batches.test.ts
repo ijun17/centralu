@@ -688,17 +688,11 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
       return order.slice(order.indexOf('merge 77')).filter((w) => w.startsWith('merge ') || w.startsWith('cancel '))
     }
 
-    it('is stopped once the next one is in main, and the run of the last landing never is', async () => {
+    it('is stopped once the next one is in main, not when that does not land, and the run of the last landing never is', async () => {
       expect(await lastWrites({}, 'done')).toEqual(['merge 77', 'merge 78', 'cancel 701'])
-    })
-
-    it('goes on when the next one does not land', async () => {
       expect(await lastWrites({ mainDrift: [77] }, 'stopped')).not.toContain('cancel 701')
-    })
-
-    it('is not taken for the last one, when that merged and the queue missed the answer', async () => {
-      const landed = { prs: { '78': ghPr(78, { headRefOid: B, state: 'MERGED', mergeCommit: { oid: SHA2 } }) }, main: { sha: 'main-78', tree: `tree-${B}` } }
-      expect(await lastWrites({ on: { ...batchState().on, 'delete:feat/b77': landed } }, 'done')).toEqual(['merge 77'])
+      const missed = { prs: { '78': ghPr(78, { headRefOid: B, state: 'MERGED', mergeCommit: { oid: SHA2 } }) }, main: { sha: 'main-78', tree: `tree-${B}` } }
+      expect(await lastWrites({ on: { ...batchState().on, 'delete:feat/b77': missed } }, 'done')).toEqual(['merge 77'])
     })
   })
 
@@ -778,7 +772,7 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
     runtime(
       tieredState({
         on: {
-          'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('failure')] }, checks: { [ONE]: fullChecks(6000, 'failure') } },
+          'dispatch:queue/batch-1': { runs: { [ONE]: [oneRun('failure')] }, checks: { [ONE]: fullChecks(6000, 'failure', 'success') } },
         },
         logs: { '60002': 'FAIL e2e full.spec.ts > the full tier\nError: expected the window' },
       }),
@@ -789,7 +783,7 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
     const q = await call('merge_queue', { all: true })
     expect(q.data.queue[0].reason).toMatchObject({ kind: 'failed', job: { name: 'windows tests', id: '60002' } })
     expect(notices()).toHaveLength(1)
-    expect(notices()[0]!.text).toContain('#77 failed alone in batch queue/batch-1, a run of the fast tier on main at main0: "windows tests" (job 60002) failed at batch-c with a test or build failure')
+    expect(notices()[0]!.text).toContain('#77 failed alone in batch queue/batch-1, a run of the full tier on main at main0: "windows tests" (job 60002) failed at batch-c with a test or build failure')
     expect(notices()[0]!.text).toContain('First failure: FAIL e2e full.spec.ts > the full tier')
     expect(writes().map(short2)).toEqual(['branch queue/batch-1', `merge-into ${SHA}`, 'dispatch queue/batch-1', 'delete queue/batch-1'])
     expect(batchesOnDisk()).toHaveLength(1)
@@ -1006,7 +1000,7 @@ describe('the merge queue lands every batch after the checks its files can affec
     expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick', skip_passed: 'true' } }])
     expect(batchesOnDisk()[0]).toMatchObject({ tier: 'quick' })
     expect(batchesOnDisk()[0].tierWhy).toBeUndefined()
-    expect(batchEvents().some((t) => t.includes('CI started on batch-c, to run the fast tier.'))).toBe(true)
+    expect(batchEvents().some((t) => t.includes('CI started on batch-c.'))).toBe(true)
     expect(notices()[0]!.text).toContain('Tested in batch queue/batch-1 with nothing else, in the fast tier.')
   })
 })

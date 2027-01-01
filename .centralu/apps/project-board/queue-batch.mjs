@@ -233,7 +233,6 @@ async function build(b, ctx) {
       state: 'ci',
       base: main,
       steps,
-      tier: BATCH_RUN.tier,
       members: steps.map((s) => ({ pr: s.pr, head: s.head })),
       head: last.sha,
       tree: last.tree,
@@ -247,7 +246,7 @@ async function build(b, ctx) {
     const off =
       (conflicts.length ? ` ${list(fb, conflicts, ref)} conflicted with the ones before, and go${conflicts.length === 1 ? 'es' : ''} back to the queue.` : '') +
       (refused.length ? ` GitHub would not merge ${list(fb, refused, ref)} into it; ${refused.length === 1 ? 'it goes' : 'they go'} back to the queue.` : '')
-    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}, to run ${tierPhrase(BATCH_RUN)}.${runs}${off}`, at)
+    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}.${runs}${off}`, at)
   })
   return { state: 'ci' }
 }
@@ -298,6 +297,11 @@ async function runCi(b, ctx) {
   const n = `Batch ${b.branch}`
   const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, b.failures) : {}
   const noJob = ranNoJob(checks, runs)
+  const tier = noJob ? null : ranTier(checks, CI.fullTier)
+  if (tier) {
+    b.tier = tier
+    save((fq, fb) => void (fb.tier = tier))
+  }
   const own = noJob ? await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, { at: b.head }) : null
   const stands = own && (await standIn({ repo, tree: b.tree, reported: scoped.reported, required: own.names, alsoReported: own.unresolved.length > 0, passed: (seen) => quickChecksPassed(seen, CI.quickChecks) }))
   if (stands?.refused)
@@ -326,7 +330,7 @@ async function runCi(b, ctx) {
   if (d.state === 'green') {
     const run = stands ?? runs[0] ?? null
     save((fq, fb) => {
-      Object.assign(fb, { state: 'landing', required, ...(stands ? { tier: 'full', standsOn: stands.id } : { tier: ranTier(checks, CI.fullTier) }), run: run ? { id: run.id, url: run.url, createdAt: run.createdAt ?? null } : null, greenAt: at, landed: 0, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
+      Object.assign(fb, { state: 'landing', required, ...(stands ? { tier: 'full', standsOn: stands.id } : {}), run: run ? { id: run.id, url: run.url, createdAt: run.createdAt ?? null } : null, greenAt: at, landed: 0, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
       const passed = stands
         ? `ran no job: run ${stands.id} on ${stands.branch} passed the full tier on the same tree`
         : `passed CI${run ? ` (run ${run.id}${tierPhrase(fb) ? `, ${tierPhrase(fb)}` : ''})` : tierPhrase(fb) ? ` (${tierPhrase(fb)})` : ''}`
@@ -489,6 +493,6 @@ async function landNext(b, ctx) {
     pushEvent(fq, it, { kind: 'merged', text, notify: true, at })
     Object.assign(fb, { landed: k + 1, uncleanSince: null, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
   })
-  if (k > 0 && d.do === 'merge') await cancelRunsAt(repo, main.sha, { event: 'push', branch: defaultBranch }, renew)
+  if (k > 0 && d.do === 'merge') await cancelRunsAt(repo, main.sha, { event: 'push', branch: defaultBranch }, renew).catch(() => null)
   return { state: 'landing' }
 }

@@ -213,7 +213,7 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
       st.pending['61'] = [{ environment: { id: 7, name: 'npm-publish' }, current_user_can_approve: true, reviewers: [] }]
     })
     runtime()
-    const recovery = `The build for ${tagged} was cancelled by a newer push; re-run it: gh run rerun 42`
+    const recovery = `The build for ${tagged} was cancelled after a newer push; re-run it: gh run rerun 42`
     const blocked = await call('release', { step: 'approve', path: s.work, confirm: true })
     expect(blocked.isError).toBe(true)
     expect(blocked.data.problems.join(' ')).toContain(recovery)

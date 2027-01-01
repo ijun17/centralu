@@ -703,7 +703,7 @@ and the tick drives the running batch before any item, under the same lease. A b
 GitHub Actions was the bottleneck: a full run of `build.yml` is about 24 jobs, the free plan runs 20
 at once, and every push of every pull request started one. The owner chose two tiers: a pull
 request's own run is the **quick tier** (`changes`, `verify`, the Windows unit tests, the macOS tests); the **full
-tier** (every job) runs on main and on a manual run
+tier** (every job) runs on main, on a manual run and on a batch whose files reach every job
 (`.github/scripts/ci-changes.mjs`). A skipped job counts as passed, so a quick run
 alone is green on what it reports. `project.json` `ci.fullTier` names the check
 that passes on a full run only (build.yml's `full tier` job; `ranTier` reads it: `full` when it
@@ -722,7 +722,7 @@ or skipped does not land. With the names missing the app does not start (an erro
 matrix job left out reports no check of its name at all), so those are not missing for `quickLanded`: without this the
 green batch queue/batch-98 stopped with "never reported" (2026-10-19). A run `quickLanded` does not take is left to `decideRun`; when that
 reads every required check as passed all the same, the batch waits for the run to end and is dropped. The main guard does not read
-the required set: it judges main's runs, all full, by their conclusion.
+the required set: it judges main's runs by their conclusion.
 
 - **What a batch's run checks is CI's to decide** (#2729, the owner's decision of 2026-12-10: a batch waits for the checks
   its files can affect, and main's own run checks the rest after it lands). Every batch is started with `tier: quick` (`BATCH_RUN`), and `build.yml` answers
@@ -732,7 +732,7 @@ the required set: it judges main's runs, all full, by their conclusion.
   lands from that run (`quickLanded`, `ci.quickChecks`).
   When its files reach every job, CI runs the full tier and main's push run on the batch's tree runs no job (`passedOnTree`);
   otherwise the run does not pass `full tier`, main's push run after the landing runs every job (#2625), and the main guard
-  is the net for what the batch left out. `b.tier` is the tier the run reported.
+  is the net for what the batch left out. `b.tier` is the tier the run reported, unset until it has.
 - **A batch's earlier landing does not keep main's run** (#2729): once the next one is in main, `landNext` cancels the push
   run on the commit main was at before it, which holds the runners the batch's last run and the next batch wait for. Only a
   landing this step made itself does that: when the merge was already done, main is at the new commit.
@@ -748,8 +748,7 @@ the required set: it judges main's runs, all full, by their conclusion.
   that names none for as long as a missing check is waited for, drops the batch: a batch of one tells its session, a larger
   one's pull requests go on alone. A read that fails is tried again. Main moving is caught where it always is
   (`decideLanding`).
-- **Which tier a batch ran is said**: its line (`CI at <sha>, the full tier`, `green (the fast tier); landed 1 of 2`), its start
-  event, its pass event, the `merge-queue` status on a member's head (`Passed the full tier of CI in queue/batch-N`),
+- **Which tier a batch ran is said**: its line (`CI at <sha>, the full tier`, `green (the fast tier); landed 1 of 2`), its pass event, the `merge-queue` status on a member's head (`Passed the full tier of CI in queue/batch-N`),
   the message a member's session gets when it lands ("Tested in batch …, in the fast tier."), and the attention for a
   batch of one that ended without landing (`alone.tier`: "its batch of one ran the fast tier and ended without landing
   it").

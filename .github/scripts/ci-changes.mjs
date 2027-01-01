@@ -92,7 +92,7 @@ export function screenFiles(files) {
 
 export const screenChanged = (files) => screenFiles(files)?.length !== 0
 
-const needsEveryJob = (files) => Object.values(classify(files)).every(Boolean) && screenChanged(files) && !files.some((f) => matches(CACHED_BY_MAIN, f))
+const needsEveryJob = (files) => Object.values(classify(files)).every(Boolean) && screenChanged(files)
 
 export const maySkip = ({ onMain, dispatch, skipPassed }) => (dispatch ? skipPassed && !onMain : onMain)
 
@@ -175,6 +175,7 @@ export const fullTierPassed = (jobs) => jobs.some((j) => j.name === FULL_TIER_CH
 export const sameTreeNote = (run) => `Ran no job: run ${run.id} on ${run.branch} passed the full tier on this exact tree.`
 
 export const jsonOf = (command, args) => JSON.parse(execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 64 * 1024 * 1024 }))
+const COMPARE_LISTS = 300
 const ghApi = (path) => jsonOf('gh', ['api', path])
 
 export function passedOnTree({ repo, tree, base, api = ghApi }) {
@@ -183,7 +184,15 @@ export function passedOnTree({ repo, tree, base, api = ghApi }) {
     const runs = api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&status=success&per_page=100`).workflow_runs ?? []
     for (const r of runs.filter((x) => standsForTree(x, { repo, tree }))) {
       if (!fullTierPassed(api(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs ?? [])) continue
-      const under = base ?? api(`repos/${repo}/compare/main...${r.head_sha}`).merge_base_commit.sha
+      let under = base
+      if (!under) {
+        const { merge_base_commit, files } = api(`repos/${repo}/compare/main...${r.head_sha}`)
+        if (files.length >= COMPARE_LISTS || files.some((f) => matches(CACHED_BY_MAIN, f.filename))) {
+          why = `run ${r.id} changed what caches are made from, or too many files to tell, and only a run on main writes caches every branch reads`
+          continue
+        }
+        under = merge_base_commit.sha
+      }
       const own = (api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=push&branch=main&head_sha=${under}&per_page=10`).workflow_runs ?? [])[0]
       if (own?.status === 'completed' && own.conclusion === 'success') return { run: { id: r.id, branch: r.head_branch, url: r.html_url } }
       why = `the commit of main under it, ${under.slice(0, 12)}, has no successful run of its own${own ? ` (${own.conclusion ?? own.status})` : ''}, and a skip never stands on a main that is not green`

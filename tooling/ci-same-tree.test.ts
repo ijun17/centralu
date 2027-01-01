@@ -31,14 +31,14 @@ const fullJobs = [{ name: 'changes', conclusion: 'success' }, { name: 'full tier
 const quickJobs = [{ name: 'changes', conclusion: 'success' }, { name: 'full tier', conclusion: 'skipped' }, { name: 'verify', conclusion: 'success' }]
 const baseGreen = [{ id: 1, event: 'push', status: 'completed', conclusion: 'success' }]
 
-function api(runs: unknown[], jobs: Record<number, unknown[]>, base: unknown[] = baseGreen) {
+function api(runs: unknown[], jobs: Record<number, unknown[]>, base: unknown[] = baseGreen, changed: string[] = ['packages/ui/src/a.ts']) {
   const asked: string[] = []
   const answer = (path: string) => {
     asked.push(path)
     const m = /\/actions\/runs\/(\d+)\/jobs\?/.exec(path)
     if (m) return { jobs: jobs[Number(m[1])] ?? [] }
     if (path.includes('runs?event=push&')) return { workflow_runs: base }
-    if (path.includes('/compare/')) return { merge_base_commit: { sha: BASE } }
+    if (path.includes('/compare/')) return { merge_base_commit: { sha: BASE }, files: changed.map((filename) => ({ filename })) }
     if (path.includes('runs?event=workflow_dispatch&')) return { workflow_runs: runs }
     throw new Error(`unexpected ${path}`)
   }
@@ -64,6 +64,26 @@ describe('a push to main skips what a full run already passed on its exact tree 
       expect(found.run).toBeNull()
       expect(found.why).toContain(`the commit of main under it, ${BASE.slice(0, 12)}, has no successful run of its own`)
     }
+  })
+
+  it.each(['package.json', 'pnpm-lock.yaml', 'tsconfig.base.json', '.github/workflows/build.yml', '.github/actions/setup/action.yml', 'apps/desktop/src-tauri/Cargo.lock', 'apps/desktop/src-tauri/keeper/Cargo.toml', 'packaging/remote-runtime.json'])(
+    'runs in full when the run changed %s, as only main writes the caches every branch reads',
+    (file) => {
+      expect(ask(api([run(7)], { 7: fullJobs }, baseGreen, ['packages/ui/src/a.ts'])).run?.id).toBe(7)
+      expect(ask(api([run(7)], { 7: fullJobs }, baseGreen, ['packages/ui/src/a.ts', file])).run).toBeNull()
+    },
+  )
+
+  it('runs in full when the run changed more files than GitHub lists', () => {
+    const files = (n: number) => Array.from({ length: n }, (_, i) => `packages/ui/src/${i}.ts`)
+    expect(ask(api([run(7)], { 7: fullJobs }, baseGreen, files(299))).run?.id).toBe(7)
+    expect(ask(api([run(7)], { 7: fullJobs }, baseGreen, files(300))).run).toBeNull()
+  })
+
+  it('looks on to another full run on the tree when the first was built on a main that is not green', () => {
+    const gh = api([run(8, { head_sha: 'f'.repeat(40) }), run(7)], { 8: fullJobs, 7: fullJobs })
+    const other = (path: string) => (path.endsWith('f'.repeat(40)) ? { merge_base_commit: { sha: 'd'.repeat(40) }, files: [] } : path.includes(`head_sha=${'d'.repeat(40)}`) ? { workflow_runs: [] } : gh.answer(path))
+    expect(passedOnTree({ repo: REPO, tree: TREE, api: other }).run?.id).toBe(7)
   })
 
   it('runs in full after a batch that passed the quick tier only, and looks on to an older full run on the tree', () => {
@@ -125,7 +145,7 @@ const path = args[1]
 if (st.down) { process.stderr.write('gh: HTTP 502\n'); process.exit(1) }
 const out = (v) => process.stdout.write(JSON.stringify(v))
 if (/runs\/7\/jobs\?/.test(path)) out({ jobs: st.jobs })
-else if (path.includes('/compare/main...' + st.built)) out({ merge_base_commit: { sha: st.base } })
+else if (path.includes('/compare/main...' + st.built)) out({ merge_base_commit: { sha: st.base }, files: [] })
 else if (path.includes('event=push')) out({ workflow_runs: path.includes('head_sha=' + st.greenMain) ? [{ status: 'completed', conclusion: 'success' }] : [] })
 else out({ workflow_runs: st.runs })
 `
@@ -220,12 +240,12 @@ describe('main runs no job again on the tree its batch passed in full (#2729)', 
   afterAll(() => endLeftoverFakes())
   const PUSH = { EVERYTHING: '', DISPATCH_TIER: '', SKIP_PASSED: '' }
 
-  async function afterLandings(check: (at: { land: (pr: string) => void; commit: (file: string) => void; base: string; ask: (state?: Record<string, unknown>) => { out: Record<string, string>; log: string; asked: string[] } }) => void) {
-    await withBatchOfTwo(({ git, base, commit, ask }) => {
+  async function afterLandings(check: (at: { land: (pr: string) => void; commit: (file: string) => void; tree: () => string; ask: (state?: Record<string, unknown>) => { out: Record<string, string>; log: string; asked: string[] } }) => void) {
+    await withBatchOfTwo(({ git, commit, ask }) => {
       git('checkout', '-q', 'main')
       const moved = (act: () => void) => (act(), void git('update-ref', 'refs/remotes/origin/main', 'HEAD'))
       check({
-        base,
+        tree: () => git('rev-parse', 'HEAD^{tree}'),
         commit: (file) => moved(() => commit(file)),
         land: (pr) => moved(() => (git('merge', '-q', '--squash', pr), git('commit', '-qm', pr))),
         ask: (state) => ask(state, PUSH),
@@ -246,10 +266,11 @@ describe('main runs no job again on the tree its batch passed in full (#2729)', 
   })
 
   it('runs in full when something else landed in between', async () => {
-    await afterLandings(({ land, commit, ask }) => {
+    await afterLandings(({ land, commit, tree, ask }) => {
       land('one')
       commit('between.txt')
       land('two')
+      expect(ask({ runs: [run(7, { head_commit: { tree_id: tree() } })] }).out).toMatchObject({ full: 'off' })
       expect(ask().out).toMatchObject(inFull)
     })
   })
@@ -258,6 +279,7 @@ describe('main runs no job again on the tree its batch passed in full (#2729)', 
     await afterLandings(({ land, ask }) => {
       land('one')
       land('two')
+      expect(ask().out).toMatchObject({ full: 'off' })
       expect(ask({ greenMain: 'none' }).out).toMatchObject(inFull)
       expect(ask({ jobs: quickJobs }).out).toMatchObject(inFull)
     })

@@ -529,28 +529,19 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
   const batchTier = (files: string[]) => tierOf({ files, dispatch: true, dispatchTier: 'quick' }).tier
   const REACHES_ALL = 'packages/agent-host/src/rpc.ts'
 
-  it('runs the full tier on a batch whose files reach every job, so main runs none of them again', () => {
+  it('runs the full tier on a batch whose files reach every job, so main runs none of them again, and on no other batch', () => {
     expect(batchTier([REACHES_ALL])).toBe('full')
     expect(batchTier(['docs/a.md', 'packages/ui/src/a.ts', REACHES_ALL])).toBe('full')
     expect(tierOf({ files: [REACHES_ALL] }).tier).toBe('quick')
+    for (const [what, files] of [
+      ['no remote Node, no host', ['packages/ui/src/a.ts']],
+      ['no bundle', ['packages/agent-host/src/rpc.test.ts']],
+      ['every group but not the screen', ['packaging/npm/centralu/bin/centralu.mjs']],
+      ['docs alone', ['docs/a.md']],
+      ['nothing', []],
+    ] as [string, string[]][])
+      expect(batchTier(files), what).toBe('batch')
   })
-
-  it.each([
-    ['no remote Node, no host', ['packages/ui/src/a.ts']],
-    ['no bundle', ['packages/agent-host/src/rpc.test.ts']],
-    ['every group but not the screen', ['packaging/npm/centralu/bin/centralu.mjs']],
-    ['docs alone', ['docs/a.md']],
-    ['nothing', []],
-  ])('leaves a batch that does not reach every job to main: %s', (_, files) => {
-    expect(batchTier(files)).toBe('batch')
-  })
-
-  it.each(['package.json', 'pnpm-lock.yaml', 'tsconfig.base.json', '.github/workflows/build.yml', '.github/actions/setup/action.yml', 'apps/desktop/src-tauri/Cargo.lock', 'apps/desktop/src-tauri/keeper/Cargo.toml', 'packaging/remote-runtime.json'])(
-    'leaves a batch that changes %s to main, whose run writes the caches every branch reads',
-    (file) => {
-      expect(batchTier([REACHES_ALL, file])).toBe('batch')
-    },
-  )
 
   it('fails fast on a manual run alone, never on main or when the files are not known', () => {
     expect(failFastOf({ files: ['packages/ui/src/a.ts'], dispatch: true })).toBe(true)

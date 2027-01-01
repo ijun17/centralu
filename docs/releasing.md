@@ -39,12 +39,12 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
 
 ## What CI does
 
-- `.github/workflows/build.yml` builds every platform on every push to main and every full run, and uploads the bundles
-  as artifacts. It is the only place a Linux build is exercised; GitHub's zip drops the exec bit, so `chmod +x` the
+- `.github/workflows/build.yml` builds every platform on every full run, and uploads the bundles as artifacts. It is the only place a Linux build is exercised; GitHub's zip drops the exec bit, so `chmod +x` the
   AppImage after unzipping. On macOS it builds only the `.app` (`--bundles app`), never a DMG; Windows uploads the
   portable folder and the NSIS installer.
 - **Two tiers.** A pull request runs the **quick tier**: `changes`, `verify` and its test shards, the Windows unit tests
-  and the macOS tests. The **full tier**, every job, runs on a push to main and on a manual run (`workflow_dispatch`).
+  and the macOS tests. The **full tier**, every job, runs on a push to main, on a manual run
+  (`workflow_dispatch`) and on a batch whose files reach every job.
   The `full tier` job passes only on a full run; a skipped job counts as passed, so that job is how the board tells the
   two apart.
 - **A change lands after the quick tier.** The merge queue lands a pull request through a batch built on main, whose
@@ -52,10 +52,12 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   `verify` always; the bundles, the keeper end to end and the content verifier by their files; the OS test jobs with
   their whole lists, never narrowed to the tests a change reaches (a test reaches code by path as well as by import); the
   UI scenarios and ux tasks for every spec when the files reach the screen (`screenFiles`, held by
-  `tooling/build-workflow.test.ts`), else the specs that import a changed file. Main's push run then runs the full tier.
+  `tooling/build-workflow.test.ts`), else the specs that import a changed file. Main's push run then runs the full tier,
+  unless the batch did.
 - **The whole runs once on a tree.** A batch whose files reach every job runs the full tier itself, so main does not
-  repeat it on the same tree ([below](#a-tree-a-full-run-already-passed)). A batch that changes a build file, a lockfile
-  or CI never does (`CACHED_BY_MAIN`): only a run on main writes caches that other branches can read. A batch of several
+  repeat it on the same tree ([below](#a-tree-a-full-run-already-passed)). Main
+  repeats it all the same when the change touches a build file, a lockfile or CI (`CACHED_BY_MAIN`): only a run on main
+  writes caches that other branches can read. A batch of several
   lands one commit each, and only the last has the tree it passed: once the next one is in main, the queue stops the run
   of the one before; the last one's is never stopped. A fault that shows only now and then gets one look this way, not two.
 - A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
@@ -83,7 +85,7 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   step, which the merge queue reruns once, instead of holding the job to its limit.
 - **Fail fast.** On a batch's run or a manual run whose files are known, a failed `verify` job cancels the rest through
   the `fail fast` job; the failed check stays `failure`, which is how the queue tells it from a run cancelled for
-  nothing. A pull request's run and main's runs keep every job to its end.
+  nothing. A pull request's run and main's runs are not cancelled for a failed job.
 - **Scheduled workflows** (`drift.yml`, `lint-tighten.yml`): GitHub sends a failed scheduled run's
   notice to whoever last edited its cron line, so after editing one check your own Actions notification settings. In a
   public repository GitHub turns scheduled workflows off after 60 days with no activity, silently: re-enable them in the
@@ -100,7 +102,7 @@ A push to a branch or a merge publishes nothing. A `v*` tag does.
 ### A tree a full run already passed
 
 A push to main, or a merge queue batch, whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml`
-already passed in the full tier runs `changes` alone (`passedOnTree` in `ci-changes.mjs` decides for both). Both must
+already passed in the full tier runs `changes` alone (`passedOnTree` in `ci-changes.mjs` decides for both). All must
 hold:
 
 - **The run that stands for it** concluded `success`, is a manual run of `build.yml` in this repository on a commit with
@@ -108,6 +110,7 @@ hold:
   qualifies when its files reached every job.
 - **The commit of main below** has a push run that concluded `success`, so every skip stands on a green main: for a push,
   the merge-base with main of the run that stands for it; for a batch, its own.
+- **For a push, the run changed nothing caches are made from** (`CACHED_BY_MAIN`).
 
 Anything else, GitHub not answering included, runs as it would without this. The skipped run's `changes` check names the
 run that stands for it.
