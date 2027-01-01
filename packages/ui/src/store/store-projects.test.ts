@@ -171,6 +171,35 @@ describe('project trust', () => {
     expect(saidWrong).not.toContain(true)
   })
 
+  const git = { isRepo: true, branch: 'read-before', changedFiles: 3 }
+  it.each([
+    ['answered', 'trust is taken back', { trusted: false }],
+    ['failed', 'trust is taken back', { trusted: false }],
+    ['answered', 'another folder is chosen', { path: '/tmp/moved-to' }],
+    ['failed', 'another folder is chosen', { path: '/tmp/moved-to' }],
+  ])('leaves out a git read under way that is %s after %s (#3553)', async (how, _, change) => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const { id } = await useStore.getState().addProject('/tmp/read-under-way')
+    await useStore.getState().setProjectTrusted(id, true)
+    const shown = () => useStore.getState().projects[id]!
+    await vi.waitFor(() => expect(shown().git).toMatchObject({ branch: 'main' }))
+
+    const list = mock.projects.list
+    vi.spyOn(mock.projects, 'list').mockImplementation(async () => (await list()).map((p) => ({ ...p, git: null, gitUnread: true as const })))
+    const asked = shown()
+    let end!: () => void
+    vi.spyOn(mock.projects, 'gitStatus')
+      .mockReturnValue(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise((resolve, reject) => (end = () => (how === 'failed' ? reject(new Error('RPC timed out')) : resolve({ ...asked, git })))))
+    const reading = readProjectGit(id, useStore.setState, useStore.getState)
+    if ('trusted' in change) await useStore.getState().setProjectTrusted(id, false)
+    else await useStore.getState().setProjectFolder(id, change.path)
+    end()
+    await reading
+    expect(shown()).toMatchObject({ ...change, git: null, gitUnread: true })
+  })
+
   it('is not called a folder without git by a list asked for before trust and answered after it', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
@@ -589,6 +618,24 @@ describe('a failed reorder or command save puts back only what it changed (#842 
 
     expect(spy).toHaveBeenCalledTimes(2)
     expect(Object.keys(useStore.getState().sessions)).toEqual(['c', 'b', 'a'])
+  })
+
+  it('a project reorder takes the order from its answer, and no row that changed while it was out (#3553)', async () => {
+    const platform = new MockPlatform()
+    let answer!: (rows: never) => void
+    vi.spyOn(platform.projects, 'reorder').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const git = { isRepo: true, branch: 'main', changedFiles: 0 }
+    const project = (id: string) => ({ id, path: `/tmp/${id}`, name: id, commands: [], trusted: true, git }) as never
+    useStore.setState({ platform, projects: { p1: project('p1'), p2: project('p2'), p3: project('p3') } })
+
+    const reordering = useStore.getState().reorderProjects(['p3', 'p1'])
+    expect(Object.keys(useStore.getState().projects)).toEqual(['p3', 'p1', 'p2'])
+    useStore.setState((st) => ({ projects: { ...st.projects, p1: { ...st.projects.p1!, trusted: false, git: null } } }))
+    answer([project('p3'), project('p1'), project('p2')] as never)
+    await reordering
+
+    expect(Object.keys(useStore.getState().projects)).toEqual(['p3', 'p1', 'p2'])
+    expect(useStore.getState().projects.p1).toMatchObject({ trusted: false, git: null })
   })
 
   it('a failed project reorder does not bring back a project deleted while it was out', async () => {

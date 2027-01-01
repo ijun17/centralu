@@ -1261,6 +1261,26 @@ describe('back and forward between screens (#374)', () => {
       expect(page()).toMatchObject({ overlay: 'git', session: 'nav-b' })
     })
 
+    it('the git screen shows the side panel on its changes where that panel stands, and leaves it alone elsewhere (#3553)', async () => {
+      await live()
+      useStore.setState((s) => ({ sessions: { ...s.sessions, 'nav-a': { ...s.sessions['nav-a']!, projectId: 'p1' }, 'nav-b': { ...s.sessions['nav-b']!, projectId: null } } }))
+      const panelAfter = (goTo: () => unknown) => {
+        st().focusSession('nav-a')
+        goTo()
+        st().setPanelTab('files')
+        useStore.setState({ panelOpen: false })
+        st().openGit()
+        return [st().panelOpen ? 'open' : 'closed', ...st().panelLayout.map((g) => g.active)].join(' on ')
+      }
+      expect({
+        session: panelAfter(() => st().focusSession('nav-a')),
+        project: panelAfter(() => st().focusProject('p1')),
+        grid: panelAfter(() => st().setView('grid')),
+        assistant: panelAfter(() => st().setView('assistant')),
+        withoutProject: panelAfter(() => st().focusSession('nav-b')),
+      }).toEqual({ session: 'open on git', project: 'open on git', grid: 'closed on files', assistant: 'closed on files', withoutProject: 'closed on files' })
+    })
+
     it('closing a page (Esc) is a step back, so forward opens it again and nothing is recorded twice', async () => {
       await live()
       st().focusSession('nav-a')
