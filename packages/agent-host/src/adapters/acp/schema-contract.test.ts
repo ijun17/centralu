@@ -26,7 +26,7 @@ describe('the ACP names checked against the SDK schema (#2480)', () => {
   })
 
   it('lists every method the adapter code names, so a new one cannot skip the check', () => {
-    const named = new Set(sources.flatMap(({ text }) => [...text.matchAll(/'((?:session|elicitation)\/[a-z_]+|initialize)'/g)].map((m) => m[1]!)))
+    const named = new Set(sources.flatMap(({ text }) => [...text.matchAll(/'((?:session|elicitation)\/[a-z_]+|\$\/[a-z_]+|initialize)'/g)].map((m) => m[1]!)))
     expect([...named].filter((name) => !(ACP_METHODS as readonly string[]).includes(name))).toEqual([])
   })
 

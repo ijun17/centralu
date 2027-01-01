@@ -95,6 +95,18 @@ describe('a question form in a session of any agent', () => {
     await w.session.dispose()
   })
 
+  it('is cancelled when its agent takes the request back, which does not cancel the turn; taking back another one leaves its card', async () => {
+    const w = await asked(BOTH)
+    const takeBack = (requestId: number) => w.peer.write({ jsonrpc: '2.0', method: '$/cancel_request', params: { requestId } })
+    takeBack(1)
+    await w.peer.ask('invented/ask', {})
+    expect(w.open()).toBe(1)
+    takeBack(0)
+    expect(await w.answered).toEqual({ action: 'cancel' })
+    expect([w.open(), w.session.answerQuestion!(w.requestId, []), w.peer.methods().includes('session/cancel')]).toEqual([0, false, false])
+    await w.session.dispose()
+  })
+
   it('is cancelled by a stop, and the card goes', async () => {
     const w = await asked(BOTH)
     w.session.interrupt()
