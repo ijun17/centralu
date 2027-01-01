@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
+import { offRefusal } from '../miniapps/rules/unusable.js'
 import { PERSON } from '../kernel/address.js'
 import { addressOf } from './host-mail.test-helpers.js'
 
@@ -49,8 +50,8 @@ describe("a schedule of a mini app's tool on a real host", () => {
 
   it('fails with what the mini app says, in quotes', async () => {
     const id = await byAgent('fail')
-    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The call of "fail" failed: "the thing failed"')
-    expect(runOf(id)).toMatchObject({ result: 'failed', why: 'The call of "fail" failed: "the thing failed"' })
+    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The answer was: "the thing failed"')
+    expect(runOf(id)).toMatchObject({ result: 'failed', why: 'The answer was: "the thing failed"' })
   })
 
   it.each([
@@ -72,11 +73,17 @@ describe("a schedule of a mini app's tool on a real host", () => {
     expect(w.mail.schedules.list()).toEqual([])
   })
 
+  it('tells the person in the words their own screen of it has that it is turned off', async () => {
+    const id = byPerson('whoami')
+    w.usedIn.setOff(ref(), true)
+    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow(`The answer was: ${JSON.stringify(offRefusal('notes'))}`)
+  })
+
   it('stops a call that still runs when its maker is gone', async () => {
     const run = w.mail.schedules.act(await byAgent('slow'), 'run')
     await until(() => w.rt.runs(ref(), 50).some((r) => r.tool === 'slow'), Boolean)
     await w.rpc('agents.deleteSession', { sessionId: maker.id })
-    await expect(run).rejects.toThrow('The call of "slow" failed')
+    await expect(run).rejects.toThrow('The answer was: ')
     expect(w.rt.runs(ref(), 50).find((r) => r.tool === 'slow')?.status).toBe('cancelled')
   })
 

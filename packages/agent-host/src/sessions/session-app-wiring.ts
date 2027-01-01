@@ -136,7 +136,7 @@ export class SessionAppWiring {
     let runId = ''
     const opts = { onRun: (id: string) => (runId = id) }
     const failed = maker === null ? await hub.callAsPerson(ref, tool, input, opts) : await hub.callAs(this.keyOf(this.host.sessionOf(maker)), ref, tool, input, opts)
-    if (failed !== null) throw new Error(`The call of ${plainQuoted(tool, 100)} failed: ${plainQuoted(failed, 300)}`)
+    if (failed !== null) throw new Error(`The answer was: ${plainQuoted(failed, 300)}`)
     return runId
   }
 

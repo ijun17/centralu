@@ -87,7 +87,8 @@ export class SessionMiniappsHub implements AttachmentHub {
   }
 
   async callAsPerson(ref: MiniappRef, tool: string, args: Record<string, unknown>, opts: Pick<AppCallOpts, 'onRun'>): Promise<string | null> {
-    return callError(toResult(await this.rt.call(ref, tool, args, { kind: 'view' }, opts), this.opts.texts))
+    const o = await this.rt.call(ref, tool, args, { kind: 'view' }, opts)
+    return o.error ?? callError(toResult(o, this.opts.texts))
   }
 
   liveFor(sessionId: string): SessionMiniappAttachment | null {
