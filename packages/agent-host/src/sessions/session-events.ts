@@ -250,7 +250,7 @@ export class SessionEvents {
   private answerTurnEnd(e: NormalizedEvent, id: string, end: TurnEnd, nowInterrupted: Interruption | null): void {
     const press = this.modules().mail.view.pressOfEndedTurn(id)
     if (end.ownTurn || this.own().context.selfCompaction.compactTurn(id) || this.own().restartPolicy.continuingTurns.has(id)) return
-    const stopWhy = stopOf(e, nowInterrupted)
+    const stopWhy = stopOf(e, nowInterrupted, press !== undefined)
     if (stopWhy) this.modules().mail.view.mailStopped(id, stopWhy, e.type === 'error' ? e.error.message : undefined, press)
   }
 

@@ -4,6 +4,7 @@ import { COMPACT_GROWTH_TOKENS, COMPACT_LABELS, type AutoCompact, type Normalize
 import { inTurn, type SessionIdle } from '../../idle.js'
 import type { NextStep, StoredThen, ThenKeep, ThenStage } from './then-keep.js'
 import { withHookText } from '../hooks.js'
+import { PROCESS_CLOSED } from '../interruptions.js'
 import { HOUR_MS } from '../../kernel/time-constants.js'
 
 export type ContextFilling = { second: boolean; percent: number; used: string; point: number | null }
@@ -276,7 +277,7 @@ export class SelfCompaction {
     this.markRest(id)
     if (this.read.has(id)) this.late.delete(id)
     else this.late.add(id)
-    const stopped = m.state === 'error' || e.type === 'limit_reached' || (e.type === 'state_change' && e.reason === 'interrupted')
+    const stopped = m.state === 'error' || e.type === 'limit_reached' || (e.type === 'state_change' && (e.reason === 'interrupted' || e.reason === PROCESS_CLOSED))
     if (stopped) this.loseOnItsWay(id, 'withdrawn')
     const c = this.compacting.get(id)
     if (c?.ended && c.then) {

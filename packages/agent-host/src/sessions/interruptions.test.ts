@@ -838,6 +838,14 @@ describe('a message the process closed on (#3111)', () => {
     for (const i of [null, { reason: 'reconnecting' as const, at: 1 }]) expect(over(i)).toEqual({ reason: 'interrupted', at: 1_000, undelivered: true })
   })
 
+  it('outlives a restart in a turn that was reconnecting', async () => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    a.mgr.table.writeSession(a.mgr.table.sessionOf(id), { interruption: { reason: 'reconnecting', at: 5, undelivered: true } })
+    await a.mgr.processes.restartSession(id)
+    expect(info(a, id).interruption).toMatchObject({ reason: 'interrupted', undelivered: true })
+  })
+
   it('does not come back with the stop it stood with, once both were seen (#3166)', () => {
     const interruption: Interruption = { reason: 'network', at: 1, undelivered: true, seen: true }
     expect(interruptionAfter(failure('s1', 'the model refused the request'), 1_000, false, { interruption })).toEqual({ reason: 'network', at: 1_000 })
@@ -1606,13 +1614,13 @@ describe('a turn a usage limit stopped (#1415)', () => {
     const e: NormalizedEvent = { type: 'limit_reached', sessionId: S, resumeAt: new Date(5_000).toISOString() }
     expect(interruptionAfter(e, 1_000, true)).toEqual({ reason: 'limit', at: 1_000, resetAt: 5_000 })
     expect(interruptionAfter(e, 1_000, false)).toBeUndefined()
-    expect(stopOf(e, { reason: 'limit', at: 1_000 })).toBe('limit')
+    expect(stopOf(e, { reason: 'limit', at: 1_000 }, false)).toBe('limit')
   })
 
   it("an error its tool calls a usage limit is a limit stop, with the tool's sentence; another error is not", () => {
     const limit = limitError("You've hit your limit · resets 1am (Europe/Berlin)")
     expect(interruptionAfter(limit, 1_000, true)).toMatchObject({ reason: 'limit', at: 1_000 })
-    expect(stopOf(limit, interruptionAfter(limit, 1_000, true))).toBe('limit')
+    expect(stopOf(limit, interruptionAfter(limit, 1_000, true), false)).toBe('limit')
     expect(interruptionAfter(otherError('The model refused the request'), 1_000, true)).toBeNull()
     expect(interruptionAfter(limit, 1_000, false)).toBeUndefined()
   })

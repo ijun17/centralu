@@ -39,7 +39,7 @@ export function interruptionAfter(
     case 'state_change':
       if (e.state === 'working') return null
       if (e.state === 'waiting_input' && e.reason === INTERRUPTED_BY_TOOL) return { reason: 'interrupted', at: now }
-      if (e.state === 'waiting_input' && e.reason === 'interrupted') return null
+      if (e.state === 'waiting_input' && (e.reason === 'interrupted' || e.reason === PROCESS_CLOSED)) return null
       return undefined
     default:
       return undefined
@@ -89,7 +89,9 @@ export const continuedCause = (i: Interruption | null | undefined): StopCause | 
 
 export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'sign_in' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued'
 
-export function stopOf(e: NormalizedEvent, interruption: Interruption | null | undefined): StopWhy | null {
+export const PROCESS_CLOSED = 'process_closed'
+
+export function stopOf(e: NormalizedEvent, interruption: Interruption | null | undefined, pressed: boolean): StopWhy | null {
   switch (e.type) {
     case 'error':
       return continuedCause(interruption) ?? 'error'
@@ -97,7 +99,7 @@ export function stopOf(e: NormalizedEvent, interruption: Interruption | null | u
       return 'limit'
     case 'state_change':
       if (e.state !== 'waiting_input') return null
-      return e.reason === INTERRUPTED_BY_TOOL ? 'interrupted' : e.reason === 'interrupted' ? 'stopped' : null
+      return e.reason === INTERRUPTED_BY_TOOL ? 'interrupted' : pressed || e.reason === 'interrupted' ? 'stopped' : null
     default:
       return null
   }

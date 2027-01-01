@@ -433,7 +433,7 @@ it("a turn that a hook of Codex ends before it reads its input gives a person's 
   store.close()
 })
 
-it.each([['codex', 'restart'], ['codex', 'crash'], ['claude', 'crash']] as const)('a note %s has not read stays there as the model changes, and after a %s goes again at the sweep only (#3612)', async (name, ends) => {
+it.each([['codex', 'restart'], ['claude', 'restart'], ['codex', 'crash'], ['claude', 'crash']] as const)('a note %s has not read stays there as the model changes, and after a %s goes again at the sweep only (#3612)', async (name, ends) => {
   const store = new Store()
   tellsTo({ took: () => {}, lost: () => {}, closing: new Map() })
   const adapter = standing(name === 'codex' ? new CodexAdapter() : new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }))
