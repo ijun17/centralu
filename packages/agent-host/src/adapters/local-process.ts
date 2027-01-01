@@ -118,9 +118,10 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   }
 
   noteTree(): Promise<void> {
+    if (this.noting) return this.noting.then(() => this.noteTree())
     const pid = this.child.pid
     if (pid === undefined || this.ended || !this.grouped) return Promise.resolve()
-    this.noting ??= noteGroups(pid, this.groups)
+    this.noting = noteGroups(pid, this.groups)
       .then((groups) => {
         if (this.ended) return
         this.tellWatch(this.groups, groups)

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
-import { SLOW, eventually } from '../../../../tooling/test-timing.js'
+import { SLOW, eventually, quietFor } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 
 const unix = process.platform !== 'win32'
@@ -17,6 +17,7 @@ let dir: string | null = null
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   killLeftovers(started)
   if (dir) rmSync(dir, { recursive: true, force: true })
   dir = null
@@ -119,6 +120,54 @@ describe('a CLI that must end with its host', () => {
     started.push(helper, h.pid!)
     h.kill('SIGKILL')
     expect(await goneWithin(helper, 10_000)).toBe(true)
+  })
+
+  it.skipIf(!unix)('leaves alone, when its host is SIGKILLed, what a command it noted let go of with & before it returned', async () => {
+    const letsGo = [
+      "const { spawn } = require('node:child_process')",
+      "const own = (script) => spawn('/bin/sh', ['-c', script], { stdio: ['pipe', 'pipe', 'ignore'], detached: true })",
+      "const [held, command] = [own('echo $$; sleep 60; :'), own('sleep 60 & echo $!; read done')]",
+      "const pidOf = (c) => new Promise((resolve) => c.stdout.once('data', (d) => resolve(String(d).trim())))",
+      "Promise.all([held, command].map(pidOf)).then((pids) => console.log(pids.join(' ')))",
+      "command.once('exit', () => console.log('returned'))",
+      "process.stdin.on('data', () => command.stdin.end())",
+    ].join('\n')
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const host = join(dir, 'host.mts')
+    writeFileSync(
+      host,
+      [
+        `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
+        `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(letsGo)}], env: process.env, endsWithHost: true })`,
+        "p.stdout.once('data', async (pids) => { await p.noteTree(); p.stdout.once('data', () => process.stdout.write(pids)); p.stdin.write('return') })",
+      ].join('\n'),
+    )
+    const h = spawn(process.execPath, ['--import', 'tsx', host], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const [held, server] = String(await new Promise((resolve) => h.stdout.once('data', resolve))).trim().split(' ').map(Number) as [number, number]
+    started.push(held, server, h.pid!)
+    h.kill('SIGKILL')
+    expect(await goneWithin(held, 10_000)).toBe(true)
+    await quietFor(500)
+    expect(alive(server)).toBe(true)
+  })
+
+  it.skipIf(!unix)('sees, at a look asked for while another still reads, a helper started in between', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const [read, goOn] = [join(dir, 'read'), join(dir, 'go-on')]
+    writeFileSync(join(dir, 'ps'), `#!/bin/sh\ntable=$(/bin/ps "$@")\ntouch ${read}\nuntil [ -e ${goOn} ]; do sleep 0.05; done\necho "$table"\n`, { mode: 0o755 })
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `process.stdin.once('data', () => { ${helperCli} })`], env: process.env, endsWithHost: true })
+    started.push(p.pid!)
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
+    const early = p.noteTree()
+    await eventually(() => existsSync(read))
+    p.stdin.write('start it')
+    const helper = await helperPid(p.stdout)
+    started.push(helper)
+    const told = vi.spyOn(Reflect.get(p, 'child').stdio[3], 'write')
+    const looks = [early, p.noteTree()]
+    writeFileSync(goOn, '')
+    await Promise.all(looks)
+    expect(told).toHaveBeenCalledWith(`+${helper}\n`)
   })
 
   it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted', async () => {

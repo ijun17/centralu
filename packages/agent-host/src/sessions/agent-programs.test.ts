@@ -76,6 +76,7 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   const spawn = (spec: LocalSpawnSpec) => {
     agent = spawnLocalAgent({ ...spec, command: os.env.execPath, args: ['-e', script], env: process.env })
     pids = new Promise((resolve) => agent.stderr!.once('data', (d) => resolve(String(d).trim().split(' ').map(Number))))
+    void pids.then((all) => started.push(...all))
     looks = vi.spyOn(agent, 'noteTree')
     started.push(ownCli(agent))
     return agent
@@ -87,7 +88,7 @@ async function running(tool: ToolName, real: AgentAdapter, script: string) {
   const rpc = createRpcHandler(mgr, adapters)
   const project = (await trustedProject(rpc, os.env.temp)) as { id: string }
   const { id } = (await rpc('agents.createSession', { projectId: project.id, cwd: os.env.temp, tool })) as { id: string }
-  return { mgr, rpc, id, agent: () => agent, looks: () => looks.mock.results, pids: async () => (started.push(...(await pids)), pids) }
+  return { mgr, rpc, id, agent: () => agent, looks: () => looks.mock.results, pids: () => pids }
 }
 
 class InstalledOpenCode extends AcpAdapter {
