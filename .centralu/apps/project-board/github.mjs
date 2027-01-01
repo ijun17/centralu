@@ -468,7 +468,7 @@ export async function readIssueText(repo, number) {
 export async function listOpenIssues(repo) {
   checkRepo(repo)
   const pages = parseJson(await runGh(['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100`]))
-  return (pages ?? []).flat().filter((i) => i && !i.pull_request && Number.isInteger(i.number)).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((l) => l?.name).filter((n) => typeof n === 'string') }))
+  return (pages ?? []).flat().filter((i) => i && !i.pull_request && Number.isInteger(i.number)).map((i) => ({ number: i.number, author: i.user?.login, labels: (i.labels ?? []).map((l) => l?.name).filter((n) => typeof n === 'string') }))
 }
 
 export async function readIssue(repo, number) {
