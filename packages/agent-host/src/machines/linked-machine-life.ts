@@ -89,7 +89,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       info: () => this.info(),
       inOperation: () => this.inOperation(),
       stoppedThere: () => this.stoppedThere(),
-      hostThere: (endpoint, readsOnly) => this.hostThere(endpoint, readsOnly),
+      hostThere: (endpoint) => this.hostThere(endpoint),
       opensWith: (endpoint) => this.credentials.opensWith(endpoint),
       admits: (remote) => this.admits(remote),
       notReached: () => this.notReached(),
@@ -289,7 +289,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     return this.startAsked ? null : this.heldBack
   }
 
-  private async hostThere(found: Endpoint, readsOnly: boolean): Promise<Endpoint | 'again' | null> {
+  private async hostThere(found: Endpoint): Promise<Endpoint | 'again' | null> {
     let endpoint = found
     this.installed = installOf(endpoint.line.install)
     this.bootStart = autostartOf(endpoint.line.autostart)
@@ -305,7 +305,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       this.startAsked = false
       this.heldBack = null
     }
-    if (readsOnly && !endpoint.line.hostRunning) {
+    if (this.link.onlyReads && !endpoint.line.hostRunning) {
       this.link.goneThere(`Centralu is no longer running on ${this.name}; ${WAITS_FOR_PERSON}`)
       return null
     }
