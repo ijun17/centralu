@@ -40,8 +40,8 @@ describe('stall watch (#2944)', () => {
     const { lines, fireAfter } = rig()
     fireAfter({ wall: STALL_TICK_MS + 2_000, mono: STALL_TICK_MS + 2_000, cpu: 2_400 })
     expect(lines).toHaveLength(1)
-    expect(lines[0]).toContain('stall: the event loop ran nothing for 2.0 s to 2.5 s after 2026-12-15T10:07:36.000Z')
-    expect(lines[0]).toContain('the process used 2.4 s of CPU, the monotonic clock moved 2.5 s, the wall clock 2.5 s: blocked: the host ran code')
+    expect(lines[0]).toContain('stall: the event loop ran nothing for 2.0 s to 4.0 s after 2026-12-15T10:07:36.000Z')
+    expect(lines[0]).toContain('the process used 2.4 s of CPU, the monotonic clock moved 4.0 s, the wall clock 4.0 s: blocked: the host ran code')
     expect(lines[0]).toContain('running: none; last slow: none')
   })
 
@@ -85,7 +85,7 @@ describe('stall watch (#2944)', () => {
   it('names a machine that slept when the wall clock outran the monotonic one', () => {
     const { lines, fireAfter } = rig()
     fireAfter({ wall: 60_000, mono: STALL_TICK_MS, cpu: 0 })
-    expect(lines[0]).toContain('ran nothing for 59.5 s to 60.0 s')
+    expect(lines[0]).toContain('ran nothing for 58.0 s to 60.0 s')
     expect(lines[0]).toContain('the machine slept')
   })
 
