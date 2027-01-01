@@ -15,6 +15,7 @@ export const ACP_METHODS = [
   'session/request_permission',
   'session/set_config_option',
   'elicitation/create',
+  '$/cancel_request',
 ] as const
 
 export const ACP_UPDATE_KINDS: readonly string[] = [...KNOWN_UPDATES].filter((name) => !name.includes('/'))
@@ -37,6 +38,7 @@ export function missingFields(schema: unknown): string[] {
 }
 
 export function missingFromSchema(schemaText: string): string[] {
-  const declared = (key: string, name: string) => new RegExp(`"${key}"\\s*:\\s*${JSON.stringify(name)}`).test(schemaText)
-  return [...ACP_METHODS.filter((m) => !declared('x-method', m)), ...ACP_UPDATE_KINDS.filter((k) => !declared('const', k))]
+  const declared = (key: string) => new Set([...schemaText.matchAll(new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`, 'g'))].map((m) => m[1]))
+  const [methods, kinds] = [declared('x-method'), declared('const')]
+  return [...ACP_METHODS.filter((m) => !methods.has(m)), ...ACP_UPDATE_KINDS.filter((k) => !kinds.has(k))]
 }

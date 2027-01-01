@@ -95,7 +95,7 @@ describe('a question form in a session of any agent', () => {
     await w.session.dispose()
   })
 
-  it('is cancelled when its agent takes the request back, and the turn goes on; taking back another one leaves its card', async () => {
+  it('is cancelled when its agent takes the request back, which does not cancel the turn; taking back another one leaves its card', async () => {
     const w = await asked(BOTH)
     const takeBack = (requestId: number) => w.peer.write({ jsonrpc: '2.0', method: '$/cancel_request', params: { requestId } })
     takeBack(1)
