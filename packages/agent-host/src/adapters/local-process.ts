@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, type Writable } from 'node:stream'
-import { KILL_GRACE_MS, groupsChanged, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, groupsChanged, hasProcessGroups, killTree, noteGroups, pidAlive, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
 import { killHandle, spawnGrouped, sweepLeftovers, tracked, type GroupedChild } from '../dev-services/grouped-child.js'
 import { ExitAfterDrain } from '../exit-after-drain.js'
 import { Tail } from '../kernel/stream-text.js'
@@ -117,17 +117,17 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return this.child.signalCode
   }
 
-  noteTree(): Promise<void> {
+  noteTree(heldOnly = false): Promise<void> {
     const pid = this.child.pid
     if (pid === undefined || this.ended || !this.grouped) return Promise.resolve()
-    this.noting ??= noteGroups(pid, this.groups, this.os?.platform)
+    this.noting ??= noteGroups(pid, this.groups, this.os?.platform, heldOnly)
       .then((groups) => {
         if (this.ended) return
-        this.tellWatch(this.groups, groups)
+        if (!heldOnly) this.tellWatch(this.groups, groups)
         this.groups = groups
         if (groups.size === 0) this.stopGroupClock()
         else if (!this.groupClock) {
-          this.groupClock = setInterval(() => void (groupsChanged(this.groups) && this.noteTree()), GROUP_CHECK_MS)
+          this.groupClock = setInterval(() => void (groupsChanged(this.groups) && this.noteTree(heldOnly)), GROUP_CHECK_MS)
           this.groupClock.unref?.()
         }
       })
@@ -196,7 +196,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const pid = this.child.pid
     if (pid === undefined) return
     this.stopGroupClock()
-    for (const g of this.groups.keys()) stopGroup(g, KILL_GRACE_MS)
+    for (const [g, { left }] of this.groups) if (left || pidAlive(g)) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
       if (ended.length > 0) console.error(`[agent] ended ${ended.length} process(es) pid ${pid} left running: ${ended.join(', ')}`)
     })

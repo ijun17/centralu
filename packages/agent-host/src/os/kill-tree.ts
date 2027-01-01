@@ -185,11 +185,13 @@ function shoot(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = 
 
 export type NotedGroups = ReadonlyMap<number, { left: boolean }>
 
-export function notedGroups(rows: readonly ProcRow[], root: number, known: NotedGroups, self: number): NotedGroups {
-  if (rows.length === 0) return known
+export function notedGroups(rows: readonly ProcRow[], root: number, known: NotedGroups, self: number, heldOnly = false): NotedGroups {
+  const rootRuns = rows.some((r) => r.pid === root)
+  if (rows.length === 0 || (heldOnly && !rootRuns)) return known
   const live = new Set(rows.map((r) => r.pgid))
-  const kept = new Map([...known.keys()].filter((g) => live.has(g)).map((g) => [g, { left: true }]))
-  if (rows.some((r) => r.pid === root)) for (const g of killTargets([...rows], root, self)) if (g !== root) kept.set(g, { left: false })
+  const held = (g: number) => rows.some((r) => r.pid === g && rows.some((p) => p.pid === r.ppid && p.pgid === root))
+  const kept = new Map(heldOnly ? [] : [...known.keys()].filter((g) => live.has(g)).map((g) => [g, { left: true }]))
+  if (rootRuns) for (const g of killTargets([...rows], root, self)) if (g !== root && (!heldOnly || held(g))) kept.set(g, { left: false })
   return kept
 }
 
@@ -197,13 +199,13 @@ export function groupsChanged(known: NotedGroups): boolean {
   return [...known].some(([g, { left }]) => !answersSignalZero(-g) || (!left && !answersSignalZero(g)))
 }
 
-export async function noteGroups(root: number, known: NotedGroups, platform: NodeJS.Platform = process.platform): Promise<NotedGroups> {
+export async function noteGroups(root: number, known: NotedGroups, platform: NodeJS.Platform = process.platform, heldOnly = false): Promise<NotedGroups> {
   if (platform === 'win32') return new Map()
   let rows: ProcRow[] = []
   try {
     rows = parsePs((await runFile('ps', PS_ARGS, { encoding: 'utf8', timeout: 2000, windowsHide: true })).stdout)
   } catch {}
-  return notedGroups(rows, root, known, process.pid)
+  return notedGroups(rows, root, known, process.pid, heldOnly)
 }
 
 export function killTree(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = REAL_OS): void {

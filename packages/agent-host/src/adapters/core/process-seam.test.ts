@@ -89,6 +89,27 @@ describe('stopping a tool', () => {
     expect(log).toEqual(['p:eof', 'p:SIGKILL'])
   })
 
+  it('gives a look at its programs that does not answer a quarter of the bound, and kills no later than without one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      const log: string[] = []
+      const proc = Object.assign(new FakeProc(log, 'p', false), { noteTree: () => new Promise<void>(() => {}) })
+      const stopped = stopToolProcess(proc, { graceMs: 2_000 })
+      const pass = async (ms: number) => {
+        await vi.advanceTimersByTimeAsync(ms)
+        await new Promise((r) => setImmediate(r))
+        return [...log]
+      }
+      expect(await pass(499)).toEqual([])
+      expect(await pass(1)).toEqual(['p:eof'])
+      expect(await pass(1_499)).toEqual(['p:eof'])
+      expect(await pass(1)).toEqual(['p:eof', 'p:SIGKILL'])
+      await stopped
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('waits for nothing when the caller already saw it end', async () => {
     const proc = new FakeProc([], 'p', false)
     await stopToolProcess(proc, { graceMs: 60_000, exited: true })

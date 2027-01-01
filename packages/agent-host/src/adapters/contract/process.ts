@@ -16,7 +16,7 @@ export interface AgentProcess {
   off(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): this
   off(event: 'error', listener: (error: Error) => void): this
   stderrTail?(): string
-  noteTree?(): Promise<void>
+  noteTree?(heldOnly?: boolean): Promise<void>
   commandsLeft?(): boolean
 }
 

@@ -828,4 +828,15 @@ describe('notedGroups', () => {
     const known = new Map([[200, { left: true }]])
     expect(notedGroups([], 100, known, 900)).toEqual(known)
   })
+
+  it('asked for what the CLI holds, takes what its own group started, not what a command of it put in another group, and forgets what was let go', () => {
+    const held = '  100  900  100\n  101  100  100\n  200  101  200\n'
+    const running = rows(`${held}  300  100  300\n  301  300  300\n  400  300  400\n`)
+    const first = notedGroups(running, 100, new Map(), 900, true)
+    expect(first).toEqual(new Map([[200, { left: false }], [300, { left: false }]]))
+    const returned = rows(`${held}  301    1  300\n  400    1  400\n`)
+    expect([...notedGroups(returned, 100, first, 900, true).keys()]).toEqual([200])
+    const ended = rows('  200    1  200\n')
+    expect(notedGroups(ended, 100, first, 900, true)).toEqual(first)
+  })
 })
