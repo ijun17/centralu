@@ -212,15 +212,19 @@ describe('the helper', () => {
     async ({ a, b }) => ({ content: [{ type: 'text', text: String(a + b) }] }))
   centralu.tool(server, 'ping', { description: 'Ping', annotations: { readOnlyHint: true } },
     async () => ({ content: [{ type: 'text', text: 'pong' }] }))
+  centralu.tool(server, 'inherited', { description: 'What a program it starts gets', annotations: { readOnlyHint: true } },
+    async () => ({ content: [{ type: 'text', text: String(process.env.MallocSpaceEfficient) }] }))
   return server
 })`),
     )
     const r = runtime()
-    expect((await r.tools(ref('plain'))).map((t) => t.name)).toEqual(['add', 'ping'])
+    expect((await r.tools(ref('plain'))).map((t) => t.name)).toEqual(['add', 'ping', 'inherited'])
     const add = await r.call(ref('plain'), 'add', { a: 2, b: 3 }, { kind: 'session', sessionId: 's1' })
     expect([add.status, resultText(add.result!)]).toEqual(['ok', '5'])
     const ping = await r.call(ref('plain'), 'ping', {}, { kind: 'session', sessionId: 's1' })
     expect([ping.status, resultText(ping.result!)]).toEqual(['ok', 'pong'])
+    const inherited = await r.call(ref('plain'), 'inherited', {}, { kind: 'session', sessionId: 's1' })
+    expect(resultText(inherited.result!)).toBe('undefined')
     const wrong = await r.call(ref('plain'), 'add', { a: 'two', b: 3 }, { kind: 'session', sessionId: 's1' })
     expect(JSON.stringify(wrong)).toContain('expected number, received string')
   })
