@@ -259,7 +259,7 @@ describe('a schedule to a new session', () => {
     expect(w.sent(at('n2'))).toMatchObject([{ needsReply: true }])
   })
 
-  it('leaves the one before when it is starred, or when the person wrote in it', async () => {
+  it('leaves the one before when it is starred, or when the person took part in it', async () => {
     const s = starting()
     const w = s.run()
     s.behaviour.starred = true
@@ -270,7 +270,7 @@ describe('a schedule to a new session', () => {
     expect(s.archived).toEqual([])
     expect(s.calls.filter((c) => c.startsWith('start'))).toHaveLength(2)
     w.answer('n2')
-    vi.spyOn(w.store.messages, 'personWroteSince').mockImplementation((id) => id === 'n2')
+    vi.spyOn(w.store.messages, 'personWroteSince').mockImplementation((id, _, as) => id === 'n2' && as === 'taking part')
     await w.advance(DAY_MS)
     expect(s.calls).not.toContain('archive n2')
     expect(s.calls.filter((c) => c.startsWith('start'))).toHaveLength(3)

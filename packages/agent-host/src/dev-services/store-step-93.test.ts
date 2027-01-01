@@ -31,8 +31,8 @@ const READS: [string, (s: Build) => unknown, unknown, string][] = [
   ['who took over from a session nobody took over from', (s) => s.handoffs.handoffHeirs('heir'), [], 'messages_handoffs'],
   ['who took over at the same moment', (s) => s.handoffs.handoffHeirs('other').map((h) => h.sessionId), ['a', 'b', 'c'], 'messages_handoffs'],
   ['every session that was handed off', (s) => s.handoffs.handoffPredecessors(), new Set(['old', 'other']), 'messages_handoffs'],
-  ['that the person wrote since', (s) => s.messages.personWroteSince('heir', 0), true, 'messages_by_person'],
-  ['that the person wrote nothing since', (s) => s.messages.personWroteSince('heir', 1), false, 'messages_by_person'],
+  ['that the person wrote since', (s) => s.messages.personWroteSince('heir', 0, 'an answer'), true, 'messages_by_person'],
+  ['that the person wrote nothing since', (s) => s.messages.personWroteSince('heir', 1, 'an answer'), false, 'messages_by_person'],
 ]
 
 describe('store step 93: hand-offs and what the person wrote are found by their own index', () => {
@@ -62,6 +62,6 @@ describe('store step 93: hand-offs and what the person wrote are found by their 
     const s = open(93, file)
     expect(s.migrationsRun).toBe(0)
     expect(s.handoffs.handoffHeirs('heir')).toEqual([{ sessionId: 'other', trashed: false }])
-    expect(s.messages.personWroteSince('heir', 8)).toBe(true)
+    expect(s.messages.personWroteSince('heir', 8, 'an answer')).toBe(true)
   })
 })
