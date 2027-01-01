@@ -80,6 +80,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `keepsSubagentStep` | `(step: SubagentStep): boolean` | transcript-rows.ts |
 | `launchesSubagent` | `(tool: string): boolean` | events.ts |
 | `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
+| `linksReport` | `(text: string, written: string): boolean` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |

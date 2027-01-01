@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "The finder of report links in a text drops marks that open before a path and skips longer file names (#2792): two patterns. Some 100 B by reading the diff, not measured. No dependency."
+}
