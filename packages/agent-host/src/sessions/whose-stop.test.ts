@@ -93,8 +93,8 @@ it.each(ADAPTERS)('%s: a restart that ends a turn the person had stopped leaves 
   expect(await outcome()).toEqual({ given: false, held: true, told: true })
 })
 
-it('a mail that Codex refuses in a turn leaves the turn running', async () => {
-  const { id, ask } = await working(() => new CodexAdapter())
+it('a mail that Codex refuses in a turn leaves the turn running, also for the host, and is given again when that turn is over', async () => {
+  const { host, id, ask, outcome } = await working(() => new CodexAdapter())
   const codex = tools.get(id) as CodexServer
   const asked: string[] = []
   const request = codex.request.bind(codex)
@@ -106,4 +106,8 @@ it('a mail that Codex refuses in a turn leaves the turn running', async () => {
   expect(asked).toContain('turn/start')
   expect(asked).not.toContain('turn/interrupt')
   expect(codex.running).toEqual(['go'])
+  expect(host.table.sessionInfo(id)?.state).toBe('working')
+  codex.request = request
+  codex.end()
+  expect(await outcome()).toEqual({ given: true, held: false, told: false })
 })

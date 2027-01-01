@@ -216,7 +216,7 @@ describe('a tool that takes input mid-turn: the queue', () => {
     expect(wire.writes[2]).toMatchObject({ texts: ['a'], queued: true })
     wire.writes[2]!.reply.reject(new Error('busy'))
     await tick()
-    expect(said.at(-1)).toBe('error')
+    expect(said.at(-1)).toBe('notice')
     expect(wire.interrupts).toEqual([])
     ledger.turnEnded('t1', { how: 'complete' })
     expect(said.filter((s) => s.startsWith('x:'))).toEqual(['x:accepted', 'x:complete'])
@@ -384,7 +384,7 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     expect(said.slice(-2)).toEqual(['turn_complete', 'b:complete'])
   })
 
-  it('a write the tool refused is said, and fails its own tracked input alone: the turn that runs goes on', async () => {
+  it('a write the tool refused fails its own tracked input alone, and is an error of the session only while no turn runs', async () => {
     const { wire, ledger, events, said, observe, give } = await ready()
     give('a')
     await tick()
@@ -398,7 +398,7 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     await tick()
     wire.writes[2]!.reply.reject(new Error('busy'))
     await tick()
-    expect(said.slice(-2)).toEqual(['c:fail busy', 'error'])
+    expect(said.at(-1)).toBe('c:fail busy')
     expect([wire.interrupts, wire.log]).toEqual([[], []])
     ledger.turnEnded('t1', { how: 'complete' })
     expect(said.at(-1)).toBe('b:complete')
@@ -496,15 +496,25 @@ describe('a tool that answers before it reads what it was handed (#3603)', () =>
     expect(ledger.waiting).toBe(1)
   })
 
-  it.each([{ how: 'complete' }, { how: 'interrupted' }, { how: 'failed', error: { code: 'internal', message: 'no', retryable: true } }] as const)('a turn that ends by itself ($how) gives the person their words, says it did not read them, and counts a note as given', async (ending) => {
+  it.each([{ how: 'complete' }, { how: 'interrupted' }, { how: 'failed', error: { code: 'internal', message: 'no', retryable: true } }] as const)('a turn that ends by itself ($how) gives the person their words, says it did not read them, and counts a note as given unless the turn failed', async (ending) => {
     const { wire, ledger, said, events, observe } = await handedOver()
     void ledger.sendTracked('note', observe('note')).catch(() => {})
     await tick()
     ledger.handed(wire.writes[1]!.inputs, 't1')
     ledger.turnEnded('t1', ending)
     expect(events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['a'], text: '1 message(s) were not read before the turn ended and were not delivered — please resend' })])
-    expect(said.filter((s) => s.startsWith('note:'))).toEqual(['note:accepted', 'note:complete'])
+    expect(said.filter((s) => s.startsWith('note:'))).toEqual(ending.how === 'failed' ? ['note:fail no'] : ['note:accepted', 'note:complete'])
     expect(ledger.waiting).toBe(0)
+  })
+
+  it('a note whose turn is named only after that turn failed fails with it, so its sender can give it again', async () => {
+    const { wire, ledger, said, observe } = await ready()
+    ledger.turnStarted('t1')
+    void ledger.sendTracked('note', observe('note')).catch(() => {})
+    await tick()
+    ledger.turnEnded('t1', { how: 'failed', error: { code: 'internal', message: 'no', retryable: true } })
+    ledger.handed(wire.writes[0]!.inputs, 't1')
+    expect(said.filter((s) => s.startsWith('note:'))).toEqual(['note:fail no'])
   })
 
   it('a note of an agent handed over after the Stop fails, so its sender can give it again', async () => {

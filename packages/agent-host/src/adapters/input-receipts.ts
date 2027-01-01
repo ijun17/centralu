@@ -68,7 +68,7 @@ export class InputReceipts {
     p.turn = turn
   }
 
-  endTurn(turn: string, failure?: Error): void {
+  endTurn(turn: string, failure?: Error | null): void {
     const ids = this.ids.filter((id) => this.pending.get(id)?.turn === turn)
     if (failure) this.fail(ids, failure)
     else this.complete(ids)
