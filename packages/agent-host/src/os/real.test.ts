@@ -8,6 +8,7 @@ import { whichTool } from '../env-path.js'
 import { canSymlink } from '../link.test-helpers.js'
 import { traitsFor } from '../os.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
+import { sleepSync } from '../timing.js'
 import { CONTRACT, expectedFor, memoryContext, outcome, ready } from './contract.test-helpers.js'
 import { memoryOs } from './memory.js'
 import { forAll } from '../property.test-helpers.js'
@@ -134,6 +135,20 @@ describe('the real OS is made of the layer modules', () => {
     expect(os.files.readdirSync(join(root, 'out'))).toHaveLength(20)
     expect(turns).toBeGreaterThan(1)
   })
+
+  it('takes what a program answered before its time was up, though the host stood still past it', async () => {
+    let pid = 0
+    const run = os.processes.run(process.execPath, ['-e', "process.stdout.write('out')"], { timeoutMs: 100, onChild: (child) => (pid = child.pid ?? 0) })
+    setImmediate(() => {
+      const end = Date.now() + 5_000 * SLOW
+      while (os.processes.alive(pid) && Date.now() < end) sleepSync(10)
+      sleepSync(200)
+    })
+    const r = await run
+    expect(r.stdout.toString()).toBe('out')
+    expect(r).toMatchObject({ code: 0 })
+    expect(r.ended).toBeUndefined()
+  }, 30_000 * SLOW)
 
   it(
     'ends a run past its time, its whole tree, and says so',

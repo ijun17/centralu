@@ -7,7 +7,7 @@ import type { AppRun, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { storeRunLedger, Miniapps } from './miniapps/miniapps.test-helpers.js'
 import type { MiniappRef } from './miniapps/port.js'
-import { PROJECT_MINIAPPS, plantMiniapp, until } from './miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, plantMiniapp, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
@@ -49,6 +49,7 @@ beforeEach(() => {
   plantMiniapp(join(projRoot, ...PROJECT_MINIAPPS), 'notes', {
     server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] },
     secrets: ['FIXTURE_SECRET'],
+    uses: { agent: true },
   })
   store = new Store()
 })
@@ -123,6 +124,63 @@ describe('one entry per call', () => {
     const row = byId(out.runId)
     expect(row.argsSummary.length).toBeLessThanOrEqual(201)
     expect(row.argsSummary.endsWith('…')).toBe(true)
+  })
+})
+
+describe('a read a screen makes itself', () => {
+  const VIEW = { kind: 'view' } as const
+  const read = { mode: 'none', tool: 'run_agent' }
+  const calls = () => runs().filter((r) => r.kind === 'tool').map((r) => [r.tool, r.callerKind, r.status]).reverse()
+
+  it('leaves no run when it ends well, the first call of a stopped mini app included', async () => {
+    make()
+    for (let i = 0; i < 2; i++) expect((await rt.call(ref, 'ask_broker_read', read, VIEW)).status).toBe('ok')
+    expect(calls()).toEqual([])
+  })
+
+  it('leaves none beside the runs of the same read by an agent or another mini app, and of tools marked as changing something or not marked', async () => {
+    make()
+    await rt.call(ref, 'ask_broker_read', read, VIEW)
+    await rt.call(ref, 'ask_broker_read', read, { kind: 'session', sessionId: 's1' })
+    await rt.call(ref, 'ask_broker', read, VIEW)
+    const ac = new AbortController()
+    const parent = rt.call(ref, 'slow', {}, VIEW, { signal: ac.signal })
+    const parentId = await sentRun()
+    expect(byId(parentId)).toMatchObject({ callerKind: 'view', status: 'running' })
+    await rt.call(ref, 'ask_broker_read', read, { kind: 'app', parentRunId: parentId })
+    ac.abort()
+    await parent
+    expect(calls()).toEqual([
+      ['ask_broker_read', 'session', 'ok'],
+      ['ask_broker', 'view', 'ok'],
+      ['slow', 'view', 'cancelled'],
+      ['ask_broker_read', 'app', 'ok'],
+    ])
+  })
+
+  it('leaves only the one that failed, with what was asked and answered', async () => {
+    make()
+    await rt.call(ref, 'ask_broker_read', read, VIEW)
+    const failed = await rt.call(ref, 'ask_broker_read', { mode: 'unknown' }, VIEW)
+    expect(byId(failed.runId)).toMatchObject({ callerKind: 'view', status: 'error', argsSummary: '{"mode":"unknown"}', failure: { args: '{"mode":"unknown"}', result: expect.stringContaining('Input validation error') } })
+    expect(calls()).toEqual([['ask_broker_read', 'view', 'error']])
+  })
+
+  it('leaves none while it runs, and one with its own start when it is cancelled; what it asked of Centralu is listed without it', async () => {
+    make()
+    rt.attachBrokerHost(fakeBrokerHost({ startAgent: () => new Promise(() => {}) }))
+    const ac = new AbortController()
+    const before = Date.now()
+    const pending = rt.call(ref, 'ask_broker_read', { mode: 'run', tool: 'run_agent' }, VIEW, { signal: ac.signal })
+    const id = await sentRun()
+    await until(runs, (l) => l.length > 0)
+    const reached = Date.now()
+    expect(runs().map((r) => [r.tool, r.status, r.parentRunId])).toEqual([['run_agent', 'running', id]])
+    ac.abort()
+    expect((await pending).status).toBe('cancelled')
+    expect(byId(id)).toMatchObject({ tool: 'ask_broker_read', status: 'cancelled' })
+    expect(byId(id).createdAt).toBeGreaterThanOrEqual(before)
+    expect(byId(id).createdAt).toBeLessThanOrEqual(reached)
   })
 })
 

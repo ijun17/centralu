@@ -77,7 +77,7 @@ export function plantedRepo(): PlantedRepo {
   git('config', 'log.showSignature', 'true')
   git('config', 'gpg.program', script('gpg', 'exit 1'))
   git('config', 'gpg.x509.program', script('gpg-x509', 'exit 1'))
-  git('config', 'gpg.ssh.program', script('gpg-ssh', 'exit 1'))
+  git('config', 'gpg.ssh.program', script('gpg-ssh', 'cat > /dev/null; exit 1'))
   git('config', 'gpg.ssh.allowedSignersFile', posix(join(root, 'signers')))
   git('config', 'branch.sort', 'signature:grade')
   git('config', 'hook.planted.command', script('hook-config', 'exit 0'))

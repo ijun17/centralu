@@ -15,9 +15,9 @@ export function appliedVersionsText(restarted: number, busy: number): string {
   const sessions = (n: number) => (n === 1 ? '1 session' : `${n} sessions`)
   const keep = busy === 1 ? 'keeps its version' : 'keep their version'
   if (restarted === 0 && busy === 0) return 'Every session already runs the installed version'
-  if (restarted === 0) return `Nothing restarted: ${sessions(busy)} busy ${keep} for now`
+  if (restarted === 0) return `No session moved: ${sessions(busy)} ${keep} for now`
   const moved = `Restarted ${sessions(restarted)} on the installed version`
-  return busy === 0 ? moved : `${moved}; ${busy} busy ${keep} for now`
+  return busy === 0 ? moved : `${moved}; ${busy} ${keep} for now`
 }
 
 type UpdateActions = Pick<

@@ -23,7 +23,7 @@ costs the most when missed, and says which document holds the rules for what you
 | Everything that has to pass | `pnpm verify` (lint, dependency rules, types, tests); CI runs it too |
 | Before a pull request | `pnpm pre-pr`, then `pnpm tier` for the review it needs |
 | UI scenarios, all or one spec | `CI=1 pnpm e2e [filter]` (`E2E_BROWSER=webkit` or `=chromium`: one engine, as CI runs it) |
-| UI scenarios the branch changed | `CI=1 pnpm e2e --affected` (Chromium, then WebKit, under one lock; Chromium alone on Windows); `pnpm ux --affected`: its one engine |
+| UI scenarios whose own code the branch changed | `CI=1 pnpm e2e --affected` (Chromium, then WebKit, under one lock; Chromium alone on Windows); `pnpm ux --affected`: its one engine. A change that reaches the screen: run the specs near it by name too, `CI=1 pnpm e2e <filter>` |
 | Tests while other agents run tests | `pnpm exec vitest run --maxWorkers=4 <files>` |
 | A worktree to review or test in | `pnpm worktree add <folder> [<commit>]`, then `pnpm worktree remove <folder>` (`--leftover` for a folder git no longer lists): never a recursive delete, which follows a link into your checkout |
 | Rust inside `apps/desktop/src-tauri/keeper/`, nothing public changed | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -p centralu-keeper-core --lib`: compiles no Tauri |

@@ -15,7 +15,7 @@ const REMOTE_NODE_READ = [
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
   /^scripts\/(frames-[\w-]+\.m?[jt]s|is-main\.mjs|relative-inside\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
   /^tooling\/(free-port|remove-tree)\.ts$/,
-  /^tooling\/(pure-calls\.mjs|modules\.js)$/,
+  /^tooling\/modules\.js$/,
   ...HOST_TEST_INPUTS,
   /^docs\/(generated\/(method-rights|schema)\.md|programs\.md|theme\.schema\.json)$/,
   /^apps\/desktop\/src-tauri\/keeper\/src\/host_proc\/tests\.rs$/,

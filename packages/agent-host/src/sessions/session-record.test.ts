@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { sessionLiveDefaults } from '@cc/protocol'
+import { linksReport, sessionLiveDefaults, writtenReports } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
@@ -95,6 +95,42 @@ describe('a streamed message', () => {
     expect(rec.persistMessage({ type: 'state_change', sessionId: 's', state: 'working' } as NormalizedEvent, m)).toBeNull()
     expect(rec.streams.has('s')).toBe(true)
   })
+})
+
+it('a path a reply names is looked for in the index, and by a walk only when the index has none: a reply cut by a crash, a step of an agent, a path of two letters', () => {
+  const walk = vi.spyOn(store.messages, 'replyTextsContaining')
+  rec.persistMessage(delta('See [the plan](/work/a (1)/plan.html) and [this](ui). Also /work/end.html.'), m)
+  rec.closeStream('s')
+  for (const path of ['/work/a (1)/plan.html', '/work/end.html']) expect(rec.repliesName('s', path), path).toBe(true)
+  expect(rec.repliesName('s', '')).toBe(false)
+  expect(walk).not.toHaveBeenCalled()
+  rec.persistMessage(delta('And /work/cut.html '), m)
+  rec.flushStream('s', rec.streams.get('s')!)
+  rec.streams.clear()
+  store.messages.appendSubagentMessage('s', 'call', { role: 'assistant', kind: 'text', payload: { text: 'wrote /work/step.html and /work/\0.html' }, ts: 1 })
+  for (const path of ['/work/cut.html', '/work/step.html', '/work/\0.html', 'ui']) expect(rec.repliesName('s', path), path).toBe(true)
+  for (const path of ['/work/a (1)', 'plan.html', '/work/PLAN.html', '/work/\0']) expect(rec.repliesName('s', path), path).toBe(false)
+})
+
+it('a reply links every report the window finds in it, and no other', () => {
+  const at = '/w/reports/2026-12-15-plan/index.html'
+  const found = [
+    `${at}에 있습니다`, `**${at}**`, `**${at}.**`, `“${at}”`, `**“${at}”**`, `「${at}」`, `‘${at}’`, `『${at}』`, `（${at}）`, `${at}.`, `${at}.Now the tests.`, `${at}。次`, `${at}:12`, `${at}#costs`, `[the plan](${at})`, `[**${at}**](${at})`, `See ${at}`, `\`${at}\``, `<${at}>`, `(${at})`,
+  ]
+  const others: [string, string[]][] = [
+    ['[x](file:///w/reports/2026-12-15-a%20b/index.html)', ['file:///w/reports/2026-12-15-a%20b/index.html']],
+    ['[x](</a b/reports/2026-12-15-c/index.html>)', ['b/reports/2026-12-15-c/index.html']],
+    ['C:\\r\\reports\\2026-12-15-“d”\\index.html', ['C:\\r\\reports\\2026-12-15-“d”\\index.html']],
+    ...['.bak', '.bak.', '-old', '_2', '5'].map((end): [string, string[]] => [at + end, []]),
+  ]
+  for (const [text, links] of [...found.map((text): [string, string[]] => [text, [at]]), ...others]) {
+    store.messages.appendMessages([{ sessionId: 's', seq: 1, role: 'assistant', kind: 'text', payload: { text }, ts: 1 }])
+    expect(writtenReports(text), text).toEqual(links)
+    for (const path of new Set([at, ...links])) expect(rec.repliesName('s', path, linksReport), `${path} in ${text}`).toBe(links.includes(path))
+  }
+  expect(rec.repliesName('s', '', linksReport)).toBe(false)
+  for (const piece of ['See ', `**${at}**`]) rec.persistMessage(delta(piece), m)
+  expect(rec.repliesName('s', at, linksReport), 'while the reply is written').toBe(true)
 })
 
 describe("Claude's progress notes, from its stream and from its log (#3113)", () => {

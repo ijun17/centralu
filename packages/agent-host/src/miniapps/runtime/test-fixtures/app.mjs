@@ -129,7 +129,7 @@ serveStdio(() => {
       process.stderr.write('fixture: dying mid-call\n')
       process.exit(7)
     })
-    server.registerTool('slow', { description: 'Waits until cancelled (or 5s)' }, async (ctx) => {
+    server.registerTool('slow', { description: 'Waits until cancelled (or 5s)', annotations: { readOnlyHint: false } }, async (ctx) => {
       const signal = ctx.mcpReq.signal
       const aborted = await new Promise((resolve) => {
         const t = setTimeout(() => resolve(false), 5000)

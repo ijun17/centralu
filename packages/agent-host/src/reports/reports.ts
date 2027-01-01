@@ -1,5 +1,5 @@
 import { linkedReportName, REPORT_FILE, writtenReports, type ReportEntry, type RpcResult } from '@cc/protocol'
-import type { ReportLinkRecords } from '../dev-services/store/messages.js'
+import type { ReportLinkRecords } from '../dev-services/store/report-links.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { Os, OsWatcher } from '../os/port.js'
 import type { HttpResponse } from '../transport/http.js'
@@ -70,7 +70,7 @@ export class Reports {
   }
 
   async resolve(sessionId: string, written: string): Promise<ReportEntry | null> {
-    if (!this.deps.repliesName(sessionId, written) && !this.deps.mailsLink(sessionId, written)) return null
+    if (!this.deps.mailsLink(sessionId, written) && !this.deps.repliesName(sessionId, written)) return null
     const report = this.linkedFrom(sessionId, written)
     const look = report && (await this.looks.at(report.id))
     return look && this.entry(look, this.deps.links.all())

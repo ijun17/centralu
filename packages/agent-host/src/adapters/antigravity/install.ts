@@ -1,3 +1,4 @@
+import { errorMessage } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
 import type { ToolLaunch } from '../../os/rules.js'
 import { execText, isExecFailure } from '../../os/exec.js'
@@ -30,8 +31,18 @@ export function agySignedIn(launch: ToolLaunch, os: AgyOs): Promise<boolean | nu
   )
 }
 
+const ownFolder = (dataDir: string, os: Pick<Os, 'paths'>) => os.paths.path.join(dataDir, 'tools', 'antigravity')
+
+export async function removeOwnPrograms(dataDir: string, os: Pick<Os, 'paths' | 'files'>): Promise<void> {
+  const folder = ownFolder(dataDir, os)
+  const names = await os.files.promises.readdir(folder).catch((): string[] => [])
+  for (const name of names.filter((n) => /^\d+\.\d+\.\d+/.test(n))) {
+    await os.files.promises.rm(os.paths.path.join(folder, name), { recursive: true, force: true }).catch((e: unknown) => console.error(`[antigravity] the unused program ${name} could not be removed: ${errorMessage(e)}`))
+  }
+}
+
 export function oldConversations(dataDir: string, os: Pick<Os, 'env' | 'paths' | 'files'>): Record<string, string> {
   const at = os.paths.path
-  const home = at.join(dataDir, 'tools', 'antigravity', 'gemini-home')
+  const home = at.join(ownFolder(dataDir, os), 'gemini-home')
   return !os.env.get(AGY_OLD_HOME) && os.files.existsSync(at.join(home, 'antigravity-acp', 'conversations')) ? { [AGY_OLD_HOME]: home } : {}
 }

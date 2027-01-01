@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "The card under a reply asks the host only for links whose report is in the list (#2792): one small function. Some 200 B by reading the diff, not measured. No dependency."
+}

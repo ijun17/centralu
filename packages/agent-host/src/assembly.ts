@@ -1,4 +1,4 @@
-import { APP_VERSION, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, linksReport, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { sweepSecrets } from './dev-services/secret-files.js'
 import type { Store } from './dev-services/store.js'
@@ -74,7 +74,7 @@ export function assemble(deps: AssembleDeps) {
     links: store.reportLinks,
     liveSession: (id) => mgr.record.projectOf(id) !== null,
     sessionProject: (id) => mgr.record.projectOf(id),
-    repliesName: (id, written) => mgr.record.repliesName(id, written),
+    repliesName: (id, written) => mgr.record.repliesName(id, written, linksReport),
     mailsLink: hostMailbox.sent.linksReport,
     writtenPath: (id, written) => mgr.record.writtenPath(id, written),
     allowedOrigins,

@@ -928,6 +928,14 @@ describe('addProject trust (#655)', () => {
   })
 })
 
+const RUN_TABLES_V34 = `
+  CREATE TABLE app_runs (
+    id TEXT PRIMARY KEY, project_id TEXT, app_id TEXT NOT NULL, tool TEXT NOT NULL, caller_kind TEXT NOT NULL,
+    caller_session_id TEXT, parent_run_id TEXT, status TEXT NOT NULL, duration_ms INTEGER, args_digest TEXT NOT NULL,
+    args_summary TEXT NOT NULL, error TEXT, created_at INTEGER NOT NULL);
+  CREATE TABLE app_run_failures (run_id TEXT PRIMARY KEY, project_id TEXT, app_id TEXT NOT NULL, args TEXT NOT NULL, result TEXT, created_at INTEGER NOT NULL);
+`
+
 describe('v33/v35 migration — the trust column, and only projects that existed at migration time are trusted', () => {
   const oldProjects = (file: string, version: number, cols = '', rows: string[] = ["('p1','/tmp/p1','p1',1)"]) => {
     const old = new Database(file)
@@ -960,6 +968,9 @@ describe('v33/v35 migration — the trust column, and only projects that existed
     const dir = mkdtempSync(join(tmpdir(), 'cc-v35-'))
     const file = join(dir, 'store.db')
     oldProjects(file, 34, ', trusted INTEGER NOT NULL DEFAULT 0', ["('p1','/tmp/p1','p1',1)", "('p2','/tmp/p2','p2',2)"])
+    const old = new Database(file)
+    old.exec(RUN_TABLES_V34)
+    old.close()
 
     const s = new Store(file)
     expect(s.schemaVersion).toBe(LATEST_SCHEMA)
@@ -1040,11 +1051,7 @@ describe('the run log chain', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-v37-'))
     const file = join(dir, 'store.db')
     const old = new Database(file)
-    old.exec(`CREATE TABLE app_runs (
-      id TEXT PRIMARY KEY, project_id TEXT, app_id TEXT NOT NULL, tool TEXT NOT NULL, caller_kind TEXT NOT NULL,
-      caller_session_id TEXT, parent_run_id TEXT, status TEXT NOT NULL, duration_ms INTEGER, args_digest TEXT NOT NULL,
-      args_summary TEXT NOT NULL, error TEXT, created_at INTEGER NOT NULL);
-      CREATE TABLE app_run_failures (run_id TEXT PRIMARY KEY, project_id TEXT, app_id TEXT NOT NULL, args TEXT NOT NULL, result TEXT, created_at INTEGER NOT NULL);`)
+    old.exec(RUN_TABLES_V34)
     old.prepare(`INSERT INTO app_runs VALUES ('r1', 'p1', 'notes', 'echo', 'view', NULL, NULL, 'ok', 3, 'd', '{}', NULL, 1)`).run()
     old.pragma('user_version = 36')
     old.close()
