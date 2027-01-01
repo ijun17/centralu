@@ -22,13 +22,13 @@ export const FIND_CLI =
 export const HOST_WATCH =
   FIND_CLI +
   '{ g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
-  'for p in $g $(' +
+  'kill -STOP "$$"; for p in $g $(' +
   watchTreeGroups() +
   '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'
 
 function watchTreeGroups(): string {
   return (
-    'kill -STOP "$$"; ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$$" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
+    'ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$$" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
     'do { c = 0; for (k in p) if (!(k in d) && (p[k] in d)) { d[k] = 1; c = 1 } } while (c); ' +
     'for (k in d) if (g[k] != g[r] && g[k] > 1) print g[k] }\''
   )
