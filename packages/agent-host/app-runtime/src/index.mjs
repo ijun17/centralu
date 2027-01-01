@@ -5,6 +5,8 @@ export { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@model
 export { z } from 'zod'
 export { centralu } from './centralu.mjs'
 
+delete process.env.MallocSpaceEfficient
+
 for (const k of ['log', 'info', 'debug']) console[k] = console.error.bind(console)
 
 const APP = process.env.CENTRALU_MINIAPP_ID ?? process.env.CENTRALU_APP_ID ?? 'mini app'
