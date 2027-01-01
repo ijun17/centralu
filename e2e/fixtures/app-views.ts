@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import type { MiniappRef } from '../../packages/agent-host/src/miniapps/rules/ref.js'
 import type { OriginMode } from '../../packages/agent-host/src/miniapps/views/origin-servers.js'
@@ -6,25 +5,9 @@ import type { ViewSource } from '../../packages/agent-host/src/miniapps/views/vi
 import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/miniapps/rules/view-html.js'
 import { startViewServer, type ViewServer } from './view-server.js'
 
-const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url))
-
-function extAppsInline(): string {
-  const src = readFileSync(uiRequire.resolve('@modelcontextprotocol/ext-apps/app-with-deps'), 'utf8')
-  const m = /export\{([^}]*)\};?\s*$/.exec(src)
-  if (!m?.[1]) throw new Error('ext-apps bundle shape changed: no trailing export list')
-  const local = m[1]
-    .split(',')
-    .map((e) => e.trim().split(/\s+as\s+/))
-    .find(([, exported]) => exported === 'App')?.[0]
-  if (!local) throw new Error('ext-apps bundle does not export App')
-  if (src.includes('</script')) throw new Error('ext-apps bundle would close the inline script')
-  return `${src.slice(0, m.index)}\nconst App = ${local};`
-}
-
-let bundle: string | null = null
+const bridge = readFileSync(new URL('../../packages/agent-host/app-template/runtime/mcp-app.js', import.meta.url), 'utf8')
 
 export function fixtureViewHtml(opts: { hangTeardown?: boolean; ignoreNotifications?: boolean; marker?: string; bodyStyle?: string } = {}): string {
-  bundle ??= extAppsInline()
   return `<!doctype html><html><head><meta charset="utf-8"><title>fixture view</title></head>
 <body style="margin:0;padding:8px;font:12px sans-serif;background:#fff;color:#000;${opts.bodyStyle ?? ''}">
 ${opts.marker ? `<p id="marker" data-testid="marker">${opts.marker}</p>` : ''}
@@ -43,7 +26,8 @@ ${opts.marker ? `<p id="marker" data-testid="marker">${opts.marker}</p>` : ''}
 <ul id="log" data-testid="log"></ul>
 <div id="spacer"></div>
 <script type="module">
-${bundle}
+${bridge}
+const { App } = McpApp
 const log = (k, v) => {
   const li = document.createElement('li')
   li.dataset.k = k

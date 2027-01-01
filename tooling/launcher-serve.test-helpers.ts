@@ -1,6 +1,6 @@
 import { afterEach, expect, vi } from 'vitest'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, copyFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, copyFileSync, cpSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -189,6 +189,7 @@ export async function shippedHost(): Promise<{ entry: string; dir: string }> {
     await bundleHostScript({ root: ROOT, outfile: join(dir, 'main.mjs'), buildId: id })
     writeFileSync(join(dir, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildId: id }))
     copyFileSync(join(ROOT, 'packages/protocol/src/schema/schema.sql'), join(dir, 'schema.sql'))
+    cpSync(join(ROOT, 'packages/agent-host/app-template'), join(dir, 'app-template'), { recursive: true })
     const fromHost = createRequire(join(ROOT, 'packages/agent-host/package.json'))
     mkdirSync(join(dir, 'node_modules'))
     for (const name of NATIVE_ADDONS) symlinkSync(dirname(fromHost.resolve(`${name}/package.json`)), join(dir, 'node_modules', name), 'junction')
