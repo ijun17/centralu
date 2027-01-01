@@ -311,7 +311,7 @@ test('A long URL or path does not push the conversation panel sideways', async (
 
   const long = `https://example.com/${'very-long-segment'.repeat(20)}`
   await page.getByTestId('prompt-input').fill(long)
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   await page.evaluate(
     ({ sid, text }) =>
       (window as any).__mock.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text }),
@@ -340,7 +340,7 @@ test('An indicator shows while waiting for a response, with a way to stop from t
   await page.getByTestId('prompt-input').press('Enter')
 
   await page.getByTestId('prompt-input').fill('do something that takes forever')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   await expect(page.getByTestId('turn-state')).toBeVisible()
 
@@ -353,7 +353,7 @@ test('Compacting looks different from waiting for a response', async ({ page }) 
   await newSession(page, 'alpha', 'Start')
 
   await page.getByTestId('prompt-input').fill('clean up the conversation')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
 
   await emitEvent(page, 0, { type: 'activity', activity: 'compacting' })
@@ -368,7 +368,7 @@ test('Retrying looks different from waiting for a response, and leaves no failur
   await newSession(page, 'alpha', 'Start')
 
   await page.getByTestId('prompt-input').fill('say hi')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
 
   await emitEvent(page, 0, { type: 'activity', activity: 'retrying' })
@@ -398,7 +398,7 @@ test('the elapsed count survives a view change — the start instant is what is 
   await newSession(page, 'alpha', 'start')
 
   await page.getByTestId('prompt-input').fill('something slow')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   await expect(page.getByTestId('turn-state')).toBeVisible()
 
   const id = await page.evaluate(() => {
@@ -426,7 +426,7 @@ test('A working session has the answering look on its marker', async ({ page }) 
   await expect(mark).toHaveAttribute('data-state', /idle|waiting_input|working/)
 
   await page.getByTestId('prompt-input').fill('something that takes a while')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   await expect(mark).toHaveAttribute('data-state', 'working')
   await expect(mark).toHaveAttribute('data-look', 'working')
@@ -740,7 +740,7 @@ test('My own sent message does not render twice', async ({ page }) => {
   await newSession(page, 'alpha', 'work')
 
   await page.getByTestId('prompt-input').fill('the same words')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
   const mine = () =>
     page.evaluate(() => {
       const st = (window as any).__store.getState()
@@ -763,7 +763,7 @@ test('A sent image shows as itself in the bubble and zooms on click', async ({ p
   })
   await expect(page.getByTestId('attachment-thumb').locator('img')).toHaveAttribute('alt', 'pixel.png')
   await page.getByTestId('prompt-input').fill('take a look at this')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   const thumb = page.getByTestId('msg-user-attachment')
   await expect(thumb.locator('img')).toBeVisible()

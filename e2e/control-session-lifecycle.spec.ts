@@ -37,7 +37,7 @@ test('A failed send is not swallowed silently (regression: waiting on a session 
   })
 
   await page.getByTestId('prompt-input').fill('go on')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   await expect(page.getByTestId('toast')).toContainText('Could not send')
   await expect(page.getByTestId('msg-user').filter({ hasText: 'go on' })).toHaveCount(0)
@@ -61,7 +61,7 @@ test('A dormant session automatically resumes when spoken to', async ({ page }) 
   await expect(page.getByTestId('prompt-input')).toBeEnabled()
 
   await page.getByTestId('prompt-input').fill('keep going')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   await expect(page.getByTestId('chat-stream')).toContainText('keep going')
   await expect(page.getByTestId('dormant-note')).toBeHidden()
@@ -82,7 +82,7 @@ test('When resuming truly is not possible, the reason is announced (no silent fa
   })
 
   await page.getByTestId('prompt-input').fill('keep going')
-  await page.getByTestId('send').press('Enter')
+  await page.getByTestId('prompt-input').press('Enter')
 
   await expect(page.getByTestId('toast')).toContainText('Could not resume')
   await expect(page.getByTestId('msg-user').filter({ hasText: 'keep going' })).toHaveCount(0)
