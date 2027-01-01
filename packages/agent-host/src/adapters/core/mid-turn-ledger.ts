@@ -323,7 +323,7 @@ export class MidTurnLedger {
     this.wire.turnOver?.()
     this.wire.connectionEnded()
     if (expected) return
-    const busy = held || this.phase !== 'ready' || this.running !== null || this.unread.size > 0 || this.queue.length > 0 || this.blocking
+    const busy = held || !this.quiet
     this.emit(
       busy
         ? { type: 'error', sessionId: this.sessionId, error: { code: 'adapter_crashed', message: crash, retryable: true } }
