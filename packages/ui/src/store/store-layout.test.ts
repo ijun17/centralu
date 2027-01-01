@@ -1261,22 +1261,24 @@ describe('back and forward between screens (#374)', () => {
       expect(page()).toMatchObject({ overlay: 'git', session: 'nav-b' })
     })
 
-    it.each([
-      ['a session of a project', () => st().focusSession('nav-a'), true],
-      ['a project', () => st().focusProject('p1'), true],
-      ['the grid', () => st().setView('grid'), false],
-      ['the Assistant', () => st().setView('assistant'), false],
-      ['a session without a project', () => st().focusSession('nav-b'), false],
-    ])('the git screen opened over %s shows the side panel on its changes only where that panel stands (#3553)', async (_, goTo, opens) => {
+    it('the git screen shows the side panel on its changes where that panel stands, and leaves it alone elsewhere (#3553)', async () => {
       await live()
       useStore.setState((s) => ({ sessions: { ...s.sessions, 'nav-a': { ...s.sessions['nav-a']!, projectId: 'p1' }, 'nav-b': { ...s.sessions['nav-b']!, projectId: null } } }))
-      st().focusSession('nav-a')
-      goTo()
-      st().setPanelTab('files')
-      st().togglePanel(false)
-      st().openGit()
-      const active = () => st().panelLayout.map((g) => g.active)
-      expect({ open: st().panelOpen, active: active() }).toEqual(opens ? { open: true, active: ['git'] } : { open: false, active: ['files'] })
+      const panelAfter = (goTo: () => unknown) => {
+        st().focusSession('nav-a')
+        goTo()
+        st().setPanelTab('files')
+        useStore.setState({ panelOpen: false })
+        st().openGit()
+        return [st().panelOpen ? 'open' : 'closed', ...st().panelLayout.map((g) => g.active)].join(' on ')
+      }
+      expect({
+        session: panelAfter(() => st().focusSession('nav-a')),
+        project: panelAfter(() => st().focusProject('p1')),
+        grid: panelAfter(() => st().setView('grid')),
+        assistant: panelAfter(() => st().setView('assistant')),
+        withoutProject: panelAfter(() => st().focusSession('nav-b')),
+      }).toEqual({ session: 'open on git', project: 'open on git', grid: 'closed on files', assistant: 'closed on files', withoutProject: 'closed on files' })
     })
 
     it('closing a page (Esc) is a step back, so forward opens it again and nothing is recorded twice', async () => {
