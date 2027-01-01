@@ -1,17 +1,15 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { Platform } from '@cc/platform/ports'
-import { PlatformProvider, useCapability, usePlatform } from './PlatformProvider.jsx'
-import { useNavShortcut, useShortcut } from './shortcut.js'
+import { PlatformProvider } from './PlatformProvider.jsx'
 import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
 import { Gust } from './Gust.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { applyTheme, cacheChoice, pickTheme, resolveChoice } from './theme.js'
 import { applyTypography, cacheTypography, typographyOf } from './typography.js'
-import { canStep, centerFloor, projectScreenOf, screenExists, usableThemeFiles, useStore, useTextZoom } from '../store/store.js'
+import { centerFloor, projectScreenOf, usableThemeFiles, useStore, useTextZoom } from '../store/store.js'
 import { showsIntro } from '../store/screens.js'
 import { dialogOpen } from '../store/layers.js'
-import { useCounts } from '../store/selectors.js'
 import { Sidebar, SidebarFailureInTheMiddle } from '../features/sidebar/Sidebar.jsx'
 import { RightPanel } from './RightPanel.jsx'
 import { Overlay, overlayCovers } from '../features/evidence/Overlay.jsx'
@@ -22,18 +20,14 @@ import { GridView } from '../features/grid/GridView.jsx'
 import { AssistantView } from '../features/assistant/AssistantView.jsx'
 import { PinnedMiniapps } from '../features/pinned-miniapp/PinnedMiniapps.jsx'
 import { ProjectView } from '../features/project-view/ProjectView.jsx'
-import { Inbox } from '../features/inbox/Inbox.jsx'
 import { Intro } from '../features/onboarding/Intro.jsx'
 import { CommandPalette } from '../features/palette/CommandPalette.jsx'
-import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
 import { HostRequestCards } from '../features/host-requests/HostRequestCards.jsx'
-import { DragRegion } from '../components/DragRegion.jsx'
 import { IconButton } from '../components/IconButton.jsx'
 import { Button } from '../components/Button.jsx'
-import { InboxPill } from '../features/inbox/InboxPill.jsx'
-import { TopBarEnd } from './TopBarEnd.jsx'
-import { CloseIcon, SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
-import { overToggles, useNarrow, useSidebarShown } from './useNarrow.js'
+import { TopBar } from './TopBar.jsx'
+import { CloseIcon } from '../components/icons.jsx'
+import { useNarrow } from './useNarrow.js'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
 
@@ -204,80 +198,6 @@ function Body() {
       </div>
       <RightPanel />
     </div>
-  )
-}
-
-const EDGE_PADDING = 16
-
-function TopBar() {
-  const counts = useCounts()
-  const { system } = usePlatform()
-  useEffect(() => void system.setBadge(counts.total), [system, counts.total])
-  const installed = useAutoApplyUpdate()
-  const toggleInbox = useStore((s) => s.toggleInbox)
-
-  const controlsInset = useCapability('windowControlsInset')
-  const sc = useShortcut()
-  return (
-    <DragRegion
-      className="box-content flex h-header shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 pt-px relative has-data-[away=3]:gap-1"
-      style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
-      testId="app-header"
-    >
-      <span className="flex shrink-0 items-center gap-1.5">
-        <SidebarToggle />
-        <NavButtons />
-      </span>
-
-      <span className="relative ml-1 flex min-w-min shrink-[9999]">
-        <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
-        <Inbox />
-      </span>
-
-      <TopBarEnd installed={installed} />
-    </DragRegion>
-  )
-}
-
-function SidebarToggle() {
-  const shown = useSidebarShown()
-  const sc = useShortcut()
-  return (
-    <IconButton
-      ref={overToggles.sidebar}
-      label={`${shown ? 'Hide' : 'Show'} sidebar (${sc('mod', 'B')})`}
-      onClick={() => useStore.getState().toggleSidebar()}
-      expanded={shown}
-      testId="sidebar-toggle"
-    >
-      <SidebarIcon size={TOP_BAR_ICON} />
-    </IconButton>
-  )
-}
-
-function NavButtons() {
-  const canBack = useStore((s) => canStep(s.nav, -1, (x) => screenExists(s, x)))
-  const canForward = useStore((s) => canStep(s.nav, 1, (x) => screenExists(s, x)))
-  const nav = useNavShortcut()
-  return (
-    <span className="flex items-center">
-      <IconButton
-        label={`Back (${nav(-1)})`}
-        onClick={() => useStore.getState().goBack()}
-        disabled={!canBack}
-        testId="nav-back"
-      >
-        <StepIcon dir={-1} size={TOP_BAR_ICON} line={1.3} />
-      </IconButton>
-      <IconButton
-        label={`Forward (${nav(1)})`}
-        onClick={() => useStore.getState().goForward()}
-        disabled={!canForward}
-        testId="nav-forward"
-      >
-        <StepIcon dir={1} size={TOP_BAR_ICON} line={1.3} />
-      </IconButton>
-    </span>
   )
 }
 

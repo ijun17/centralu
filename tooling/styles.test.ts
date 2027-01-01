@@ -209,7 +209,7 @@ describe('Tauri permissions', () => {
   })
 
   it('the middle of the top bar agrees across the config, Rust and the screen', () => {
-    const header = readFileSync(join(ROOT, 'packages/ui/src/app/App.tsx'), 'utf8')
+    const header = readFileSync(join(ROOT, 'packages/ui/src/app/TopBar.tsx'), 'utf8')
     expect(header, 'could not find the top bar\'s h-header with the pixel under the window\'s edge line').toMatch(
       /className="box-content flex h-header shrink-0 items-center gap-\d+ border-b [^"]*\bpt-px\b/,
     )
