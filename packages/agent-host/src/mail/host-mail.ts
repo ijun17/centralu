@@ -1,4 +1,4 @@
-import { HubMethods, errorMessage, sameApp, writtenReports, type SessionInfo } from '@cc/protocol'
+import { HubMethods, errorMessage, linksReport, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
 import type { SessionAppWiring, SessionRecord, SessionTable, StopWhy } from '../sessions/port.js'
 import type { SessionRemote } from '../sessions/remote/port.js'
@@ -285,7 +285,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     mailbox,
     hooks,
     sent: {
-      linksReport: (id, written) => records.messages.sentTexts(addressOf(id), written).some((text) => writtenReports(text).includes(written)),
+      linksReport: (id, written) => records.messages.sentTexts(addressOf(id), written).some((text) => linksReport(text, written)),
       hear: (listener) =>
         void mailbox.onChange((c) => {
           const mail = c.arrived ? records.messages.message(c.messageId) : undefined

@@ -266,12 +266,12 @@ export class SessionRecord {
     return hits.map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
   }
 
-  repliesName(sessionId: string, written: string): boolean {
+  repliesName(sessionId: string, written: string, names = mentions): boolean {
     const open = this.streams.get(sessionId)
-    if (open?.kind === 'text' && mentions(open.text, written)) return true
+    if (open?.kind === 'text' && names(open.text, written)) return true
     const { messages } = this.host.store
     const reads = [messages.indexedReplyTexts.bind(messages), messages.replyTextsContaining.bind(messages)]
-    return reads.some((read) => writtenForms(written).some((form) => read(sessionId, form).some((text) => mentions(text, written))))
+    return reads.some((read) => writtenForms(written).some((form) => read(sessionId, form).some((text) => names(text, written))))
   }
 
   toolInput(call: { sessionId: string; callId: string; parentCallId?: string | undefined }, secrets: { maskedInput(input: unknown): string }): string | null {

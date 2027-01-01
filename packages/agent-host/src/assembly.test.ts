@@ -86,6 +86,15 @@ it('one door serves the pages of mini app views and of reports', async () => {
   }
 })
 
+it('a report in a reply is found by the rule of the window, not by the one of pictures', async () => {
+  seedSession(store, null, 's')
+  store.messages.appendMessages([{ sessionId: 's', seq: 1, role: 'assistant', kind: 'text', payload: { text: '**/w/reports/2026-12-15-plan/index.html**' }, ts: 1 }])
+  const host = assemble(hostOn(new FakeAdapter()))
+  const asked = vi.spyOn(host.mgr.record, 'repliesName')
+  await host.reports.resolve('s', '/w/reports/2026-12-15-plan/index.html')
+  expect(asked.mock.results.map((r) => r.value)).toEqual([true])
+})
+
 it('the host holds back an update while a sign-in runs, and its stop ends the sign-in without starting the tool again (#3104)', async () => {
   const adapter = new SignsIn()
   const host = assemble(hostOn(adapter))

@@ -36,19 +36,23 @@ export function linkedReportName(path: string): string | null {
   return name !== undefined && isReportName(name) ? name : null
 }
 
-const PATH_STOP = /[\s()<>"'`[\]]+/
+const PATH_STOP = /(?:[\s()<>"'`[\]]+|^)[*“‘「『（]*/
+
+const REPORT_END = /index\.html(?![._-]?[a-z0-9])/
 
 const PATH_MAX_CHARS = 4096
 
 export function writtenReports(text: string): string[] {
   const found = new Set<string>()
   for (const token of text.split(PATH_STOP)) {
-    const at = token.length > PATH_MAX_CHARS ? -1 : token.indexOf(REPORT_FILE)
+    const at = token.length > PATH_MAX_CHARS ? -1 : token.search(REPORT_END)
     const written = token.slice(0, at + REPORT_FILE.length)
     if (at >= 0 && linkedReportName(written) !== null) found.add(written)
   }
   return [...found]
 }
+
+export const linksReport = (text: string, written: string): boolean => writtenReports(text).includes(written)
 
 export const REPORT_PREVIEW ={ width: 640, height: 400, maxBytes: 1024 * 1024 } as const
 
