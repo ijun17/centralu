@@ -30,6 +30,7 @@ import type { MidTurnInput } from '../core/seam.js'
 export const LAZY_RESUME_WAIT_MS = 3_000
 export class CodexSession implements SessionHandle {
   readonly sessionId: string
+  readonly noteTree = (): void => this.client.noteTree()
   externalId: string | null = null
 
   private client: CodexClient

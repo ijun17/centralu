@@ -183,22 +183,17 @@ function shoot(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = 
   return rows.filter((r) => tree.has(r.pid))
 }
 
-export type NotedGroups = ReadonlyMap<number, { left: boolean }>
+export type NotedGroups = ReadonlySet<number>
 
-export function notedGroups(rows: readonly ProcRow[], root: number, known: NotedGroups, self: number): NotedGroups {
-  if (rows.length === 0) return known
-  const live = new Set(rows.map((r) => r.pgid))
-  const kept = new Map([...known.keys()].filter((g) => live.has(g)).map((g) => [g, { left: true }]))
-  if (rows.some((r) => r.pid === root)) for (const g of killTargets([...rows], root, self)) if (g !== root) kept.set(g, { left: false })
-  return kept
+export function notedGroups(rows: ProcRow[], root: number, known: NotedGroups, self: number): NotedGroups {
+  return rows.some((r) => r.pid === root) ? new Set(killTargets(rows, root, self).filter((g) => g !== root)) : known
 }
 
 export function groupsChanged(known: NotedGroups): boolean {
-  return [...known].some(([g, { left }]) => !answersSignalZero(-g) || (!left && !answersSignalZero(g)))
+  return [...known].some((g) => !answersSignalZero(-g) || !answersSignalZero(g))
 }
 
-export async function noteGroups(root: number, known: NotedGroups, platform: NodeJS.Platform = process.platform): Promise<NotedGroups> {
-  if (platform === 'win32') return new Map()
+export async function noteGroups(root: number, known: NotedGroups): Promise<NotedGroups> {
   let rows: ProcRow[] = []
   try {
     rows = parsePs((await runFile('ps', PS_ARGS, { encoding: 'utf8', timeout: 2000, windowsHide: true })).stdout)

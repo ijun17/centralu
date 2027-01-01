@@ -1,4 +1,4 @@
-import { runsShell, type AdapterCapabilities, type NormalizedEvent, type Question, type QuestionAnswer } from '@cc/protocol'
+import type { AdapterCapabilities, NormalizedEvent, Question, QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { agentTextOf } from '../contract/agent-text.js'
@@ -90,8 +90,6 @@ type Turn = {
 
 type ToolSettings = { model: string | null; effort: string | null }
 
-const TREE_NOTE_MS = 2_000
-
 const CANCELLED: PermissionOutcome = { outcome: { outcome: 'cancelled' } }
 
 export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
@@ -174,8 +172,6 @@ class AcpWire implements ToolWire {
   private keeping: Promise<void> = Promise.resolve()
   private canClose = false
   private imagesInPrompt = false
-  private readonly commandsRunning = new Set<string>()
-  private treeClock: ReturnType<typeof setInterval> | null = null
   private costTotal: number | null = null
   private tokensSoFar = NO_TOKENS
   private costSoFar: number | null = null
@@ -556,31 +552,8 @@ class AcpWire implements ToolWire {
   turnOver(): void {
     for (const e of this.normalizer.endTurn()) this.emit(e)
     this.opts.apps?.callEnded()
-    this.stopTreeClock()
     this.emitAll(this.children.turnOver(), null)
     this.turn = null
-  }
-
-  private watchCommands(e: NormalizedEvent): void {
-    const proc = this.io.process
-    if (!proc.noteTree) return
-    if (e.type === 'tool_call' && runsShell(e.summary.tool)) {
-      this.commandsRunning.add(e.callId)
-      void proc.noteTree()
-      if (!this.treeClock) {
-        this.treeClock = setInterval(() => void proc.noteTree?.(), TREE_NOTE_MS)
-        this.treeClock.unref?.()
-      }
-    } else if (e.type === 'tool_result') {
-      this.commandsRunning.delete(e.callId)
-      if (this.commandsRunning.size === 0) this.stopTreeClock()
-    }
-  }
-
-  private stopTreeClock(): void {
-    this.commandsRunning.clear()
-    if (this.treeClock) clearInterval(this.treeClock)
-    this.treeClock = null
   }
 
   private turnCost(turn: Turn): number | null {
@@ -712,10 +685,7 @@ class AcpWire implements ToolWire {
   }
 
   private emitAll(events: readonly NormalizedEvent[], turn: Turn | null): void {
-    for (const e of events) {
-      this.watchCommands(e)
-      this.emit(e.type === 'compaction' ? { ...e, trigger: turn?.input?.compact ? 'manual' : 'auto' } : e)
-    }
+    for (const e of events) this.emit(e.type === 'compaction' ? { ...e, trigger: turn?.input?.compact ? 'manual' : 'auto' } : e)
   }
 
   private resendLostCancel(): void {

@@ -322,6 +322,7 @@ export class SessionEvents {
         break
       case 'background_tasks':
         this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
+        this.host.handles.get(m.id)?.noteTree?.()
         break
       case 'agent_version':
         this.host.writeSession(m, { agentVersion: e.version })

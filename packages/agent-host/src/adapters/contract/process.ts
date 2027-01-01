@@ -17,7 +17,6 @@ export interface AgentProcess {
   off(event: 'error', listener: (error: Error) => void): this
   stderrTail?(): string
   noteTree?(): Promise<void>
-  commandsLeft?(): boolean
 }
 
 export type AgentSpawnSpec = { command: string; args: string[]; cwd?: string; env: Record<string, string | undefined>; endsWithHost?: boolean; opensBrowser?: boolean }

@@ -50,11 +50,8 @@ export type SessionIdle =
 
 export function sessionIdle(
   s: Pick<SessionInfo, 'state' | 'pendingApproval' | 'pendingQuestions' | 'backgroundTasks'>,
-  running: { commandsLeft?(): boolean } | undefined,
+  running: object | undefined,
 ): SessionIdle {
   const busy = busyWith(s)
-  if (busy !== null && busy !== 'background') return { idle: false, reason: busy }
-  if (!running) return { idle: true }
-  if (busy !== null || running.commandsLeft?.()) return { idle: false, reason: 'background' }
-  return { idle: true }
+  return busy === null || (busy === 'background' && !running) ? { idle: true } : { idle: false, reason: busy }
 }

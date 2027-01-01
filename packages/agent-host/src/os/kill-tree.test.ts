@@ -811,12 +811,24 @@ describe.skipIf(process.platform === 'win32')('groupsChanged', () => {
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
     const leader = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true })
     try {
-      expect(groupsChanged(new Map([[leader.pid!, { left: false }]]))).toBe(false)
-      expect(groupsChanged(new Map([[leader.pid!, { left: true }]]))).toBe(false)
-      expect(groupsChanged(new Map([[child.pid!, { left: false }]]))).toBe(true)
+      expect(groupsChanged(new Set([leader.pid!]))).toBe(false)
+      expect(groupsChanged(new Set([child.pid!]))).toBe(true)
     } finally {
       child.kill('SIGKILL')
       leader.kill('SIGKILL')
+    }
+  })
+  it('says so when the leader has returned, though what it started with & is still in the group', async () => {
+    const command = spawn('/bin/sh', ['-c', 'sleep 60 & echo up; read done'], { stdio: ['pipe', 'pipe', 'ignore'], detached: true })
+    try {
+      await new Promise((resolve) => command.stdout.once('data', resolve))
+      expect(groupsChanged(new Set([command.pid!]))).toBe(false)
+      const returned = new Promise((resolve) => command.once('exit', resolve))
+      command.stdin.end()
+      await returned
+      expect(groupsChanged(new Set([command.pid!]))).toBe(true)
+    } finally {
+      process.kill(-command.pid!, 'SIGKILL')
     }
   })
 })
@@ -824,23 +836,17 @@ describe.skipIf(process.platform === 'win32')('groupsChanged', () => {
 describe('notedGroups', () => {
   const rows = (s: string) => parsePs(s)
 
-  it('adds the helper groups of the tree now, not its own nor the host’s', () => {
-    const table = rows('  100  900  100\n  200  100  200\n  900   50  900\n')
-    expect(notedGroups(table, 100, new Map(), 900)).toEqual(new Map([[200, { left: false }]]))
+  it('takes every group below the CLI, also one a program of it started, not its own nor the host’s', () => {
+    const table = rows('  100  900  100\n  200  100  200\n  300  200  300\n  900   50  900\n')
+    expect(notedGroups(table, 100, new Set(), 900)).toEqual(new Set([200, 300]))
   })
 
-  it('keeps a noted group while someone is still in it, though no longer under the CLI', () => {
-    const table = rows('  100  900  100\n  300    1  200\n  900   50  900\n')
-    expect(notedGroups(table, 100, new Map([[200, { left: false }]]), 900)).toEqual(new Map([[200, { left: true }]]))
+  it('forgets what is no longer below the CLI, in the group of a command that returned or in one of its own', () => {
+    const table = rows('  100  900  100\n  200  100  200\n  301    1  300\n  400    1  400\n')
+    expect(notedGroups(table, 100, new Set([200, 300, 400]), 900)).toEqual(new Set([200]))
   })
 
-  it('drops a noted group no one is left in, so a later sweep cannot reach the number reused', () => {
-    const table = rows('  100  900  100\n  900   50  900\n')
-    expect(notedGroups(table, 100, new Map([[200, { left: true }]]), 900).size).toBe(0)
-  })
-
-  it('keeps what it knew when ps could not be read', () => {
-    const known = new Map([[200, { left: true }]])
-    expect(notedGroups([], 100, known, 900)).toEqual(known)
+  it.each([['ps could not be read', ''], ['the CLI has ended', '  200    1  200\n']])('keeps what it knew when %s', (_when, table) => {
+    expect(notedGroups(rows(table), 100, new Set([200, 300]), 900)).toEqual(new Set([200, 300]))
   })
 })

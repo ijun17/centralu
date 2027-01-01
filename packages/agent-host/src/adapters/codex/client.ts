@@ -134,6 +134,8 @@ export class CodexClient {
     this.proc.stdin.write(JSON.stringify(obj) + '\n')
   }
 
+  readonly noteTree = (): void => void this.proc.noteTree?.()
+
   async dispose(): Promise<void> {
     if (this.closed) return
     this.closed = true

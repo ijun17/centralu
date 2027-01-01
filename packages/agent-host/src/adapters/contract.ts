@@ -126,7 +126,7 @@ export interface SessionHandle {
   queuedInputs?(): number
   tellsReads?(): boolean
   stopping?(): boolean
-  commandsLeft?(): boolean
+  noteTree?(): void
   turnInputs?(): readonly string[] | null
   turnStartInputs?(): readonly string[] | null
   sendTracked?(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void>

@@ -1,6 +1,6 @@
 import type { ToolDescriptor } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { waitForExit } from '../../timing.js'
+import { raceTimeout, waitForExit } from '../../timing.js'
 import { lineSplitter } from '../../transport/json-lines.js'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { frameRecorder, type FrameRecorder } from '../frames/recorder.js'
@@ -62,7 +62,10 @@ export function logToolStderr(proc: AgentProcess, label: string): void {
 }
 
 export async function stopToolProcess(proc: AgentProcess, opts: { graceMs?: number; exited?: boolean } = {}): Promise<void> {
+  const graceMs = opts.graceMs ?? STOP_GRACE_MS
+  const askedAt = performance.now()
+  if (proc.noteTree && graceMs > 0 && !opts.exited) await raceTimeout(proc.noteTree(), graceMs / 4, undefined)
   proc.stdin.end()
-  const gone = opts.exited === true || (await waitForExit(proc, opts.graceMs ?? STOP_GRACE_MS))
+  const gone = opts.exited === true || (await waitForExit(proc, graceMs - (performance.now() - askedAt)))
   if (!gone) proc.kill('SIGKILL')
 }
