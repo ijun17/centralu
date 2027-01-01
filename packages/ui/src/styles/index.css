@@ -876,7 +876,8 @@
   }
 }
 .cc-chip-out {
-  display: flex;
+  display: inline-flex;
+  vertical-align: middle;
   flex-shrink: 0;
   overflow: hidden;
   animation: cc-chip-out 150ms ease-out forwards;
@@ -902,7 +903,8 @@
   }
 }
 .cc-chip-in {
-  display: flex;
+  display: inline-flex;
+  vertical-align: middle;
   flex-shrink: 0;
   overflow: hidden;
   animation: cc-chip-in 150ms ease-in;
@@ -1083,6 +1085,8 @@
     border: 1px solid var(--color-line-strong);
     padding: 0.3em 0.6em;
     text-align: left;
+    overflow-wrap: break-word;
+    word-break: keep-all;
   }
   .cc-md th {
     color: var(--color-ink);

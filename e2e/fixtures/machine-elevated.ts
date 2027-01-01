@@ -25,8 +25,17 @@ export function machineElevatedTests(): void {
 
     await say(true)
     const note = page.getByTestId('machine-elevated-win-pc')
-    await expect(note).toContainText('Agents on Win PC run with administrator rights')
-    await expect(note).toContainText('link Win PC through a standard account with its own ssh key')
+    await expect(note).toHaveText('Administrator')
+    await expect(note).toHaveAccessibleDescription(/^Agents there run with administrator rights.*link Win PC through a standard account with its own ssh key\.$/)
+    await page.setViewportSize({ width: 1280, height: 420 })
+    await page.getByTestId('settings-pane').evaluate((pane) => (pane.scrollTop = pane.scrollHeight))
+    await expect(note).not.toBeInViewport()
+    await note.focus()
+    await expect(note).toBeInViewport()
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))))
+    await expect(page.getByRole('tooltip')).toContainText('link Win PC through a standard account')
+    await note.blur()
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
 
     await say(false)
     await expect(note).toHaveCount(0)
@@ -55,8 +64,10 @@ export function machineElevatedTests(): void {
 
     await say('network')
     const note = page.getByTestId('machine-logon-win-pc')
-    await expect(note).toContainText('Centralu runs on Win PC without your Windows sign-in')
-    await expect(note).toContainText('Sign in on Win PC')
+    await expect(note).toHaveText('No Windows sign-in')
+    await note.hover()
+    await expect(page.getByRole('tooltip')).toContainText('Git cannot use the credentials saved in Windows')
+    await expect(page.getByRole('tooltip')).toContainText('Sign in on Win PC')
 
     await say('interactive')
     await expect(note).toHaveCount(0)

@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { isSessionId, type Attachment } from '@cc/protocol'
 import { dataRoot } from '../data-dir.js'
@@ -60,36 +60,4 @@ export async function clearAttachments(sessionId: string): Promise<void> {
 
 export async function attachmentBytes(sessionId: string): Promise<number> {
   return dataBytes(sessionDir(sessionId))
-}
-
-const ATTACHMENTS_MAX_BYTES = 500 * 1048576
-
-export async function sweepAttachments(maxBytes: number = ATTACHMENTS_MAX_BYTES): Promise<number> {
-  const files: { path: string; size: number; mtime: number }[] = []
-  let dirs: string[]
-  try {
-    dirs = await readdir(root())
-  } catch {
-    return 0
-  }
-  for (const d of dirs) {
-    const dir = join(root(), d)
-    const names = await readdir(dir).catch(() => [] as string[])
-    for (const name of names) {
-      const p = join(dir, name)
-      const s = await lstat(p).catch(() => null)
-      if (s?.isFile()) files.push({ path: p, size: s.size, mtime: s.mtimeMs })
-    }
-  }
-  let total = files.reduce((a, f) => a + f.size, 0)
-  if (total <= maxBytes) return 0
-  files.sort((a, b) => a.mtime - b.mtime)
-  let removed = 0
-  for (const f of files) {
-    if (total <= maxBytes) break
-    if (!(await realOs().files.promises.rm(f.path, { force: true }).then(() => true, () => false))) continue
-    total -= f.size
-    removed++
-  }
-  return removed
 }

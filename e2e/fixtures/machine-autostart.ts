@@ -72,6 +72,6 @@ export function machineAutostartTests(): void {
     await box.focus()
     await page.keyboard.press('Space')
     await expect(box).toBeChecked()
-    await expect(page.getByTestId('machine-autostart-note-laptop')).toHaveText('Windows starts it at sign-in; with automatic sign-in, that is at boot.')
+    await expect(page.getByTestId('machine-autostart-note-laptop')).toHaveText('Windows starts it at sign-in; with automatic sign-in, that is at boot')
   })
 }

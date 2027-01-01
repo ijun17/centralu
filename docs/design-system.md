@@ -79,6 +79,7 @@ A capsule is the shared `Pill`.
 - **Wide code and tables scroll only under the pointer or with focus inside**: in WebKit every box that can scroll is a composited layer that holds GPU memory.
 - **The pinned message** holds the person's question at the top while its answer scrolls, in the bubble's shape.
 - **A numbered list keeps its numbers wherever Markdown is drawn** (`core` `startNumberedLists`).
+- **A table's cell breaks between words, and a short cell stays on one line** (`SHORT_CELL_CHARS`): what then does not fit scrolls sideways inside the table.
 - **In a short grid or project panel the composer folds wholly below the panel's edge** and rises for a hand near it; the space under the conversation stays the card's full height, so nothing moves. It does not fold while a note with a button shows above it; a note without one comes down to the edge. While it is folded the pinned message is out of view and its row is in the stream.
 
 ## 8. Waiting cards: approval and question
@@ -171,6 +172,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |
 | A name with a fainter text beside it | `NameAndNote`: the name stays whole and the note gives way first, to nothing. With `anyLength`, for a name a person or a mini app wrote, the name is cut first. Two `truncate` texts written side by side in one row fail `guard/name-and-note` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |
+| A fact about a thing on its card or row (a linked computer runs as an administrator) | One line for each. A lasting property is a mark beside the name, a `Pill` of size `label`; what does not fit in a line stands behind the mark `Details`. The tooltip says why and the way out, opens by pointer and keyboard, and is the mark's accessible description (`WhyMark`). A step the person has to take now is never only in the tooltip |
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
 | A small uppercase label | `Badge` |
 | A framed text field | `TextInput`, or `TextField` with its label, hint and problem |

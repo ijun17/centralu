@@ -184,3 +184,17 @@ describe('a streamed reply drawn in pieces', () => {
     expect(piecesOf(advanceSplit(null, text))).toEqual([text])
   })
 })
+
+describe('a table cell of ten characters or fewer never wraps (#3533)', () => {
+  const table = (cell: string) => renderToStaticMarkup(<MarkdownBlock text={`| ${cell} |\n|---|\n| ${cell} |`} projectRoot={null} projectId={null} />)
+  const never = (cell: string) => (table(cell).match(/<t[hd] class="whitespace-nowrap">/g) ?? []).length
+
+  it('counts the plain text, inline code and links included, in a heading and in a cell, and never holds a cell with an image, whose description or path may be drawn', () => {
+    for (const ten of ['12345 7890', '`12345` 7890', '[12345](https://example.com/a-long-address) 7890', '**12** `45` 7890']) {
+      expect([ten, never(ten)]).toEqual([ten, 2])
+      expect([ten, never(`${ten}1`)]).toEqual([ten, 0])
+    }
+    expect(never('![a long description of the picture](docs/picture.png)')).toBe(0)
+    expect(never('![](docs/a-folder-with-a-long-name/picture.png)')).toBe(0)
+  })
+})

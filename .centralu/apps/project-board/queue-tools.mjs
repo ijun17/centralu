@@ -4,7 +4,7 @@ import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { now as clock } from './clock.mjs'
 import { itemOf, itemRef, REF_HELP } from './board.mjs'
 import { canMerge, NO_PERMISSION } from './ci.mjs'
-import { CI, config, QUEUE } from './config.mjs'
+import { config, QUEUE } from './config.mjs'
 import { itemsLeftProblems } from './close-tools.mjs'
 import { asksCloses, asksFor, closesInput, openPr, PLANNED_HELP } from './contribute-tools.mjs'
 import { GitHubError, markDraft, prsWithHead, readCommit, readPr, readRepo } from './github.mjs'
@@ -279,7 +279,6 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
   const { permissions, defaultBranch } = await readRepo(repo)
   if (!canMerge(permissions)) return refused(`${NO_PERMISSION.reason} Open a pull request (open_pr) and mark it ready (mark_ready) for the maintainer.`, { kind: 'permission' })
   if (name === defaultBranch) return refused(`${name} is ${repo}'s default branch; push your change to a branch of its own, made from ${defaultBranch}.`, { kind: 'input' })
-  if (!QUEUE.batch || !CI.fullTier) return refused(`this repository's merge queue does not batch with two tiers of CI (project.json queue.batch, ci.fullTier), which integrate needs. Open a pull request (open_pr) and queue it (queue_merge).`, { kind: 'setup' })
   const squash = [...String(title ?? '')].length + ' (#9999)'.length
   if (squash > SUBJECT_MAX) return refused(`the squash subject "${title} (#N)" would be about ${squash} characters, over ${SUBJECT_MAX}. Shorten the title.`, { kind: 'subject' })
   const sections = { why, whatChanged, notExercised, plannedNotBuilt, closes, situationsChecked: AUTO_NA, usability: AUTO_NA }

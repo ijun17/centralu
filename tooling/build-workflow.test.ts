@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDocument } from 'yaml'
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
-import { dispatchInputs, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
+import { BATCH_RUN, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS } from './os-tests.js'
 import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
@@ -813,11 +813,10 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
       expect(text, file).not.toMatch(/packages\/(ui|platform|core|agent-host|protocol)\/|apps\/web\/|\be2e\//)
     }
     const project = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8'))
-    expect(project.ci.landTier).toBe('quick')
     expect(project.ci.screen).toBeUndefined()
     expect(project.queue.guard.jobPaths).toBeUndefined()
     expect(project.queue.guard.reachScript).toBe('.github/scripts/ci-changes.mjs')
-    expect(dispatchInputs({ tiers: true, landTier: project.ci.landTier })).toEqual({ tier: 'quick', skip_passed: 'true' })
+    expect(BATCH_RUN).toEqual({ tier: 'quick', skip_passed: 'true' })
     expect(tierOf({ files: ['packages/ui/src/App.tsx'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
     expect(workflow).toContain('DISPATCH_TIER: ${{ inputs.tier }}')
   })

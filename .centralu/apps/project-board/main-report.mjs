@@ -4,9 +4,7 @@ import { pushEvent } from './queue.mjs'
 import { numberKey, short } from './util.mjs'
 import { now as clock } from './clock.mjs'
 
-const PR_SUFFIX = /\s*\(#\d+\)\s*$/
-
-const plainSubject = (subject) => String(subject ?? '').replace(PR_SUFFIX, '')
+const TITLE = 'Main is red'
 
 const prOfSubject = (subject) => {
   const m = /\(#(\d+)\)\s*$/.exec(String(subject ?? ''))
@@ -21,72 +19,77 @@ function landedItem(q, sha, subject) {
   return [...q.items].reverse().find((i) => i.state === 'merged' && numberKey(i.repo, i.pr) === numberKey(config.repository, pr)) ?? null
 }
 
-const kindText = (red) =>
-  red?.kind === 'infrastructure' ? 'infrastructure failure' : red?.kind === 'setup' ? 'setup failure, after a rerun' : red?.kind === 'test' ? 'test failure' : ''
+const failureLine = (red) =>
+  `${red.jobs?.length ? red.jobs.join(', ') : 'CI'} failed at ${short(red.red)} (${red.kind === 'infrastructure' ? 'infrastructure failure' : 'test failure'})${red.line ? `: ${red.line}` : ''}`
 
-const failureLine = (red) => {
-  const kind = kindText(red)
-  return `${red.jobs?.length ? red.jobs.join(', ') : 'CI'} failed at ${short(red.red)}${kind ? ` (${kind})` : ''}${red.line ? `: ${red.line}` : ''}`
-}
+const canReach = (red) => (red.commits ?? []).filter((c) => c.reaches !== false)
 
-const TIMING = 'It may also be a failure of timing: one green run on the commit before it proves little.'
-const CHOICE = 'Nothing was changed on main: decide between a repair and a revert.'
+const commitLines = (red) =>
+  red.commits?.length
+    ? [
+        `Commits since main was last fully green (${short(red.green)}), oldest first${red.commits.some((c) => 'reaches' in c) ? '' : '; which of them reach the failed jobs is not known'}:`,
+        ...red.commits.map((c) => `- ${short(c.sha)} ${c.subject}${c.reaches === true ? ' **(reaches the failed jobs)**' : ''}`),
+      ]
+    : [`They could not be listed: ${red.unlisted ?? 'the report does not say why'}.`]
 
-function redIssue({ red, culprit, how, why, name }) {
-  const infra = !culprit && red.kind === 'infrastructure'
+function redIssue({ red, why }) {
+  const infra = red.kind === 'infrastructure'
   const title = infra
-    ? `Main is red at ${short(red.red)}: an infrastructure failure, not a commit's`
-    : culprit
-      ? `Main is red since ${name} ${plainSubject(culprit.subject)}`.slice(0, 120)
-      : red.unreached
-        ? `Main is red at ${short(red.red)}, not attributable to ${red.unreached.shas.map(short).join(', ')}`.slice(0, 120)
-        : `Main is red at ${short(red.red)}; the commit that caused it was not found`
+    ? `${TITLE} at ${short(red.red)}: an infrastructure failure`
+    : `${TITLE} at ${short(red.red)}: ${red.jobs?.length ? red.jobs.join(', ') : 'CI'} failed`.slice(0, 120)
   const body = [
     `## What failed`,
     '',
     `The full tier on main failed at ${red.red}${red.url ? ` (${red.url})` : ''}: ${red.jobs?.length ? red.jobs.join(', ') : 'see the run'}.`,
-    ...(kindText(red) ? ['', `Kind of failure: **${kindText(red)}**${red.kind === 'infrastructure' ? ' (the runner or its setup, not a commit)' : red.kind === 'setup' ? ` (a step that sets the job up failed on both attempts, and a commit since the last green one changed what it installs${red.touched?.length ? `: ${red.touched.join(', ')}` : ''})` : ' (a step of the job ran and failed)'}.${red.step ? ` The step that failed first: "${red.step}".` : ''}${red.repeats ? ` The same test failed ${red.repeats.times} times on main within its last ${red.repeats.window} runs and passed a rerun of its failed jobs each time before this one, so it is not taken for a flake.` : ''}`] : []),
+    '',
+    `Kind of failure: **${infra ? 'infrastructure failure** (the runner, or a step that sets the job up; a commit that changed what the setup installs can cause it too)' : 'test failure** (a step of the job ran and failed)'}.${red.step ? ` The step that failed first: "${red.step}".` : ''}`,
+    ...(why ? ['', why] : []),
     ...(red.line ? ['', '```', red.line, '```'] : []),
     '',
-    `## The likely commit`,
+    `## What landed since`,
     '',
-    culprit ? `${culprit.sha} "${culprit.subject}": ${how}.` : infra ? `None: ${why}` : `Not found: ${why}`,
-    ...(red.commits?.length ? ['', `Commits since main was last fully green (${short(red.green)}):`, ...red.commits.map((c) => `- ${short(c.sha)} ${c.subject}`)] : []),
+    ...commitLines(red),
     '',
     `## What to do`,
     '',
-    culprit ? `${CHOICE} ${TIMING}` : 'Nothing was changed on main, and no commit is named. Look at the failure above and decide what follows.',
+    `Nothing was changed on main, and no commit is named as the cause. Look at the failure above and decide what follows: a repair, a revert, or a rerun.`,
     '',
-    'Filed by the merge queue: a change lands after a quick run of CI, and every check runs on main after it landed.',
+    'Filed by the merge queue: a change lands after a quick run of CI, and every check runs on main after it landed. It files at most one issue for a failing test until main is fully green again.',
   ].join('\n')
   return { title, body }
 }
 
-export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref, update, renew = () => true }) {
+function sessionsOf(q, red) {
+  const told = new Map()
+  for (const c of red.kind === 'infrastructure' ? [] : canReach(red)) {
+    const item = landedItem(q, c.sha, c.subject)
+    const session = item?.notice ?? item?.owner
+    if (session) told.set(session, { item, commits: [...(told.get(session)?.commits ?? []), c] })
+  }
+  if (told.size) return [...told.values()]
+  const newest = red.commits?.at(-1)
+  return [{ item: landedItem(q, red.red, newest?.subject) ?? { repo: config.repository, pr: prOfSubject(newest?.subject), owner: null }, commits: [] }]
+}
+
+export async function actOnRed({ red, why = '' }, { now = clock(), ref, update, renew = () => true }) {
   if (!renew()) return null
   const repo = config.repository
-  const pr = culprit ? prOfSubject(culprit.subject) : null
-  const name = culprit ? (pr ? ref(repo, pr) : short(culprit.sha)) : null
-  update((q) => (q.guard = { ...(q.guard ?? {}), acting: { red: red.red, found: { red, culprit, how, why } } }))
-  const wanted = redIssue({ red, culprit, how, why, name })
-  const filed = (await recentIssues(repo)).find((i) => i.title === wanted.title && i.body?.includes(red.red))
-  const issue = filed ?? (await createIssue(repo, wanted))
+  update((q) => (q.guard = { ...(q.guard ?? {}), acting: { red: red.red, found: { red, why } } }))
+  const filed = (await recentIssues(repo)).find((i) => i.title?.startsWith(TITLE) && i.body?.includes(red.red))
+  const issue = filed ?? (await createIssue(repo, redIssue({ red, why })))
   const at = new Date(now).toISOString()
   update((q) => {
     if (q.guard?.acting?.red !== red.red) return
-    const item = (culprit && landedItem(q, culprit.sha, culprit.subject)) ?? landedItem(q, red.red)
-    const failure = `${ref(repo, issue.number)} has the failure.`
-    const text = culprit
-      ? `Merge queue: main went red after ${name} (${culprit.subject}) landed: ${failureLine(red)}. ${name} is the likely cause: ${how}. ${TIMING} ${CHOICE} ${failure}`
-      : red.kind === 'infrastructure'
-        ? `Merge queue: main went red at ${short(red.red)}, an infrastructure failure, not a commit's (${failureLine(red)}): ${why} ${failure}`
-        : `Merge queue: main went red at ${short(red.red)} (${failureLine(red)}), and the commit that caused it was not found: ${why} ${failure}`
-    pushEvent(q, item ?? { repo, pr, owner: null }, { kind: 'main-red', text, notify: true, at, data: { issue: issue.number } })
-    const { guard: g } = q
-    delete g.acting
-    const hunt = { ...red, probe: null, ...(culprit ? { culprit: { sha: culprit.sha, subject: culprit.subject, how } } : {}), outcome: 'reported', issue: issue.number, endedAt: at }
-    const known = [...(g.known ?? []), ...(culprit ? [{ sha: culprit.sha, subject: culprit.subject }] : [])].slice(-50)
-    Object.assign(g, { hunt, hunted: [...(g.hunted ?? []), red.red].slice(-50), known })
+    for (const { item, commits } of sessionsOf(q, red)) {
+      const yours = commits.map((c) => (prOfSubject(c.subject) ? ref(repo, prOfSubject(c.subject)) : short(c.sha))).join(', ')
+      const whose = yours
+        ? `You landed ${yours} since main was last fully green, and ${red.commits.some((c) => c.reaches) ? 'what it changes reaches the failed jobs' : 'it may be the cause'}: look whether it is the cause, and then decide between a repair and a revert.`
+        : `${why} ${red.commits?.length && !canReach(red).length ? 'No commit since the last fully green one reaches the failed jobs. ' : ''}You are told because you landed the newest commit of that run.`
+      const text = `Merge queue: main went red: ${failureLine(red)}. ${whose} Nothing was changed on main. ${ref(repo, issue.number)} has the failure and the commits that landed since.`
+      pushEvent(q, item, { kind: 'main-red', text, notify: true, at, data: { issue: issue.number } })
+    }
+    delete q.guard.acting
+    q.guard.hunt = { ...red, outcome: 'reported', issue: issue.number, endedAt: at }
   })
   return { outcome: 'reported', issue: issue.number }
 }

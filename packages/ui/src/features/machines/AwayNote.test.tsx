@@ -7,15 +7,14 @@ const base = { status: 'away' as const, reach: { reachable: false as const }, er
 describe('the note of a machine that is away', () => {
   it('says when it was last connected and when the next attempt is due, and keeps the ssh line as details', () => {
     const html = renderToStaticMarkup(<AwayNote m={{ ...base, lastConnectedAt: Date.now() - 39 * 60_000, nextAttemptAt: Date.now() + 2.5 * 60_000 }} testId="away" />)
-    expect(html).toContain('Last connected 39m ago')
+    expect(html).toContain('last connected 39m ago')
     expect(html).toMatch(/trying again in [23] min/)
-    expect(html).toContain('Operation timed out')
-    expect(html).toContain('font-mono')
+    expect(html).toContain(`aria-description="${base.error}"`)
   })
 
   it('says it was never connected when it was not, and nothing about a next attempt when none is due', () => {
     const html = renderToStaticMarkup(<AwayNote m={{ ...base, lastConnectedAt: null, nextAttemptAt: null }} testId="away" />)
-    expect(html).toContain('Not connected yet')
+    expect(html).toContain('not connected yet')
     expect(html).not.toContain('trying again')
   })
 

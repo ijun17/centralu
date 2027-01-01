@@ -28,7 +28,7 @@ import {
   stripFileLocation,
   writtenForms,
 } from './message-image.js'
-import { ownAttachmentPath, readAttachment, saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
+import { ownAttachmentPath, readAttachment, saveAttachment } from '../dev-services/attachments.js'
 import { saveSecret } from '../dev-services/secret-files.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import { windowAround } from './snippet.js'
@@ -227,7 +227,6 @@ export class SessionRecord {
     let note = e.note
     try {
       stored = (await saveAttachment(m.id, 'agent-image', e.mime, e.data)).path
-      void sweepAttachments().catch(() => {})
     } catch {
       note = 'a copy could not be kept'
     }

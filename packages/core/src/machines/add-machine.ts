@@ -61,7 +61,7 @@ export function probeProblem(probe: MachineProbe): MachineProblem | null {
   if (!probe.reachable) {
     const p = machineProblem({ status: 'unreachable', reach: { reachable: false }, error: probe.error, name: probe.sshTarget, sshTarget: probe.sshTarget }) ?? { title: `${probe.sshTarget} is away`, fix: null }
     const fix = p.fix?.replace(/reconnect$/, 'pick it again').replace(/\.? ?Centralu keeps trying$/, '') || null
-    return { title: p.title, fix }
+    return { ...p, fix }
   }
   if (probe.os) return null
   return { title: `Could not tell what runs on ${probe.sshTarget}${probe.error ? `: ${probe.error}` : ''}`, fix: 'Enter it by hand, and choose what it runs' }

@@ -1,9 +1,9 @@
-import { chmod, mkdtemp, readdir, symlink, writeFile, mkdir, rm, utimes } from 'node:fs/promises'
+import { mkdtemp, readdir, symlink, writeFile, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearAttachments, readAttachment, saveAttachment, sweepAttachments } from './attachments.js'
+import { clearAttachments, readAttachment, saveAttachment } from './attachments.js'
 
 let dir: string
 beforeEach(async () => {
@@ -12,64 +12,6 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
-})
-
-async function put(session: string, name: string, bytes: number, ageSec: number): Promise<string> {
-  const d = join(dir, 'attachments', session)
-  await mkdir(d, { recursive: true })
-  const p = join(d, name)
-  await writeFile(p, Buffer.alloc(bytes, 1))
-  const t = new Date(Date.now() - ageSec * 1000)
-  await utimes(p, t, t)
-  return p
-}
-
-describe('sweepAttachments', () => {
-  it('deletes nothing when under the cap', async () => {
-    await put('s1', 'a.png', 100, 60)
-    expect(await sweepAttachments(1000)).toBe(0)
-    expect(await readdir(join(dir, 'attachments', 's1'))).toEqual(['a.png'])
-  })
-
-  it('once over the cap, deletes the oldest first, and only until it drops back below', async () => {
-    await put('s1', 'old.png', 400, 300)
-    await put('s2', 'mid.png', 400, 200)
-    await put('s1', 'new.png', 400, 100)
-    expect(await sweepAttachments(900)).toBe(1)
-    expect(await readdir(join(dir, 'attachments', 's1'))).toEqual(['new.png'])
-    expect(await readdir(join(dir, 'attachments', 's2'))).toEqual(['mid.png'])
-  })
-
-  const posixUser = process.platform !== 'win32' && process.getuid?.() !== 0 ? it : it.skip
-
-  posixUser('a file that cannot be removed still counts, so the sweep goes on to the next oldest (#841)', async () => {
-    await put('held', 'old.png', 400, 300)
-    await put('s2', 'mid.png', 400, 200)
-    await put('s1', 'new.png', 400, 100)
-    const held = join(dir, 'attachments', 'held')
-    await chmod(held, 0o500)
-    try {
-      expect(await sweepAttachments(900)).toBe(1)
-      expect(await readdir(held)).toEqual(['old.png'])
-      expect(await readdir(join(dir, 'attachments', 's2'))).toEqual([])
-      expect(await readdir(join(dir, 'attachments', 's1'))).toEqual(['new.png'])
-    } finally {
-      await chmod(held, 0o700)
-    }
-  })
-
-  posixUser('a link in an attachment folder is not counted toward the cap by the size of what it points at', async () => {
-    const outside = join(dir, 'big.bin')
-    await writeFile(outside, Buffer.alloc(5000, 1))
-    await put('s1', 'a.png', 100, 60)
-    await symlink(outside, join(dir, 'attachments', 's1', 'linked.png'))
-    expect(await sweepAttachments(1000)).toBe(0)
-    expect((await readdir(join(dir, 'attachments', 's1'))).sort()).toEqual(['a.png', 'linked.png'])
-  })
-
-  it('quietly returns 0 even when the folder does not exist yet', async () => {
-    expect(await sweepAttachments(10)).toBe(0)
-  })
 })
 
 describe('readAttachment', () => {
