@@ -12,13 +12,13 @@ export function useMissingRows({
   scrollRef,
   chat,
   virtualizer,
-  stickToBottom,
+  atEnd,
 }: {
   sessionId: string
   scrollRef: RefObject<HTMLDivElement | null>
   chat: ChatItem[]
   virtualizer: Virtualizer<HTMLDivElement, Element>
-  stickToBottom: RefObject<boolean>
+  atEnd: () => boolean
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const asked = useRef<{ inGap: boolean; range: string } | null>(null)
@@ -51,7 +51,7 @@ export function useMissingRows({
     const load = asked.current
     if (!load || rangeLoaded(sessionId, load.inGap) === load.range) return
     asked.current = null
-    if (!stickToBottom.current && (!load.inGap || readsBelowLine())) keepEnd({ lastSeq: chat.at(-1)?.seq, end: inView('bottom') })
+    if (!atEnd() && (!load.inGap || readsBelowLine())) keepEnd({ lastSeq: chat.at(-1)?.seq, end: inView('bottom') })
   }
 
   const afterCommit = () => {

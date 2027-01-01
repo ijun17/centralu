@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { setup, newSession, seedLongChat, distanceFromBottom, nextFrames } from './fixtures/control.js'
+import { setup, newSession, seedLongChat, distanceFromBottom, nextFrames, rowsMeasured } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
 test('A long conversation renders only what is visible (virtual scroll)', async ({ page }) => {
@@ -336,6 +336,60 @@ test('Staying at the bottom follows a growing reply down', async ({ page }) => {
     })
     .toBeLessThan(40)
 })
+
+const INPUTS_UP = {
+  key: { heard: 'keydown', up: (page: Page) => page.keyboard.press('ArrowUp') },
+  wheel: { heard: 'wheel', up: (page: Page) => page.mouse.wheel(0, -120) },
+  'scroll bar': {
+    heard: 'pointerdown',
+    up: async (page: Page) => {
+      const bar = (await page.getByTestId('chat-scrollbar').boundingBox())!
+      const [x, y] = [bar.x + bar.width / 2, bar.y + bar.height / 2]
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x, y - 40, { steps: 4 })
+      await page.mouse.up()
+    },
+  },
+}
+
+for (const [input, { heard, up }] of Object.entries(INPUTS_UP))
+  for (const arrives of [false, true])
+    test(`a ${input} up from the end ${arrives ? 'as a message arrives' : 'with nothing arriving'} moves the view, and the next message leaves it there`, async ({ page }) => {
+      await setup(page, { projects: ['/tmp/alpha'] })
+      const id = await newSession(page, 'alpha', 'one')
+      await seedLongChat(page, id)
+      await page.evaluate((sid) => {
+        ;(window as any).__arrive = (seq: number) => {
+          const s = (window as any).__store
+          const row = { kind: 'assistant', seq, text: 'just arrived '.repeat(20) }
+          s.setState({ chat: { ...s.getState().chat, [sid]: [...s.getState().chat[sid], row] } })
+        }
+      }, id)
+      const stream = page.getByTestId('chat-stream')
+      const height = () => stream.evaluate((el) => el.scrollHeight)
+      const top = () => stream.evaluate((el) => el.scrollTop)
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await stream.click({ position: { x: 20, y: 200 } })
+      await rowsMeasured(page, stream)
+      await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
+      const before = await height()
+      if (arrives)
+        await page.evaluate(
+          (type) => window.addEventListener(type, () => setTimeout(() => (window as any).__arrive(5000)), { capture: true, once: true, passive: true }),
+          heard,
+        )
+      await up(page)
+      await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(10)
+      await rowsMeasured(page, stream)
+      if (arrives) expect(await height()).toBeGreaterThan(before)
+      const there = await top()
+      const grown = await height()
+      await page.evaluate(() => (window as any).__arrive(5001))
+      await expect.poll(height).toBeGreaterThan(grown)
+      await rowsMeasured(page, stream)
+      expect(await top()).toBe(there)
+    })
 
 type Spot = { index: number; into: number }
 

@@ -10,38 +10,53 @@ export const isAtBottom = (p: ScrollPos): boolean => distanceFromBottom(p) < BOT
 
 export const isAtEnd = (p: ScrollPos): boolean => distanceFromBottom(p) <= 1
 
-export type FollowDecision = 'follow' | 'release' | 'ignore'
-
-export function decideFollow(p: {
-  sticking: boolean
-  scrollTop: number
-  lastTop: number
-  touched: boolean
-}): FollowDecision {
-  if (!p.sticking) return 'ignore'
-  if (p.touched && p.scrollTop < p.lastTop - MOVED_UP_SLACK) return 'release'
-  return 'follow'
-}
-
 export const INPUT_GRACE_MS = 500
-
-export const personIsScrolling = (p: { now: number; lastInputAt: number; held: boolean }): boolean =>
-  p.held || p.now - p.lastInputAt < INPUT_GRACE_MS
 
 export const isScrollUpKey = (e: { key: string; shiftKey: boolean }): boolean =>
   e.key === 'PageUp' || e.key === 'ArrowUp' || e.key === 'Home' || (e.key === ' ' && e.shiftKey)
 
-export function stickAfterScroll(p: {
-  sticking: boolean
-  lastTop: number
-  pos: ScrollPos
-}): { sticking: boolean; lastTop: number } {
-  const top = p.pos.scrollTop
-  if (isAtBottom(p.pos)) {
-    return { sticking: true, lastTop: p.sticking && !isAtEnd(p.pos) ? Math.max(p.lastTop, top) : top }
+export type End = ReturnType<typeof trackEnd>
+
+export function trackEnd() {
+  let left: { top: number; gap: number; until: number } | null = null
+  const leftAt = (p: ScrollPos, until: number) => {
+    left = { top: p.scrollTop, gap: distanceFromBottom(p), until }
   }
-  if (p.sticking && top >= p.lastTop - MOVED_UP_SLACK) return { sticking: true, lastTop: Math.max(p.lastTop, top) }
-  return { sticking: false, lastTop: top }
+  const graceEnd = () => performance.now() + INPUT_GRACE_MS
+  const place = (): 'end' | 'leaving' | 'away' => {
+    if (left && performance.now() >= left.until) left = null
+    if (!left) return 'end'
+    return left.until === Infinity ? 'away' : 'leaving'
+  }
+  return {
+    place,
+    leave(p: ScrollPos, lastTop: number) {
+      if (p.scrollTop === 0 || place() === 'away') return
+      if (p.scrollTop < lastTop && !isAtEnd(p)) leftAt(p, Infinity)
+      else if (left) left.until = graceEnd()
+      else leftAt(p, graceEnd())
+    },
+    scrolled(p: ScrollPos, lastTop: number, landing: boolean) {
+      if (!left) {
+        if (p.scrollTop < lastTop - MOVED_UP_SLACK && !isAtBottom(p)) leftAt(p, Infinity)
+        return
+      }
+      const gap = distanceFromBottom(p)
+      const up = left.top - p.scrollTop
+      if (left.until !== Infinity) {
+        if (up > 0 && gap - left.gap >= 1) leftAt(p, Infinity)
+        else if (up <= 0 || up >= 1) leftAt(p, left.until)
+      } else if (!landing && up < 0 && (isAtEnd(p) || (isAtBottom(p) && gap < left.gap))) left = null
+      else leftAt(p, !landing && up > 0 && isAtEnd(p) ? graceEnd() : Infinity)
+    },
+    shrunk(p: ScrollPos) {
+      if (place() === 'away' && isAtEnd(p)) leftAt(p, graceEnd())
+    },
+    settle(p: ScrollPos | null, atEnd: boolean) {
+      if (atEnd || !p) left = null
+      else leftAt(p, Infinity)
+    },
+  }
 }
 
 export type ScrollWriter = { scrollTop: number; scrollTo(options: ScrollToOptions): void }
@@ -56,8 +71,6 @@ export function writeScroll(
   const top = options.adjustments ? el.scrollTop + options.adjustments : offset
   el.scrollTo({ top, behavior: options.behavior })
 }
-
-export const shouldFollowAgain = (p: ScrollPos): boolean => distanceFromBottom(p) <= BOTTOM_SLACK
 
 export type Measured = { index: number; start: number; end: number }
 

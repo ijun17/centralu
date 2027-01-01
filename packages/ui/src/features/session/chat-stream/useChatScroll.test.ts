@@ -1,9 +1,10 @@
-import { act, createElement, useLayoutEffect, useRef } from 'react'
+import { act, createElement, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { useChatScroll } from './useChatScroll.js'
+import { INPUT_GRACE_MS, trackEnd } from '../scroll.js'
 
 class Scroller {
   clientHeight = 500
@@ -59,13 +60,13 @@ type Hit = { seq: number; at: number }
 
 function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit: Hit | null }) {
   const scrollRef = useRef(scroller as unknown as HTMLDivElement)
-  const stickToBottom = useRef(true)
+  const [end] = useState(trackEnd)
   view = useChatScroll({
     sessionId: props.sessionId,
     scrollRef,
     chat: props.chat,
     virtualizer: virtualizerFor(props.chat, props.grown),
-    stickToBottom,
+    end,
     searchTarget: props.hit,
     syncSticky: () => {},
     scheduleStickyOverlap: { current: () => {} },
@@ -85,6 +86,8 @@ function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = 
   })
 }
 
+const afterTheGrace = () => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + INPUT_GRACE_MS)
+
 let resized: () => void
 let heard: Map<string, (e: { buttons: number }) => void>
 
@@ -100,8 +103,8 @@ function resizeTo(height: number) {
 
 function wheelTo(top: number) {
   act(() => {
-    view.endLanding()
-    view.noteInput()
+    if (top < scroller.scrollTop) view.leave()
+    else view.noteScroll()
     scroller.scrollTop = top
     view.onScroll()
   })
@@ -215,6 +218,17 @@ describe('landing on a search hit', () => {
     runFrames()
     expect(scroller.scrollTop).toBe(200)
   })
+
+  it('a hit still being loaded is given up once the person scrolls away', () => {
+    show('s1', rows(50, 20))
+    runFrames()
+    act(() => useStore.setState({ searchTargets: { s1: { seq: 3, at: 1 } } }))
+    show('s1', rows(50, 20), 0, { seq: 3, at: 1 })
+    act(() => view.noteScroll())
+    expect(useStore.getState().searchTargets['s1']).toBeDefined()
+    act(() => view.leave())
+    expect(useStore.getState().searchTargets['s1']).toBeUndefined()
+  })
 })
 
 describe('following the bottom', () => {
@@ -256,7 +270,7 @@ describe('following the bottom', () => {
     show('s1', rows(1, 20))
     runFrames()
     act(() => {
-      view.noteInput()
+      view.leave()
       scroller.scrollTop = 300
     })
     show('s1', rows(1, 25))
@@ -269,7 +283,7 @@ describe('following the bottom', () => {
     runFrames()
     const near = scroller.scrollTop - 40
     act(() => {
-      view.noteInput()
+      view.leave()
       scroller.scrollTop = near
     })
     show('s1', rows(1, 20), 20)
@@ -277,6 +291,20 @@ describe('following the bottom', () => {
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(near)
+  })
+
+  it('lets go of a view moved up a pixel or two at a time with no input heard', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    const top = scroller.scrollTop - 100
+    while (scroller.scrollTop > top)
+      act(() => {
+        scroller.scrollTop -= 2
+        view.onScroll()
+      })
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(top)
   })
 
   it('keeps following through a drop nobody made (the browser clamping while rows measure)', () => {
@@ -301,6 +329,131 @@ describe('following the bottom', () => {
   })
 })
 
+describe('leaving the end, from the input on', () => {
+  const atTheEnd = () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    act(() => view.leave())
+    return scroller.scrollTop
+  }
+  const moveTo = (top: number) => act(() => {
+    scroller.scrollTop = top
+    view.onScroll()
+  })
+
+  it('a row that comes between the input and the first movement does not pull the view to the end, nor do the first pixels of it', () => {
+    const top = atTheEnd()
+    show('s1', rows(1, 21))
+    resizeTo(390)
+    expect(scroller.scrollTop).toBe(top)
+    moveTo(top - 3)
+    show('s1', rows(1, 22))
+    moveTo(top - 40)
+    show('s1', rows(1, 23))
+    runFrames()
+    expect(scroller.scrollTop).toBe(top - 40)
+  })
+
+  it('a new row that is measured lower than guessed is not the view coming back', () => {
+    const top = atTheEnd()
+    show('s1', rows(1, 20), 64)
+    moveTo(top - 1)
+    show('s1', rows(1, 20), 55)
+    moveTo(top - 6)
+    show('s1', rows(1, 21), 55)
+    runFrames()
+    expect(scroller.scrollTop).toBe(top - 6)
+  })
+
+  it.each([4, 8, 13].flatMap((cut) => ['before', 'after', 'never'].map((heard) => [cut, heard] as const)))(
+    'a last row measured %i px lower while the view is 8 px up does not bring it back, its scroll event heard %s the render',
+    (cut, heard) => {
+      const top = atTheEnd()
+      moveTo(top - 8)
+      scroller.scrollHeight -= cut
+      scroller.scrollTop += 0
+      if (heard === 'before') act(() => view.onScroll())
+      show('s1', rows(1, 20), -cut)
+      if (heard === 'after') act(() => view.onScroll())
+      moveTo(top - 20)
+      moveTo(top - 40)
+      show('s1', rows(1, 25), -cut)
+      runFrames()
+      expect(scroller.scrollTop).toBe(top - 40)
+    },
+  )
+
+  it('steps of less than a pixel add up to leaving', () => {
+    const top = atTheEnd()
+    for (let up = 0.5; up <= 30; up += 0.5) {
+      act(() => view.leave())
+      moveTo(top - up)
+    }
+    afterTheGrace()
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(top - 30)
+  })
+
+  it('a wheel whose movement is there before the wheel is heard counts as movement', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    const top = scroller.scrollTop - 240
+    act(() => {
+      scroller.scrollTop = top
+      view.leave()
+      view.onScroll()
+    })
+    afterTheGrace()
+    show('s1', rows(1, 21))
+    runFrames()
+    expect(scroller.scrollTop).toBe(top)
+  })
+
+  it('a row followed just before the input is not followed once more on the frame after it', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    show('s1', rows(1, 21))
+    const top = scroller.scrollTop
+    act(() => view.leave())
+    moveTo(top - 7)
+    runFrames()
+    expect(scroller.scrollTop).toBe(top - 7)
+  })
+
+  it('an input that moved nothing ends by itself, and the next row is followed', () => {
+    atTheEnd()
+    act(() => view.endLanding())
+    expect(useStore.getState().stickToBottom['s1']).not.toBe(false)
+    afterTheGrace()
+    show('s1', rows(1, 21))
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('a conversation shorter than its view has nothing above to leave for', () => {
+    show('s1', rows(1, 2))
+    runFrames()
+    act(() => view.leave())
+    show('s1', rows(1, 20))
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('is over once the view comes near the end again by itself, not by rows measured above it', () => {
+    const top = atTheEnd()
+    moveTo(top - 60)
+    act(() => {
+      scroller.scrollHeight += 20
+      scroller.scrollTop += 20
+      view.onScroll()
+    })
+    show('s1', rows(1, 20), 120)
+    expect(scroller.scrollTop).toBe(top - 40)
+    moveTo(scroller.bottom - 50)
+    show('s1', rows(1, 25))
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
 describe('the oldest rows are cut while the person holds the pointer at the end (#2792)', () => {
   it('goes on following when the conversation was still landing as the pointer came down', () => {
     const measure = (n: number, height: number) => {
@@ -312,10 +465,8 @@ describe('the oldest rows are cut while the person holds the pointer at the end 
     runFrames(2)
     measure(95, 4868)
     act(() => {
-      view.endLanding()
-      view.noteInput()
+      view.noteScroll()
     })
-    view.held.current = true
     measure(155, 6134)
     measure(105, 4465)
     measure(105, 4928)
@@ -379,7 +530,7 @@ describe('a press in the conversation (#3203)', () => {
     const set: string[] = []
     scroller.style.setProperty = (_: string, value: string) => void set.push(value)
     pressedAtTheEnd()
-    act(() => view.noteInput())
+    act(() => view.noteScroll())
     expect(set.at(-1)).toBe('none')
     pointer('pointerup')
     expect(set.at(-1)).toBe('')
@@ -428,6 +579,28 @@ describe('a press in the conversation (#3203)', () => {
     expect(scroller.scrollTop).toBe(300)
   })
 
+  it('is held still also where the browser clamps the view to an end that came up', () => {
+    pressedAtTheEnd()
+    scroller.scrollHeight -= 40
+    scroller.scrollTop += 0
+    act(() => view.onScroll())
+    show('s1', rows(1, 25))
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('whose drag moved the view up a little is not pulled back either', () => {
+    pressedAtTheEnd()
+    const top = scroller.scrollTop - 50
+    scroller.scrollTop = top
+    act(() => view.onScroll())
+    show('s1', rows(1, 21))
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(top)
+  })
+
   it('with nothing new under it moves nothing when it ends, also after a press that had', () => {
     pressedAtTheEnd()
     show('s1', rows(1, 25))
@@ -460,11 +633,20 @@ describe('the message box changes its height', () => {
     expect(scroller.scrollTop).toBe(scroller.bottom)
   })
 
+  it('the store hears that a view is at the end again which rows shrinking under it brought there without moving it', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    wheelTo(scroller.bottom - 30)
+    expect(useStore.getState().stickToBottom['s1']).toBe(false)
+    show('s1', rows(1, 20), -30)
+    expect(useStore.getState().stickToBottom['s1']).not.toBe(false)
+  })
+
   it('the end is still followed when the box gets shorter just after a click or a wheel at the end', () => {
     show('s1', rows(1, 20))
     runFrames()
     resizeTo(400)
-    act(() => view.noteInput())
+    act(() => view.noteScroll())
     resizeTo(500)
     act(() => view.onScroll())
     show('s1', rows(1, 25))
@@ -519,6 +701,19 @@ describe('after a press that opens or closes something', () => {
     expect(scroller.scrollTop).toBe(scroller.bottom)
   })
 
+  it('a tool run opened and closed below a view that never moved follows again', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames()
+    act(() => view.letGo())
+    show('s1', chat, 600)
+    show('s1', chat)
+    afterTheGrace()
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
   it('a tool run closed at the end follows again', () => {
     const chat = rows(1, 20)
     show('s1', chat, 600)
@@ -528,6 +723,7 @@ describe('after a press that opens or closes something', () => {
     scroller.scrollTop = scroller.bottom
     show('s1', chat)
     act(() => view.onScroll())
+    afterTheGrace()
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
@@ -561,6 +757,54 @@ describe('returning to the row left behind', () => {
     show('s1', [...rows(-9, 10), ...rows(1, 20)])
     runFrames()
     expect(scroller.scrollTop).toBe(1234 + 10 * ROW)
+  })
+
+  it('a row come back to and left again untouched is come back to once more', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    wheelTo(1234)
+    for (const sessionId of ['s2', 's1', 's2', 's1']) {
+      show(sessionId, sessionId === 's1' ? rows(1, 20) : rows(101, 20))
+      runFrames()
+    }
+    expect(scroller.scrollTop).toBe(1234)
+  })
+
+  it('a row come back to that is at the end by now is followed from there', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    wheelTo(1234)
+    show('s2', rows(101, 20))
+    runFrames()
+    show('s1', rows(1, 17))
+    runFrames()
+    show('s1', rows(1, 25))
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('a conversation let go of at its end before it ever scrolled is opened at its end again', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    act(() => view.letGo())
+    show('s2', rows(101, 40))
+    runFrames()
+    show('s1', rows(1, 30))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('a place a little above the end is come back to and kept as rows arrive', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    const top = scroller.scrollTop - 50
+    wheelTo(top)
+    show('s2', rows(101, 20))
+    runFrames()
+    show('s1', rows(1, 20))
+    runFrames()
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(top)
   })
 
   it('leaving at the bottom forgets the row left before, and coming back lands at the new bottom', () => {

@@ -29,7 +29,7 @@ import { EDGE_FADE_PX, useEdgeFade } from '../../../components/useEdgeFade.js'
 import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, reportLinks, type BubblePart } from './answerBubble.js'
 import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
-import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
+import { forgetUnlistedSizes, rowKeys, trackEnd, writeScroll } from '../scroll.js'
 
 export function ChatStream({
   scrollRef,
@@ -70,7 +70,8 @@ export function ChatStream({
   const gaveUp = useReadGiveUp(reading, sessionId)
   const peekMail = useStore((s) => s.peekMail)
   useEffect(() => void peekMail(mailIdsIn(whole)), [whole, peekMail])
-  const stickToBottom = useRef(true)
+  const [end] = useState(trackEnd)
+  const atEnd = useCallback(() => end.place() === 'end', [end])
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
   const inlineFramesVersion = useStore((s) => s.inlineFramesVersion)
@@ -149,19 +150,19 @@ export function ChatStream({
     useAnimationFrameWithResizeObserver: true,
     getItemKey: (i) => keys[i] ?? `row@${i}`,
     scrollToFn: (offset, options, instance) => {
-      if (instance.scrollElement) writeScroll(instance.scrollElement, offset, options, stickToBottom.current)
+      if (instance.scrollElement) writeScroll(instance.scrollElement, offset, options, atEnd())
     },
   })
   forgetUnlistedSizes(virtualizer.itemSizeCache, keys)
 
   const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded })
   const { stickyIndex } = sticky
-  const { onScroll, endLanding, noteInput, press, held, settling, letGo, followOnceFolded } = useChatScroll({
+  const { onScroll, endLanding, noteScroll, leave, press, settling, letGo, followOnceFolded } = useChatScroll({
     sessionId,
     scrollRef,
     chat,
     virtualizer,
-    stickToBottom,
+    end,
     searchTarget,
     syncSticky: sticky.syncSticky,
     scheduleStickyOverlap: sticky.scheduleStickyOverlap,
@@ -170,7 +171,7 @@ export function ChatStream({
     working,
   })
 
-  const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, stickToBottom })
+  const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, atEnd })
 
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
   const wasSettling = useRef(false)
@@ -191,7 +192,7 @@ export function ChatStream({
     return () => cancelAnimationFrame(f)
   }, [sessionId, fadeIn])
 
-  const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, proposals, working], stickToBottom)
+  const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, proposals, working], atEnd)
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
   const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
@@ -214,13 +215,12 @@ export function ChatStream({
         ref={scrollRef}
         onScroll={onScroll}
         onWheel={(e) => {
-          endLanding()
-          if (e.deltaY !== 0) noteInput()
+          if (e.deltaY < 0) leave()
+          else if (e.deltaY > 0) noteScroll()
+          else endLanding()
         }}
         onPointerDown={(e) => press(e.target instanceof Element ? e.target : e.currentTarget)}
-        onTouchStart={() => {
-          held.current = true
-        }}
+        onTouchMove={leave}
         onKeyDown={endLanding}
         className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 focus-visible:-outline-offset-1 text-md leading-body ${DOCK_ROOM} ${
           settling ? 'invisible' : ''
@@ -324,11 +324,7 @@ export function ChatStream({
       )}
       <OverlayScrollbar
         scrollRef={scrollRef}
-        onGrab={() => {
-          endLanding()
-          held.current = true
-          noteInput()
-        }}
+        onDrag={leave}
         testId="chat-scrollbar"
       />
     </div>

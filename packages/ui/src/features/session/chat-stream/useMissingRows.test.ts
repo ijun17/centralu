@@ -89,7 +89,7 @@ function Chat() {
     scrollRef: useRef(scroller as unknown as HTMLDivElement),
     chat,
     virtualizer,
-    stickToBottom: { current: scene.follows },
+    atEnd: () => scene.follows,
   })
   view.listRef.current = list as unknown as HTMLDivElement
   return createElement(Fragment, null, createElement(Painted, { chat }), createElement(AroundCommit, { before: view.beforeCommit, after: view.afterCommit }))
