@@ -1,13 +1,15 @@
 import { build } from 'esbuild'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const HOST_NODE_FLAGS = ['--max-semi-space-size=1']
 
-export async function bundleHostScript({ root, outfile, buildId }) {
-  await build({
+export const asciiOnly = (script) => script.replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
+export async function hostScript({ root, buildId }) {
+  const built = await build({
     entryPoints: [join(root, 'packages/agent-host/src/main.ts')],
-    outfile,
+    write: false,
     bundle: true,
     platform: 'node',
     target: 'node22',
@@ -22,6 +24,11 @@ export async function bundleHostScript({ root, outfile, buildId }) {
     },
     logLevel: 'warning',
   })
+  return built.outputFiles[0].text
+}
+
+export async function bundleHostScript({ root, outfile, buildId }) {
+  writeFileSync(outfile, asciiOnly(await hostScript({ root, buildId })))
 }
 
 function protocolVersion(root) {
