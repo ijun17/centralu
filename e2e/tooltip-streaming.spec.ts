@@ -61,7 +61,7 @@ async function staysOpen(page: Page, trigger: Locator, focus = false) {
         if (!el.isConnected || el.parentElement !== anchor) anchorReplacements++
         if (!tip.isConnected) interruptions++
       }
-      return { scrolls, interruptions, anchorReplacements, usage: store.getState().sessions[sessionId].usage }
+      return { scrolls, interruptions, anchorReplacements, context: store.getState().sessions[sessionId].context }
     } finally {
       observer.disconnect()
       stream.removeEventListener('scroll', onScroll)
@@ -69,12 +69,7 @@ async function staysOpen(page: Page, trigger: Locator, focus = false) {
   })
   expect(result.scrolls, 'streaming must exercise real conversation auto-scroll').toBeGreaterThan(0)
   expect(result.anchorReplacements, 'the trigger must remain mounted').toBe(0)
-  expect(result.usage).toMatchObject({
-    inputTokens: 5000,
-    outputTokens: 1500,
-    cacheReadTokens: 4500,
-    cacheCreationTokens: 500,
-  })
+  expect(result.context).toMatchObject({ used: 11_000 })
   expect(result.interruptions, 'the original tooltip and anchor must survive every streamed update').toBe(0)
   await expect(tip).toBeVisible()
   if (focus) await page.keyboard.press('Tab')

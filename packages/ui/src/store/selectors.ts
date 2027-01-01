@@ -73,8 +73,29 @@ export function useSidebarSessionsOf(projectId: string): SessionSummary[] {
   return useStore(useShallow((s) => sidebarSessionsOf(s, projectId)))
 }
 
-export function useFocusedSession(): SessionSummary | undefined {
-  return useStore((s) => (s.focusedSessionId ? s.sessions[s.focusedSessionId] : undefined))
+const NOT_IN_PANE = ['lastSeq', 'context', 'activity', 'thinking', 'plan', 'touchedPaths'] as const satisfies (keyof SessionSummary)[]
+
+export type PaneSession = Omit<SessionSummary, (typeof NOT_IN_PANE)[number]>
+
+function fieldsKept<T extends object>(from: T, to: T): boolean {
+  for (const field in from) if (from[field] !== to[field] && !NOT_IN_PANE.some((left) => left === field)) return false
+  return true
+}
+
+export function sessionSinceDrawn(sessionId: string): (s: Pick<AppState, 'sessions'>) => PaneSession | undefined {
+  let drawn: PaneSession | undefined
+  return (s) => {
+    const now = s.sessions[sessionId]
+    return (drawn = drawn && now && (drawn === now || (fieldsKept<PaneSession>(drawn, now) && fieldsKept<PaneSession>(now, drawn))) ? drawn : now)
+  }
+}
+
+export function usePaneSession(sessionId: string): PaneSession | undefined {
+  return useStore(sessionSinceDrawn(sessionId))
+}
+
+export function useFocusedSessionId(): string | undefined {
+  return useStore((s) => (s.focusedSessionId ? s.sessions[s.focusedSessionId]?.id : undefined))
 }
 
 export function useSelectedSessionId(): string | null {

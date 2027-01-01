@@ -1,7 +1,7 @@
 import { board, itemOf, matches } from './board.mjs'
 import { setItemFields } from './board-tools.mjs'
 import { config, STATUSES } from './config.mjs'
-import { listOpenIssues } from './github.mjs'
+import { listOpenIssues, onlyOurs } from './github.mjs'
 import { reason } from './reply.mjs'
 import { closedIssues } from './rules.mjs'
 import { sameRepo } from './util.mjs'
@@ -62,7 +62,9 @@ export const intoDone = (refs) => moveStatuses(refs.map((item) => ({ item, statu
 export async function sweepPlan(repo = config.repository) {
   const [issues, b] = await Promise.all([listOpenIssues(repo), board({ fresh: true })])
   const onBoard = new Set([...b.items, ...(b.archived ?? [])].filter((i) => sameRepo(i.repository, repo)).map((i) => i.number))
-  const add = issues.filter((i) => !onBoard.has(i.number)).map((i) => ({ item: `#${i.number}`, status: filedStatus(i.labels) }))
+  const missing = issues.filter((i) => !onBoard.has(i.number))
+  const ours = await onlyOurs(missing, (i) => i.author)
+  const add = missing.map((i) => ({ item: `#${i.number}`, status: ours.includes(i) ? filedStatus(i.labels) : config.decisionStatus }))
   const finished = (i) => (i.type === 'issue' && i.state === 'CLOSED') || i.state === 'MERGED'
   const done = b.items
     .filter((i) => i.number !== null && sameRepo(i.repository, repo) && finished(i) && i.status !== STATUSES.done)

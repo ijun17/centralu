@@ -44,6 +44,7 @@ jobs:
       changed: ${{ steps.classify.outputs.changed }}
       e2e_affected: ${{ steps.classify.outputs.e2e_affected }}
       fail_fast: ${{ steps.classify.outputs.fail_fast }}
+      next_answers: ${{ steps.classify.outputs.next_answers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -312,6 +313,20 @@ jobs:
         run: |
           echo "::error title=verify failed: the rest of this run is cancelled::verify failed in a manual run (the merge queue's batches), so nothing can land from it: the jobs still running are cancelled (fail fast). Read verify's log; the cancelled jobs are not failures of their own."
           gh run cancel "$RUN_ID"
+
+  next-answers:
+    name: next commit answers
+    needs: changes
+    if: needs.changes.outputs.next_answers == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: End this run as cancelled, neither green nor red
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }} || true; exec sleep 600
 
   windows-tests:
     name: windows tests

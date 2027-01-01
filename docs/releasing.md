@@ -58,8 +58,9 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   repeat it on the same tree ([below](#a-tree-a-full-run-already-passed)). Main
   repeats it all the same when the change touches a build file, a lockfile or CI (`CACHED_BY_MAIN`): only a run on main
   writes caches that other branches can read. A batch of several
-  lands one commit each, and only the last has the tree it passed: once the next one is in main, the queue stops the run
-  of the one before; the last one's is never stopped. A fault that shows only now and then gets one look this way, not two.
+  lands one commit each, and only the last has the tree it passed: the runs of
+  the ones before end themselves ([below](#a-commit-the-next-one-answers-for)). A fault that shows only now and then gets
+  one look this way, not two.
 - A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
 - **The main guard** is the net for what a batch left out: when main's full run fails twice (its failed jobs are rerun once), the
   board files one issue with the failure and the commits since the last fully green one, says which of them reach the failed
@@ -126,6 +127,17 @@ queue recorded when it built the batch (`standIn` in the board's `stand-in.mjs`,
 **The main guard** reads the skipped run as green. **The release** reads the named run in place of the push run, after
 checking that it stands for the commit's tree (`standsForTree`, held together by `tooling/ci-same-tree.test.ts`); a red,
 cancelled or unfinished push run is never replaced.
+
+### A commit the next one answers for
+
+A batch of several lands one commit each. Main's push run on one in the middle ends itself before any job but `changes`
+starts, and the run on the last one answers for all. It is in the middle when a `queue/` branch has its tree below the
+branch's last commit (`landingBatch` in `ci-changes.mjs`). A run that starts only after the branch is gone runs in full.
+
+It ends as **cancelled**, which is neither green nor red: the main guard waits for the next run that says something, a
+release passes the commit over, and no skip stands on it. If the batch stops there, nothing has tested that commit until
+the next landing, whose run on main is then a full one. To test it sooner, rerun all jobs of the run
+(`gh run rerun <run-id>`): it then runs in full. Rerunning only its failed jobs ends it again.
 
 ### The release commit
 

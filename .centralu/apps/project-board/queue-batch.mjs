@@ -291,7 +291,7 @@ async function runCi(b, ctx) {
     const r = await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, b.head)
     required = { names: r.names, unresolved: r.unresolved }
   }
-  const scoped = await readWorkflowChecks(repo, b.head, { workflows: CI.workflows, branch: b.branch })
+  const scoped = await readWorkflowChecks(repo, b.head, { workflows: CI.workflows, event: 'workflow_dispatch', branch: b.branch })
   const checks = evaluateChecks({ required: required.names, reported: scoped.reported, alsoReported: required.unresolved.length > 0 })
   const runs = latestRuns(scoped.runs, { headRefName: b.branch })
   const n = `Batch ${b.branch}`
@@ -372,13 +372,11 @@ async function runCi(b, ctx) {
   return drop(b, ctx, `${d.reason.text} Its pull requests go back to the queue.`, { why: d.reason.text })
 }
 
-const cancelBatchRuns = (b, renew) => cancelRunsAt(b.repo, b.head, { branch: b.branch }, renew)
-
-async function cancelRunsAt(repo, sha, filter, renew) {
-  if (!sha) return
+async function cancelBatchRuns(b, renew) {
+  if (!b.head) return
   try {
-    const own = await readWorkflowChecks(repo, sha, { workflows: CI.workflows, ...filter })
-    for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(repo, run.id).catch(() => null)
+    const own = await readWorkflowChecks(b.repo, b.head, { workflows: CI.workflows, branch: b.branch })
+    for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(b.repo, run.id).catch(() => null)
   } catch (e) {
     if (!ownFailure(e)) throw e
   }
@@ -493,6 +491,5 @@ async function landNext(b, ctx) {
     pushEvent(fq, it, { kind: 'merged', text, notify: true, at })
     Object.assign(fb, { landed: k + 1, uncleanSince: null, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
   })
-  if (k > 0 && d.do === 'merge') await cancelRunsAt(repo, main.sha, { event: 'push', branch: defaultBranch }, renew).catch(() => null)
   return { state: 'landing' }
 }

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { backgroundCount, cardOrTurn, toolStuck, type SessionSummary } from '@cc/core'
+import { backgroundCount, cardOrTurn, toolStuck } from '@cc/core'
 import type { ToolName } from '@cc/protocol/client'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
 import { usableChoice } from '../../store/usableChoice.js'
-import { useDeletesConversationFile, useRunsTool, useToolMeta, useTools } from '../../store/selectors.js'
+import { useDeletesConversationFile, useRunsTool, useToolMeta, useTools, type PaneSession } from '../../store/selectors.js'
 import { Badge } from '../../components/Badge.jsx'
 import { Button } from '../../components/Button.jsx'
 import { CheckRow } from '../../components/CheckRow.jsx'
@@ -17,7 +17,7 @@ export function ConfirmHandoff({
   onConfirm,
   onCancel,
 }: {
-  session: SessionSummary
+  session: PaneSession
   assistant?: boolean
   onConfirm: (tool: ToolName, deleteOld: boolean) => void
   onCancel: () => void
@@ -101,7 +101,7 @@ export function ConfirmHandoff({
   )
 }
 
-export function useOwnHeir(session: SessionSummary): ToolName | null {
+export function useOwnHeir(session: PaneSession): ToolName | null {
   const runs = useRunsTool(session.tool)
   return runs && !toolStuck(session) ? session.tool : null
 }

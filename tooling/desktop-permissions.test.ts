@@ -111,6 +111,7 @@ describe('window permission boundary', () => {
     const caps = capabilities()
     expect(caps.length).toBeGreaterThan(0)
     for (const [f, c] of caps) expect(c.remote, f).toBeUndefined()
+    for (const f of files(`${TAURI}/src`)) expect(read(`${TAURI}/src/${f}`), `${f}: the window registers no scheme for pages`).not.toMatch(/uri_scheme_protocol/)
   })
 
   it('windows and webviews are never selected with a wildcard', () => {

@@ -31,6 +31,8 @@ export type Scenario = {
   run(d: Driver): Promise<void>
 }
 
+export const UNREAD_ID = '00000009-0000-4000-8000-ce47a1ce47a1'
+
 const ended = (e: NormalizedEvent) => e.type === 'turn_complete' || e.type === 'error' || (e.type === 'state_change' && e.state === 'waiting_input')
 const turn = async (d: Driver, text: string, opts?: { compact?: boolean; attachments?: readonly Attachment[] }) => {
   d.session().send(text, opts)
@@ -150,6 +152,21 @@ export const SCENARIOS: readonly Scenario[] = [
       d.session().interrupt()
       await d.waitFor('the stop', (e) => e.type === 'state_change' && e.state === 'waiting_input')
       await turn(d, 'What is the code word? Answer with the word only, or with none if you were told none.')
+    },
+  },
+  {
+    name: 'message-unread',
+    tools: CLI_TOOLS,
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 3000)" . Then say done.')
+      await d.waitFor('the command', (e) => e.type === 'tool_call')
+      d.session().send('Say joined too.', { id: UNREAD_ID })
+      await new Promise(setImmediate)
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
+      await turn(d, 'Say ok.')
+      const over = (e: NormalizedEvent) => e.type === 'tool_result'
+      if (!d.events.some(over)) await d.waitFor('the end of the command', over)
     },
   },
   {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { emitEvent, newSession, nextFrames, setup } from './fixtures/control.js'
+import { QUESTIONS, emitEvent, newSession, nextFrames, setup } from './fixtures/control.js'
 import { answerTo, bubble, mailLine, party, seed, twoSessions } from './fixtures/mail-lines.js'
 import { openGrid } from './fixtures/panel.js'
 
@@ -26,7 +26,9 @@ async function idleSession(page: Page): Promise<string> {
   return newSession(page, 'alpha')
 }
 
-test('While the session works the button is Stop when the box is empty and Send when it holds words, in one place (#3033)', async ({ page }) => {
+const attach = (page: Page) => page.getByTestId('attach-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') })
+
+test('While the session works the button is Stop whatever the box holds, in the place of Send (#3602)', async ({ page }) => {
   await idleSession(page)
   await expect(send(page)).toBeDisabled()
   const [place, text] = [await send(page).boundingBox(), await box(page).boundingBox()]
@@ -36,19 +38,34 @@ test('While the session works the button is Stop when the box is empty and Send 
   expect(await stop(page).boundingBox()).toEqual(place)
   expect(await box(page).boundingBox()).toEqual(text)
   await box(page).fill('one more thing')
+  await expect(stop(page)).toBeVisible()
+  await expect(send(page)).toHaveCount(0)
+  await attach(page)
+  await expect(page.getByTestId('attachment-list')).toContainText('notes.txt')
+  await expect(stop(page)).toBeVisible()
+  await expect(send(page)).toHaveCount(0)
+  await emitEvent(page, 0, { type: 'turn_complete' })
   await expect(send(page)).toBeEnabled()
   await expect(stop(page)).toHaveCount(0)
-  await box(page).fill(' ')
+})
+
+test('A reply to a mail has the same Stop while the session works, and Enter in the text sends the reply (#3602)', async ({ page }) => {
+  const { sid } = await twoSessions(page)
+  const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?' })
+  await mailLine(page, sid, [ask], true)
+  await bubble(page, ask).getByRole('button', { name: 'Reply', exact: true }).click()
+  await page.getByTestId('mail-reply').fill('main')
   await expect(stop(page)).toBeVisible()
-  await emitEvent(page, 0, { type: 'turn_complete' })
-  await expect(send(page)).toBeDisabled()
+  await expect(page.getByTestId('mail-send')).toHaveCount(0)
+  await page.getByTestId('mail-reply').press('Enter')
+  await expect.poll(async () => (await answerTo(page, ask))?.body).toBe('main')
+  await expect(box(page)).toBeFocused()
+  expect(await stops(page)).toBe(0)
 })
 
 test('The second click of a double click on Send does not stop the turn, and a later click does (#3033)', async ({ page }) => {
   const sid = await idleSession(page)
-  await working(page)
   await box(page).fill('go on')
-  await page.clock.runFor(600)
   await pointAt(page, 'send')
   await press(page)
   await expect(stop(page)).toBeVisible()
@@ -60,41 +77,43 @@ test('The second click of a double click on Send does not stop the turn, and a l
   await expect.poll(() => stops(page)).toBe(1)
 })
 
-test('A press meant for Stop does not send words that just came into the box, and Enter in the text sends at once (#3033)', async ({ page }) => {
+test('Stop leaves what is written in the box, and the second click of a double click on it does not send that (#3602)', async ({ page }) => {
   const sid = await idleSession(page)
   await working(page)
-  await expect(stop(page)).toBeVisible()
+  await box(page).fill('half a thought')
   await page.clock.runFor(600)
   await pointAt(page, 'turn-stop')
-  await draft(page, sid, 'came back')
+  await press(page)
   await expect(send(page)).toBeEnabled()
   await press(page)
+  expect(await stops(page)).toBe(1)
   expect(await sent(page, sid)).toEqual([])
-  await expect(box(page)).toHaveValue('came back')
-  await box(page).press('Enter')
-  await expect.poll(() => sent(page, sid)).toEqual(['came back'])
+  await expect(box(page)).toHaveValue('half a thought')
+  await page.clock.runFor(600)
+  await press(page)
+  await expect.poll(() => sent(page, sid)).toEqual(['half a thought'])
 })
 
-for (const { from, to, frozen } of [
-  { from: 'go on', to: '', frozen: 'before it is drawn' },
-  { from: '', to: 'came back', frozen: 'before it is drawn' },
-  { from: 'go on', to: '', frozen: 'before the press is heard' },
+for (const { to, frozen } of [
+  { to: 'Stop', frozen: 'before it is drawn' },
+  { to: 'Send', frozen: 'before it is drawn' },
+  { to: 'Stop', frozen: 'before the press is heard' },
 ])
-  test(`A press just as ${to ? 'Send takes the place of Stop' : 'Stop takes the place of Send'} does nothing, though the window stands still ${frozen} (#3297)`, async ({ page }) => {
+  test(`A press just as ${to} takes its place does nothing, though the window stands still ${frozen} (#3297)`, async ({ page }) => {
     await setup(page, { projects: ['/tmp/alpha'] })
     const sid = await newSession(page, 'alpha')
-    await working(page)
-    await draft(page, sid, from)
-    const button = to ? send(page) : stop(page)
-    await expect(to ? stop(page) : send(page)).toBeEnabled()
+    if (to === 'Send') await working(page)
+    await draft(page, sid, 'go on')
+    const [before, after] = to === 'Send' ? [stop(page), send(page)] : [send(page), stop(page)]
+    await expect(before).toBeEnabled()
     await page.evaluate(
-      async ([id, text, shown, freezes]) => {
+      async ([event, shown, freezes]) => {
         const frame = () => new Promise((r) => requestAnimationFrame(r))
         const freeze = (when: string) => {
           const until = when === freezes ? performance.now() + 700 : 0
           while (performance.now() < until);
         }
-        ;(window as any).__store.getState().setDraft(id, { text, attachments: [] })
+        ;(window as any).__mock.emit(event)
         while (!document.querySelector(`[data-testid="${shown}"]`)) await frame()
         const place = document.querySelector(`[data-testid="${shown}"]`)!
         freeze('before it is drawn')
@@ -105,24 +124,26 @@ for (const { from, to, frozen } of [
         place.dispatchEvent(down)
         place.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
       },
-      [sid, to, to ? 'send' : 'turn-stop', frozen] as const,
+      [
+        { sessionId: sid, ...(to === 'Send' ? { type: 'turn_complete' } : { type: 'state_change', state: 'working' }) },
+        to === 'Send' ? 'send' : 'turn-stop',
+        frozen,
+      ] as const,
     )
     const done = async () => (await sent(page, sid)).length + (await stops(page))
     expect(await done()).toBe(0)
     await expect(async () => {
-      await button.click({ timeout: 1000 })
+      await after.click({ timeout: 1000 })
       expect(await done()).toBe(1)
     }).toPass()
   })
 
 test('A press that goes down on Send and up on Stop does neither (#3033)', async ({ page }) => {
   const sid = await idleSession(page)
-  await working(page)
   await draft(page, sid, 'go on')
-  await page.clock.runFor(600)
   await pointAt(page, 'send')
   await page.mouse.down()
-  await draft(page, sid, '')
+  await working(page)
   await expect(stop(page)).toBeVisible()
   await page.clock.runFor(600)
   await page.mouse.up()
@@ -130,23 +151,40 @@ test('A press that goes down on Send and up on Stop does neither (#3033)', async
   expect(await sent(page, sid)).toEqual([])
 })
 
-test('With the keyboard: Enter in an empty box never stops, Stop is reached by Tab, and the caret returns to the text (#3033)', async ({ page }) => {
-  await idleSession(page)
-  await working(page)
-  await expect(stop(page)).toBeVisible()
-  await box(page).press('Enter')
-  expect(await stops(page)).toBe(0)
+test('With the keyboard: Enter in the text sends and never stops, Stop is reached by Tab, and the caret returns to the text (#3033)', async ({ page }) => {
+  const sid = await idleSession(page)
   await box(page).fill('go on')
   await send(page).focus()
   await page.keyboard.press('Enter')
   await expect(stop(page)).toBeVisible()
   await expect(box(page)).toBeFocused()
+  await page.keyboard.press('Enter')
+  expect(await stops(page)).toBe(0)
+  await page.keyboard.type('and this')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sent(page, sid)).toEqual(['go on', 'and this'])
+  await page.keyboard.type('half a thought')
   await expect(async () => {
     await page.keyboard.press('Tab')
     await expect(stop(page)).toBeFocused({ timeout: 100 })
   }).toPass()
-  await page.keyboard.press('Enter')
+  await page.keyboard.down('Enter')
   await expect.poll(() => stops(page)).toBe(1)
+  await expect(box(page)).toBeFocused()
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await expect(box(page)).toHaveValue('half a thought')
+  expect(await sent(page, sid)).toEqual(['go on', 'and this'])
+})
+
+test('Send gives the keyboard to the text also while the answer it gave is on its way and no turn runs (#3602)', async ({ page }) => {
+  await idleSession(page)
+  await emitEvent(page, 0, { type: 'question_request', requestId: 'q1', questions: [QUESTIONS[0]] })
+  await page.evaluate(() => void ((window as any).__mock.agents.answerQuestion = () => new Promise(() => {})))
+  await box(page).fill('Kimbap')
+  await send(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(send(page)).toBeDisabled()
   await expect(box(page)).toBeFocused()
 })
 
@@ -267,6 +305,7 @@ test('A reader further up keeps their place while text arrives above the state a
 
 test('A reply sent with the mouse puts the caret in the message box, wherever it was (#3033)', async ({ page }) => {
   const { sid } = await twoSessions(page)
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: s }), sid)
   const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?' })
   await mailLine(page, sid, [ask], true)
   await bubble(page, ask).getByRole('button', { name: 'Reply', exact: true }).click()

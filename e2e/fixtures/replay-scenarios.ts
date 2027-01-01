@@ -213,6 +213,7 @@ async function play(page: Page, replay: Replay, held: Held, run: ReplayRun): Pro
       await expect(cue.first()).toBeVisible()
       await page.getByTestId('turn-stop').press('Enter', { timeout: 10_000 })
       await settled(page, picks)
+      await replay.between?.(page, i)
       continue
     }
     if (step.kind === 'restart') {
@@ -267,6 +268,17 @@ const stopped: Replay['shows'] = async (page) => {
   await expect(page.getByTestId('turn-state')).toHaveCount(0)
 }
 
+const unreadGivenBack: Pick<Replay, 'stopAt' | 'between' | 'shows'> = {
+  stopAt: 'folded',
+  async between(page, step) {
+    if (step === 2) await expect(page.getByTestId('prompt-input')).toHaveValue('Say joined too.')
+  },
+  async shows(page) {
+    await expect(page.getByTestId('msg-mark')).toHaveText(/1 message\(s\) .* not delivered/)
+    await expect(page.getByTestId('turn-state')).toHaveCount(0)
+  },
+}
+
 async function cardTexts(page: Page): Promise<string[]> {
   for (const toggle of await page.getByTestId('tool-card-toggle').all()) await toggle.click()
   return (await page.getByTestId('tool-card').allInnerTexts()).map(text)
@@ -304,6 +316,7 @@ export const REPLAYS: Replay[] = [
       await stopped(page, held, seen)
     },
   },
+  { tool: 'claude', scenario: 'message-unread', ...unreadGivenBack },
   { tool: 'claude', scenario: 'compact' },
   {
     tool: 'claude',
@@ -425,6 +438,7 @@ export const REPLAYS: Replay[] = [
   },
   { tool: 'codex', scenario: 'big-output', shows: oneLongAnswer },
   { tool: 'codex', scenario: 'interrupt', stopAt: 'folded', shows: stopped },
+  { tool: 'codex', scenario: 'message-unread', ...unreadGivenBack },
   { tool: 'codex', scenario: 'queued' },
   { tool: 'codex', scenario: 'subagents-v2' },
   {

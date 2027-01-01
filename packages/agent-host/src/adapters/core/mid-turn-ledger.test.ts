@@ -423,6 +423,114 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 })
 
+describe('a tool that answers before it reads what it was handed (#3603)', () => {
+  async function handedOver(turn = 't1') {
+    const s = await ready()
+    s.ledger.turnStarted(turn)
+    s.give('a', 'a')
+    await tick()
+    s.ledger.handed(s.wire.writes[0]!.inputs, turn)
+    s.wire.writes[0]!.reply.resolve(undefined)
+    await tick()
+    return s
+  }
+  const back = (events: readonly NormalizedEvent[]) => events.flatMap((e) => (e.type === 'notice' ? [e.undelivered] : []))
+
+  it('a turn stopped before it read the input gives the words back, before it says the stop', async () => {
+    const { ledger, said, events } = await handedOver()
+    expect(ledger.waiting).toBe(1)
+    ledger.stopByPerson()
+    expect(back(events)).toEqual([])
+    ledger.turnEnded('t1', { how: 'interrupted' })
+    expect(said.slice(-2)).toEqual(['notice', 'waiting_input:interrupted'])
+    expect(back(events)).toEqual([['a']])
+    expect(ledger.waiting).toBe(0)
+  })
+
+  it('an input named as read just before the stop does not come back', async () => {
+    const { ledger, wire, events } = await handedOver()
+    ledger.stopByPerson()
+    ledger.taken(wire.writes[0]!.inputs, 't1')
+    ledger.turnEnded('t1', { how: 'interrupted' })
+    await ledger.dispose()
+    expect(back(events)).toEqual([])
+  })
+
+  it('an input named before the answer comes stays read', async () => {
+    const { ledger, wire, events, give } = await ready()
+    give('a', 'a')
+    await tick()
+    ledger.taken(wire.writes[0]!.inputs, 't1')
+    ledger.handed(wire.writes[0]!.inputs, 't1')
+    ledger.turnEnded('t1', { how: 'interrupted' })
+    await ledger.dispose()
+    expect(back(events)).toEqual([])
+  })
+
+  it('an answer that comes after its turn ended unread gives the words back then', async () => {
+    const { ledger, wire, events, give } = await ready()
+    ledger.turnStarted('t1')
+    give('a', 'a')
+    await tick()
+    ledger.stopByPerson()
+    ledger.turnEnded('t1', { how: 'interrupted' })
+    expect(back(events)).toEqual([])
+    ledger.handed(wire.writes[0]!.inputs, 't1')
+    expect(back(events)).toEqual([['a']])
+  })
+
+  it('a session that closes with an unread input gives its words back as closed', async () => {
+    const { ledger, events } = await handedOver()
+    await ledger.dispose()
+    expect(events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['a'], closed: true })])
+  })
+
+  it('the end of another turn leaves it waiting', async () => {
+    const { ledger, events } = await handedOver('t2')
+    ledger.turnEnded('t1', { how: 'complete' })
+    expect(back(events)).toEqual([])
+    expect(ledger.waiting).toBe(1)
+  })
+
+  it.each([{ how: 'complete' }, { how: 'interrupted' }, { how: 'failed', error: { code: 'internal', message: 'no', retryable: true } }] as const)('a turn that ends by itself ($how) gives the person their words, says it did not read them, and counts a note as given', async (ending) => {
+    const { wire, ledger, said, events, observe } = await handedOver()
+    void ledger.sendTracked('note', observe('note')).catch(() => {})
+    await tick()
+    ledger.handed(wire.writes[1]!.inputs, 't1')
+    ledger.turnEnded('t1', ending)
+    expect(events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['a'], text: '1 message(s) were not read before the turn ended and were not delivered — please resend' })])
+    expect(said.filter((s) => s.startsWith('note:'))).toEqual(['note:accepted', 'note:complete'])
+    expect(ledger.waiting).toBe(0)
+  })
+
+  it('a note of an agent handed over after the Stop fails, so its sender can give it again', async () => {
+    const { wire, ledger, said, observe } = await ready()
+    ledger.turnStarted('t1')
+    ledger.stopByPerson()
+    void ledger.sendTracked('note', observe('note')).catch(() => {})
+    await tick()
+    ledger.handed(wire.writes[0]!.inputs, 't1')
+    ledger.turnEnded('t1', { how: 'interrupted' })
+    expect(said.filter((s) => s.startsWith('note:'))).toEqual(['note:fail The parent note was stopped before it finished'])
+  })
+
+  it('a message beside a note that was cancelled comes back when the turn stopped for the note ends unread', async () => {
+    const { wire, ledger, events, observe, give } = await ready()
+    give('/compact')
+    await tick()
+    ledger.turnStarted('compact-1')
+    wire.writes[0]!.reply.resolve(undefined)
+    void ledger.sendTracked('note', observe('note')).catch(() => {})
+    give('a', 'a')
+    ledger.turnEnded('compact-1', { how: 'complete' })
+    ledger.interrupt()
+    ledger.handed(wire.writes[1]!.inputs, 't1')
+    expect(wire.interrupts).toEqual(['t1'])
+    ledger.turnEnded('t1', { how: 'interrupted' })
+    expect(back(events)).toEqual([['a']])
+  })
+})
+
 describe('a tool that takes input mid-turn: the exit and the close', () => {
   const states = {
     'idle': async () => {},

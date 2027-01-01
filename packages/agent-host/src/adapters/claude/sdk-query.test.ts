@@ -77,7 +77,7 @@ describe('the options of a session\'s query', () => {
 
 describe('a session whose choice tool is off asks by mail (#1630)', () => {
   it('is served the mail tool with its send, in every role', () => {
-    for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('send {to, kind, text}: a new ask or note')
+    for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('send {to, kind, text}: an ask or note')
   })
 })
 

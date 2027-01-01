@@ -1,11 +1,10 @@
 import { useEffect } from 'react'
 import { runsOlderCli } from '@cc/protocol/client'
-import type { SessionSummary } from '@cc/core'
 import { Button } from '../../components/Button.jsx'
 import { useStore } from '../../store/store.js'
-import { useToolMeta } from '../../store/selectors.js'
+import { useToolMeta, type PaneSession } from '../../store/selectors.js'
 
-export function AgentVersionNotice({ session }: { session: SessionSummary }) {
+export function AgentVersionNotice({ session }: { session: PaneSession }) {
   const machine = session.machine ?? null
   const versions = useStore((s) => (machine ? s.machineAgentVersions[machine] : s.agentVersions) ?? null)
   const installed = versions?.installed[session.tool] ?? null

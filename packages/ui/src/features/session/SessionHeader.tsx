@@ -1,6 +1,6 @@
 import { goalStatusWords, isAssistantKind, type TurnStop } from '@cc/protocol/client'
 import type { DragEvent, ReactNode } from 'react'
-import type { SessionSummary } from '@cc/core'
+import type { PaneSession } from '../../store/selectors.js'
 import { formatWhen } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
@@ -25,7 +25,7 @@ export function SessionHeader({
   headerDrag,
   stop,
 }: {
-  session: SessionSummary
+  session: PaneSession
   projectRoot: string | null
   runOpen: boolean
   setRunOpen: (open: boolean) => void

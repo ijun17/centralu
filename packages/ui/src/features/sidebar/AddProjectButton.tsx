@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { pickFolder } from '../../app/pickFolder.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
-import { FolderPlusIcon } from '../../components/icons.jsx'
+import { PlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { RemoteFolderDialog } from '../machines/RemoteFolderDialog.jsx'
 import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
@@ -23,7 +23,7 @@ export function AddProjectButton() {
 
   return (
     <>
-      <span ref={addAnchor} className="-my-0.5 flex">
+      <span ref={addAnchor} className="-mr-px flex">
         <IconButton
           label="Add a folder as a project"
           onClick={() => {
@@ -35,7 +35,7 @@ export function AddProjectButton() {
           testId="add-project"
           align="right"
         >
-          <FolderPlusIcon size={18} />
+          <PlusIcon size={14} />
         </IconButton>
       </span>
       <AddProjectMachines
