@@ -37,7 +37,7 @@ describe('the Node floor the hub checks machines against (#699)', () => {
 
   it('knows the ways a host dies on a Node below it', () => {
     expect(isHostCrash('centralu serve exited (3221225477) before its host answered')).toBe(true)
-    expect(isHostCrash('centralu serve exited (1) before its host answered:\nthe host exited (SIGSEGV)')).toBe(true)
+    expect(isHostCrash('centralu serve exited (1) before its host answered; its log ends with: the host exited (SIGSEGV) without saying why')).toBe(true)
     expect(isHostCrash('exit -1073741819')).toBe(true)
     expect(isHostCrash('centralu serve exited (1) before its host answered')).toBe(false)
     expect(isHostCrash('Port 17175 is in use')).toBe(false)

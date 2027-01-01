@@ -280,14 +280,14 @@ describe('leaving, once', () => {
     expect({ ran, leaving: t.s.leaving, exits: t.exits }).toEqual({ ran: ['terminals'], leaving: true, exits: [0] })
   })
 
-  it('a second ending changes nothing: the services stop once and the process exits once', async () => {
+  it('a second ending changes nothing: the services stop once and the process exits once, with the code of the first', async () => {
     let planned = 0
     const t = shutdown(() => (planned++, [{ name: 'server', run: async () => {} }]))
-    const first = t.s.leave()
+    const first = t.s.leave(1)
     const second = t.s.leave()
     await Promise.all([first, second])
     expect(planned).toBe(1)
-    expect(t.exits).toEqual([0])
+    expect(t.exits).toEqual([1])
     expect(t.s.leaving).toBe(true)
   })
 

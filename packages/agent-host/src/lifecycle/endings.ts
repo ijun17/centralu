@@ -63,12 +63,12 @@ export function watchParent(enabled: boolean, stdin: Stdin, onGone: () => void):
 
 export function guardErrors(
   proc: ProcessLike,
-  o: { record: (kind: string, err: unknown) => void; onCrash: () => void },
+  o: { record: (kind: string, err: unknown) => void; onCrash: (err: unknown) => void },
 ): void {
   proc.on('unhandledRejection', ((reason: unknown) => o.record('Unhandled rejection', reason)) as Listener)
   proc.on('uncaughtException', ((err: unknown) => {
     o.record('Uncaught exception', err)
-    o.onCrash()
+    o.onCrash(err)
   }) as Listener)
 }
 
@@ -91,6 +91,7 @@ export function wireEndings(o: {
   proc: ProcessLike
   signals: { act(onSignal: () => void): void }
   leave: () => void
+  crashed: (err: unknown) => void
   force: (why: string) => void
   record: (kind: string, err: unknown) => void
   stdin: Stdin
@@ -98,7 +99,7 @@ export function wireEndings(o: {
   log: (line: string) => void
   now?: () => number
 }): { stopAsked: () => void } {
-  guardErrors(o.proc, { record: o.record, onCrash: () => o.leave() })
+  guardErrors(o.proc, { record: o.record, onCrash: o.crashed })
   let signalledAt: number | null = null
   const now = o.now ?? Date.now
   o.signals.act(() => {
