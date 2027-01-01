@@ -305,6 +305,13 @@ if (args[0] === 'issue' && args[1] === 'view') {
     st.board = board
     write(['board-add', String(n)])
     data({ addProjectV2ItemById: { item: { id: 'item-' + n } } })
+  } else if (query.includes('touched:')) {
+    // What others wrote (#3606): st.touched, newest update first, two to a page; st.touchedError fails the read
+    if (st.touchedError) fail(st.touchedError)
+    const kind = query.includes('pullRequests(') ? 'PullRequest' : 'Issue'
+    const list = (st.touched ?? []).filter((t) => t.__typename === kind).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+    const from = Number(v.after ?? 0)
+    data({ viewer: { login: st.viewer ?? 'ijun17' }, repository: { touched: { nodes: list.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < list.length, endCursor: String(from + 2) } } } })
   } else if (query.includes('issueOrPullRequest')) {
     data({ repository: { issueOrPullRequest: { __typename: 'Issue', id: 'content-' + v.number, number: v.number, title: 'Issue ' + v.number, url: 'https://github.com/ijun17/centralu/issues/' + v.number } } })
   } else if (query.includes('projectV2(number')) {
@@ -485,10 +492,10 @@ export const batchesOnDisk = () => (queueOnDisk().batches ?? []) as any[]
 export const batchEvents = () => (queueOnDisk().events as { kind: string; text: string }[]).filter((e) => e.kind === 'batch').map((e) => e.text)
 export const short2 = (w: any[]) => w.slice(0, 2).join(' ')
 
-export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>) {
+export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>, rest: Record<string, unknown> = {}) {
   const dir = join(root, 'data', 'app-data', 'p1', 'project-board')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, ...(guard ? { guard } : {}) }))
+  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, ...(guard ? { guard } : {}), ...rest }))
 }
 
 export const landed = (commit: string, guard?: Record<string, unknown>) =>

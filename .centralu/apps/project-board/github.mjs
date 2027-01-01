@@ -660,6 +660,36 @@ export async function readThread(repo, number, { max = THREAD_MAX_COMMENTS } = {
   }
 }
 
+const WORD = '__typename author { __typename login } url reactionGroups { viewerHasReacted }'
+const touchedQuery = (list, reviews = '') => `query($owner: String!, $name: String!, $after: String) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    touched: ${list}(first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title state updatedAt at: createdAt ${WORD} comments(last: 20) { nodes { at: createdAt ${WORD} } } ${reviews} }
+    }
+  }
+}`
+const TOUCHED = [touchedQuery('issues'), touchedQuery('pullRequests', `reviews(last: 20) { nodes { at: submittedAt ${WORD} } }`)]
+
+export async function threadsSince(repo, since) {
+  checkRepo(repo)
+  const [owner, name] = repo.split('/')
+  const readAll = async (query) => {
+    const threads = []
+    let after
+    do {
+      const { viewer, repository } = await graphql(query, { owner, name, after })
+      const { nodes, pageInfo } = repository.touched
+      const recent = nodes.filter((t) => t.updatedAt >= since)
+      threads.push(...recent.map((t) => [t.number, { ...t, viewer: viewer.login }]))
+      after = recent.length === nodes.length && pageInfo.hasNextPage ? pageInfo.endCursor : null
+    } while (after)
+    return threads
+  }
+  return [...new Map((await Promise.all(TOUCHED.map(readAll))).flat()).values()]
+}
+
 export async function readRepoFile(repo, path, ref) {
   checkRepo(repo)
   try {

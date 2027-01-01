@@ -5,6 +5,7 @@ import { tools as closeTools } from './close-tools.mjs'
 import { tools as contributeTools } from './contribute-tools.mjs'
 import { tools as decisionTools } from './decision-tools.mjs'
 import { tools as helpTools } from './help-tools.mjs'
+import { tools as outsideTools } from './outside-tools.mjs'
 import { startQueue, tools as queueTools } from './queue-tools.mjs'
 import { tools as readerTools } from './reader-tools.mjs'
 import { tools as sweepTools } from './sweep-tools.mjs'
@@ -12,7 +13,7 @@ import { tools as releaseTools } from './release-tools.mjs'
 import { UI, VIEW_CSP, tools as viewTools, viewResource } from './view-tools.mjs'
 import { tools as wordsTools } from './words-tools.mjs'
 
-const TOOLS = { ...viewTools, ...readerTools, ...ciTools, ...closeTools, ...helpTools, ...queueTools, ...decisionTools, ...contributeTools, ...releaseTools, ...wordsTools, ...boardTools, ...sweepTools }
+const TOOLS = { ...viewTools, ...readerTools, ...ciTools, ...closeTools, ...helpTools, ...queueTools, ...decisionTools, ...contributeTools, ...releaseTools, ...wordsTools, ...boardTools, ...sweepTools, ...outsideTools }
 
 const ORDER = [
   'show',
@@ -46,6 +47,8 @@ const ORDER = [
   'integrate',
   'merge_queue',
   'unqueue',
+  'waiting_threads',
+  'look_outside',
 ]
 const unlisted = Object.keys(TOOLS).filter((name) => !ORDER.includes(name))
 if (unlisted.length) throw new Error(`server.mjs: add ${unlisted.join(', ')} to ORDER`)
