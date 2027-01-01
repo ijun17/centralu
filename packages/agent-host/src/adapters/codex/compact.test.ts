@@ -105,12 +105,12 @@ describe('codex /compact — runs as a function', () => {
     await h.dispose()
   })
 
-  it('a late turn/start response fails a note its own already-ended turn never read, not at the earlier completion', async () => {
+  it('a late turn/start response binds a note to its own already-ended turn, not the earlier completion', async () => {
     const h = await session()
     let reply!: (v: unknown) => void
     state.turnStartReply = () => new Promise((resolve) => { reply = resolve })
     let done = false
-    const note = h.sendTracked!('just as a turn ends').catch((e: Error) => { done = true; return e.message })
+    const note = h.sendTracked!('just as a turn ends').then(() => { done = true })
     await tick()
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'old' } } })
     await tick()
@@ -118,7 +118,7 @@ describe('codex /compact — runs as a function', () => {
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'new' } } })
     expect(done).toBe(false)
     reply({ turn: { id: 'new' } })
-    expect(await note).toMatch(/stopped before it finished/)
+    await note
     await h.dispose()
   })
 

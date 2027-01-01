@@ -18,6 +18,7 @@ export function undeliveredNotice(sessionId: string, count: number, when: string
 
 export const NOTE_STOPPED = 'The parent note was stopped before it finished'
 export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
+export const UNREAD_AT_END = 'were not read before the turn ended'
 export const QUEUED_AT_CLOSE = 'were still queued when the session closed'
 export const noTurnFrom = (label: string): string => `got no turn from ${label}`
 

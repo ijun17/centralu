@@ -2,7 +2,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputReports } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { NOTE_STOPPED, noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
+import { NOTE_STOPPED, noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded, UNREAD_AT_END } from '../session-kit.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
 
@@ -158,7 +158,7 @@ export class MidTurnLedger {
     if (!this.unread.has(inputs)) return
     if (!turn) return void this.taken(inputs, null)
     this.unread.set(inputs, turn)
-    if (this.ended.includes(turn)) this.giveBackUnread(turn)
+    if (this.ended.includes(turn)) this.settleUnread(turn)
     else if (trackedOf(inputs).some((r) => r.cancelled)) this.stop(turn, false, true)
     else this.running ??= turn
   }
@@ -167,12 +167,17 @@ export class MidTurnLedger {
     return [...this.unread.keys()].find((inputs) => inputIdsOf(inputs).includes(inputId))
   }
 
-  private giveBackUnread(turn: string): void {
+  private settleUnread(turn: string): void {
     for (const [inputs, handedTo] of this.unread) {
       if (handedTo !== turn) continue
       this.unread.delete(inputs)
-      this.inputs?.dropped(inputIdsOf(inputs), QUEUED_AT_STOP)
-      this.receipts.fail(inputIdsOf(inputs), new Error(NOTE_STOPPED))
+      if (this.stopped.includes(turn)) {
+        this.inputs?.dropped(inputIdsOf(inputs), QUEUED_AT_STOP)
+        this.receipts.fail(inputIdsOf(inputs), new Error(NOTE_STOPPED))
+        continue
+      }
+      this.inputs?.dropped(inputIdsOf(inputs.filter((i) => !i.receipt)), UNREAD_AT_END)
+      this.taken(inputs.filter((i) => i.receipt), turn)
     }
   }
 
@@ -203,7 +208,7 @@ export class MidTurnLedger {
     this.wire.turnOver?.()
     if (id) {
       keep(this.ended, id)
-      this.giveBackUnread(id)
+      this.settleUnread(id)
     }
     if (id ? id === was : ending) this.endStopWait()
     if (!ending) return
