@@ -7,7 +7,7 @@ import type { AppRun, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { storeRunLedger, Miniapps } from './miniapps/miniapps.test-helpers.js'
 import type { MiniappRef } from './miniapps/port.js'
-import { PROJECT_MINIAPPS, fakeBrokerHost, plantMiniapp, until } from './miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, plantMiniapp, sentRuns, until } from './miniapps/runtime/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
@@ -24,7 +24,7 @@ let rt: Miniapps
 
 const ref: MiniappRef = { projectId: 'p1', appId: 'notes' }
 const sentRun = () =>
-  until(() => [...(rt as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.keys()][0], (id) => id !== undefined) as Promise<string>
+  until(() => sentRuns(rt)[0], (id) => id !== undefined) as Promise<string>
 const runs = () => rt.runs(ref, 500) as AppRun[]
 const byId = (id: string) => runs().find((r) => r.id === id)!
 

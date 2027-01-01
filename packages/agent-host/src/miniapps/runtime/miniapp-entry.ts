@@ -6,6 +6,7 @@ import type { ScannedMiniapp } from '../found/discovery.js'
 import { realOs } from '../../os/real.js'
 import { miniappIdRefusal, type MiniappManifest } from '../rules/manifest.js'
 import type { MiniappRef } from '../rules/ref.js'
+import type { RunRow } from '../rules/runs.js'
 import type { MiniappCaller } from './runtime-types.js'
 import type { Audience } from '../rules/visibility.js'
 
@@ -45,7 +46,8 @@ export function resetLife(L: Life): void {
 
 export type OpenRun = {
   entry: MiniappEntry
-  pipeId: number
+  pipeId: number | null
+  row: RunRow
   tool: string
   caller: MiniappCaller
   abort: AbortController

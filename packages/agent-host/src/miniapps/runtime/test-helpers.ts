@@ -57,6 +57,11 @@ export async function until<T>(read: () => T, ok: (v: T) => boolean, ms = PROCES
   return got.v
 }
 
+export function sentRuns(rt: object, appId?: string): string[] {
+  const { openRuns } = (rt as { calls: { openRuns: Map<string, { pipeId: number | null; entry: { ref: { appId: string } } }> } }).calls
+  return [...openRuns].filter(([, r]) => r.pipeId !== null && (appId === undefined || r.entry.ref.appId === appId)).map(([id]) => id)
+}
+
 export function memoryLedger(): RunLedger & { rows: MiniappRunRow[]; failures: { runId: string; args: string; result: string | null }[] } {
   const rows: MiniappRunRow[] = []
   const failures: { runId: string; args: string; result: string | null }[] = []

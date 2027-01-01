@@ -335,7 +335,7 @@ describe('the hub router', () => {
       const { router, local, m2 } = rig()
       const named = { appId: 'notes', projectId: null, machine: 'm2' }
       const calls: [string, Record<string, unknown>][] = [
-        ['miniapps.runs', { ...named, limit: 100 }],
+        ['miniapps.runs', { ...named, limit: 100, open: true }],
         ['miniapps.restart', named],
         ['miniapps.errors', named],
         ['miniapps.usage', named],

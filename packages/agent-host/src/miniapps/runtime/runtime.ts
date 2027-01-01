@@ -161,8 +161,9 @@ export class Miniapps {
     }
   }
 
-  runs(ref: MiniappRef, limit = 100): MiniappRunListed[] {
+  runs(ref: MiniappRef, limit = 100, open = false): MiniappRunListed[] {
     ref = this.resolve(ref)
+    if (open) return this.calls.openOf(this.require(ref))
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
 
