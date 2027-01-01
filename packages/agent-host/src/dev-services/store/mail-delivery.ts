@@ -59,8 +59,8 @@ export class MailDeliveryRows {
     return this.t.update('read_at = COALESCE(read_at, ?)', [at], recipient, ids)
   }
 
-  failedTry(recipient: string, ids: readonly string[], error: string, retryAt: number): void {
-    this.t.update('attempt_at = NULL, last_error = ?, due_at = ?', [error, retryAt], recipient, ids)
+  failedTry(recipient: string, ids: readonly string[], error: string): void {
+    this.t.update('attempt_at = NULL, last_error = ?', [error], recipient, ids)
   }
 
   takeBack(recipient: string, ids: readonly string[]): void {

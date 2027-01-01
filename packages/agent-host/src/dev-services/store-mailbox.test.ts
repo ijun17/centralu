@@ -156,11 +156,12 @@ describe('delivery', () => {
     expect(box.messages.recipient(ids[0] ?? '', B)).toMatchObject({ deliveredAt: null, turnSeq: null })
   })
 
-  it('a failed try is due again with its error, and a try taken back counts for nothing', () => {
+  it('a failed try keeps its error and stays due, and a try taken back counts for nothing', () => {
     const { box, send } = world()
     const id = send({ sender: A }, B)
-    box.delivery.failedTry(B, [id], 'busy', NOW + 9)
-    expect(box.messages.recipient(id, B)).toMatchObject({ lastError: 'busy', dueAt: NOW + 9 })
+    const due = box.messages.recipient(id, B)?.dueAt
+    box.delivery.failedTry(B, [id], 'busy')
+    expect(box.messages.recipient(id, B)).toMatchObject({ lastError: 'busy', dueAt: due })
     box.delivery.markAttempt(B, [id], NOW)
     box.delivery.takeBack(B, [id])
     expect(box.messages.recipient(id, B)).toMatchObject({ attemptAt: null, attempts: 0 })

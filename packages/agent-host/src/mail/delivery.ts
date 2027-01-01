@@ -127,7 +127,7 @@ export class MailDelivery {
       }
     }
     void this.opts.secrets?.sweep().catch((e: unknown) => console.error(`[mail] ${errorMessage(e)}; tried again at the next sweep`))
-    await Promise.all(due.map((r) => this.process(r)))
+    await Promise.all(due.map((r) => this.process(r, true)))
   }
 
   private releaseGone(due: readonly string[]): void {
@@ -156,11 +156,10 @@ export class MailDelivery {
   }
 
   private look(recipient: string): void {
-    if (!this.running || this.sessionHere(recipient) === null) return
-    queueMicrotask(() => void this.process(recipient))
+    if (this.running) queueMicrotask(() => void this.process(recipient))
   }
 
-  async process(recipient: string): Promise<void> {
+  async process(recipient: string, swept = false): Promise<void> {
     const sessionId = this.sessionHere(recipient)
     if (sessionId === null) return
     if (this.inFlight.has(recipient)) {
@@ -176,7 +175,7 @@ export class MailDelivery {
       if (this.again.delete(recipient)) this.look(recipient)
     }
     try {
-      await this.deliverOnce(recipient, sessionId, end)
+      await this.deliverOnce(recipient, sessionId, swept, end)
     } catch (e) {
       console.error(`[mail] ${recipient}: delivery failed (${errorMessage(e)})`)
     } finally {
@@ -184,11 +183,11 @@ export class MailDelivery {
     }
   }
 
-  private async deliverOnce(recipient: string, sessionId: string, end: () => void): Promise<void> {
+  private async deliverOnce(recipient: string, sessionId: string, swept: boolean, end: () => void): Promise<void> {
     const state = this.sessions.receiver(sessionId)
     if (state.kind !== 'ready') return
     const items = this.mailbox.pending(recipient).filter((i) => !this.unread.has(`${recipient} ${i.message.id}`))
-    if (items.length === 0) return
+    if (!items.some((i) => swept || !i.failed)) return
     const goes = (s: ReceiverState) => s.kind === 'ready' && (s.stoppedAt === undefined || this.records.delivery.hasMessageAfter(recipient, this.now(), s.stoppedAt))
     if (!goes(state)) return
     const ids = items.map((i) => i.message.id)
@@ -215,8 +214,8 @@ export class MailDelivery {
       )
     } catch (e) {
       if (at !== undefined) return void console.error(`[mail] ${recipient}: after the tool took the mail: ${errorMessage(e)}`)
-      if (e instanceof MailNotAtRest) return this.records.delivery.takeBack(recipient, ids)
-      this.records.delivery.failedTry(recipient, ids, errorMessage(e), this.now())
+      if (e instanceof MailNotAtRest || state.joins) return this.records.delivery.takeBack(recipient, ids)
+      this.records.delivery.failedTry(recipient, ids, errorMessage(e))
       return
     } finally {
       for (const w of waiting) this.unread.delete(w)

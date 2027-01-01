@@ -79,6 +79,63 @@ describe('delivery', () => {
     expect(w.to('b')).toHaveLength(2)
     expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
   })
+
+  it.each([['nothing else happens in the session', false], ['the session changes at each failure', true]])('that always fails is tried once, then once a minute, when %s (#3612)', async (_, changes) => {
+    const w = world()
+    w.behaviour.fail = new Error('the tool refused it')
+    w.behaviour.failing = (id) => changes && w.to(id).length < 200 && w.delivery.poke(id)
+    send(w, 'Merge it.')
+    await w.advance(0)
+    expect(w.to('b')).toHaveLength(1)
+    await w.advance(60 * 60_000)
+    expect(w.to('b')).toHaveLength(61)
+  })
+
+  it('that failed waits for the sweep also beside one that the tool holds unread', async () => {
+    const w = world()
+    w.behaviour.hold = new Promise(() => {})
+    w.behaviour.failing = () => w.to('b').length < 200 && w.delivery.poke('b')
+    send(w, 'First.')
+    await w.advance(0)
+    w.to('b')[0]!.input.unread?.()
+    w.behaviour.hold = null
+    w.behaviour.fail = new Error('the tool refused it')
+    send(w, 'Second.')
+    await w.advance(0)
+    expect(w.to('b')).toHaveLength(2)
+  })
+
+  it('goes with the next mail, before it, when it failed', async () => {
+    const w = world()
+    w.behaviour.fail = new Error('the tool refused it')
+    const one = send(w, 'First.')
+    await w.advance(0)
+    w.behaviour.fail = null
+    w.delivery.poke('b')
+    await w.advance(0)
+    expect(w.to('b')).toHaveLength(1)
+    const two = send(w, 'Second.')
+    await w.advance(0)
+    expect(w.to('b')[1]!.input.listed?.map((l) => l.messageId)).toEqual([one.id, two.id])
+  })
+
+  it('that did not get into a running turn opens its own at the end of it, and waits for the sweep only when that fails', async () => {
+    const w = world()
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
+    w.behaviour.fail = new Error('the turn was over')
+    const m = send(w, 'Also the docs.')
+    await w.advance(0)
+    w.states.delete('b')
+    for (let i = 0; i < 2; i++) {
+      w.delivery.poke('b')
+      await w.advance(0)
+      expect(w.to('b')).toHaveLength(2)
+    }
+    w.behaviour.fail = null
+    await w.advance(60_000)
+    expect(w.to('b')).toHaveLength(3)
+    expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
+  })
 })
 
 describe('the sweep', () => {

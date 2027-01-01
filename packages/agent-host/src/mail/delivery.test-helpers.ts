@@ -5,13 +5,15 @@ export function deliveryCore(clock: { t: number }) {
   let nextId = 1
   const states = new Map<string, ReceiverState>()
   const delivered: { sessionId: string; input: MailInput }[] = []
-  const behaviour: { fail: Error | null; hold: Promise<void> | null } = { fail: null, hold: null }
+  const behaviour: { fail: Error | null; failing?: (sessionId: string) => unknown; hold: Promise<void> | null } = { fail: null, hold: null }
   const lates: ((e: Error) => void)[] = []
   const deliver: MailSessions['deliver'] = async (sessionId, input, late) => {
     delivered.push({ sessionId, input })
     if (late) lates.push(late)
     if (behaviour.hold) await behaviour.hold
-    if (behaviour.fail) throw behaviour.fail
+    if (!behaviour.fail) return
+    behaviour.failing?.(sessionId)
+    throw behaviour.fail
   }
   const schedule: NonNullable<MailDeliveryOptions['schedule']> = (ms, fn) => {
     const id = nextId++
