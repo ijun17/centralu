@@ -50,7 +50,7 @@ export class MockPlatform implements Platform {
   private readonly store = new SessionStore(this.clock)
   private readonly toolsMock = new ToolsMock(this.forward)
   private readonly backgroundMock = new BackgroundTasksMock(this.forward)
-  private readonly gitMock = new GitMock()
+  private readonly gitMock = new GitMock((...asked) => this.projectStore.requireTrusted(...asked))
   private readonly projectStore = new ProjectStore(() => changedFileCount(this.gitMock.gitState.files), this.toolsMock.detected[0]?.name ?? null)
   private readonly externalSessionsMock = new ExternalSessionsMock(this.store)
   private readonly gridMock = new GridMock(this.store, this.projectStore, this.forward)

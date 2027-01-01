@@ -7,7 +7,7 @@ const MAX_FILES = 20_000
 const TTL_MS = 15_000
 const WALK_DEPTH = 6
 
-type Index = { files: string[]; at: number }
+type Index = { files: string[]; at: number; byGit: boolean }
 const cache = new Map<string, Index>()
 
 export function invalidateFileIndex(root?: string): void {
@@ -61,10 +61,10 @@ async function walk(root: string): Promise<string[]> {
 async function indexOf(root: string, git: GitIn | null): Promise<string[]> {
   const now = Date.now()
   const hit = cache.get(root)
-  if (hit && now - hit.at < TTL_MS) return hit.files
+  if (hit && hit.byGit === !!git && now - hit.at < TTL_MS) return hit.files
   for (const [r, index] of cache) if (now - index.at >= TTL_MS) cache.delete(r)
   const files = (git && (await gitFiles(git))) ?? (await walk(root))
-  cache.set(root, { files, at: Date.now() })
+  cache.set(root, { files, at: Date.now(), byGit: !!git })
   return files
 }
 

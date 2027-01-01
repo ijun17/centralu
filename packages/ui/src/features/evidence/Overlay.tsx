@@ -6,6 +6,7 @@ import { Kbd } from '../../components/primitives.jsx'
 import { Button } from '../../components/Button.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { lazyComponent } from '../../components/lazy.jsx'
+import { NoGit } from './NoGit.jsx'
 
 const CodeViewer = lazyComponent(() => import('../viewer/CodeViewer.jsx').then((m) => m.CodeViewer))
 const GitPanel = lazyComponent(() => import('../git/GitPanel.jsx').then((m) => m.GitPanel))
@@ -20,7 +21,7 @@ export function Overlay() {
   useFocusReturn(overlay !== null)
   const close = useStore((s) => s.closeOverlay)
   const projectId = useStore(overlayProjectOf)
-  const folder = useStore((s) => s.projects[overlayProjectOf(s) ?? '']?.path)
+  const project = useStore((s) => s.projects[overlayProjectOf(s) ?? ''])
   const sessionId = useStore((s) => (s.overlay?.kind === 'viewer' && s.viewerProjectId ? s.viewerSessionId : null))
 
   useEffect(() => {
@@ -53,10 +54,12 @@ export function Overlay() {
         </Button>
       </header>
       {overlay.kind === 'viewer' ? (
-        <CodeViewer key={folder} projectId={projectId} sessionId={sessionId} />
+        <CodeViewer key={project?.path} projectId={projectId} sessionId={sessionId} />
+      ) : project && !project.git ? (
+        <NoGit project={project} of={overlay.sub ?? 'changes'} />
       ) : (
         <GitPanel
-          key={folder}
+          key={project?.path}
           projectId={projectId}
           initialPath={overlay.path}
           initialStaged={overlay.staged}
