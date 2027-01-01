@@ -132,7 +132,7 @@ cancelled or unfinished push run is never replaced.
 
 A batch of several lands one commit each. Main's push run on one in the middle ends itself before any job but `changes`
 starts, and the run on the last one answers for all. It is in the middle when a `queue/` branch has its tree below the
-branch's last commit (`landingBatch` in `ci-changes.mjs`).
+branch's last commit (`landingBatch` in `ci-changes.mjs`). A run that starts only after the branch is gone runs in full.
 
 It ends as **cancelled**, which is neither green nor red: the main guard waits for the next run that says something, a
 release passes the commit over, and no skip stands on it. If the batch stops there, nothing has tested that commit until

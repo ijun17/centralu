@@ -7,9 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { parseDocument } from 'yaml'
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
-import { BATCH_RUN, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
+import { BATCH_RUN, nextBranch, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS } from './os-tests.js'
-import { nextBranch } from '../.centralu/apps/project-board/batch.mjs'
 import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, landingBatch, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
