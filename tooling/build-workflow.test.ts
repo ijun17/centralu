@@ -897,6 +897,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
     'vitest.config.ts': { why: "checks that each file `CC_TEST_FILES` lists is a file: the list is this job's own tests" },
     'tooling/aliases.ts': { why: 'maps package names to entry files: a test reads only what it imports, which the walk follows by package name' },
     'packages/agent-host/scripts/build-app-runtime.mjs': { why: "bundles the app runtime: under the root it reads what it imports (esbuild's inputs), the LICENSE it names, and its cache in node_modules" },
+    'packages/agent-host/scripts/bundle-host.test.ts': { why: 'bundles the host: under the root it reads what `main.ts` imports, the three packages and node_modules' },
     'packages/agent-host/src/rpc/method-rights-doc.test.ts': {
       why: 'reads the host files `NAMED_IN_A_VARIABLE` names, each in the three packages',
     },
