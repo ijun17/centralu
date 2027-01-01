@@ -130,6 +130,7 @@ export const codexCodec = (
     const config = (kept as { config?: unknown }).config
     return own && opts.ignoreConfig && config && typeof config === 'object' ? { ...kept, config: opts.ignoreConfig.reduce<unknown>((c, path) => without(c, path), config) } : kept
   }
+  const names = new Map<string, string>()
   const unnamed: string[] = []
   const given = new Map<string, string>()
   return {
@@ -154,13 +155,13 @@ export const codexCodec = (
       if (params) return params
       const mine = ownId(sent.params)
       const theirs = ownId(recorded.params)
-      if (mine && theirs) ids.set(theirs, mine)
+      if (mine && theirs) names.set(theirs, mine)
       else if (mine && opts.host) unnamed.push(mine)
       else if (mine || theirs) return `the adapter sent ${recorded.method} ${mine ? 'with' : 'without'} an input id where the recording ${mine ? 'has none' : 'has one'}`
       return null
     },
     rewrite(incoming, ids) {
-      const msg = inFolder(swapIds(jsonRpcCodec.rewrite(incoming, ids), ids), cwd) as Record<string, unknown>
+      const msg = inFolder(swapIds(jsonRpcCodec.rewrite(incoming, ids), names), cwd) as Record<string, unknown>
       const item = (msg.params as { item?: { type?: string; id?: string; clientId?: unknown } } | undefined)?.item
       if (opts.host && item?.type === 'userMessage' && item.clientId === null && item.id) {
         if (!given.has(item.id) && unnamed.length > 0) given.set(item.id, unnamed.shift()!)
