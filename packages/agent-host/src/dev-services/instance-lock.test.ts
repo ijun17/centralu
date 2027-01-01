@@ -280,7 +280,7 @@ setTimeout(() => process.exit(0), ${holdMs})
   it('an ownership file that cannot be read refuses the start instead of guessing', () => {
     const db = dbIn()
     writeFileSync(join(db, '..', OWNERSHIP_FILE), 'this is not a database, and it is longer than a SQLite header')
-    expect(() => acquireInstanceLock(db)).toThrow(/Cannot check who owns this data folder/)
+    expect(() => acquireInstanceLock(db)).toThrow('file is not a database')
     expect(existsSync(join(db, '..', 'host.lock'))).toBe(false)
   })
 })

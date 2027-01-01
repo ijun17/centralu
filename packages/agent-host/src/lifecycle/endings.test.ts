@@ -113,14 +113,15 @@ describe('errors nobody caught', () => {
   it('a rejection is recorded and survived; an uncaught exception is recorded and shuts down', () => {
     const f = fakeProcess()
     const recorded: string[] = []
-    let crashed = 0
-    guardErrors(f.proc, { record: (kind) => void recorded.push(kind), onCrash: () => void crashed++ })
+    const crashed: unknown[] = []
+    guardErrors(f.proc, { record: (kind) => void recorded.push(kind), onCrash: (err) => void crashed.push(err) })
     f.emitter.emit('unhandledRejection', new Error('one request went wrong'))
     expect(recorded).toEqual(['Unhandled rejection'])
-    expect(crashed).toBe(0)
-    f.emitter.emit('uncaughtException', new Error('state broke'))
+    expect(crashed).toEqual([])
+    const broke = new Error('state broke')
+    f.emitter.emit('uncaughtException', broke)
     expect(recorded).toEqual(['Unhandled rejection', 'Uncaught exception'])
-    expect(crashed).toBe(1)
+    expect(crashed).toEqual([broke])
   })
 })
 
@@ -157,13 +158,14 @@ describe('every ending, wired', () => {
     const clock = { t: 0 }
     const f = fakeProcess()
     const s = fakeStdin()
-    const left: 'leave'[] = []
+    const left: ('leave' | 'crashed')[] = []
     const forced: string[] = []
     const signals = holdSignals(f.proc, () => {})
     const endings = wireEndings({
       proc: f.proc,
       signals,
       leave: () => void left.push('leave'),
+      crashed: () => void left.push('crashed'),
       force: (why) => void forced.push(why),
       record: () => {},
       stdin: s.stdin,
@@ -190,7 +192,7 @@ describe('every ending, wired', () => {
     const w = wired()
     w.f.emitter.emit('uncaughtException', new Error('state broke'))
     w.s.emitter.emit('end')
-    expect(w.left).toEqual(['leave', 'leave'])
+    expect(w.left).toEqual(['crashed', 'leave'])
   })
 
   it('a second signal while shutting down, a second or more later, exits at once instead of waiting it out', () => {

@@ -1,7 +1,7 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { detectToken } from './elevation.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
-import { StartSequence, hostStdout, refuse } from './lifecycle/start.js'
+import { StartSequence, whyStartFailed, hostStdout, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { homedir, hostname, tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ import { Store, StoreRefusedError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { copySwapMayPrompt } from './os.js'
-import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
+import { OWNERSHIP_FILE, acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
 import { hostDrain } from './drain.js'
 import { realOs } from './os/real.js'
@@ -35,7 +35,7 @@ import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js
 const start = new StartSequence()
 const failStart = (e: unknown) => {
   console.error('[agent-host] failed to start:', e)
-  refuse(errorMessage(e))
+  refuse(whyStartFailed(e, () => (start.current === 'lock' ? join(dirname(dbPath), OWNERSHIP_FILE) : dbPath)))
 }
 process.on('uncaughtException', failStart)
 
@@ -152,7 +152,7 @@ let store: Store
 try {
   store = new Store(dbPath, undefined, ownership.sayWork)
 } catch (err) {
-  if (!(err instanceof StoreRefusedError)) throw new Error(`Could not open ${dbPath}: ${errorMessage(err)}`, { cause: err })
+  if (!(err instanceof StoreRefusedError)) throw err
   refuse(err.message)
   process.exit(1)
 }
@@ -362,6 +362,10 @@ const endings = wireEndings({
   proc: process,
   signals,
   leave: () => void shutdown.leave(),
+  crashed: (err) => {
+    if (!shutdown.leaving) hostStdout.line(errorMessage(err))
+    void shutdown.leave(1)
+  },
   force: (why) => shutdown.force(why),
   record: crashRecorder(join(dirname(dbPath), 'host-errors.log'), (line) => console.error(line)),
   stdin: process.stdin,

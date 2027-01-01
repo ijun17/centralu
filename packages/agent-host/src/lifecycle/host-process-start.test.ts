@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SHOWS_HOST_REQUESTS } from '@cc/protocol'
-import { acquireInstanceLock } from '../dev-services/instance-lock.js'
+import { OWNERSHIP_FILE, acquireInstanceLock } from '../dev-services/instance-lock.js'
+import { Store } from '../dev-services/store.js'
 import { PROBE_TIMEOUT_MS } from '../env-path.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
 import { OWNER_MARK, ownerMarkFor } from '../terminal/terminal.test-helpers.js'
@@ -74,11 +75,30 @@ describe('the host process, started for real', () => {
   const afterTheBanner = (then: string) => once('stderr', '[agent-host] started', then)
   const THROW = "throw new TypeError('x is undefined')"
 
+  const damageTable = (path: string, table: string) => {
+    new Store(path).close()
+    const db = new Database(path, { readonly: true })
+    const { rootpage } = db.prepare('SELECT rootpage FROM sqlite_master WHERE name = ?').get(table) as { rootpage: number }
+    const size = db.pragma('page_size', { simple: true }) as number
+    db.close()
+    const file = openSync(path, 'r+')
+    writeSync(file, Buffer.alloc(size, 0xff), 0, size, (rootpage - 1) * size)
+    closeSync(file)
+  }
+
   it.each<[string, (s: ReturnType<typeof setup>) => { why: string; args?: string[]; extra?: Record<string, string>; preload?: string[]; input?: string }, 'no log' | 'reason' | 'stack']>([
     ['a token line that is not one', () => ({ why: 'the token line on stdin is not JSON', extra: { CC_HOST_TOKEN_ON_STDIN: '1' }, input: 'not json\n' }), 'no log'],
     ['a damaged store', (s) => {
       writeFileSync(s.db, 'this is not a database, and it is longer than a SQLite header'.repeat(4))
-      return { why: `Could not open ${s.db}: file is not a database` }
+      return { why: `Could not use ${s.db}: file is not a database` }
+    }, 'stack'],
+    ['a store damaged in a table it reads after opening', (s) => {
+      damageTable(s.db, 'linked_machines')
+      return { why: `Could not use ${s.db}: database disk image is malformed` }
+    }, 'stack'],
+    ['an ownership file it cannot open', (s) => {
+      mkdirSync(join(s.dir, OWNERSHIP_FILE))
+      return { why: `Could not use ${join(s.dir, OWNERSHIP_FILE)}: unable to open database file` }
     }, 'stack'],
     ['two rejections nobody handles, the first of them', () => ({ why: 'first', preload: afterTheBanner("Promise.reject(new Error('first')); Promise.reject(new Error('second'))") }), 'stack'],
     ['a port it cannot listen on', () => ({ why: 'options.port should be >= 0 and < 65536. Received type number (99999).', args: ['--port', '99999'] }), 'reason'],
@@ -92,7 +112,7 @@ describe('the host process, started for real', () => {
     expect(/\[agent-host\] failed to start: \w*Error: .*\n.* {4}at /.test(s.log())).toBe(inLog === 'stack')
   }, 60_000 * SLOW)
 
-  it('an uncaught error ends the start with its reason until the host is ready, and from then on is recorded and shuts the host down (#3517)', async () => {
+  it('an uncaught error ends the start with its reason until the host is ready, and from then on is recorded and shuts the host down as a failure, its reason on stdout (#3517, #3528)', async () => {
     const starting = setup()
     const r = refusedHost(starting, ['--db', starting.db, '--port', '0'], {}, { preload: afterTheBanner(THROW) })
     expect({ status: r.status, stdout: r.stdout }).toEqual({ status: 1, stdout: 'x is undefined\n' })
@@ -101,8 +121,11 @@ describe('the host process, started for real', () => {
 
     const s = setup()
     const host = startHost(s, [], {}, once('stdout', '"ready":true', THROW))
+    let said = ''
+    host.p.stdout.on('data', (d: Buffer) => (said += String(d)))
     await host.ready
-    await host.exited
+    expect(await host.exited).toBe(1)
+    await eventually(() => said.endsWith('}\nx is undefined\n'))
     expect(readFileSync(join(s.dir, 'host-errors.log'), 'utf8')).toContain('Uncaught exception: TypeError: x is undefined')
     expect(s.log()).toContain('[agent-host] shutting down')
     expect(s.log()).not.toContain('failed to start')
@@ -300,7 +323,7 @@ describe('the host process, started for real', () => {
     db.close()
     letItAnswer()
     expect(await exitsSoon(host)).toBe(1)
-    expect(s.log()).toContain('[agent-host] no such table: projects')
+    expect(s.log()).toContain(`[agent-host] Could not use ${s.db}: no such table: projects`)
   }, 60_000 * SLOW)
 
   it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {
