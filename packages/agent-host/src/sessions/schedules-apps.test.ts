@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_MINIAPPS, plantMiniapp, until } from '../miniapps/runtime/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { offRefusal } from '../miniapps/rules/unusable.js'
 import { PERSON } from '../kernel/address.js'
 import { addressOf } from './host-mail.test-helpers.js'
 
@@ -76,7 +75,7 @@ describe("a schedule of a mini app's tool on a real host", () => {
   it('tells the person in the words their own screen of it has that it is turned off', async () => {
     const id = byPerson('whoami')
     w.usedIn.setOff(ref(), true)
-    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow(`The answer was: ${JSON.stringify(offRefusal('notes'))}`)
+    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The answer was: "notes is turned off on this computer, so nothing ran.')
   })
 
   it('stops a call that still runs when its maker is gone', async () => {
