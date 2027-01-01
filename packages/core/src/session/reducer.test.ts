@@ -25,7 +25,6 @@ describe('replaying an event sequence', () => {
     const s = replay(TURN)
     expect(s.state).toBe('waiting_input')
     expect(s.pendingApproval).toBeNull()
-    expect(s.usage?.outputTokens).toBe(5)
   })
 
   it('while an approval is requested, waiting_approval + pendingApproval are kept', () => {

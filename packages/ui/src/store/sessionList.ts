@@ -6,14 +6,13 @@ function liveFactsOf(
   s: SessionInfo,
 ): Pick<
   SessionSummary,
-  'pendingApproval' | 'pendingQuestions' | 'activity' | 'limit' | 'usage' | 'context' | 'backgroundTasks' | 'agentVersion' | 'machine' | 'unreachable' | 'interruption' | 'lostInTurn'
+  'pendingApproval' | 'pendingQuestions' | 'activity' | 'limit' | 'context' | 'backgroundTasks' | 'agentVersion' | 'machine' | 'unreachable' | 'interruption' | 'lostInTurn'
 > {
   return {
     pendingApproval: s.pendingApproval,
     pendingQuestions: s.pendingQuestions,
     activity: s.activity,
     limit: s.limit,
-    usage: s.usage,
     context: s.context,
     backgroundTasks: s.backgroundTasks,
     agentVersion: s.agentVersion,

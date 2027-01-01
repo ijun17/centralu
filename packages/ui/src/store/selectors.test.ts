@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionSummary } from '@cc/core'
+import { initialSession, type SessionSummary } from '@cc/core'
 import { projectLabelOf } from './names.js'
 import { computeInbox } from './inbox.js'
-import { busyHere, currentStop, sessionFolderOf, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
+import { busyHere, currentStop, sessionFolderOf, sessionSinceDrawn, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
 import { evidenceProjectOf, openProjectOf } from './screens.js'
 
 describe('openProjectOf (#1416)', () => {
@@ -153,4 +153,19 @@ describe('currentStop (#3033)', () => {
     expect(currentStop({ stopping: { s1: stop }, workingSince: { s1: 1_000 } }, 's1')).toBe(stop)
     expect(currentStop({ stopping: { s1: stop }, workingSince: { s1: 1_500 } }, 's1')).toBeUndefined()
   })
+})
+
+it.each<[string, object, boolean]>([
+  ['its last number', { lastSeq: 9 }, true],
+  ['how full its context is', { context: { used: 5, window: 10, exactness: 'exact' } }, true],
+  ['its name', { name: 'renamed' }, false],
+  ['a field it did not have', { addedLater: 1 }, false],
+])('a pane is drawn again unless only what it does not show changed: %s', (_, change, kept) => {
+  const before = initialSession({ id: 's1', projectId: 'p1', name: 's1', tool: 'claude' })
+  const after = { ...before, ...change }
+  for (const [from, to] of [[before, after], [after, before]] as const) {
+    const read = sessionSinceDrawn('s1')
+    const drawn = read({ sessions: { s1: from } })
+    expect(read({ sessions: { s1: to } }) === drawn).toBe(kept)
+  }
 })

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { SessionSummary } from '@cc/core'
+import type { PaneSession } from '../../store/selectors.js'
 import { DotsIcon } from '../../components/icons.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { useStore } from '../../store/store.js'
@@ -8,7 +8,7 @@ import { AssistantDialogs, type AssistantAsk } from './AssistantDialogs.jsx'
 import { AskedByRow } from './chat-rows/delegation.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 
-export function SessionHeaderMenu({ session }: { session: SessionSummary }) {
+export function SessionHeaderMenu({ session }: { session: PaneSession }) {
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<AssistantAsk | null>(null)
   const assistant = useStore((s) => s.assistantId === session.id)
