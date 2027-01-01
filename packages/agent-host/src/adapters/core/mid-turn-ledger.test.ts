@@ -216,7 +216,7 @@ describe('a tool that takes input mid-turn: the queue', () => {
     expect(wire.writes[2]).toMatchObject({ texts: ['a'], queued: true })
     wire.writes[2]!.reply.reject(new Error('busy'))
     await tick()
-    expect(said.at(-1)).toBe('notice')
+    expect(said.at(-1)).toBe('error')
     expect(wire.interrupts).toEqual([])
     ledger.turnEnded('t1', { how: 'complete' })
     expect(said.filter((s) => s.startsWith('x:'))).toEqual(['x:accepted', 'x:complete'])
@@ -404,14 +404,14 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     expect(said.at(-1)).toBe('b:complete')
   })
 
-  it('a write whose answer is lost after its turn began keeps the words: the tool runs them (#3141)', async () => {
+  it('a write whose answer is lost after its turn began keeps the words and is no error: the tool runs them (#3141)', async () => {
     const { wire, ledger, events, give } = await ready()
     give('a', 'a')
     await tick()
     ledger.taken(wire.writes[0]!.inputs, 't1')
     wire.writes[0]!.reply.reject(new Error('no response'))
     await tick()
-    expect(events).toEqual([expect.objectContaining({ type: 'error' })])
+    expect(events).toEqual([])
   })
 
   it('a write the tool refused gives the person back their words, beside the error (#3141)', async () => {
