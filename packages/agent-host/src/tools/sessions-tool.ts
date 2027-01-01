@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { cardOrTurn, WorktreeChoice } from '@cc/protocol'
-import type { ActOutcome } from '../sessions/port.js'
+import type { ActOutcome, ActRefused } from '../sessions/port.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, toolRefusal } from './answer.js'
@@ -11,7 +11,7 @@ import { FIRST_LEVEL, starterIn, type Standing } from './roles.js'
 import { SINCE_FORMS } from './since.js'
 import { lossesText } from '../kernel/tool-answers.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
-import { acrossRefused, worktreeUnread } from './remote-texts.js'
+import { acrossRefused, lossesUnread } from './remote-texts.js'
 import { START_ACTIONS } from './sessions-start.js'
 import { ARCHIVE_TEXTS } from './centralu/archive.js'
 import { compactAnswer } from './compact-texts.js'
@@ -57,7 +57,7 @@ async function changeModel(args: { sessionId: string; model?: string; effort?: s
   return toolDone(`Changed: ${sessionLabel(s)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.`)
 }
 
-async function actOn(action: 'stop' | 'archive', args: { sessionId: string; worktree?: WorktreeChoice }, ctx: ToolContext): Promise<ToolOutput> {
+async function actOn(action: 'stop' | 'archive', args: { sessionId: string; worktree?: WorktreeChoice; anyway?: boolean }, ctx: ToolContext): Promise<ToolOutput> {
   const verb = action === 'stop' ? 'stopped' : 'archived'
   const named = sessionNamed(ctx, args.sessionId.trim(), others(ctx))
   if (!named.ok) return toolRefusal(verb, named.why)
@@ -70,11 +70,16 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string; work
   if (s.archived) return toolDone(`${sessionLabel(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
   if (action === 'stop' && cardOrTurn(s) === null) return toolDone(`${sessionLabel(s)} is already resting; nothing changed.`)
   if (action === 'stop') return actedText(await ctx.sessions.stop(ctx.sessionId, s.id), verb, s, ctx)
+  if (s.starred) return actedText({ state: 'starred' }, verb, s, ctx)
+  const unread = (r: ActRefused) => toolRefusal(verb, 'said' in r ? lossesUnread(r.said, sessionLabel(s)) : r.text)
   const at = args.worktree ? null : await ctx.sessions.worktreeStatus(s.id)
-  const again = (worktree: WorktreeChoice) => sessionsCall('archive', { sessionId: shortId(s.id), worktree })
-  if (at && 'state' in at) return toolRefusal(verb, 'said' in at ? worktreeUnread(at.said, sessionLabel(s)) : at.text)
-  const lost = at && !at.stays ? lossesText(at) : null
-  if (lost) return toolRefusal(verb, `its worktree ${lost}.`, `${again('delete')} deletes them with it, ${again('keep')} leaves the worktree where it is.`)
+  if (at && 'state' in at) return unread(at)
+  const goes = args.anyway ? [] : await ctx.sessions.archiveLosses(s.id)
+  if ('state' in goes) return unread(goes)
+  const work = at && !at.stays ? lossesText(at) : null
+  const again = (worktree?: WorktreeChoice) => sessionsCall('archive', { sessionId: shortId(s.id), ...(worktree ? { worktree } : {}), ...(args.anyway || goes.length ? { anyway: true } : {}) })
+  if (work) return toolRefusal(verb, [`its worktree ${work}.`, ...goes].join(' '), `${again('delete')} archives it and deletes the worktree, ${again('keep')} archives it and leaves the worktree where it is.`)
+  if (goes.length) return toolRefusal(verb, goes.join(' '), `${again(args.worktree)} archives it all the same.`)
   return actedText(await ctx.sessions.archive(ctx.sessionId, s.id, args.worktree), verb, s, ctx)
 }
 
@@ -94,7 +99,7 @@ function actedText(r: ActOutcome, verb: string, s: { id: string; name: string },
 
 const n = () => z.number().int().min(0)
 const STOP = z.object({ sessionId: SESSION_ID })
-const ARCHIVE = STOP.extend({ worktree: WorktreeChoice.optional().describe('delete or keep its worktree; without it the worktree is deleted, unless unsaved work is in it: then nothing is archived and you are asked') })
+const ARCHIVE = STOP.extend({ worktree: WorktreeChoice.optional().describe('delete or keep its worktree; without it the worktree is deleted, unless unsaved work is in it: then nothing is archived and you are asked'), anyway: z.boolean().optional().describe('only as a refusal names it: archive it though what the refusal listed goes with it') })
 
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
@@ -139,6 +144,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'archive',
     summary: 'archive a finished session.',
     args: ARCHIVE,
+    toldByRefusal: 'anyway',
     example: { sessionId: '9b3e10f2' },
     run: (a, ctx) => actOn('archive', a, ctx),
   }),

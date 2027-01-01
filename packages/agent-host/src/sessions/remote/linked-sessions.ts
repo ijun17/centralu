@@ -29,6 +29,9 @@ function fencedLine(line: string): string {
 
 const notWithin = (ms: number) => rpcError(`did not answer within ${durationText(ms)}`, 'internal', { data: { reason: 'no_answer', within: ms } })
 
+const LOSS_LINES = 5
+const LOSS_CHARS = 400
+
 export function linkedSessions(
   port: LinkPort,
   options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'>; listedProject: SessionProjects['listedProject'] },
@@ -265,6 +268,13 @@ export function linkedSessions(
         }
       })
       return starred ? { ok: false, starred: true } : r
+    },
+
+    async archiveLosses(sessionId) {
+      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.archiveLosses', { sessionId }), m }))
+      if (!r.ok) return r
+      const lost = RpcMethods['agents.archiveLosses'].result.safeParse(r.raw)
+      return lost.success ? { ok: true, asks: lost.data.asks.slice(0, LOSS_LINES).map((line) => `${r.m.name} says: ${oneLineText(line, LOSS_CHARS)}`) } : refusal({ fact: 'unreadable', computer: r.m.name })
     },
 
     async worktreeStatus(sessionId) {

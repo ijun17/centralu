@@ -155,7 +155,7 @@ describe('starting another agent in the same project', () => {
     return r.ok ? r.sessionId : ''
   }
 
-  const archiveBy = (m: TestHost, caller: string, sessionId: string) => m.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
+  const archiveBy = (m: TestHost, caller: string, sessionId: string) => m.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId, anyway: true } })
   const startTool = (s: string, args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'create_sub', args })
   const createTool = (s: string, args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'create', args })
 
@@ -600,7 +600,10 @@ describe('starting another agent in the same project', () => {
       await rested(c)
       expect(childrenOf(s)[0]).toMatchObject({ worktree: null, parentSessionId: null, askedBy: s })
 
-      const result = await w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'archive', args: { sessionId: c } })
+      const archive = (args: object) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'archive', args: { sessionId: c, ...args } })
+      expect(await archive({})).toMatchObject({ isError: true, text: expect.stringContaining('Not archived: A message waits for its answer ("write it"); its sender is told it is gone.') })
+      expect(w.mgr.table.meta.has(c)).toBe(true)
+      const result = await archive({ anyway: true })
       expect(result).toEqual({ text: expect.stringContaining(`Archived "write it" (${c.slice(0, 8)}); it stays readable by its id, though find no longer lists or searches it.`) })
       expect(result.text).not.toMatch(/worktree|branch|undefined/)
       expect(w.mgr.table.listSessions().some((child) => child.id === c)).toBe(false)
