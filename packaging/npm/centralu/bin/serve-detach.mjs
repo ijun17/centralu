@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
-import { answerLine, isAlive, say, sayTo, runCaptured, tail, sleep } from './serve-util.mjs'
+import { answerLine, isAlive, say, sayTo, runCaptured, logEnd, SAID, sleep } from './serve-util.mjs'
 import { SERVE_LOG_FILE, serveDataDir, ensureServeState, markStopped, rotateServeLog, markStarting, clearStarting, liveStarts, lockHolder, isLockWriter, isWriter, readServePid, storeWork, storeWorkText } from './serve-files.mjs'
 import { askPowershell, detachHow, windowsArg, wmiScript, parseWmiAnswer, wmiBlockedMessage, windowsPowershell, windowsTool, wslCommandLine } from './serve-windows.mjs'
 import { CHILD_FLAG } from './serve-args.mjs'
@@ -137,7 +137,7 @@ export async function runDetach({
         say(line)
         freshLog()
         try {
-          writeFileSync(log, `[centralu serve] ${line}\n`)
+          writeFileSync(log, `${SAID}${line}\n`)
         } catch {}
         const ended = await waitForHost(false, 'task', signInMs)
         if (ended !== null) return ended
@@ -163,23 +163,22 @@ export async function runDetach({
     if (!started.ok) return fail(started.blocked ? 'wmi_blocked' : 'failed', started.message)
     say(`started centralu serve in the background (${how}, pid ${started.pid ?? 'unknown'}); waiting for its host`)
 
+    const launcherGone = (code) => fail('exited', `centralu serve exited${code} before its host answered${logEnd(log)}`)
     let exited
     started.exited?.then((c) => (exited = c ?? 'unknown'))
     const t0 = Date.now()
     const ended = await waitForHost(false, how, timeoutMs, async () => {
-      const why = tail(log)
-      if (exited !== undefined) return fail('exited', `centralu serve exited (${exited}) before its host answered${why ? `:\n${why}` : ''}`)
+      if (exited !== undefined) return launcherGone(` (${exited})`)
       const gone = started.alive?.() === false
       if (how !== 'setsid' && !existsSync(log) && (gone || Date.now() - t0 > noStartMs)) {
         if (!gone) await started.stop?.()
         return fail('wmi_blocked', wmiBlockedMessage(gone ? `process ${started.pid} ended before it started` : `nothing started within ${Math.round(noStartMs / 1000)} s`))
       }
-      if (gone) return fail('exited', `centralu serve exited before its host answered${why ? `:\n${why}` : ''}`)
+      if (gone) return launcherGone('')
       return null
     })
     if (ended !== null) return ended
-    const why = tail(log)
-    return fail('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s${why ? `:\n${why}` : ''}`)
+    return fail('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s${logEnd(log)}`)
   } finally {
     clearStarting(dataDir)
   }
