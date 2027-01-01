@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
+import { SLOW } from '../../../tooling/test-timing.js'
 import { asciiOnly, bundleHostScript, hostScript } from './bundle-host.mjs'
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -31,7 +32,7 @@ function placesAnEscapeChanges(script: string): string[] {
   return [...changed]
 }
 
-it('ships the host as ASCII, so that V8 keeps its source in one byte per character', { timeout: 60_000 }, async () => {
+it('ships the host as ASCII, so that V8 keeps its source in one byte per character', { timeout: 60_000 * SLOW }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cc-bundle-host-'))
   try {
     await bundleHostScript({ root: ROOT, outfile: join(dir, 'main.mjs'), buildId: 'test' })
