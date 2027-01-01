@@ -409,6 +409,7 @@ test.describe('pinned views', () => {
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     const instanceId = await page.evaluate(() => (window as any).__store.getState().pinnedViews[0].instanceId as string)
 
+    await expect(pinned.getByTestId('pinned-status')).toHaveCount(0)
     await page.evaluate((p) => (window as any).__store.getState().setAppOff(p, 'slider', true), pid)
     await expect(pinned.getByTestId('pinned-status')).toHaveText('Off')
     await expect(pinned.getByTestId('app-frame')).toHaveCount(0)

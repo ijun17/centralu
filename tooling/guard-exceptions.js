@@ -57,7 +57,6 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/miniapps/runtime/check.test.ts': 1,
     'packages/agent-host/src/miniapps/runtime/miniapp-template.test.ts': 2,
     'packages/agent-host/src/miniapps/runtime/reload.test.ts': 2,
-    'packages/agent-host/src/miniapps/views/inline-views.test.ts': 1,
     'packages/agent-host/src/os/kill-tree.test.ts': 3,
     'packages/agent-host/src/os/real.test.ts': 1,
     'packages/agent-host/src/preferences/themes.test.ts': 1,
