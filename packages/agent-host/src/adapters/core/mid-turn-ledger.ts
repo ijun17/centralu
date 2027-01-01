@@ -42,11 +42,7 @@ export class MidTurnLedger {
       if (this.phase === 'opening') this.phase = 'ready'
       this.drain()
     })
-    this.ready
-      .then(() => {})
-      .catch((err: Error) => {
-        if (this.receipts.size > 0) this.interrupt(err)
-      })
+    this.ready.catch((err: Error) => void this.receipts.failAll(err))
   }
 
   get closed(): boolean {
@@ -132,7 +128,7 @@ export class MidTurnLedger {
       .catch((err: Error) => {
         this.unread.delete(inputs)
         if (blocking) this.unblock()
-        this.refused(inputs, err, queued)
+        this.refused(inputs, err)
       })
   }
 
@@ -141,12 +137,12 @@ export class MidTurnLedger {
     this.inputs?.took(inputIdsOf(inputs))
   }
 
-  private refused(inputs: readonly MidTurnInput[], err: Error, queued: boolean): void {
+  private refused(inputs: readonly MidTurnInput[], err: Error): void {
     if (this.closed) return
     this.inputs?.dropped(inputIdsOf(inputs), noTurnFrom(this.wire.label))
     const tracked = trackedOf(inputs)
     if (tracked.length > 0 && tracked.every((r) => r.cancelled || r.completed)) return
-    if (queued ? this.receipts.size > 0 : tracked.length > 0) this.interrupt(err)
+    this.receipts.fail(tracked.map((r) => r.id), err)
     this.emit({ type: 'error', sessionId: this.sessionId, error: this.wire.refusal?.(err) ?? { code: 'internal', message: err.message, retryable: true } })
   }
 
@@ -187,7 +183,7 @@ export class MidTurnLedger {
     if (tracked.length > 0) {
       if (tracked.every((r) => r.completed)) return false
       if (!id) {
-        this.interrupt(new Error(`${this.wire.label} did not identify the turn accepting the parent note`))
+        this.receipts.fail(tracked.map((r) => r.id), new Error(`${this.wire.label} did not identify the turn accepting the parent note`))
         return false
       }
       if (tracked.some((r) => r.cancelled)) {
@@ -222,7 +218,7 @@ export class MidTurnLedger {
         this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: id && this.stopped.includes(id) ? 'interrupted' : INTERRUPTED_BY_TOOL })
         break
       case 'failed':
-        if (this.receipts.size > 0) this.interrupt(new Error(ending.error.message))
+        if (id) this.receipts.endTurn(id, new Error(ending.error.message))
         this.emit({ type: 'error', sessionId, error: ending.error })
         return
     }
@@ -253,10 +249,6 @@ export class MidTurnLedger {
 
   stopSent(turnId: string): boolean {
     return this.stopped.includes(turnId)
-  }
-
-  failed(reason: Error): void {
-    if (this.receipts.size > 0) this.interrupt(reason)
   }
 
   private stop(turnId: string, running: boolean, tracked: boolean): void {
@@ -291,9 +283,9 @@ export class MidTurnLedger {
     if (!this.closed) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
   }
 
-  interrupt(reason = new Error(NOTE_STOPPED), tracked = this.receipts.size > 0): void {
+  interrupt(tracked = this.receipts.size > 0): void {
     const waking = this.phase === 'opening' && !this.wire.hasConversation?.() && this.queue.length > 0
-    for (const turn of this.receipts.failAll(reason)) {
+    for (const turn of this.receipts.failAll(new Error(NOTE_STOPPED))) {
       if (turn !== this.running && !this.ended.includes(turn)) this.stop(turn, false, tracked)
     }
     this.queue = this.queue.filter((q) => !q.receipt)
@@ -308,7 +300,7 @@ export class MidTurnLedger {
 
   stopByPerson(): void {
     const tracked = this.receipts.size > 0
-    this.interrupt(undefined, tracked)
+    this.interrupt(tracked)
     if (this.phase !== 'opening') this.inputs?.dropped(inputIdsOf(this.queue.splice(0)), QUEUED_AT_STOP)
     if (this.phase === 'ready' && this.running === null && this.unread.size === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)

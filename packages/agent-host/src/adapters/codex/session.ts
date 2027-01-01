@@ -254,7 +254,6 @@ export class CodexSession implements SessionHandle {
         this.ledger.turnEnded(turn, e.type === 'error' ? { how: 'failed', error: e.error } : { how: e.type === 'turn_complete' ? 'complete' : 'interrupted' })
         continue
       }
-      if (e.type === 'error') this.ledger.failed(new Error(e.error.message))
       this.emit(e)
     }
   }

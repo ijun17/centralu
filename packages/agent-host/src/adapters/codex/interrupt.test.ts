@@ -134,7 +134,7 @@ describe('codex stop — must point at the running turn to work', () => {
     expect(interrupts()).toHaveLength(0)
   })
 
-  it('an error of the thread’s own fails a tracked note still waiting, and stops its turn', async () => {
+  it('an error that names no turn leaves a tracked note with its turn, and interrupts nothing', async () => {
     state.startTurnId = 'turn-3'
     const h = await session()
     let failed: Error | null = null
@@ -143,8 +143,8 @@ describe('codex stop — must point at the running turn to work', () => {
     await tick()
     state.handlers!.onNotification({ method: 'error', params: { threadId: 't1', error: { message: 'thread broke' }, willRetry: false } })
     await tick()
-    expect(failed).toMatchObject({ message: 'thread broke' })
-    expect(interrupts()[0]?.params).toEqual({ threadId: 't1', turnId: 'turn-3' })
+    expect(failed).toBeNull()
+    expect(interrupts()).toEqual([])
   })
 
   it('stays quiet when pressed on a session that has never sent anything', async () => {

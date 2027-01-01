@@ -204,7 +204,7 @@ describe('a tool that takes input mid-turn: the queue', () => {
     expect(wire.writes.map((w) => w.texts)).toEqual([['/compact']])
   })
 
-  it('a refused message that waited behind a blocking turn fails every tracked input still waiting, not only its own', async () => {
+  it('a refused message that waited behind a blocking turn leaves a note of another turn with that turn', async () => {
     const { wire, ledger, said, observe, give } = await ready()
     void ledger.sendTracked('x', observe('x')).catch(() => {})
     await tick()
@@ -216,7 +216,10 @@ describe('a tool that takes input mid-turn: the queue', () => {
     expect(wire.writes[2]).toMatchObject({ texts: ['a'], queued: true })
     wire.writes[2]!.reply.reject(new Error('busy'))
     await tick()
-    expect(said.slice(-2)).toEqual(['x:fail busy', 'error'])
+    expect(said.at(-1)).toBe('error')
+    expect(wire.interrupts).toEqual([])
+    ledger.turnEnded('t1', { how: 'complete' })
+    expect(said.filter((s) => s.startsWith('x:'))).toEqual(['x:accepted', 'x:complete'])
   })
 
   it('a blocking turn that fails to start lets what waited go, then says the refusal', async () => {
@@ -311,23 +314,14 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     expect(ledger.steerable()).toBeNull()
   })
 
-  it('an answer that names no turn for a tracked input fails it, as nothing will say it finished', async () => {
+  it('an answer that names no turn for a tracked input fails it, as nothing will say it finished, and stops no turn', async () => {
     const { wire, ledger, said, observe } = await ready()
+    ledger.turnStarted('t1')
     void ledger.sendTracked('a', observe('a')).catch(() => {})
     await tick()
     wire.answer(0, null)
     expect(said.slice(-1)).toEqual(['a:fail Tool did not identify the turn accepting the parent note'])
-  })
-
-  it('an error of the tool’s own fails the tracked inputs still waiting, and with none waiting releases nothing', async () => {
-    const { wire, ledger, said, observe } = await ready()
-    ledger.failed(new Error('thread broke'))
-    expect(wire.log).toEqual([])
-    void ledger.sendTracked('a', observe('a')).catch(() => {})
-    await tick()
-    ledger.failed(new Error('thread broke'))
-    expect(said.slice(-1)).toEqual(['a:fail thread broke'])
-    expect(wire.log).toEqual(['releaseCards'])
+    expect([wire.interrupts, wire.log]).toEqual([[], []])
   })
 
   it('late answers for several turns that already ended each complete their input, and bring none back for a Stop', async () => {
@@ -375,29 +369,39 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     expect(events.at(-1)).toMatchObject({ type: 'notice', text: expect.stringContaining('Could not stop: not now. The turn is still running.') })
   })
 
-  it('a turn that failed fails the tracked inputs with its error before the error is said', async () => {
+  it('a turn that failed fails its own tracked inputs with its error before the error is said, and leaves those of the next turn', async () => {
     const { wire, ledger, said, observe } = await ready()
     void ledger.sendTracked('a', observe('a')).catch(() => {})
     await tick()
     wire.answer(0, 't1')
+    void ledger.sendTracked('b', observe('b')).catch(() => {})
+    await tick()
     ledger.turnEnded('t1', { how: 'failed', error: { code: 'internal', message: 'model refused', retryable: false } })
     expect(said.slice(-2)).toEqual(['a:fail model refused', 'error'])
+    wire.answer(1, 't2')
+    ledger.turnEnded('t2', { how: 'complete' })
+    expect(wire.interrupts).toEqual([])
+    expect(said.slice(-2)).toEqual(['turn_complete', 'b:complete'])
   })
 
-  it('a write the tool refused is said; it stops the session only when an input of that write was tracked', async () => {
+  it('a write the tool refused is said, and fails its own tracked input alone: the turn that runs goes on', async () => {
     const { wire, ledger, events, said, observe, give } = await ready()
     give('a')
     await tick()
     wire.writes[0]!.reply.reject(new Error('busy'))
     await tick()
     expect(events.at(-1)).toMatchObject({ type: 'error', error: { message: 'refused: busy' } })
-    expect(wire.log).toEqual([])
     void ledger.sendTracked('b', observe('b')).catch(() => {})
     await tick()
-    wire.writes[1]!.reply.reject(new Error('busy'))
+    wire.answer(1, 't1')
+    void ledger.sendTracked('c', observe('c')).catch(() => {})
     await tick()
-    expect(said.slice(-2)).toEqual(['b:fail busy', 'error'])
-    expect(wire.log).toEqual(['releaseCards'])
+    wire.writes[2]!.reply.reject(new Error('busy'))
+    await tick()
+    expect(said.slice(-2)).toEqual(['c:fail busy', 'error'])
+    expect([wire.interrupts, wire.log]).toEqual([[], []])
+    ledger.turnEnded('t1', { how: 'complete' })
+    expect(said.at(-1)).toBe('b:complete')
   })
 
   it('a write whose answer is lost after its turn began keeps the words: the tool runs them (#3141)', async () => {
