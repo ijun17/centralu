@@ -65,6 +65,9 @@ async function session(emit: (e: unknown) => void = () => {}) {
   return handle
 }
 
+const names = (turnId: string, nth = -1) =>
+  state.handlers!.onNotification({ method: 'item/started', params: { threadId: 't1', turnId, item: { type: 'userMessage', clientId: state.requests.filter((r) => r.method === 'turn/start').at(nth)!.params!.clientUserMessageId, content: [] } } })
+
 describe('codex /compact — runs as a function', () => {
   it('a tracked note joined to the current turn completes with that turn', async () => {
     state.turnStartReply = async () => ({ turn: { id: 'turn-1' } })
@@ -74,6 +77,7 @@ describe('codex /compact — runs as a function', () => {
     let done = false
     const note = h.sendTracked!('parent note').then(() => { done = true })
     await tick()
+    names('turn-1')
     expect(done).toBe(false)
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'turn-1' } } })
     await note
@@ -94,18 +98,19 @@ describe('codex /compact — runs as a function', () => {
     await tick()
     expect(completed).toBe(0)
     expect(state.requests.filter((r) => r.method === 'turn/start').at(-1)?.params?.input).toEqual([{ type: 'text', text: 'first' }, { type: 'text', text: 'second' }])
+    names('notes-2')
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'notes-2' } } })
     await Promise.all(notes)
     expect(completed).toBe(2)
     await h.dispose()
   })
 
-  it('a late turn/start response binds a note to its own already-ended turn, not the earlier completion', async () => {
+  it('a late turn/start response fails a note its own already-ended turn never read, not at the earlier completion', async () => {
     const h = await session()
     let reply!: (v: unknown) => void
     state.turnStartReply = () => new Promise((resolve) => { reply = resolve })
     let done = false
-    const note = h.sendTracked!('just as a turn ends').then(() => { done = true })
+    const note = h.sendTracked!('just as a turn ends').catch((e: Error) => { done = true; return e.message })
     await tick()
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'old' } } })
     await tick()
@@ -113,7 +118,7 @@ describe('codex /compact — runs as a function', () => {
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'new' } } })
     expect(done).toBe(false)
     reply({ turn: { id: 'new' } })
-    await note
+    expect(await note).toMatch(/stopped before it finished/)
     await h.dispose()
   })
 

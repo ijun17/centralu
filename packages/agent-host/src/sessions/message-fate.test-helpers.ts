@@ -187,6 +187,7 @@ export class CodexServer extends StandInTool {
     if (method !== 'turn/start') return Promise.resolve({})
     const id = params.clientUserMessageId
     this.held.push({ id, text: params.input.map((i) => i.text).join('\n') })
+    if (this.turn !== null) return Promise.resolve({ turn: { id: this.turn } })
     return new Promise((resolve, reject) => this.asked.set(id, { id, resolve, reject }))
   }
   take(): void {
@@ -196,10 +197,14 @@ export class CodexServer extends StandInTool {
     if (this.running.length === 1) this.tell('turn/started', { turn: { id: turn } })
     this.tell('item/started', { turnId: turn, item: { type: 'userMessage', clientId: next.id } })
     this.asked.get(next.id)?.resolve({ turn: { id: turn } })
+    this.asked.delete(next.id)
   }
   override refuse(): void {
-    const next = this.held.shift()
-    if (next) this.asked.get(next.id)?.reject(new Error('busy'))
+    const ask = this.asked.get(this.held[0]?.id ?? '')
+    if (!ask) return
+    this.held.shift()
+    this.asked.delete(ask.id)
+    ask.reject(new Error('busy'))
   }
   override calls(callId: string, command = true): void {
     this.tell('item/started', { turnId: this.turn, item: command ? { type: 'commandExecution', id: callId, command: 'sleep 60', status: 'inProgress' } : { type: 'mcpToolCall', id: callId, server: 'docs', tool: 'read', arguments: {}, status: 'inProgress' } })
@@ -207,6 +212,11 @@ export class CodexServer extends StandInTool {
   private completes(status: string): void {
     const turn = this.turn
     if (turn === null || this.closed) return
+    const joined = () => this.held.findIndex((h) => !this.asked.has(h.id))
+    for (let at = joined(); at >= 0; at = joined()) {
+      if (status === 'interrupted') this.held.splice(at, 1)
+      else this.take()
+    }
     this.turn = null
     this.running = []
     for (const card of this.cards) if (card.startsWith('own')) this.cards.delete(card)

@@ -27,7 +27,7 @@ export class MidTurnLedger {
   private running: string | null = null
   private readonly ended: string[] = []
   private readonly stopped: string[] = []
-  private readonly unanswered = new Set<readonly MidTurnInput[]>()
+  private readonly unread = new Map<readonly MidTurnInput[], string | null>()
   private blocking = false
   private stopWait: StopWait | null = null
 
@@ -86,10 +86,10 @@ export class MidTurnLedger {
   }
 
   get quiet(): boolean {
-    return this.phase === 'ready' && this.running === null && this.unanswered.size === 0 && this.queue.length === 0 && !this.blocking
+    return this.phase === 'ready' && this.running === null && this.unread.size === 0 && this.queue.length === 0 && !this.blocking
   }
 
-  get waiting(): number { return this.queue.length + this.unanswered.size }
+  get waiting(): number { return this.queue.length + this.unread.size }
 
   get turnRunning(): boolean { return this.running !== null }
 
@@ -115,7 +115,7 @@ export class MidTurnLedger {
   }
 
   private write(inputs: MidTurnInput[], queued: boolean): void {
-    this.unanswered.add(inputs)
+    this.unread.set(inputs, null)
     let written: ReturnType<NonNullable<MidTurnWire['write']>>
     try {
       if (!this.wire.write) throw new Error(`${this.wire.label} writes its own inputs`)
@@ -126,14 +126,19 @@ export class MidTurnLedger {
     const { answer, blocking } = written
     if (blocking) this.blocking = true
     answer
-      .then(() => this.inputs?.took(inputIdsOf(inputs)))
+      .then(() => {
+        if (this.unread.get(inputs) === null) this.took(inputs)
+      })
       .catch((err: Error) => {
+        this.unread.delete(inputs)
         if (blocking) this.unblock()
         this.refused(inputs, err, queued)
       })
-      .finally(() => {
-        this.unanswered.delete(inputs)
-      })
+  }
+
+  private took(inputs: readonly MidTurnInput[]): void {
+    this.unread.delete(inputs)
+    this.inputs?.took(inputIdsOf(inputs))
   }
 
   private refused(inputs: readonly MidTurnInput[], err: Error, queued: boolean): void {
@@ -149,8 +154,30 @@ export class MidTurnLedger {
     this.running = id
   }
 
+  handed(inputs: readonly MidTurnInput[], turn: string | null): void {
+    if (!this.unread.has(inputs)) return
+    if (!turn) return void this.taken(inputs, null)
+    this.unread.set(inputs, turn)
+    if (this.ended.includes(turn)) this.giveBackUnread(turn)
+    else if (trackedOf(inputs).some((r) => r.cancelled)) this.stop(turn, false, true)
+    else this.running ??= turn
+  }
+
+  named(inputId: string): readonly MidTurnInput[] | undefined {
+    return [...this.unread.keys()].find((inputs) => inputIdsOf(inputs).includes(inputId))
+  }
+
+  private giveBackUnread(turn: string): void {
+    for (const [inputs, handedTo] of this.unread) {
+      if (handedTo !== turn) continue
+      this.unread.delete(inputs)
+      this.inputs?.dropped(inputIdsOf(inputs), QUEUED_AT_STOP)
+      this.receipts.fail(inputIdsOf(inputs), new Error(NOTE_STOPPED))
+    }
+  }
+
   taken(inputs: readonly MidTurnInput[], id: string | null): boolean {
-    if (id) this.inputs?.took(inputIdsOf(inputs))
+    if (id) this.took(inputs)
     const tracked = trackedOf(inputs)
     if (tracked.length > 0) {
       if (tracked.every((r) => r.completed)) return false
@@ -174,7 +201,10 @@ export class MidTurnLedger {
     const was = this.running
     this.running = null
     this.wire.turnOver?.()
-    if (id) keep(this.ended, id)
+    if (id) {
+      keep(this.ended, id)
+      this.giveBackUnread(id)
+    }
     if (id ? id === was : ending) this.endStopWait()
     if (!ending) return
     if (this.blocking) this.unblock()
@@ -275,7 +305,7 @@ export class MidTurnLedger {
     const tracked = this.receipts.size > 0
     this.interrupt(undefined, tracked)
     if (this.phase !== 'opening') this.inputs?.dropped(inputIdsOf(this.queue.splice(0)), QUEUED_AT_STOP)
-    if (this.phase === 'ready' && this.running === null && this.unanswered.size === 0 && this.queue.length === 0) {
+    if (this.phase === 'ready' && this.running === null && this.unread.size === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
     }
@@ -288,7 +318,7 @@ export class MidTurnLedger {
     this.wire.turnOver?.()
     this.wire.connectionEnded()
     if (expected) return
-    const busy = held || this.phase !== 'ready' || this.running !== null || this.unanswered.size > 0 || this.queue.length > 0 || this.blocking
+    const busy = held || this.phase !== 'ready' || this.running !== null || this.unread.size > 0 || this.queue.length > 0 || this.blocking
     this.emit(
       busy
         ? { type: 'error', sessionId: this.sessionId, error: { code: 'adapter_crashed', message: crash, retryable: true } }
