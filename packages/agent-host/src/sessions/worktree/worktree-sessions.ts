@@ -11,7 +11,6 @@ import {
   errorMessage,
   GIT_WRITE_TIMEOUT_MS,
 } from '@cc/protocol'
-import { asObj } from '../../kernel/json-value.js'
 import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
 import {
   gitBranchDelete,
@@ -141,8 +140,7 @@ export class WorktreeSessions {
       if (taken?.existing) this.host.store.settings.setAppSetting(branchWasThereKey(id), branch)
       base = forkBase
     } catch (err) {
-      const stderr = asObj(err).stderr
-      const cause = (typeof stderr === 'string' ? stderr : errorMessage(err)).trim()
+      const cause = errorMessage(err).trim()
       throw rpcError(`Could not create the worktree: ${cause}`, 'internal', { data: { step: 'worktree', cause, left: [] } satisfies StartFailed })
     }
     let setupProblems: string[]
