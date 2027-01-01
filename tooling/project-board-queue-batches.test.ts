@@ -1014,6 +1014,15 @@ describe('the merge queue lands every batch after the checks its files can affec
       on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [batchRun('success')] }, checks: { [ONE]: reported } } },
     })
 
+  it('lands a member whose text quotes a word GitHub acts on with a message that starts the run of main (#3601)', async () => {
+    runtime({ ...state(reports(6000)), prs: { '77': ghPr(77, { title: 'docs: explain [no ci]', body: '## Why\n\nA text with [skip ci] started no run.\n\n## Closes\n\nRefs #956\n' }) } }, REAL_CHECKS)
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until((x) => stateOf(x) === 'merged', 'the merge')
+    const args = writes().find((w) => w[0] === 'merge')![2] as string[]
+    expect(args[args.indexOf('--subject') + 1]).toBe('docs: explain (no ci) (#77)')
+    expect(args[args.indexOf('--body') + 1]).toBe('A text with (skip ci) started no run.\n\nRefs #956')
+  })
+
   it('starts a batch as the quick tier and lands it from that run, saying the tier it ran', async () => {
     runtime(state(reports(6000)), REAL_CHECKS)
     await call('queue_merge', { pr: 77, owner: 'tester' })
