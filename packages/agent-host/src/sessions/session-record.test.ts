@@ -99,9 +99,10 @@ describe('a streamed message', () => {
 
 it('a path a reply names is looked for in the index, and by a walk only when the index has none: a reply cut by a crash, a step of an agent, a path of two letters', () => {
   const walk = vi.spyOn(store.messages, 'replyTextsContaining')
-  rec.persistMessage(delta('See [the plan](/work/a (1)/plan.html) and [this](ui)'), m)
+  rec.persistMessage(delta('See [the plan](/work/a (1)/plan.html) and [this](ui). Also /work/end.html.'), m)
   rec.closeStream('s')
-  expect(rec.repliesName('s', '/work/a (1)/plan.html')).toBe(true)
+  for (const path of ['/work/a (1)/plan.html', '/work/end.html']) expect(rec.repliesName('s', path), path).toBe(true)
+  expect(rec.repliesName('s', '')).toBe(false)
   expect(walk).not.toHaveBeenCalled()
   rec.persistMessage(delta('And /work/cut.html '), m)
   rec.flushStream('s', rec.streams.get('s')!)
