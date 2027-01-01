@@ -29,7 +29,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 66 |
+| base/agents | base/kernel | 67 |
 | base/agents | base/lifecycle | 27 |
 | base/agents | base/os | 79 |
 | base/agents | base/transport | 3 |
