@@ -39,7 +39,7 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/adapters/fake-agent-cli.test-helpers.ts': 1,
     'packages/agent-host/src/adapters/local-process-sweep.test.ts': 1,
     'packages/agent-host/src/adapters/local-process.test.ts': 2,
-    'packages/agent-host/src/app-views.test.ts': 3,
+    'packages/agent-host/src/app-views.test.ts': 1,
     'packages/agent-host/src/dev-services/git-exec.test.ts': 1,
     'packages/agent-host/src/dev-services/process-tree.test-helpers.ts': 1,
     'packages/agent-host/src/drain.test.ts': 2,

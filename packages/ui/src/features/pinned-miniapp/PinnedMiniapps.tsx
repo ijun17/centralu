@@ -191,7 +191,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               {busy && (
                 <Button variant="ghost" size="sm" className="shrink-0"
                   onClick={() => void onStop()}
-                  title="The mini app keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
+                  title="The mini app keeps itself running for this work. Stop it and close this view; it starts again the next time something needs it"
                   data-testid="pinned-stop"
                 >
                   Stop

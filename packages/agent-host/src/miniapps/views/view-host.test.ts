@@ -355,7 +355,7 @@ describe('ViewHost — which views are open', () => {
 
   it('a nonexistent app neither opens nor creates an instance', async () => {
     const { views: v } = await start(source)
-    expect(() => v.open({ projectId: 'p1', appId: 'ghost' }, 'ui://ghost/main')).toThrow(/no longer available/)
+    expect(() => v.open({ projectId: 'p1', appId: 'ghost' }, 'ui://ghost/main')).toThrow(/There is no such mini app/)
     expect(v.list()).toEqual([])
   })
 

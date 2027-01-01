@@ -16,6 +16,7 @@ let dataRoot = ''
 let projRoot = ''
 let rt: Miniapps
 let told: string[] = []
+let open: { app: MiniappRef }[] = []
 
 const ID = 'counter'
 const ref: MiniappRef = { projectId: 'p1', appId: ID }
@@ -23,6 +24,7 @@ const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
 beforeEach(() => {
   told = []
+  open = []
   root = tempRoot('cc-app-reload-')
   dataRoot = join(root, 'data')
   projRoot = join(root, 'proj')
@@ -40,6 +42,7 @@ function make(opts: { timing?: Partial<RuntimeTiming> } = {}) {
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
+    openViews: () => open,
     emitChanged: (r) => void told.push(r.appId),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, reloadQuietMs: 400, ...opts.timing },
   })
@@ -76,6 +79,7 @@ async function pid(): Promise<number> {
 }
 const known = () => rt.knownTools(ref)?.map((t) => t.name) ?? []
 const status = () => rt.list().find((a) => a.appId === ID)?.status
+const stampOf = () => rt.list().find((a) => a.appId === ID)?.codeStamp
 const reloads = () => (readFileSync(join(dataRoot, 'app-logs', 'p1', `${ID}.log`), 'utf8').match(/reloading: /g) ?? []).length
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -172,18 +176,22 @@ describe('restarts after going quiet', () => {
     expect(status()).toBe('running')
   })
 
-  it('an edit while the app is stopped tells its open screens, whose next read starts the new code', async () => {
+  it('an edit while the app is stopped under its open screen starts the new code and tells the screen; the same files again do not', async () => {
     plant()
+    open = [{ app: ref }]
     make({ timing: { idleMs: 200 } })
     await rt.tools(ref)
     await until(status, (s) => s === 'stopped')
+    rt.refresh()
+    await reflectDone()
+    expect([status(), told]).toEqual(['stopped', []])
+    const before = stampOf()
     addTool('added')
     rt.refresh()
     await until(() => told, (ids) => ids.length > 0)
     expect(told).toEqual([ID])
-    expect(status()).toBe('stopped')
-    await pid()
     expect(known()).toContain('added')
+    expect(stampOf()).not.toBe(before)
   })
 
   it('never wakes a non-running app because of an edit', async () => {
@@ -221,7 +229,7 @@ describe('a call in progress runs to completion even if the manifest changes', (
 })
 
 describe('the list\'s codeStamp — the fingerprint of the code currently running', () => {
-  const stamp = () => rt.list().find((a) => a.appId === ID)?.codeStamp
+  const stamp = stampOf
 
   it('is absent before starting, unchanged when it starts again with the same code, and changes when it starts again with new code (an edit, a check)', async () => {
     plant()

@@ -209,7 +209,7 @@ when they switch. The template's `ui/index.html` already uses it; keep these whe
 - Call Centralu's **`miniapp`** tool with action `check` after changes. It validates the manifest, starts the mini app, lists
   its tools for real, reads every screen the tools point to, and reports problems (tool names,
   visibility, missing annotations, a `home` without a screen) with the mini app's stderr.
-- A running mini app restarts once its folder has changed and stayed quiet, after any call in progress
+- A mini app that runs, or whose screen is open, restarts once its folder has changed and stayed quiet, after any call in progress
   finishes. Agents in other sessions see changed tools from their next turn (Claude) or next
   thread (Codex).
 - Errors in `server.mjs` are printed with file and line. A failure inside `runtime/` is almost always

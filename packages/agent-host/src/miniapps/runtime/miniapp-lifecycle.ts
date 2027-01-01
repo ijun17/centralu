@@ -244,7 +244,7 @@ export class MiniappLifecycle {
 
   setBusy(e: MiniappEntry, pipeId: number, reason: string | null): string | null {
     if (!e.manifest?.uses.background) {
-      return 'refused: this mini app does not declare "uses": { "background": "<what it does>" } in its manifest, so it cannot keep running with nothing open'
+      return 'refused: this mini app does not declare "uses": { "background": "<what it does>" } in its manifest, so it cannot keep running without a call'
     }
     const L = e.life
     if (pipeId < L.pipeId) return "refused: this process is no longer the mini app's current one"

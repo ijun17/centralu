@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { RpcMethods, sameApp } from '@cc/protocol'
+import { RpcMethods, noSuchAppText, sameApp } from '@cc/protocol'
 import type { HomeView } from './home-view.js'
 import type { HttpResponse } from '../../transport/http.js'
 import { PageAddresses } from '../../transport/page-addresses.js'
@@ -101,7 +101,7 @@ export class ViewHost {
 
   open(app: MiniappRef, uri: string, holder?: number): { instanceId: string } {
     const ref = { projectId: app.projectId ?? null, appId: app.appId }
-    if (this.opts.source?.exists?.(ref) === false) fail('This mini app is no longer available')
+    if (this.opts.source?.exists?.(ref) === false) fail(noSuchAppText(ref))
     const id = randomBytes(16).toString('base64url')
     if (this.instances.size >= MAX_INSTANCES) {
       const oldest = this.instances.keys().next().value
