@@ -6,8 +6,8 @@ import { isStarred } from '../kernel/rpc-error.js'
 import type { StartOutcome } from '../sessions/port.js'
 import type { ReceiverState } from './delivery.js'
 import { SCHEDULED, type Mailbox } from './mailbox.js'
-import { MailRefused, type ScheduledCall, type SendPort } from './port.js'
-import { begun, callsApp, lastSent, startsNew, type Kept, type Run, type ScheduleList } from './schedule-list.js'
+import { MailRefused, type SendPort } from './port.js'
+import { begun, callsApp, lastSent, startsNew, type Kept, type Run, type ScheduledCall, type ScheduleList } from './schedule-list.js'
 import type { ScheduleView, ScheduleViewHost } from './schedule-view.js'
 
 export type ScheduleSessions = {
@@ -77,12 +77,12 @@ export class ScheduleRuns {
   private async send(s: Kept, begin: (over?: Partial<Run>) => void): Promise<Sent> {
     const caller = ownSessionId(s.by, this.d.hostId)
     const maker = isPerson(s.by) ? null : caller
+    if ((callsApp(s.to) || startsNew(s.to)) && maker === null && !this.d.hears(s.by)) throw new MailRefused({ why: 'cannot_write', to: s.by, reason: 'elsewhere' })
     if (callsApp(s.to)) {
       begin()
       return { sessionId: null, mailId: null, runId: await this.d.sessions.callApp(maker, s.to) }
     }
     if (startsNew(s.to)) {
-      if (maker === null && !this.d.hears(s.by)) throw new MailRefused({ why: 'cannot_write', to: s.by, reason: 'elsewhere' })
       begin()
       await this.archiveEarlier(s)
       return this.startNew(s, s.to.project, maker)

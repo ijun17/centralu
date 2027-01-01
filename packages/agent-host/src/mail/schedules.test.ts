@@ -555,6 +555,20 @@ describe("a mini app's tool", () => {
     expect(w.calls).toMatchObject([{ maker: 'w', call: { input: { tellMe: true } } }])
   })
 
+  it('tells nobody that a call failed once the schedule is gone, and the one that took over when it moved', async () => {
+    const w = calling()
+    const first = w.byAgent()
+    await w.advance(HOUR_MS)
+    w.hooks.mail!.schedules.remove('a', first.id)
+    await w.settle((c) => c.fail('gone'))
+    expect(w.sent(at('a'), 'centralu')).toEqual([])
+    w.byAgent()
+    await w.advance(HOUR_MS)
+    w.hooks.schedulesMove?.('a', 'w')
+    await w.settle((c) => c.fail('gone'))
+    expect([w.sent(at('a'), 'centralu').length, w.sent(at('w'), 'centralu').length]).toEqual([0, 1])
+  })
+
   it('takes no mini app or tool that is not there', () => {
     const w = calling()
     expect(() => w.schedules.save({ ...HOURLY, projectId: 'p1', appId: 'nowhere', tool: 'look' }, undefined)).toThrow(/bad_schedule/)

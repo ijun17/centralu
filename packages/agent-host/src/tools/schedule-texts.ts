@@ -6,6 +6,7 @@ import { trustedJsonText } from '../kernel/json-value.js'
 import { notice } from '../kernel/notice.js'
 import { firstLineOf, quoted } from '../kernel/quoting.js'
 import { projectLabel, sessionLabel } from '../kernel/session-ref.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 import type { MailTexts, Refusal } from '../mail/port.js'
 import { toolRefusal } from './answer.js'
 
@@ -54,7 +55,7 @@ export const SCHEDULE_TEXTS: Pick<MailTexts, 'scheduled' | 'scheduleFailed' | 's
 function toText({ to }: Schedule, me: string): string {
   if (to.kind === 'person') return 'the person'
   if (to.kind === 'new') return `a new session${to.projectId === null ? '' : ` in ${projectLabel({ id: to.projectId, name: to.name ?? '' })}`}`
-  if (to.kind === 'miniapp') return `the tool ${to.tool} of ${trustedJsonText(to.name ?? '')}`
+  if (to.kind === 'miniapp') return `the tool ${plainQuoted(to.tool ?? '', 100)} of ${trustedJsonText(to.name ?? '')}`
   if (to.sessionId === me) return 'you'
   return to.sessionId === null ? (to.name ?? 'a session') : sessionLabel({ id: to.sessionId, name: to.name ?? '' })
 }

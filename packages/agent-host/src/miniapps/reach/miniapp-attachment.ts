@@ -165,7 +165,11 @@ export class Attachment implements SessionMiniappAttachment {
       void card?.then((callId) => {
         if (callId) this.hub.progress({ sessionId, callId, message })
       })
-    const how = { signal: running.signal, onRun: (id: string) => opts.onRun?.((runId = id)), ...(opts.notListed ? { notListed: true as const } : {}) }
+    const onRun = (id: string) => {
+      runId = id
+      opts.onRun?.(id)
+    }
+    const how = { signal: running.signal, onRun, ...(opts.notListed ? { notListed: true as const } : {}) }
     const linked = onAnotherComputer(hit.ref) ? this.hub.opts.linked : undefined
     const pending = (
       linked

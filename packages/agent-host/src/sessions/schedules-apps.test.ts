@@ -49,8 +49,8 @@ describe("a schedule of a mini app's tool on a real host", () => {
 
   it('fails with what the mini app says, in quotes', async () => {
     const id = await byAgent('fail')
-    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The call of fail failed: "the thing failed"')
-    expect(runOf(id)).toMatchObject({ result: 'failed', why: 'The call of fail failed: "the thing failed"' })
+    await expect(w.mail.schedules.act(id, 'run')).rejects.toThrow('The call of "fail" failed: "the thing failed"')
+    expect(runOf(id)).toMatchObject({ result: 'failed', why: 'The call of "fail" failed: "the thing failed"' })
   })
 
   it.each([
@@ -66,6 +66,20 @@ describe("a schedule of a mini app's tool on a real host", () => {
     expect(w.store.appRuns.listAppRuns(w.projectId, 'notes', 50).filter((r) => r.status === 'ok')).toHaveLength(before)
   })
 
+  it('ends with the project of its mini app', async () => {
+    byPerson('whoami')
+    await w.rpc('projects.delete', { projectId: w.projectId })
+    expect(w.mail.schedules.list()).toEqual([])
+  })
+
+  it('stops a call that still runs when its maker is gone', async () => {
+    const run = w.mail.schedules.act(await byAgent('slow'), 'run')
+    await until(() => w.rt.runs(ref(), 50).some((r) => r.tool === 'slow'), Boolean)
+    await w.rpc('agents.deleteSession', { sessionId: maker.id })
+    await expect(run).rejects.toThrow('The call of "slow" failed')
+    expect(w.rt.runs(ref(), 50).find((r) => r.tool === 'slow')?.status).toBe('cancelled')
+  })
+
   it('refuses when it is made: a tool that is not there, arguments it does not take', async () => {
     const made = async (toolName: string, input = {}) => (await tool('miniapp', { action: 'call', args: { miniapp: 'notes', tool: toolName, input, at: '2h' } })).text
     expect(await made('nothing')).toMatch(/^Not scheduled: notes has no tool "nothing"\. Nothing ran\./)
@@ -76,7 +90,7 @@ describe("a schedule of a mini app's tool on a real host", () => {
   it('is listed and ended by the mail tool, and ends with its maker', async () => {
     await byAgent('whoami')
     const id = await byAgent('model_only')
-    expect((await tool('mail', { action: 'find', args: { scheduled: true } })).text).toContain('to the tool whoami of "App notes", Every day at 09:00')
+    expect((await tool('mail', { action: 'find', args: { scheduled: true } })).text).toContain('to the tool "whoami" of "App notes", Every day at 09:00')
     expect((await tool('mail', { action: 'handled', args: { mailId: id } })).text).toContain('it runs no more')
     expect(w.mail.schedules.list()).toHaveLength(1)
     await w.rpc('agents.deleteSession', { sessionId: maker.id })

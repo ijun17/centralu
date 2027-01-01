@@ -73,8 +73,13 @@ export class Schedules implements SchedulesDoor {
     const now = this.d.now()
     for (const s of this.kept.all().filter((x) => (dueAt(x) ?? Infinity) <= now)) {
       if (s.every !== undefined && this.runs.stillWorks(s)) this.kept.note(s.id, { at: now, result: 'skipped', sessionId: null, mailId: null, why: 'The run before was not finished' })
-      else void this.runs.run(s).then((failed) => failed && !failed.waits && this.runs.tellFailed(s, failed.why)).catch((e: unknown) => console.error(`[mail] the schedule ${s.id} failed: ${errorMessage(e)}`))
+      else void this.runs.run(s).then((failed) => failed && !failed.waits && this.tellFailed(s, failed.why)).catch((e: unknown) => console.error(`[mail] the schedule ${s.id} failed: ${errorMessage(e)}`))
     }
+  }
+
+  private tellFailed(s: Kept, why: string): void {
+    const now = s.every === undefined ? s : this.kept.find(s.id)
+    if (now) this.runs.tellFailed(now, why)
   }
 
   endingWith(sessionId: string): string[] {
@@ -109,7 +114,7 @@ export class Schedules implements SchedulesDoor {
   }
 
   projectGone(projectId: string): void {
-    this.kept.keep((s) => !(startsNew(s.to) && s.to.project === projectId))
+    this.kept.keep(({ to }) => (startsNew(to) ? to.project : callsApp(to) ? to.miniapp.projectId : null) !== projectId)
   }
 
   private aimsAt(s: Kept, sessionId: string): boolean {
