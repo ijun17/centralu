@@ -17,7 +17,7 @@ import {
   STATUS_CONTEXT,
   tierPhrase,
 } from './batch.mjs'
-import { canMerge, endedUnpassed, evaluateChecks, workflowCheckNames } from './ci.mjs'
+import { canMerge, endedUnpassed, evaluateChecks, ranTier, workflowCheckNames } from './ci.mjs'
 import { CI, QUEUE } from './config.mjs'
 import {
   cancelWorkflowRun,
@@ -326,7 +326,7 @@ async function runCi(b, ctx) {
   if (d.state === 'green') {
     const run = stands ?? runs[0] ?? null
     save((fq, fb) => {
-      Object.assign(fb, { state: 'landing', required, ...(stands ? { tier: 'full', standsOn: stands.id } : {}), run: run ? { id: run.id, url: run.url, createdAt: run.createdAt ?? null } : null, greenAt: at, landed: 0, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
+      Object.assign(fb, { state: 'landing', required, ...(stands ? { tier: 'full', standsOn: stands.id } : { tier: ranTier(checks, CI.fullTier) }), run: run ? { id: run.id, url: run.url, createdAt: run.createdAt ?? null } : null, greenAt: at, landed: 0, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
       const passed = stands
         ? `ran no job: run ${stands.id} on ${stands.branch} passed the full tier on the same tree`
         : `passed CI${run ? ` (run ${run.id}${tierPhrase(fb) ? `, ${tierPhrase(fb)}` : ''})` : tierPhrase(fb) ? ` (${tierPhrase(fb)})` : ''}`
@@ -368,11 +368,13 @@ async function runCi(b, ctx) {
   return drop(b, ctx, `${d.reason.text} Its pull requests go back to the queue.`, { why: d.reason.text })
 }
 
-async function cancelBatchRuns(b, renew) {
-  if (!b.head) return
+const cancelBatchRuns = (b, renew) => cancelRunsAt(b.repo, b.head, { branch: b.branch }, renew)
+
+async function cancelRunsAt(repo, sha, filter, renew) {
+  if (!sha) return
   try {
-    const own = await readWorkflowChecks(b.repo, b.head, { workflows: CI.workflows, branch: b.branch })
-    for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(b.repo, run.id).catch(() => null)
+    const own = await readWorkflowChecks(repo, sha, { workflows: CI.workflows, ...filter })
+    for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(repo, run.id).catch(() => null)
   } catch (e) {
     if (!ownFailure(e)) throw e
   }
@@ -487,5 +489,6 @@ async function landNext(b, ctx) {
     pushEvent(fq, it, { kind: 'merged', text, notify: true, at })
     Object.assign(fb, { landed: k + 1, uncleanSince: null, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: at })
   })
+  if (k > 0 && d.do === 'merge') await cancelRunsAt(repo, main.sha, { event: 'push', branch: defaultBranch }, renew)
   return { state: 'landing' }
 }

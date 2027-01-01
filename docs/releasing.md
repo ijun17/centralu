@@ -53,12 +53,17 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   their whole lists, never narrowed to the tests a change reaches (a test reaches code by path as well as by import); the
   UI scenarios and ux tasks for every spec when the files reach the screen (`screenFiles`, held by
   `tooling/build-workflow.test.ts`), else the specs that import a changed file. Main's push run then runs the full tier.
-  A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
+- **The whole runs once on a tree.** A batch whose files reach every job runs the full tier itself, so main does not
+  repeat it on the same tree ([below](#a-tree-a-full-run-already-passed)). A batch that changes a build file, a lockfile
+  or CI never does (`CACHED_BY_MAIN`): only a run on main writes caches that other branches can read. A batch of several
+  lands one commit each, and only the last has the tree it passed: once the next one is in main, the queue stops the run
+  of the one before; the last one's is never stopped. A fault that shows only now and then gets one look this way, not two.
+- A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
 - **The main guard** is the net for what a batch left out: when main's full run fails twice (its failed jobs are rerun once), the
   board files one issue with the failure and the commits since the last fully green one, says which of them reach the failed
   jobs, and tells the sessions that landed those. They decide between a repair and a revert.
-- **A release needs a fully green main commit**: the release's gate reads main's own push run on that commit, never a
-  batch's run on it ([Release CI evidence](#release-ci-evidence)).
+- **A release needs a fully green main commit**: the release's gate reads main's own push run on that commit, and a
+  batch's run only where that push run names it ([Release CI evidence](#release-ci-evidence)).
 - To run the full tier on a pull request yourself: `gh workflow run build.yml --ref <branch>`.
 - **`changes`** (`.github/scripts/ci-changes.mjs`) decides the tier and, inside the full tier, leaves out what a run
   cannot affect, judged by the files the run adds to main (from its merge-base, so a stacked pull request is judged
@@ -99,10 +104,10 @@ already passed in the full tier runs `changes` alone (`passedOnTree` in `ci-chan
 hold:
 
 - **The run that stands for it** concluded `success`, is a manual run of `build.yml` in this repository on a commit with
-  that very tree, and its `full tier` job passed in its latest attempt. A merge queue batch never qualifies: it never
-  passes `full tier`.
-- **The commit of main it is built on** (for a push, main's previous commit; for a batch, its merge-base with main) has a
-  push run that concluded `success`, so every skip stands on a green main.
+  that very tree, and its `full tier` job passed in its latest attempt. A merge queue batch
+  qualifies when its files reached every job.
+- **The commit of main below** has a push run that concluded `success`, so every skip stands on a green main: for a push,
+  the merge-base with main of the run that stands for it; for a batch, its own.
 
 Anything else, GitHub not answering included, runs as it would without this. The skipped run's `changes` check names the
 run that stands for it.

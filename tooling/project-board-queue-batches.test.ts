@@ -675,6 +675,33 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
     expect(writes().map(short2)).toContain('merge 77')
   })
 
+  describe("main's run on a batch's earlier landing (#2729)", () => {
+    const going = (sha: string, id: number, over: Record<string, unknown> = {}) => ghRun(null, 1, sha, { id, head_branch: 'main', event: 'push', status: 'in_progress', check_suite_id: id, ...over })
+    const mainRuns = { main0: [going('main0', 700)], 'main-77': [going('main-77', 701), going('main-77', 702, { event: 'workflow_dispatch' })], 'main-78': [going('main-78', 703)] }
+    const lastWrites = async (patch: Gh, ended: string) => {
+      const state = batchState()
+      runtime({ ...state, ...patch, runs: { ...state.runs, ...mainRuns } })
+      await call('queue_merge', { pr: 77, owner: 'tester' })
+      await call('queue_merge', { pr: 78, owner: 'tester' })
+      await until(() => batchesOnDisk()[0]?.state === ended, 'the batch to end')
+      const order = writes().map(short2)
+      return order.slice(order.indexOf('merge 77')).filter((w) => w.startsWith('merge ') || w.startsWith('cancel '))
+    }
+
+    it('is stopped once the next one is in main, and the run of the last landing never is', async () => {
+      expect(await lastWrites({}, 'done')).toEqual(['merge 77', 'merge 78', 'cancel 701'])
+    })
+
+    it('goes on when the next one does not land', async () => {
+      expect(await lastWrites({ mainDrift: [77] }, 'stopped')).not.toContain('cancel 701')
+    })
+
+    it('is not taken for the last one, when that merged and the queue missed the answer', async () => {
+      const landed = { prs: { '78': ghPr(78, { headRefOid: B, state: 'MERGED', mergeCommit: { oid: SHA2 } }) }, main: { sha: 'main-78', tree: `tree-${B}` } }
+      expect(await lastWrites({ on: { ...batchState().on, 'delete:feat/b77': landed } }, 'done')).toEqual(['merge 77'])
+    })
+  })
+
   it('batches four ready pull requests in one run, its quick run still going or finished, cancels what still runs, and lands them in order', async () => {
     const H = (n: number) => `${n}`.repeat(40).slice(0, 40)
     const quickOf = (n: number, going: boolean) => [
@@ -704,6 +731,7 @@ describe('the merge queue lands only from a batch', { timeout: 240_000 * SLOW },
     expect(order.slice(0, 7)).toEqual(['branch queue/batch-1', `merge-into ${H(77)}`, `merge-into ${H(78)}`, `merge-into ${H(79)}`, `merge-into ${H(80)}`, 'dispatch queue/batch-1', 'cancel 978'])
     expect(order.filter((w) => w.startsWith('merge ')).map((w) => w.slice(6))).toEqual(['77', '78', '79', '80'])
     expect(batchesOnDisk().map((b) => [b.members.map((m: any) => m.pr), b.state])).toEqual([[[77, 78, 79, 80], 'done']])
+    expect(notices()[0]!.text).toContain('in the full tier.')
     expect(['waiting', 'ci']).toContain(queueOnDisk().items.find((i: any) => i.pr === 81).state)
     expect(queueOnDisk().items.find((i: any) => i.pr === 81).batch).toBeUndefined()
     expect(order.filter((w) => w.startsWith('rerun'))).toEqual([])

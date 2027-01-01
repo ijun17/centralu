@@ -12,7 +12,8 @@ import { classify, FULL_TIER_CHECK, fullTierPassed, jsonOf, outputs, passedOnTre
 
 const REPO = 'ijun17/centralu'
 const TREE = 'a'.repeat(40)
-const PARENT = 'c'.repeat(40)
+const BASE = 'c'.repeat(40)
+const BUILT = 'e'.repeat(40)
 const run = (id: number, over: Record<string, unknown> = {}) => ({
   id,
   event: 'workflow_dispatch',
@@ -22,41 +23,46 @@ const run = (id: number, over: Record<string, unknown> = {}) => ({
   head_branch: `queue/batch-${id}`,
   head_repository: { full_name: REPO },
   head_commit: { tree_id: TREE },
+  head_sha: BUILT,
   html_url: `https://github.com/${REPO}/actions/runs/${id}`,
   ...over,
 })
 const fullJobs = [{ name: 'changes', conclusion: 'success' }, { name: 'full tier', conclusion: 'success' }, { name: 'verify', conclusion: 'success' }]
 const quickJobs = [{ name: 'changes', conclusion: 'success' }, { name: 'full tier', conclusion: 'skipped' }, { name: 'verify', conclusion: 'success' }]
-const parentGreen = [{ id: 1, event: 'push', status: 'completed', conclusion: 'success' }]
+const baseGreen = [{ id: 1, event: 'push', status: 'completed', conclusion: 'success' }]
 
-function api(runs: unknown[], jobs: Record<number, unknown[]>, parent: unknown[] = parentGreen) {
+function api(runs: unknown[], jobs: Record<number, unknown[]>, base: unknown[] = baseGreen) {
   const asked: string[] = []
   const answer = (path: string) => {
     asked.push(path)
     const m = /\/actions\/runs\/(\d+)\/jobs\?/.exec(path)
     if (m) return { jobs: jobs[Number(m[1])] ?? [] }
-    if (path.includes('runs?event=push&')) return { workflow_runs: parent }
+    if (path.includes('runs?event=push&')) return { workflow_runs: base }
+    if (path.includes('/compare/')) return { merge_base_commit: { sha: BASE } }
     if (path.includes('runs?event=workflow_dispatch&')) return { workflow_runs: runs }
     throw new Error(`unexpected ${path}`)
   }
   return { answer, asked }
 }
-const ask = (gh: ReturnType<typeof api>) => passedOnTree({ repo: REPO, tree: TREE, parent: PARENT, api: gh.answer })
+const ask = (gh: ReturnType<typeof api>) => passedOnTree({ repo: REPO, tree: TREE, api: gh.answer })
 
 describe('a push to main skips what a full run already passed on its exact tree (#2625)', () => {
   it('takes a manual run that succeeded with its full tier passed on the same tree, over a green main', () => {
     const gh = api([run(7)], { 7: fullJobs })
     expect(ask(gh)).toEqual({ run: { id: 7, branch: 'queue/batch-7', url: `https://github.com/${REPO}/actions/runs/7` } })
-    expect(gh.asked[0]).toBe(`repos/${REPO}/actions/workflows/build.yml/runs?event=push&branch=main&head_sha=${PARENT}&per_page=10`)
-    expect(gh.asked[1]).toBe(`repos/${REPO}/actions/workflows/build.yml/runs?event=workflow_dispatch&status=success&per_page=100`)
-    expect(gh.asked[2]).toContain('filter=latest')
+    expect(gh.asked).toEqual([
+      `repos/${REPO}/actions/workflows/build.yml/runs?event=workflow_dispatch&status=success&per_page=100`,
+      `repos/${REPO}/actions/runs/7/jobs?filter=latest&per_page=100`,
+      `repos/${REPO}/compare/main...${BUILT}`,
+      `repos/${REPO}/actions/workflows/build.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`,
+    ])
   })
 
-  it('runs in full when main\'s previous commit is red, still running, or has no run of its own', () => {
-    for (const parent of [[{ status: 'completed', conclusion: 'failure' }], [{ status: 'in_progress', conclusion: null }], []]) {
-      const found = ask(api([run(7)], { 7: fullJobs }, parent))
+  it('runs in full when the commit of main the run was built on is red, still running, or has no run of its own', () => {
+    for (const base of [[{ status: 'completed', conclusion: 'failure' }], [{ status: 'in_progress', conclusion: null }], []]) {
+      const found = ask(api([run(7)], { 7: fullJobs }, base))
       expect(found.run).toBeNull()
-      expect(found.why).toContain(`the commit of main under it, ${PARENT.slice(0, 12)}, has no successful run of its own`)
+      expect(found.why).toContain(`the commit of main under it, ${BASE.slice(0, 12)}, has no successful run of its own`)
     }
   })
 
@@ -93,7 +99,7 @@ describe('a push to main skips what a full run already passed on its exact tree 
     const down = () => {
       throw new Error('gh: HTTP 502\nmore')
     }
-    expect(passedOnTree({ repo: REPO, tree: TREE, parent: PARENT, api: down })).toEqual({ run: null, why: "GitHub's runs could not be read: gh: HTTP 502" })
+    expect(passedOnTree({ repo: REPO, tree: TREE, api: down })).toEqual({ run: null, why: "GitHub's runs could not be read: gh: HTTP 502" })
   })
 
   it('runs no job but changes on a push to main that has such a run; a manual run on main and any other commit as before', () => {
@@ -113,62 +119,64 @@ describe('a push to main skips what a full run already passed on its exact tree 
   })
 })
 
-describe('a batch that asks for it skips what a full run already passed on its exact tree (#3034)', { timeout: 60_000 * SLOW }, () => {
-  afterAll(() => endLeftoverFakes())
-  const SCRIPT = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
-  const GITHUB = String.raw`
+const SCRIPT = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
+const GITHUB = String.raw`
 const path = args[1]
 if (st.down) { process.stderr.write('gh: HTTP 502\n'); process.exit(1) }
 const out = (v) => process.stdout.write(JSON.stringify(v))
 if (/runs\/7\/jobs\?/.test(path)) out({ jobs: st.jobs })
+else if (path.includes('/compare/main...' + st.built)) out({ merge_base_commit: { sha: st.base } })
 else if (path.includes('event=push')) out({ workflow_runs: path.includes('head_sha=' + st.greenMain) ? [{ status: 'completed', conclusion: 'success' }] : [] })
 else out({ workflow_runs: st.runs })
 `
 
-  async function withBatchOfTwo(check: (at: { git: (...args: string[]) => string; base: string; tree: string; ask: (state?: Record<string, unknown>, env?: Record<string, string>) => { out: Record<string, string>; log: string; asked: string[] } }) => void) {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-ci-batch-')))
-    try {
-      const dir = join(root, 'repo')
-      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim()
-      const commit = (file: string, text = file) => (writeFileSync(join(dir, file), text), git('add', '-A'), git('commit', '-qm', file))
-      execFileSync('git', ['init', '-q', '-b', 'main', dir])
-      commit('root.txt')
-      for (const pr of ['one', 'two']) {
-        git('checkout', '-q', '-b', pr, 'main')
-        commit(`${pr}.txt`)
-      }
-      git('checkout', '-q', 'main')
-      commit('moved.txt')
-      const base = git('rev-parse', 'HEAD')
-      git('update-ref', 'refs/remotes/origin/main', base)
-      git('checkout', '-q', '-b', 'queue/batch-1')
-      for (const pr of ['one', 'two']) git('merge', '-q', '--no-ff', '-m', `merge ${pr}`, pr)
-      const tree = git('rev-parse', 'HEAD^{tree}')
-      const gh = fakeGh(root, GITHUB)
-      const ask = (state: Record<string, unknown> = {}, env: Record<string, string> = {}) => {
-        gh.setState({ greenMain: base, runs: [run(7, { head_commit: { tree_id: tree } })], jobs: fullJobs, ...state })
-        gh.clearCalls()
-        const output = join(root, 'output.txt')
-        writeFileSync(output, '')
-        const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'))
-        const log = execFileSync(process.execPath, [SCRIPT], {
-          cwd: dir,
-          encoding: 'utf8',
-          env: { ...own, PATH: [gh.bin, process.env.PATH].join(delimiter), FAKE_GH_STATE: gh.statePath, FAKE_GH_LOG: gh.logPath, GITHUB_OUTPUT: output, GITHUB_EVENT_PATH: '', EVERYTHING: 'true', DISPATCH_TIER: 'quick', SKIP_PASSED: 'true', PASSED_RUNS_REPO: REPO, ...env },
-        })
-        return { log, asked: gh.calls().map((c) => c.args[1]!), out: Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((l) => l.split('='))) }
-      }
-      check({ git, base, tree, ask })
-    } finally {
-      await removeFakeDir(root)
+async function withBatchOfTwo(check: (at: { git: (...args: string[]) => string; commit: (file: string) => void; base: string; tree: string; ask: (state?: Record<string, unknown>, env?: Record<string, string>) => { out: Record<string, string>; log: string; asked: string[] } }) => void) {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-ci-batch-')))
+  try {
+    const dir = join(root, 'repo')
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim()
+    const commit = (file: string, text = file) => (writeFileSync(join(dir, file), text), git('add', '-A'), git('commit', '-qm', file))
+    execFileSync('git', ['init', '-q', '-b', 'main', dir])
+    commit('root.txt')
+    for (const pr of ['one', 'two']) {
+      git('checkout', '-q', '-b', pr, 'main')
+      commit(`${pr}.txt`)
     }
+    git('checkout', '-q', 'main')
+    commit('moved.txt')
+    const base = git('rev-parse', 'HEAD')
+    git('update-ref', 'refs/remotes/origin/main', base)
+    git('checkout', '-q', '-b', 'queue/batch-1')
+    for (const pr of ['one', 'two']) git('merge', '-q', '--no-ff', '-m', `merge ${pr}`, pr)
+    const tree = git('rev-parse', 'HEAD^{tree}')
+    const gh = fakeGh(root, GITHUB)
+    const ask = (state: Record<string, unknown> = {}, env: Record<string, string> = {}) => {
+      gh.setState({ greenMain: base, base, built: BUILT, runs: [run(7, { head_commit: { tree_id: tree } })], jobs: fullJobs, ...state })
+      gh.clearCalls()
+      const output = join(root, 'output.txt')
+      writeFileSync(output, '')
+      const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'))
+      const log = execFileSync(process.execPath, [SCRIPT], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...own, PATH: [gh.bin, process.env.PATH].join(delimiter), FAKE_GH_STATE: gh.statePath, FAKE_GH_LOG: gh.logPath, GITHUB_OUTPUT: output, GITHUB_EVENT_PATH: '', EVERYTHING: 'true', DISPATCH_TIER: 'quick', SKIP_PASSED: 'true', PASSED_RUNS_REPO: REPO, ...env },
+      })
+      return { log, asked: gh.calls().map((c) => c.args[1]!), out: Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((l) => l.split('='))) }
+    }
+    check({ git, commit, base, tree, ask })
+  } finally {
+    await removeFakeDir(root)
   }
+}
 
+describe('a batch that asks for it skips what a full run already passed on its exact tree (#3034)', { timeout: 60_000 * SLOW }, () => {
+  afterAll(() => endLeftoverFakes())
   it('asks about the commit of main under the whole batch, not the pull request before the last, and leaves the note the queue reads', async () => {
     await withBatchOfTwo(({ git, base, ask }) => {
       expect(git('rev-parse', 'HEAD^')).not.toBe(base)
       const skipped = ask()
-      expect(skipped.asked[0]).toContain(`head_sha=${base}&`)
+      expect(skipped.asked.filter((p) => p.includes('event=push'))).toEqual([expect.stringContaining(`head_sha=${base}&`)])
+      expect(skipped.asked.some((p) => p.includes('/compare/'))).toBe(false)
       expect(skipped.out).toMatchObject({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', code: 'off' })
       const note = skipped.log.split('\n').find((l) => l.startsWith('::notice title=Same tree::'))
       expect(SAME_TREE_NOTE.exec(note!.slice('::notice title=Same tree::'.length))?.[1]).toBe('7')
@@ -204,6 +212,54 @@ else out({ workflow_runs: st.runs })
       }
       git('update-ref', 'refs/remotes/origin/main', 'HEAD')
       expect(ask().out).toMatchObject({ quick: 'true', full: 'true' })
+    })
+  })
+})
+
+describe('main runs no job again on the tree its batch passed in full (#2729)', { timeout: 60_000 * SLOW }, () => {
+  afterAll(() => endLeftoverFakes())
+  const PUSH = { EVERYTHING: '', DISPATCH_TIER: '', SKIP_PASSED: '' }
+
+  async function afterLandings(check: (at: { land: (pr: string) => void; commit: (file: string) => void; base: string; ask: (state?: Record<string, unknown>) => { out: Record<string, string>; log: string; asked: string[] } }) => void) {
+    await withBatchOfTwo(({ git, base, commit, ask }) => {
+      git('checkout', '-q', 'main')
+      const moved = (act: () => void) => (act(), void git('update-ref', 'refs/remotes/origin/main', 'HEAD'))
+      check({
+        base,
+        commit: (file) => moved(() => commit(file)),
+        land: (pr) => moved(() => (git('merge', '-q', '--squash', pr), git('commit', '-qm', pr))),
+        ask: (state) => ask(state, PUSH),
+      })
+    })
+  }
+  const inFull = { quick: 'true', full: 'true' }
+
+  it('runs in full on the first landing, whose tree nothing tested, and nothing on the last, though the one before it has no green run', async () => {
+    await afterLandings(({ land, ask }) => {
+      land('one')
+      expect(ask().out).toMatchObject(inFull)
+      land('two')
+      const last = ask()
+      expect(last.out).toMatchObject({ quick: 'off', full: 'off', batch: 'off', code: 'off' })
+      expect(last.log).toContain('::notice title=Same tree::Ran no job: run 7 on queue/batch-7')
+    })
+  })
+
+  it('runs in full when something else landed in between', async () => {
+    await afterLandings(({ land, commit, ask }) => {
+      land('one')
+      commit('between.txt')
+      land('two')
+      expect(ask().out).toMatchObject(inFull)
+    })
+  })
+
+  it('runs in full when main was not green where the batch was built, or the batch did not run every job', async () => {
+    await afterLandings(({ land, ask }) => {
+      land('one')
+      land('two')
+      expect(ask({ greenMain: 'none' }).out).toMatchObject(inFull)
+      expect(ask({ jobs: quickJobs }).out).toMatchObject(inFull)
     })
   })
 })
