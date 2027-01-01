@@ -54,6 +54,7 @@ export function wireHost(deps: HostDeps): Host {
       appNamesMoved: () => apps.namesMoved(),
       appSessionMoved: (sessionId, projectId) => apps.appsHub?.sessionMoved(sessionId, projectId),
       forgetProjectApps: (projectId) => apps.appsHub?.rt.forgetProject(projectId),
+      endSchedules: (projectId) => modules.mail.view.hooks.peek()?.projectGone?.(projectId),
       creationTexts: texts.creationTexts,
       registryTexts: texts.registryTexts,
       trustTexts: texts.trustTexts,

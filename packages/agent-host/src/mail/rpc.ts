@@ -1,4 +1,5 @@
 import { declare, type Declaration } from '../rpc/declare.js'
+import { DECLARATIONS as schedules, type SchedulesContext } from './schedules-rpc.js'
 import { HUB } from '../links/routes.js'
 import { rpcError, requireService } from '../kernel/rpc-error.js'
 import type { MailAcross } from './across.js'
@@ -19,7 +20,8 @@ function offeredHub({ hubs, mailAcross }: MailContext, ctx: CallContext | undefi
   return { hub, mailAcross }
 }
 
-export const DECLARATIONS: readonly Declaration<MailContext>[] = [
+export const DECLARATIONS: readonly Declaration<MailContext & SchedulesContext>[] = [
+  ...schedules,
   declare('mail.inbox', {
     rights: 'window',
     route: HUB,

@@ -17,6 +17,9 @@ type Mailed = { state: 'mailed'; sessionId: string; sessionName: string; message
 
 export type StopPress = { by?: string | undefined; at: number }
 
+export type MovedSchedule = { id: string; text: string }
+export type LostWith = { questions: string[]; schedules: string[] }
+
 export type MailHooks = {
   sessionGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void
   address?(sessionId: string): string
@@ -27,6 +30,9 @@ export type MailHooks = {
   handOver?(fromSessionId: string, toSessionId: string, which: HandOverScope, children: readonly string[]): HandedOverMessage[]
   handOverPreview?(fromSessionId: string, toSessionId: string): HandedOverMessage[]
   openWork?(sessionId: string): string[]
+  lostWith?(sessionId: string): LostWith
+  schedulesMove?(fromSessionId: string, toSessionId: string): MovedSchedule[]
+  projectGone?(projectId: string): void
   compactCycles?(sessionId: string, count: number): void
   signInLost?(tool: string, words: { label: string; step: string; by: RefusedBy }, since: number): void
   tellAssistant?(text: string, dedupeKey: string): void
@@ -151,6 +157,10 @@ export class MailSessionsView {
       console.error(`[mail] ${sessionId.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
       return null
     }
+  }
+
+  lostWith(sessionId: string): LostWith {
+    return this.hooks.peek()?.lostWith?.(sessionId) ?? { questions: [], schedules: [] }
   }
 
   mailHandOverPreview(from: string, to: string): HandedOverMessage[] | null {

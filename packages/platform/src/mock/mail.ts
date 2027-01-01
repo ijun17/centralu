@@ -4,6 +4,7 @@ import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
+import { SchedulesMock } from './schedules.js'
 
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 export const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
@@ -17,11 +18,15 @@ type Kept = { item: MailItem; owed: boolean }
 
 export class MailMock {
   private readonly mails: Kept[] = []
+  readonly scheduled: SchedulesMock
 
   constructor(
     private readonly clock: MockClock,
     private readonly emit: Emit,
-  ) {}
+    sessionName: (sessionId: string) => string | null,
+  ) {
+    this.scheduled = new SchedulesMock(clock, emit, sessionName)
+  }
 
   seed(spec: { from: MailParty; body: string; to?: MailParty; needsReply?: boolean; choices?: string[]; replyTo?: string }): string {
     const to = spec.to ?? PERSON

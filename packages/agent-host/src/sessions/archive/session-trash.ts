@@ -117,6 +117,9 @@ export class SessionTrash {
         out.push(`${mail.length === 1 ? 'A message waits for its answer' : `${mail.length} messages wait for its answer`} (${subjects(mail)}); ${mail.length === 1 ? 'its sender is' : 'their senders are'} told it is gone.`)
       }
     }
+    const { questions, schedules } = heir ? { questions: [], schedules: [] } : this.modules().mail.view.lostWith(sessionId)
+    if (questions.length) out.push(`${questions.length === 1 ? 'A question it asked is' : `${questions.length} questions it asked are`} not answered yet (${subjects(questions)}); ${questions.length === 1 ? 'it leaves' : 'they leave'} the Inbox.`)
+    if (schedules.length) out.push(`${schedules.length === 1 ? 'A schedule belongs' : `${schedules.length} schedules belong`} to it (${subjects(schedules)}); ${schedules.length === 1 ? 'it ends' : 'they end'}.`)
     return out
   }
 

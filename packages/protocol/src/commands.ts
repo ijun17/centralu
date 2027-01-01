@@ -6,6 +6,7 @@ import { assistantMethods } from './commands/methods/assistant.js'
 import { projectMethods } from './commands/methods/projects.js'
 import { sessionMethods } from './commands/methods/sessions.js'
 import { reportsMethods } from './commands/methods/reports.js'
+import { schedulesMethods } from './commands/methods/schedules.js'
 import { settingsMethods } from './commands/methods/settings.js'
 import { terminalMethods } from './commands/methods/terminal.js'
 
@@ -24,6 +25,7 @@ export const RpcMethods = {
   ...mailMethods,
   ...settingsMethods,
   ...reportsMethods,
+  ...schedulesMethods,
 } as const
 
 export type RpcMethodName = keyof typeof RpcMethods

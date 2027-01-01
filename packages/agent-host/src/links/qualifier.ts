@@ -178,6 +178,13 @@ export class Qualifier {
     return isObj(r) ? { ...r, sessionId: this.maybeId(r.sessionId), projectId: this.maybeId(r.projectId), machine: this.machine } : r
   }
 
+  schedule(r: unknown): unknown {
+    if (!isObj(r)) return r
+    const party = (p: unknown) => (isObj(p) ? { ...p, sessionId: this.maybeId(p.sessionId), projectId: this.maybeId(p.projectId) } : p)
+    const run = (x: unknown) => (isObj(x) ? { ...x, sessionId: this.maybeId(x.sessionId), mailId: this.maybeId(x.mailId) } : x)
+    return { ...r, id: this.maybeId(r.id), to: party(r.to), by: party(r.by), runs: Array.isArray(r.runs) ? r.runs.map(run) : r.runs, machine: this.machine }
+  }
+
   hits(list: unknown): unknown {
     return Array.isArray(list) ? list.map((h) => (isObj(h) ? { ...h, sessionId: this.maybeId(h.sessionId) } : h)) : list
   }
@@ -300,6 +307,7 @@ export class Qualifier {
         return { ...base, projectId: this.maybeId(e.projectId) }
       case 'miniapps_changed':
       case 'reports_changed':
+      case 'schedules_changed':
         return base
       case 'projects_changed':
         return typeof e.added === 'string' ? { ...base, added: this.maybeId(e.added) } : base

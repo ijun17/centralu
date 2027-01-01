@@ -22,7 +22,7 @@ import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
 import type { FirstScreen } from './at-once.js'
 import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
-import type { MailPerson, MailAcross, SessionMail } from '../mail/port.js'
+import type { MailPerson, MailAcross, SchedulesDoor, SessionMail } from '../mail/port.js'
 import type { MachinesPort } from '../machines/port.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'
 import type {
@@ -66,6 +66,7 @@ export type RpcServices = {
   mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub' | 'hostId'>
   appsAcross?: MiniappsAcrossDoor
   mailPerson?: MailPerson
+  schedules?: SchedulesDoor
   requests?: Pick<HostRequests, 'list' | 'answer'>
   memoryProbe?: Pick<MemoryProbe, 'report'>
   serveCredentials?: (nonce?: string) => CredentialsReport | null

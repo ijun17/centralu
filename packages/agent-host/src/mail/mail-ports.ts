@@ -1,11 +1,11 @@
 import type { MailMessages, MailRow } from '../dev-services/store/mailbox.js'
-import { PERSON } from '../kernel/address.js'
+import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
 import { sentLine, type NotedLine } from './frame.js'
 import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
-import type { MailImpl, MailPort, MailTo, ReplyInput } from './port.js'
+import type { MailImpl, MailPort, MailTo, ReplyInput, SendPort } from './port.js'
 
 const NOT_THERE = new Set(['unknown_session', 'bad_address'])
 
@@ -16,7 +16,7 @@ export type MailPortsHost = {
   assistantAddress(): string | null
   address(sessionId: string): string
   records: Pick<MailMessages, 'message' | 'recipient' | 'recipients' | 'roleVia'>
-  across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
+  across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress' | 'away' | 'computerOf'>
   note(sessionId: string, line: NotedLine): void
   stillOwed(reader: string, other: string, rootId?: string): MailRow | null
   owedAbove(reader: string, mailId: string): MailRow | null
@@ -25,7 +25,7 @@ export type MailPortsHost = {
   signedOut(address: string): Promise<string | null>
 }
 
-export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHost): MailPort {
+export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHost): Omit<MailPort, 'schedules'> & SendPort {
   const across = host.across
   const me = (caller: string) => host.address(caller)
   const target = (caller: string, to: MailTo): { impl: MailImpl; to: string; via?: string; guessed?: string } => {
@@ -67,6 +67,13 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
   }
   return {
     view: local.view,
+    reaches: (caller, to) => target(caller, to).to,
+    awayFrom: (caller, named) => {
+      const { to } = target(caller, named)
+      const hub = to === 'parent' ? across?.parentHost(caller) : null
+      const address = hub ? sessionAddress(hub, PERSON_ID) : to
+      return across?.away(address) ? new MailRefused({ why: 'across', to, said: { fact: 'away', computer: across.computerOf(address) ?? 'that computer' } }) : null
+    },
     send: async (caller, input) => {
       const wrong = kindRefusal(input.needsReply ? 'ask' : 'note', input)
       if (wrong) throw new MailRefused(wrong)

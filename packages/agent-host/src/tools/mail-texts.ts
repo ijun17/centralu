@@ -8,6 +8,7 @@ import { choicesText, mailText, partyText, quotedFirstLine, settledWords } from 
 import { sessionLabel, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { notice } from '../kernel/notice.js'
 import { acrossRefused } from './remote-texts.js'
+import { SCHEDULE_TEXTS, scheduleRefusal } from './schedule-texts.js'
 
 const STOPPED: Record<StopReason['why'], (r: StopReason) => string> = {
   person: () => 'the person stopped it',
@@ -30,6 +31,7 @@ function deliveredLine(i: ReaderMail, view: MailView): string {
 }
 
 export const MAIL_TEXTS: MailTexts = {
+  ...SCHEDULE_TEXTS,
   handledWithoutReply: (m, by) => notice(`${by ? sessionLabel(by) : 'The person'} marked your ${m.id} ${quotedFirstLine(m)} handled without replying.`),
   delivered: (items, view) => {
     const [only] = items
@@ -102,6 +104,8 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       const gone = r.said.fact === 'refused' && r.said.why === 'gone' ? ops.party(r.to) : undefined
       return gone ? archivedRefusal(what, gone) : toolRefusal(what, acrossRefused(r.said, partyText(r.to, ops)))
     }
+    case 'bad_schedule':
+      return scheduleRefusal(r)
     case 'unknown_session':
       return toolRefusal(what, unresolvedText({ ok: false, why: 'unknown', word: r.word, candidates: [] }))
     case 'cannot_write': {

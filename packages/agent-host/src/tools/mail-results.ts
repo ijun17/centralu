@@ -1,7 +1,13 @@
 import { isPerson } from '../kernel/address.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import type { MailView, Owing, Replied, ReplyKind } from '../mail/port.js'
+import { others, sessionNamed, type ToolContext } from './context.js'
 import { partyText, quotedFirstLine } from './mail-reading.js'
+
+export function readableId(ctx: ToolContext, address: string, ops: MailView): string | null {
+  const id = ops.party(address)?.id
+  return id && sessionNamed(ctx, id, others(ctx)).ok ? id : null
+}
 
 export function sentText(sent: { id: string; to: string } & Owing, kind: 'ask' | 'note', note: string | undefined, ops: MailView, readable: string | null): string {
   const asks = kind === 'ask'

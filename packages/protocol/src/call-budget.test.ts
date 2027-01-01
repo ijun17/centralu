@@ -6,6 +6,7 @@ describe('callBudgetMs (#2170)', () => {
     expect(callBudgetMs('agents.resumeSession')).toBe(180_000)
     expect(callBudgetMs('projects.create')).toBe(180_000)
     expect(callBudgetMs('agents.signInWithKey')).toBe(180_000)
+    expect(callBudgetMs('schedules.act')).toBe(180_000)
     expect(callBudgetMs('sessions.list')).toBe(DEFAULT_CALL_BUDGET_MS)
     expect(callBudgetMs('no.such.method')).toBe(30_000)
   })

@@ -3,7 +3,8 @@ import type { SessionAppWiring, SessionEvents, TurnInputs } from '../port.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionInfo } from '@cc/protocol'
 import { busyWith, errorMessage } from '@cc/protocol'
-import type { HandedOverMessage } from '../../mail/port.js'
+import type { HandedOverMessage, MovedSchedule } from '../../mail/port.js'
+import { firstLineOf } from '../../kernel/quoting.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from '../session-texts.js'
 import { labelOf } from '../transcript-view.js'
 import type { SessionsModules } from '../other-modules.js'
@@ -64,6 +65,7 @@ export class HandoffChildren {
     const mailChildren = [...sessions, ...remote]
     const mailWhich = scope === 'kept' ? (mailChildren.length ? { senders: mailChildren } : null) : 'all'
     let threads: HandedOverMessage[] = []
+    let schedules: MovedSchedule[] = []
     try {
       this.host.store.children.moveChildren(
         from,
@@ -71,6 +73,7 @@ export class HandoffChildren {
         { sessions },
         () => {
           if (mailWhich !== null) threads = this.modules().mail.view.hooks.peek()?.handOver?.(from, to, mailWhich, mailChildren) ?? []
+          schedules = this.modules().mail.view.hooks.peek()?.schedulesMove?.(from, to) ?? []
         },
       )
     } catch (e) {
@@ -78,7 +81,7 @@ export class HandoffChildren {
       tellOriginal()
       return []
     }
-    moved.push(...threads.map(movedMessage))
+    moved.push(...threads.map(movedMessage), ...schedules.map(({ id, text }): MovedChild => ({ handle: id, name: firstLineOf(text, 120), state: 'scheduled', can: 'schedule', schedule: true })))
     if (!moved.length) {
       tellOriginal()
       return []

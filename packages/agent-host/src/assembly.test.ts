@@ -334,6 +334,23 @@ it("asks the same right for agents.switchTool on an Assistant's session as for a
   await expect(script.call(...pick('s1'))).resolves.toMatchObject({ id: 's1' })
 })
 
+it('a window makes, pauses and deletes a schedule and hears of each change; a script reads the list and changes nothing (#3607)', async () => {
+  store.projects.addProject({ id: 'p1', path: dir, name: 'p1', trusted: true })
+  seedSession(store, 'p1', 's1')
+  const host = await hostForPrograms()
+  const [script, window] = [await host.enter(limitedToken('token')), await host.window()]
+  const wanted = { text: 'Look at the build', sessionId: 's1', every: '0 9 * * *' }
+  const made = await window.call<{ id: string }>('schedules.save', wanted)
+  expect(made).toMatchObject({ text: wanted.text, to: { kind: 'session', sessionId: 's1' }, by: { kind: 'person' } })
+  for (const [method, params] of [['schedules.save', wanted], ['schedules.act', { id: made.id, act: 'delete' }]] as const)
+    await expect(script.call(method, params), method).rejects.toThrow(/only the Centralu window/i)
+  await window.call('schedules.act', { id: made.id, act: 'pause' })
+  expect(await script.call('schedules.list')).toMatchObject({ schedules: [{ id: made.id, paused: true }] })
+  await window.call('schedules.act', { id: made.id, act: 'delete' })
+  expect(await window.call('schedules.list')).toEqual({ schedules: [] })
+  await eventually(() => window.frames.filter((f) => JSON.stringify(f).includes('schedules_changed')).length === 3)
+})
+
 it('two windows that allow and revoke at once lose nothing, and both hear of it; a revoke reaches every connection of that program alone', async () => {
   const host = await hostForPrograms()
   const [one, two] = [await host.window(), await host.window()]

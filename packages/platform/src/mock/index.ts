@@ -55,7 +55,7 @@ export class MockPlatform implements Platform {
   private readonly externalSessionsMock = new ExternalSessionsMock(this.store)
   private readonly gridMock = new GridMock(this.store, this.projectStore, this.forward)
   private readonly trashMock = new TrashMock(this.clock, this.forward, this.store, this.projectStore, this.gridMock)
-  private readonly mailMock = new MailMock(this.clock, this.forward)
+  private readonly mailMock = new MailMock(this.clock, this.forward, (id) => this.store.sessions.get(id)?.name ?? null)
   private readonly sessionsMock = new SessionsMock(this.clock, this.forward, this.store, this.projectStore, this.externalSessionsMock, this.trashMock, this.mailMock)
   private readonly agentVersionsMock = new AgentVersionsMock(this.clock, this.forward, this.store, this.toolsMock, this.backgroundMock, this.sessionsMock)
   private readonly registry = new AppRegistry(this.forward)
@@ -122,6 +122,8 @@ export class MockPlatform implements Platform {
   readonly programs = this.programsMock.programs
   readonly mail = this.mailMock.mail
   readonly mockMail = this.mailMock
+  readonly mockSchedules = this.mailMock.scheduled
+  readonly schedules = this.mockSchedules.schedules
   readonly secrets = this.sessionsMock.secrets
   readonly mockSecrets = this.sessionsMock
   readonly trash = this.trashMock.trash

@@ -21,6 +21,8 @@ function canText(c: MovedChild): string {
       return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('miniapp', 'find', { miniapp: c.name })} reaches it again.`
     case 'answer':
       return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
+    case 'schedule':
+      return `It goes on with you in its place: ${call('mail', 'find', { scheduled: true })} lists them.`
   }
 }
 
@@ -33,10 +35,12 @@ const STATES: Record<MovedState, string> = {
   notAttached: 'not attached to you',
   unread: 'unread, now waiting for you',
   awaiting: 'waiting for an answer',
+  scheduled: 'runs at its set time',
 }
 
 function movedLabel(c: MovedChild): string {
   if (c.app) return `mini app "${displayName(c.name, 120)}"`
+  if (c.schedule) return `schedule "${displayName(c.name, 120)}"`
   if (c.message) return `mail message "${displayName(c.name, 120)}"`
   return `"${displayName(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
 }

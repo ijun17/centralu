@@ -77,6 +77,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 
 - **Focus view**: the main layout, the sidebar plus one session.
 - **Inbox**: the box of mail to the person, across projects: mail from sessions, and what waits on the person, written as mail from Centralu. A finished turn is not in it.
+- **Schedule**: a mail Centralu sends at a set time, once or again and again, to a session or to a new one each time; the computer it runs on keeps it (`Schedule`; not automation, reminder).
 - **Secret**: a value the person gives a session in a mail reply, kept in a file on that session's computer for 24 hours; the mail holds its name (not credential, password; a mini app's is a mini app secret).
 - **Grid**: several session and mini app panels at once.
 - **Project screen**: a project's page of panels the person added, plus git.

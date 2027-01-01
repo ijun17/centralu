@@ -7,21 +7,21 @@ import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool
 import { toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../kernel/find.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import { others, sessionNamed, type ToolContext } from './context.js'
+import { others, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
 import { READ_CHARS, appName, listLine, mailText, partyText, withinRead } from './mail-reading.js'
-import { replied, sentText, toPerson } from './mail-results.js'
+import { readableId, replied, sentText, toPerson } from './mail-results.js'
+import { SCHEDULE_ARGS, SCHEDULE_HELP, SCHEDULE_TARGETS, endSchedule, isScheduled, schedule, scheduledList } from './mail-schedule.js'
 
 const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find gave it: "m_01…" (with "<computer>." before it from another computer)')
 
 const CHOICES = z.array(z.string()).optional().describe('answers to pick from by number')
 
 const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found', create: 'started' } as const
-type Verb = keyof typeof verbs
 
-type MailOps = MailView & {
+type MailOps = MailView & Pick<MailPort, 'schedules'> & {
   send(m: Parameters<MailPort['send']>[1]): ReturnType<MailPort['send']>
   reply(m: Parameters<MailPort['reply']>[1]): ReturnType<MailPort['reply']>
   handled(mailId: string): ReturnType<MailPort['handled']>
@@ -42,10 +42,11 @@ function opsOf(ctx: ToolContext): MailOps | ToolOutput {
     read: (id) => port.read(c, id),
     unread: (fits) => port.unread(c, fits),
     find: (q) => port.find(c, q),
+    schedules: port.schedules,
   }
 }
 
-export async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
+export async function withOps(ctx: ToolContext, verb: keyof typeof verbs, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
   const ops = opsOf(ctx)
   if ('text' in ops) return ops
   try {
@@ -69,11 +70,6 @@ function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { 
   return { to: { sessionId: r.session.id } }
 }
 
-function readableId(ctx: ToolContext, address: string, ops: MailView): string | null {
-  const id = ops.party(address)?.id
-  return id && sessionNamed(ctx, id, others(ctx)).ok ? id : null
-}
-
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
@@ -84,9 +80,11 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       since: z.string().optional().describe(`sent since: ${SINCE_FORMS}`),
       unanswered: z.enum(['by me', 'by them']).optional().describe('"by me": mail waiting for your answer; "by them": mail you sent that waits for its answer'),
       sessionId: z.string().optional().describe("that session's mail, sent and received"),
+      scheduled: z.boolean().optional().describe('true: what you scheduled or what is scheduled for you, instead of mail'),
     }),
     run: (a, ctx) =>
       withOps(ctx, 'find', async (ops) => {
+        if (a.scheduled) return scheduledList(ops.schedules, ctx.sessionId)
         if (wordsTooLong(a.words)) return wordsRefused('found')
         const since = sinceOf(a.since, Date.now())
         if (since === null) return sinceRefused('found', a.since ?? '')
@@ -128,20 +126,23 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'send',
-    summary: 'a new ask or note to "person", "assistant" (for what you cannot do yourself), "parent" or a session id.',
+    summary: 'an ask or note, now or at a set time, to "person", "assistant" (for what you cannot do yourself), "parent" or a session id.',
     detail:
       'kind is required. "ask": a task or question its reader must answer; add choices to offer answers to pick from. "note": it needs no answer. ' +
-      'To the person, write Markdown: the question first, then short paragraphs or a list.',
+      'To the person, write Markdown: the question first, then short paragraphs or a list. ' +
+      SCHEDULE_HELP,
     args: z.object({
-      to: z.string().describe('"person", "assistant", "parent" (the session that started you) or a session id'),
+      to: z.string().describe('"person", "assistant", "parent" (the session that started you) or a session id' + SCHEDULE_TARGETS),
       kind: z.enum(['ask', 'note']),
       text: z.string(),
       choices: CHOICES,
+      ...SCHEDULE_ARGS,
     }),
     example: { to: 'person', kind: 'ask', text: 'Merge now or wait for the review?', choices: ['Merge now', 'Wait for the review'] },
     tags: ['message', 'notify'],
     run: (a, ctx) =>
       withOps(ctx, 'send', async (ops) => {
+        if (isScheduled(a)) return schedule(ctx, a, ops.schedules, () => recipient(ctx, a.to, { send: true }))
         const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
         const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.kind === 'ask', ...(a.choices ? { choices: a.choices } : {}) })
@@ -171,9 +172,12 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'handled',
     summary: 'a mail you got that needs nothing from you, or one you sent that no longer needs an answer.',
+    detail: 'With the id of a schedule of yours ("s_01…"): it ends.',
     args: z.object({ mailId: MAIL_ID }),
     run: (a, ctx) =>
       withOps(ctx, 'handled', async (ops) => {
+        const ended = endSchedule(ops.schedules, ctx.sessionId, a.mailId)
+        if (ended) return ended
         const r = await ops.handled(a.mailId)
         const id = r.mail.id
         if (r.how === 'already') return `${id} is already handled; nothing changed.`
@@ -190,6 +194,6 @@ export const MAIL_TOOL: ToolSpec<ToolContext> = {
   name: 'mail',
   title: 'messages between agents and the person',
   purpose:
-    'Use this for every message between agents, and to the person. Every mail has a kind. "ask": its reader must answer it. "answer": your answer or result to an ask you got. "note": nobody owes anything.',
+    'Use this for every message between agents, and to the person. "ask": its reader must answer it. "answer": your answer or result to an ask you got. "note": nobody owes anything.',
   actions: ACTIONS,
 }

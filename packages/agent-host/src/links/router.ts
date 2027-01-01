@@ -419,6 +419,8 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
       return [...list(acc), ...list(r).map((a) => q.app(a))]
     case 'reports.list':
       return [...list(acc), ...list(r).map((x) => q.report(x))]
+    case 'schedules.list':
+      return { ...asObj(acc), schedules: [...list(asObj(acc).schedules), ...list(asObj(r).schedules).map((x) => q.schedule(x))] }
     case 'trash.list': {
       const a = isObj(acc) ? acc : { sessions: [], bytes: 0 }
       const b = isObj(r) ? r : { sessions: [], bytes: 0 }

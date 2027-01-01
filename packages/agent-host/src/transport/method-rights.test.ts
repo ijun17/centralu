@@ -95,6 +95,10 @@ describe('the method classification (#1405)', () => {
     for (const m of mail) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
   })
 
+  it('never lets the limited credential make, change or run a schedule (#3607)', () => {
+    for (const m of ['schedules.save', 'schedules.act']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
+  })
+
   it('asks when the parameters widen, runs when they narrow, and asks for parameters it cannot read', () => {
     const cases: [string, unknown, 'asks' | 'everyday'][] = [
       ['agents.createSession', {}, 'everyday'],
