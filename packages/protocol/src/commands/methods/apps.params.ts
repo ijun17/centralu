@@ -53,6 +53,7 @@ export const appsParams = {
     ...machineParam,
     limit: z.number().int().min(1).max(500).default(100),
   }),
+  'miniapps.tools': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   'miniapps.restart': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   'miniapps.errors': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   'miniapps.reach': z.object({ sessionId: SessionId, appId: AppId, projectId: ProjectId.nullable() }),

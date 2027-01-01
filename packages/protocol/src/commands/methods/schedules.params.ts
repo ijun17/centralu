@@ -8,6 +8,8 @@ export const schedulesParams = {
     text: z.string().min(1),
     sessionId: z.string().optional(),
     projectId: z.string().optional(),
+    appId: z.string().optional(),
+    tool: z.string().optional(),
     at: z.string().optional(),
     every: z.string().optional(),
   }),

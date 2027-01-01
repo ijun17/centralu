@@ -5,11 +5,12 @@ import type { ListSettings } from './untold.js'
 
 const RUNS_KEPT = 5
 
-const Run = z.object({ at: z.number(), result: z.string(), sessionId: z.string().nullable(), mailId: z.string().nullable(), why: z.string().optional() })
+const Run = z.object({ at: z.number(), result: z.string(), sessionId: z.string().nullable(), mailId: z.string().nullable(), runId: z.string().optional(), why: z.string().optional() })
+const ScheduledCall = z.object({ miniapp: z.object({ projectId: z.string().nullable(), appId: z.string() }), name: z.string(), tool: z.string(), input: z.record(z.string(), z.unknown()).optional() })
 const Kept = z.object({
   id: z.string(),
   text: z.string(),
-  to: z.union([z.enum(['person', 'assistant', 'parent', 'self']), z.object({ sessionId: z.string() }), z.object({ shownId: z.string() }), z.object({ project: z.string().nullable() })]),
+  to: z.union([z.enum(['person', 'assistant', 'parent', 'self']), z.object({ sessionId: z.string() }), z.object({ shownId: z.string() }), z.object({ project: z.string().nullable() }), ScheduledCall]),
   needsReply: z.boolean(),
   choices: z.array(z.string()).optional(),
   by: z.string(),
@@ -21,6 +22,7 @@ const Kept = z.object({
 })
 export type Run = z.infer<typeof Run>
 export type Kept = z.infer<typeof Kept>
+export type ScheduledCall = z.infer<typeof ScheduledCall>
 export type When = { at: number; every?: undefined } | { at?: undefined; every: string }
 
 export function dueAt(s: Kept): number | null {
@@ -31,8 +33,9 @@ export function dueAt(s: Kept): number | null {
 }
 
 export const lastSent = (s: Kept): Run | undefined => s.runs.find((r) => r.result === 'sent')
-export const begun = (r: Run): boolean => r.sessionId !== null || r.mailId !== null
+export const begun = (r: Run): boolean => r.sessionId !== null || r.mailId !== null || r.runId !== undefined
 export const startsNew = (to: ScheduleTo): to is { project: string | null } => typeof to === 'object' && 'project' in to
+export const callsApp = (to: ScheduleTo): to is ScheduledCall => typeof to === 'object' && 'miniapp' in to
 
 export class ScheduleList {
   private readonly stored

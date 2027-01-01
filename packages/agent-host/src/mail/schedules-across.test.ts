@@ -71,14 +71,15 @@ it('asks the person of the linked computer back as an ask, and leaves the schedu
 it('starts nothing for the person of a computer that is no longer linked', async () => {
   const { box } = linked()
   const started: string[] = []
-  const alone = hostWorld({ hostId: BOX, store: box.store, clock: box.clock, schedules: { startAs: async () => ({ state: 'refused', text: '' }), startForPerson: async (p) => (started.push(p), { error: 'no' }), archiveIfAtRest: async () => ({}) } })
+  const alone = hostWorld({ hostId: BOX, store: box.store, clock: box.clock, schedules: { startAs: async () => ({ state: 'refused', text: '' }), startForPerson: async (p) => (started.push(p), { error: 'no' }), archiveIfAtRest: async () => ({}), callApp: async (_, { tool }) => (started.push(tool), '') } })
   worlds.push(alone)
   box.schedules.save({ text: 'x', projectId: 'p1', every: '* * * * *' }, { id: HOST })
+  box.schedules.save({ text: 'x', projectId: 'p1', appId: 'board', tool: 'look', every: '* * * * *' }, { id: HOST })
   box.stop()
   alone.afterReady()
   await alone.advance(MINUTE_MS)
   expect(started).toEqual([])
-  expect(alone.schedules.list()[0]!.runs[0]!.result).toBe('failed')
+  expect(alone.schedules.list().map((s) => s.runs[0]!.result)).toEqual(['failed', 'failed'])
 })
 
 it('waits for a computer that is away, tells nobody, and runs once when it is back', async () => {

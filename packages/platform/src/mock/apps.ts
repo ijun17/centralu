@@ -26,8 +26,10 @@ export class AppsMock {
   appToolHandler: ((appId: string, tool: string, args: Record<string, unknown>, from: AppCallOrigin) => AppToolResult | Promise<AppToolResult>) | null =
     null
   readonly appResources = new Map<string, RpcResult<'miniapps.readResource'>>()
+  readonly appTools = new Map<string, RpcResult<'miniapps.tools'>['tools']>()
+  readonly appToolReads: string[] = []
   readonly appResourceReads: { appId: string; uri: string; from: AppCallOrigin }[] = []
-  readonly miniapps: Pick<HostCalls['miniapps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'runs' | 'restart'> = {
+  readonly miniapps: Pick<HostCalls['miniapps'], 'viewFrame' | 'readResource' | 'list' | 'holdViews' | 'closeView' | 'viewMessage' | 'inlineViews' | 'runs' | 'tools' | 'restart'> = {
     viewFrame: async ({ appId, instanceId, ...opts }) => {
       if (!this.viewFrameProvider) throw new Error('This mini app view is not open')
       return this.viewFrameProvider(appId, instanceId, opts)
@@ -78,6 +80,10 @@ export class AppsMock {
       this.appRunReads++
       if (this.appRunsProvider) return structuredClone(await this.appRunsProvider(appId, projectId, limit))
       return structuredClone((this.registry.appRuns.get(appKeyOf(projectId, appId)) ?? []).slice(0, limit))
+    },
+    tools: async ({ appId, projectId }) => {
+      this.appToolReads.push(appId)
+      return { tools: structuredClone(this.appTools.get(appKeyOf(projectId, appId)) ?? []) }
     },
     restart: async ({ appId, projectId, machine }) => {
       this.restarts.push({ appId, projectId })

@@ -1,6 +1,7 @@
 import type { Schedule, ScheduleParty, SessionInfo } from '@cc/protocol'
 import { isPerson, ownSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
-import { dueAt, startsNew, type Kept } from './schedule-list.js'
+import { callsApp, dueAt, startsNew, type Kept } from './schedule-list.js'
+import type { MiniappRef } from '../miniapps/port.js'
 import { momentText, repeatWords } from './schedule-times.js'
 
 export type ScheduleViewHost = {
@@ -10,6 +11,7 @@ export type ScheduleViewHost = {
   assistantId(): string | null
   labelOf(address: string): string
   projectName(projectId: string): string | undefined
+  appName(app: MiniappRef): string | undefined
 }
 
 export class ScheduleView {
@@ -40,6 +42,7 @@ export class ScheduleView {
       const project = s.to.project ?? this.d.session(ownSessionId(s.by, this.d.hostId) ?? '')?.projectId ?? null
       return { kind: 'new', sessionId: null, projectId: project, name: project === null ? null : (this.d.projectName(project) ?? null) }
     }
+    if (callsApp(s.to)) return { kind: 'miniapp', sessionId: null, projectId: s.to.miniapp.projectId, name: this.d.appName(s.to.miniapp) ?? s.to.name, appId: s.to.miniapp.appId, tool: s.to.tool }
     if (s.to === 'person') return { kind: 'person', sessionId: null, projectId: null, name: null }
     return this.party(this.aimedAt(s), typeof s.to === 'object' && 'shownId' in s.to ? s.to.shownId : null)
   }

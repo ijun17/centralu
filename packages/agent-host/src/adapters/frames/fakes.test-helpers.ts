@@ -121,6 +121,7 @@ export function fakeApps(): SessionApps & SessionAppTools {
     current: () => [{ name: 'weather', server, appId: 'weather', title: 'Weather', description: 'Forecasts by city', tools }],
     tools: async () => tools,
     call: async (_server, tool, args) => ({ content: [{ type: 'text', text: tool === 'forecast' ? `Forecast for ${String(args.city)}: sunny, 21 degrees.` : `No such tool: ${tool}` }], isError: tool !== 'forecast' }),
+    planned: async () => ({ ref: { projectId: 'demo', appId: 'weather' }, title: 'Forecast', elsewhere: false }),
     noteCall: () => {},
     callEnded: () => {},
     cancelAll: () => {},

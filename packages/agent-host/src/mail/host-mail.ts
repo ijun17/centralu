@@ -46,7 +46,7 @@ export type MailSessionsSource = {
   readonly record: Pick<SessionRecord, 'labelOf'>
   readonly mail: { readonly view: Pick<MailSessionsView, 'mailSessions' | 'onLinkedMachine'> }
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
-  readonly apps: Pick<SessionAppWiring, 'appsHub'>
+  readonly apps: Pick<SessionAppWiring, 'appsHub' | 'callFor'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'>; across(): Pick<SessionsPort, 'start'> }
   readonly children: Pick<ScheduleSessions, 'startForPerson'>
   readonly archive: { readonly trash: Pick<ScheduleSessions, 'archiveIfAtRest'> }
@@ -69,6 +69,7 @@ export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
       startAs: (caller, asked) => mgr.remote.across().start(caller, asked),
       startForPerson: (projectId, task) => mgr.children.startForPerson(projectId, task),
       archiveIfAtRest: (id) => mgr.archive.trash.archiveIfAtRest(id),
+      callApp: (maker, { miniapp, tool, input }) => mgr.apps.callFor(maker, miniapp, tool, input ?? {}),
     },
   }
 }
@@ -256,6 +257,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     labelOf: (address) => reach.labelOf(address),
     foreign: (address) => across.foreign(address),
     projectName: (id) => projects().find((p) => p.id === id)?.name,
+    appName: (app) => sessions.appName?.(app),
     changed: () => opts.schedulesChanged?.(),
   })
   const mail: MailPort = { ...ports, schedules: schedules.agents }

@@ -26,7 +26,7 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'agents.deleteAssistantSkill',
   'projects.create',
   'agents.signInWithKey',
-  'schedules.act',
+  'miniapps.tools',
 ])
 
 const GIT_WRITE_BUDGET_MS = GIT_WRITE_TIMEOUT_MS + 60_000
@@ -35,7 +35,7 @@ const GIT_WRITE_CALLS: ReadonlySet<string> = new Set(['git.stage', 'git.commit',
 const APP_CALL_BUDGET_MS = APP_CALL_TIMEOUT_MS + 60_000
 
 export function callBudgetMs(method: string): number {
-  if (method === 'miniapps.invoke') return APP_CALL_BUDGET_MS
+  if (method === 'miniapps.invoke' || method === 'schedules.act') return APP_CALL_BUDGET_MS
   if (GIT_WRITE_CALLS.has(method)) return GIT_WRITE_BUDGET_MS
   return LONG_CALLS.has(method) ? LONG_CALL_BUDGET_MS : DEFAULT_CALL_BUDGET_MS
 }

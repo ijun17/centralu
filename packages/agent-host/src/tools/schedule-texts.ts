@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { Schedule } from '@cc/protocol'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { call, FILL } from '../kernel/call-shape.js'
@@ -5,13 +6,22 @@ import { trustedJsonText } from '../kernel/json-value.js'
 import { notice } from '../kernel/notice.js'
 import { firstLineOf, quoted } from '../kernel/quoting.js'
 import { projectLabel, sessionLabel } from '../kernel/session-ref.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 import type { MailTexts, Refusal } from '../mail/port.js'
 import { toolRefusal } from './answer.js'
 
 export const AT_FORMS = '"2027-01-03 09:00" (this computer\'s time), "30m" or "2h"'
 export const EVERY_FORMS = 'a cron line of five fields, "0 9 * * 1-5" for weekdays at 09:00'
 
+export const WHEN_ARGS = {
+  at: z.string().optional().describe(`once, then: ${AT_FORMS}`),
+  every: z.string().optional().describe(`again and again: ${EVERY_FORMS}`),
+}
+
 const firstWords = (text: string) => JSON.stringify(firstLineOf(text.trim(), 100))
+
+export const ranElsewhere = (what: string, computer: string): ToolOutput =>
+  toolRefusal('scheduled', `${what} is on ${computer}, and a schedule runs on the computer of its project.`, 'ask a session there to schedule it.')
 
 export function scheduleRefusal({ fault, given, clock }: Extract<Refusal, { why: 'bad_schedule' }>): ToolOutput {
   const what = 'scheduled'
@@ -29,7 +39,7 @@ export function scheduleRefusal({ fault, given, clock }: Extract<Refusal, { why:
     case 'new_task':
       return toolRefusal(what, 'a new session is given a task, so mail to "new" is an ask, without choices.', `${call('mail', 'send', { to: 'new', kind: 'ask', text: FILL, every: '0 9 * * 1-5' })}.`)
     case 'target':
-      return toolRefusal(what, 'name a session or a project on this computer for it.')
+      return toolRefusal(what, "name a session, a project or a mini app's tool on this computer for it.")
     case 'unknown':
       return toolRefusal('changed', `there is no schedule ${given} of yours.`, `${call('mail', 'find', { scheduled: true })} lists them.`)
   }
@@ -38,13 +48,14 @@ export function scheduleRefusal({ fault, given, clock }: Extract<Refusal, { why:
 export const SCHEDULE_TEXTS: Pick<MailTexts, 'scheduled' | 'scheduleFailed' | 'scheduleEnded'> = {
   scheduled: (text) => `${notice('You scheduled this for now:')}\n${quoted(text)}`,
   scheduleFailed: ({ text, words, once, why }) =>
-    notice(`The schedule ${firstWords(text)} (${words}) did not run. ${why}\n${once ? 'It was for one time and is not tried again.' : 'It stays and is tried at its next time; you are not told again until a run works.'}`),
+    notice(`The schedule ${firstWords(text)} (${words}) failed. ${why}\n${once ? 'It was for one time and is not tried again.' : 'It stays and is tried at its next time; you are not told again until a run works.'}`),
   scheduleEnded: ({ text, words }, by) => notice(`${sessionLabel(by)} is gone, so your schedule ${firstWords(text)} (${words}) for it ended.`),
 }
 
 function toText({ to }: Schedule, me: string): string {
   if (to.kind === 'person') return 'the person'
   if (to.kind === 'new') return `a new session${to.projectId === null ? '' : ` in ${projectLabel({ id: to.projectId, name: to.name ?? '' })}`}`
+  if (to.kind === 'miniapp') return `the tool ${plainQuoted(to.tool ?? '', 100)} of ${trustedJsonText(to.name ?? '')}`
   if (to.sessionId === me) return 'you'
   return to.sessionId === null ? (to.name ?? 'a session') : sessionLabel({ id: to.sessionId, name: to.name ?? '' })
 }

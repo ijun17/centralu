@@ -47,10 +47,11 @@ export class SchedulesMock {
 
   readonly schedules: HostCalls['schedules'] = {
     list: async () => ({ schedules: [...this.kept.values()] }),
-    save: async ({ id, text, sessionId, projectId, at, every }) => {
+    save: async ({ id, text, sessionId, projectId, appId, tool, at, every }) => {
       const before = id === undefined ? undefined : this.must(id)
-      const aimed = before === undefined || sessionId !== undefined || projectId !== undefined
-      const to = !aimed ? before.to : { kind: sessionId === undefined ? 'new' : 'session', sessionId: sessionId ?? null, projectId: projectId ?? null, name: sessionId === undefined ? null : this.sessionName(sessionId) }
+      const aimed = before === undefined || sessionId !== undefined || projectId !== undefined || appId !== undefined
+      const kind = appId !== undefined ? 'miniapp' : sessionId !== undefined ? 'session' : 'new'
+      const to = !aimed ? before.to : { kind, sessionId: sessionId ?? null, projectId: projectId ?? null, name: appId ?? (sessionId === undefined ? null : this.sessionName(sessionId)), ...(appId !== undefined && { appId, tool }) }
       const when = before && at === undefined && every === undefined ? { at: before.at, every: before.every, words: before.words } : { at, every, words: at ?? every ?? '' }
       return this.must(this.seed({ ...before, text, to, ...when }))
     },

@@ -3,15 +3,14 @@ import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import type { AgentSchedules, ScheduleTo } from '../mail/port.js'
 import { toolRefusal } from './answer.js'
 import type { ToolContext } from './context.js'
-import { AT_FORMS, EVERY_FORMS, scheduledText, scheduleLine, unscheduledText } from './schedule-texts.js'
+import { WHEN_ARGS, ranElsewhere, scheduledText, scheduleLine, unscheduledText } from './schedule-texts.js'
 import { headingProject } from './sidebar-list.js'
 
-export const SCHEDULE_HELP = 'With at or every it is sent then, in your name, until you end it or this session is archived; a repeat is skipped while the run before is unfinished.'
+export const SCHEDULE_HELP = 'With at or every it is sent then, in your name, until you end it or this session is archived; a repeat is skipped while the run before is unfinished. A mini app\'s tool is scheduled with miniapp call.'
 export const SCHEDULE_TARGETS = '; with at or every also "self" (a note to you) or "new" (a new session in your project for each run; text is its whole task)'
 
 export const SCHEDULE_ARGS = {
-  at: z.string().optional().describe(`send it once, then: ${AT_FORMS}`),
-  every: z.string().optional().describe(`send it again and again: ${EVERY_FORMS}`),
+  ...WHEN_ARGS,
   project: z.string().optional().describe('with to "new", for the Assistant only: the project, by its name or id'),
 }
 
@@ -27,7 +26,7 @@ async function newSessionIn(ctx: ToolContext, ref: string | undefined): Promise<
   if (ctx.role !== 'assistant') return { refused: toolRefusal('scheduled', 'a new session starts in your own project; only the Assistant names another.') }
   const named = headingProject((await ctx.sessions.directory.sidebar()).projects, ref)
   if (typeof named === 'string') return { refused: toolRefusal('scheduled', named) }
-  return named.machine === null ? { to: { project: named.id } } : { refused: toolRefusal('scheduled', `${named.name} is on ${named.machine}, and a schedule runs on the computer of its project.`, 'ask a session there to schedule it.') }
+  return named.machine === null ? { to: { project: named.id } } : { refused: ranElsewhere(named.name, named.machine) }
 }
 
 export async function schedule(ctx: ToolContext, a: SendArgs, schedules: AgentSchedules, recipient: () => Target): Promise<string | ToolOutput> {

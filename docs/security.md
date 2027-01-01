@@ -64,8 +64,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    Guard: UNGUARDED.
 7. **A schedule gives its maker no right they do not have when it runs.** Each run is an ordinary mail or start of its
    maker, checked again at that time: project trust, the agent depth and the session's reach. A note to itself in an
-   untrusted project waits, as all its mail does. Over the wire only a
+   untrusted project waits, as all its mail does. A mini app's tool is called as its maker calls it: an agent's through
+   the session's own reach, the person's as a view's call. Over the wire only a
    window makes, changes or runs one; an agent ends only its own. Guard: `sessions/schedules.test.ts`,
+   `sessions/schedules-apps.test.ts`,
    `mail/schedules.test.ts`, `tools/mail-schedule.test.ts`, `transport/method-rights.test.ts` "never lets the limited
    credential make, change or run a schedule".
 

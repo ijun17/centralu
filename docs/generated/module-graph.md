@@ -64,13 +64,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | base/link | 10 |
 | mail | base/store | 21 |
 | mail | base/transport | 1 |
-| mail | miniapps/main | 2 |
+| mail | miniapps/main | 3 |
 | mail | projects | 1 |
 | mail | sessions | 3 |
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
-| mcp | base/agents | 25 |
-| mcp | base/kernel | 111 |
+| mcp | base/agents | 27 |
+| mcp | base/kernel | 112 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 4 |
 | mcp | base/store | 1 |
@@ -92,7 +92,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
 | miniapps/main | base/agents | 8 |
-| miniapps/main | base/kernel | 39 |
+| miniapps/main | base/kernel | 40 |
 | miniapps/main | base/lifecycle | 11 |
 | miniapps/main | base/link | 16 |
 | miniapps/main | base/os | 24 |
@@ -140,7 +140,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/store | 1 |
 | reports | base/transport | 4 |
 | sessions | base/agents | 29 |
-| sessions | base/kernel | 46 |
+| sessions | base/kernel | 47 |
 | sessions | base/lifecycle | 18 |
 | sessions | base/link | 5 |
 | sessions | base/os | 16 |
@@ -301,13 +301,13 @@ other's port is no cycle.
 | machines | sessions | 1 |
 | machines | sessions port | 2 |
 | machines port | machines | 4 |
-| mail | mail port | 22 |
-| mail | miniapps/main port | 2 |
+| mail | mail port | 23 |
+| mail | miniapps/main port | 3 |
 | mail | projects port | 1 |
 | mail | sessions port | 3 |
 | mail | sessions/context port | 1 |
 | mail | sessions/remote port | 1 |
-| mail port | mail | 15 |
+| mail port | mail | 16 |
 | mcp | machines port | 2 |
 | mcp | mail port | 10 |
 | mcp | miniapps/main port | 7 |

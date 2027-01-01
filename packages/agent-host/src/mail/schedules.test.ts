@@ -59,6 +59,7 @@ function starting() {
       if (behaviour.starred) throw new Starred()
       archived.push(id)
     },
+    callApp: async () => '',
   }
   const run = (opts: Opts = {}) => {
     const w = open({ schedules, ...opts })
@@ -471,6 +472,120 @@ describe('who ends and who keeps a schedule', () => {
     w.mail.send(at('a'), { to: PERSON, text: 'Done', needsReply: false })
     w.mail.send(at('a'), { to: at('b'), text: 'And you?', needsReply: true })
     expect(w.hooks.lostWith?.('a')).toEqual({ questions: ['Merge now?'], schedules: [] })
+  })
+})
+
+describe("a mini app's tool", () => {
+  const BOARD = { miniapp: { projectId: 'p1', appId: 'board' }, name: 'Board', tool: 'look' }
+  const HOURLY = { text: 'Board: Look', every: '0 * * * *' }
+
+  function calling(opts: Opts = {}) {
+    const calls: { maker: string | null; call: unknown; done(runId: string): void; fail(why: string): void }[] = []
+    const callApp: NonNullable<Opts['schedules']>['callApp'] = (maker, call) => new Promise((done, fail) => calls.push({ maker, call, done, fail: (why) => fail(new Error(why)) }))
+    const w = open({ schedules: { ...starting().schedules, callApp }, ...opts })
+    const settle = async (how: (c: (typeof calls)[number]) => void) => {
+      how(calls.at(-1)!)
+      await w.advance(0)
+    }
+    const agents = w.hooks.mail!.schedules
+    return { ...w, calls, settle, byPerson: () => w.schedules.save({ ...HOURLY, projectId: 'p1', appId: 'board', tool: 'look' }, undefined), byAgent: (over = {}) => agents.add('a', { ...HOURLY, to: { ...BOARD, input: { tellMe: true } }, needsReply: false, ...over }) }
+  }
+
+  it('is called at its time, for the person and as the agent that made it, and nobody gets mail', async () => {
+    const w = calling()
+    expect(w.byPerson()).toMatchObject({ text: 'Board: Look', to: { kind: 'miniapp', projectId: 'p1', appId: 'board', tool: 'look', name: 'Board' } })
+    w.byAgent()
+    await w.advance(HOUR_MS)
+    expect(w.calls.map(({ maker, call }) => [maker, call])).toEqual([[null, BOARD], ['a', { ...BOARD, input: { tellMe: true } }]])
+    w.calls.forEach((c, i) => c.done(`run_${i}`))
+    await w.advance(0)
+    expect(w.schedules.list().map((s) => s.runs)).toMatchObject([[{ result: 'sent', runId: 'run_0', sessionId: null, mailId: null }], [{ result: 'sent', runId: 'run_1' }]])
+    expect([w.sent(PERSON, 'centralu'), w.sent(at('a'), 'centralu')]).toEqual([[], []])
+  })
+
+  it('is not called again while its call still runs, and is once that is over', async () => {
+    const w = calling()
+    w.byPerson()
+    await w.advance(2 * HOUR_MS)
+    expect(w.calls).toHaveLength(1)
+    expect(results(w)).toEqual(['skipped', 'sent'])
+    await w.settle((c) => c.done('run_1'))
+    await w.advance(HOUR_MS)
+    expect(w.calls).toHaveLength(2)
+  })
+
+  it('tells its maker once that a call failed, until one works', async () => {
+    const w = calling()
+    w.byAgent()
+    const told = () => w.sent(at('a'), 'centralu').map((m) => m.body)
+    for (const how of ['fail', 'fail', 'done', 'fail'] as const) {
+      await w.advance(HOUR_MS)
+      await w.settle((c) => c[how]('gh is signed out'))
+    }
+    expect(told()).toEqual(['schedule-failed Board: Look: gh is signed out', 'schedule-failed Board: Look: gh is signed out'])
+    expect(results(w)).toEqual(['failed', 'sent', 'failed'])
+  })
+
+  it('runs once for one time, and is told when that failed', async () => {
+    const w = calling()
+    w.byAgent({ every: undefined, at: '30m' })
+    await w.advance(HOUR_MS)
+    await w.settle((c) => c.fail('gone'))
+    await w.advance(HOUR_MS)
+    expect([w.calls.length, w.schedules.list(), w.sent(at('a'), 'centralu').length]).toEqual([1, [], 1])
+  })
+
+  it('goes on after a host that ended during its call', async () => {
+    const w = calling()
+    w.byPerson()
+    await w.advance(HOUR_MS)
+    w.stop()
+    w.clock.t += MINUTE_MS
+    const next = calling({ store: w.store, clock: w.clock })
+    await next.advance(HOUR_MS)
+    expect(next.calls).toHaveLength(1)
+  })
+
+  it('keeps what an agent gives the tool when the person changes the time, and moves with its maker', async () => {
+    const w = calling()
+    const { id } = w.byAgent()
+    w.schedules.save({ id, text: 'Board: Look', projectId: 'p1', appId: 'board', tool: 'look', every: '30 * * * *' }, undefined)
+    w.hooks.schedulesMove?.('a', 'w')
+    await w.advance(HOUR_MS)
+    expect(w.calls).toMatchObject([{ maker: 'w', call: { input: { tellMe: true } } }])
+  })
+
+  it('tells nobody that a call failed once the schedule is gone, and the one that took over when it moved', async () => {
+    const w = calling()
+    const first = w.byAgent()
+    await w.advance(HOUR_MS)
+    w.hooks.mail!.schedules.remove('a', first.id)
+    await w.settle((c) => c.fail('gone'))
+    expect(w.sent(at('a'), 'centralu')).toEqual([])
+    w.byAgent()
+    await w.advance(HOUR_MS)
+    w.hooks.schedulesMove?.('a', 'w')
+    await w.settle((c) => c.fail('gone'))
+    expect([w.sent(at('a'), 'centralu').length, w.sent(at('w'), 'centralu').length]).toEqual([0, 1])
+  })
+
+  it('shows the name it has now, and the last one once it is gone, also when its time is changed then', () => {
+    const miniapps = new Map([['board', 'Board']])
+    const w = calling({ miniapps })
+    const { id } = w.byPerson()
+    w.byAgent()
+    const names = () => w.schedules.list().map((s) => s.to.name)
+    miniapps.set('board', 'Big board')
+    expect(names()).toEqual(['Big board', 'Big board'])
+    miniapps.clear()
+    w.schedules.save({ id, text: 'Board: Look', projectId: 'p1', appId: 'board', tool: 'look', every: '30 * * * *' }, undefined)
+    expect(names()).toEqual(['Board', 'Board'])
+  })
+
+  it('takes no mini app or tool that is not there', () => {
+    const w = calling()
+    expect(() => w.schedules.save({ ...HOURLY, projectId: 'p1', appId: 'nowhere', tool: 'look' }, undefined)).toThrow(/bad_schedule/)
+    expect(() => w.schedules.save({ ...HOURLY, projectId: 'p1', appId: 'board' }, undefined)).toThrow(/bad_schedule/)
   })
 })
 

@@ -4,6 +4,9 @@ import { runTool } from './runner.js'
 import { PARENT, contextFor, world } from './tools.test-helpers.js'
 import type { AppsPort } from '../sessions/port.js'
 import type { NotAttachable } from '../miniapps/port.js'
+import type { Schedule } from '@cc/protocol'
+import type { PlannedCall } from '../adapters/contract.js'
+import type { MailPort, ScheduleWanted } from '../mail/port.js'
 
 const check = (answer: Awaited<ReturnType<AppsPort['check']>>) =>
   runTool(contextFor(PARENT, world(), { apps: { check: async () => answer } }), 'miniapp', { action: 'check', args: { miniapp: 'notes' } })
@@ -57,6 +60,35 @@ describe('a call still running past its bound', () => {
     expect(r.text).toContain('This call is still running (past 240 s). Run id: run_1\n')
     expect(r.text).toContain('Do not call it again: miniapp(action="call", args={miniapp: "notes", tool: "run_status", input: {"run_id":"run_1"}}) gives its result.')
     expect(r.structuredContent).toEqual({ runId: 'run_1', status: 'running' })
+  })
+})
+
+describe('a call at a set time', () => {
+  const scheduled = async (planned: PlannedCall, args: Record<string, unknown> = { every: '*/10 * * * *' }) => {
+    const wanted: unknown[] = []
+    const add = (caller: string, w: ScheduleWanted): Schedule => {
+      wanted.push([caller, w])
+      const party = { sessionId: null, projectId: 'p1' }
+      return { id: 's_1', text: w.text, to: { ...party, kind: 'miniapp', name: 'Board', appId: 'board', tool: 'look' }, by: { ...party, kind: 'session', sessionId: caller, name: 'parent' }, every: w.every, words: 'Every 10 minutes', zone: 'UTC', next: 0, paused: false, runs: [], can: [], machine: null }
+    }
+    const mail = { view: () => ({}), schedules: { add, list: () => [], remove: () => undefined } } as unknown as MailPort
+    const live = { current: () => [{ name: 'board', server: 'app-board', title: 'Board' }], tools: async () => [], planned: async () => planned, call: async () => Promise.reject(new Error('called now')) }
+    const r = await runTool(contextFor(PARENT, world(), { mail, apps: { live: () => live } }), 'miniapp', { action: 'call', args: { miniapp: 'board', tool: 'look', input: { tellMe: true }, ...args } })
+    return { r, wanted }
+  }
+  const ref = { projectId: 'p1', appId: 'board' }
+
+  it('calls nothing now, keeps the tool and what it is given, and says how to end it', async () => {
+    const { r, wanted } = await scheduled({ ref, title: 'Look\nround', elsewhere: false })
+    expect(wanted).toEqual([[PARENT, { to: { miniapp: ref, name: 'Board', tool: 'look', input: { tellMe: true } }, text: 'Board: Look round', needsReply: false, at: undefined, every: '*/10 * * * *' }]])
+    expect(r.text).toMatch(/^Scheduled s_1 to the tool "look" of "Board": Every 10 minutes, next .* \(UTC\)\. It ends when this session is archived\. To end it: mail\(action="handled", args=\{mailId: "s_1"\}\)\.$/)
+  })
+
+  it.each<[string, PlannedCall, string]>([
+    ['a tool or arguments the mini app does not take', { refused: 'board has no tool "look".' }, 'Not scheduled: board has no tool "look".'],
+    ['a mini app on another computer', { ref, title: 'Look', elsewhere: true }, 'Not scheduled: board is on another computer, and a schedule runs on the computer of its project.\nInstead: ask a session there to schedule it.'],
+  ])('refuses %s', async (_, planned, text) => {
+    expect(await scheduled(planned)).toEqual({ r: { isError: true, text }, wanted: [] })
   })
 })
 
