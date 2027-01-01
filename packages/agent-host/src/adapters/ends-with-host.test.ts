@@ -9,6 +9,7 @@ import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.te
 import { FIND_CLI, spawnLocalAgent } from './local-process.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
+import { OWNER_MARK, findStrays } from '../terminal/strays.js'
 
 const unix = process.platform !== 'win32'
 vi.setConfig({ testTimeout: 30_000 * SLOW })
@@ -211,9 +212,11 @@ describe('a CLI that must end with its host', () => {
     for (const pid of pids) expect(await goneWithin(pid, 10_000)).toBe(true)
   })
 
-  it.skipIf(!unix)('is told to end together with what it started, while the watch beside it stays until the time to end has passed', async () => {
+  it.skipIf(!unix)('is told to end together with what it started, while the watch beside it stays until the time to end has passed, outside the project', async () => {
     const signals = vi.spyOn(process, 'kill')
-    const p = spawnLocalAgent({ command: '/bin/sh', args: ['-c', 'sleep 60 & echo $!; wait'], env: process.env, endsWithHost: true })
+    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
+    const holdsNoWatchPipe = '(: <&3) 2>/dev/null && exit 9; '
+    const p = spawnLocalAgent({ command: '/bin/sh', args: ['-c', `${holdsNoWatchPipe}sleep 60 & echo $!; wait`], cwd: dir, env: { ...process.env, [OWNER_MARK]: 'ours' }, endsWithHost: true })
     const group = -p.pid!
     const below = await helperPid(p.stdout)
     started.push(below)
@@ -223,6 +226,7 @@ describe('a CLI that must end with its host', () => {
     expect(p.signalCode).toBe('SIGTERM')
     expect(await goneWithin(below, KILL_GRACE_MS)).toBe(true)
     expect(signals).not.toHaveBeenCalledWith(group, 'SIGKILL')
+    expect(await findStrays([dir], process.pid, 'ours')).toEqual([])
     expect(() => process.kill(group, 0)).not.toThrow()
     await eventually(() => groupsChanged(new Map([[p.pid!, { left: true }]])), KILL_GRACE_MS + 5000)
   })

@@ -21,7 +21,7 @@ export const FIND_CLI =
 
 export const HOST_WATCH =
   FIND_CLI +
-  '{ trap "" TERM; g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
+  '{ trap "" TERM; cd /; g=; while read -r l; do case $l in =) exit;; +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
   'for p in $g $(' +
   watchTreeGroups() +
   '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'

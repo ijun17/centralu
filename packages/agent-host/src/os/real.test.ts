@@ -137,14 +137,12 @@ describe('the real OS is made of the layer modules', () => {
   })
 
   it('takes what a program answered before its time was up, though the host stood still past it', async () => {
-    const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-late-')))
-    roots.push(root)
-    const wrote = os.paths.path.join(root, 'wrote')
-    const run = os.processes.run(process.execPath, ['-e', `process.stdout.write('out'); require('node:fs').writeFileSync(${JSON.stringify(wrote)}, '')`], { timeoutMs: 100 })
+    let pid = 0
+    const run = os.processes.run(process.execPath, ['-e', "process.stdout.write('out')"], { timeoutMs: 100, onChild: (child) => (pid = child.pid ?? 0) })
     setImmediate(() => {
-      const end = Date.now() + 10_000 * SLOW
-      while (!os.files.existsSync(wrote) && Date.now() < end) sleepSync(10)
-      sleepSync(300 * SLOW)
+      const end = Date.now() + 5_000 * SLOW
+      while (os.processes.alive(pid) && Date.now() < end) sleepSync(10)
+      sleepSync(200)
     })
     const r = await run
     expect(r.stdout.toString()).toBe('out')

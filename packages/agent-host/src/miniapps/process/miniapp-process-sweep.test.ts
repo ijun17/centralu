@@ -5,6 +5,7 @@ import { realOs } from '../../os/real.js'
 import { ownProcesses } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { sleepSync } from '../../timing.js'
+import { SLOW } from '../../../../../tooling/test-timing.js'
 import { MiniappProcess, EXIT_WAIT_MS } from './miniapp-process.js'
 
 const swept: GroupedChild[] = []
@@ -86,7 +87,7 @@ describe('stopping an app and waiting for its tree', () => {
     try {
       const stopped = proc.stop(100, { awaitTree: true })
       setImmediate(() => {
-        const until = Date.now() + 3_000
+        const until = Date.now() + 5_000 * SLOW
         while (pidAlive(pid) && Date.now() < until) sleepSync(10)
         sleepSync(200)
       })
