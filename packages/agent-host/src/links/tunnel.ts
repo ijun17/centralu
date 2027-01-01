@@ -745,7 +745,7 @@ const ANSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}[@-_]?`, 'g')
 function powershellErrorLine(line: string): string | null {
   const l = line.trim()
   if (l === '+' || l.startsWith('+ ')) return null
-  if (/^\S+ \S+:\d+ \S+:\d+$/.test(l) || /^(?:At|\uc704\uce58) .+:\d+ \S+:\d+$/.test(l)) return null
+  if (/^\S+ \S+:\d+ \S+:\d+$/.test(l) || /^(?:At|위치) .+:\d+ \S+:\d+$/.test(l)) return null
   if (/^Line \|$/.test(l) || /^\d+ \|/.test(l) || /^\|\s*~*$/.test(l)) return null
   const gutter = /^\| ?(.*)$/.exec(l)
   return gutter ? gutter[1]! : line

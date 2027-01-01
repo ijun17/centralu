@@ -104,7 +104,7 @@ From the terminal: \`centralu update\`. \`centralu install --force\` replaces a 
 }
 
 function gist(description: string): string {
-  const first = description.split(/ \u2014 |\. /)[0] ?? description
+  const first = description.split(/ — |\. /)[0] ?? description
   return first
     .replace(/\s*\(#\d+\)/g, '')
     .replace(/\*\*/g, '')
