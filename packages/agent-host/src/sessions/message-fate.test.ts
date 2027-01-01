@@ -469,7 +469,7 @@ it.each([['codex', 'restart'], ['codex', 'crash'], ['claude', 'crash']] as const
   store.close()
 })
 
-it.each(['codex', 'claude'] as const)('a note that fails in %s while a card is open at rest goes again at the sweep only (#3612)', async (name) => {
+it.each([['codex', 'before its turn begins'], ['codex', 'in the turn it began'], ['claude', 'in the turn it began']] as const)('a note that fails in %s %s, while a card is open, goes again at the sweep only (#3612)', async (name, when) => {
   const store = new Store()
   tellsTo({ took: () => {}, lost: () => {}, closing: new Map() })
   const adapter = standing(name === 'codex' ? new CodexAdapter() : new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }))
@@ -484,7 +484,7 @@ it.each(['codex', 'claude'] as const)('a note that fails in %s while a card is o
   await settle()
   const first = tools.get(id)!
   expect(first.held).toHaveLength(1)
-  if (name === 'codex') first.refuse()
+  if (name === 'codex') first.refuse(when === 'in the turn it began')
   else first.fails(true)
   await settle()
   void delivery.process(addressOf(id))

@@ -113,7 +113,6 @@ export class MailDelivery {
   }
 
   async sweep(): Promise<void> {
-    if (!this.running) return
     const due = this.records.delivery.dueRecipients()
     for (const [what, fn] of [
       ['retention', () => this.hooks.sweepStore()],
@@ -139,8 +138,7 @@ export class MailDelivery {
   }
 
   async remind(sessionId: string, text: string): Promise<boolean> {
-    const state = this.sessions.receiver(sessionId)
-    if (state.kind !== 'ready' || state.joins) return false
+    if (!this.atRest(sessionId)) return false
     try {
       await this.sessions.deliver(sessionId, { text, line: 'A reminder from Centralu' })
       return true
@@ -148,6 +146,11 @@ export class MailDelivery {
       if (!(e instanceof MailNotAtRest)) console.error(`[mail] a reminder to ${sessionId} failed: ${errorMessage(e)}`)
       return false
     }
+  }
+
+  private atRest(sessionId: string): boolean {
+    const state = this.sessions.receiver(sessionId)
+    return state.kind === 'ready' && !state.joins
   }
 
   private sessionHere(recipient: string): string | null {
@@ -214,8 +217,7 @@ export class MailDelivery {
       )
     } catch (e) {
       if (at !== undefined) return void console.error(`[mail] ${recipient}: after the tool took the mail: ${errorMessage(e)}`)
-      const joinEnded = state.joins && !('joins' in this.sessions.receiver(sessionId))
-      if (e instanceof MailNotAtRest || joinEnded) return this.records.delivery.takeBack(recipient, ids)
+      if (e instanceof MailNotAtRest || (state.joins && this.atRest(sessionId))) return this.records.delivery.takeBack(recipient, ids)
       return this.records.delivery.failedTry(recipient, ids, errorMessage(e))
     } finally {
       for (const w of waiting) this.unread.delete(w)

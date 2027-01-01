@@ -18,7 +18,7 @@ export abstract class StandInTool {
   abstract take(): void
   abstract end(): void
   abstract crash(): void
-  refuse(): void {}
+  refuse(_begun = false): void {}
   race(): void {}
   picks(): void {}
   asks(_agent = false): void {}
@@ -208,9 +208,10 @@ export class CodexServer extends StandInTool {
     this.tell('turn/started', { turn })
     this.tell('turn/completed', { turn: { ...turn, status: 'completed' } })
   }
-  override refuse(): void {
+  override refuse(begun = false): void {
     const ask = this.asked.get(this.held[0]?.id ?? '')
     if (!ask) return
+    if (begun) this.tell('turn/started', { turn: { id: (this.turn = `turn-${++this.turns}`) } })
     this.held.shift()
     this.asked.delete(ask.id)
     ask.reject(new Error('busy'))
