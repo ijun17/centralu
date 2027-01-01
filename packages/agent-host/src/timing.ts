@@ -61,51 +61,16 @@ export function raceTimeout<T, F>(p: Promise<T>, ms: number, fallback: F): Promi
   ]).finally(() => clearTimeout(timer))
 }
 
-export async function raceBound<T, W extends unknown[] = []>(
-  outcome: Promise<T>,
-  ms: number,
-  signal?: AbortSignal,
-  ...wakes: { [K in keyof W]: Promise<W[K]> }
-): Promise<T | W[number] | 'bound' | 'aborted'> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let onAbort: (() => void) | undefined
-  const bound = new Promise<'bound'>((resolve) => (timer = unrefTimer(() => resolve('bound'), ms)))
-  const aborted = new Promise<'aborted'>((resolve) => {
-    if (!signal) return
-    onAbort = () => resolve('aborted')
-    if (signal.aborted) onAbort()
-    else signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    return await Promise.race([outcome, bound, aborted, ...wakes])
-  } finally {
-    clearTimeout(timer)
-    if (onAbort) signal?.removeEventListener('abort', onAbort)
-  }
+export type Exiting = {
+  once(event: 'exit', listener: () => void): unknown
+  off(event: 'exit', listener: () => void): unknown
+  readonly exitCode: number | null
+  readonly signalCode?: NodeJS.Signals | null
 }
-
-type Emitter<E extends string> = {
-  once(event: E, listener: () => void): unknown
-  off(event: E, listener: () => void): unknown
-}
-
-export function waitForEvent<E extends string>(emitter: Emitter<E>, events: E | readonly E[], ms: number): Promise<boolean> {
-  const names: readonly E[] = typeof events === 'string' ? [events as E] : (events as readonly E[])
-  return new Promise((resolve) => {
-    const done = (fired: boolean) => {
-      clearTimeout(timer)
-      for (const e of names) emitter.off(e, onEvent)
-      resolve(fired)
-    }
-    const onEvent = () => done(true)
-    const timer = unrefTimer(() => done(false), ms)
-    for (const e of names) emitter.once(e, onEvent)
-  })
-}
-
-export type Exiting = Emitter<'exit'> & { readonly exitCode: number | null; readonly signalCode?: NodeJS.Signals | null }
 
 export function waitForExit(proc: Exiting, ms: number): Promise<boolean> {
   if (proc.exitCode !== null || proc.signalCode != null) return Promise.resolve(true)
-  return waitForEvent(proc, 'exit', ms)
+  let onExit = () => {}
+  const exited = new Promise<boolean>((resolve) => proc.once('exit', (onExit = () => resolve(true))))
+  return raceTimeout(exited, ms, false).finally(() => proc.off('exit', onExit))
 }
