@@ -35,7 +35,7 @@ export type LinkSteps = {
   info(): MachineInfo
   inOperation(): boolean
   stoppedThere(): string | null
-  hostThere(endpoint: Endpoint, readsOnly: boolean): Promise<Endpoint | 'again' | null>
+  hostThere(endpoint: Endpoint): Promise<Endpoint | 'again' | null>
   opensWith(endpoint: Endpoint): void
   admits(remote: Omit<MachineSide, 'version'> & { version?: string }): boolean
   notReached(): void
@@ -145,8 +145,12 @@ export class LinkedMachineConnection {
   }
 
   get attemptUnderWay(): boolean {
-    if (this.reachable || this.ended || this.waitsForPerson) return false
+    if (this.reachable || this.waitsForPerson) return false
     return this.opening !== null || this.status === 'connecting' || this.status === 'starting'
+  }
+
+  get onlyReads(): boolean {
+    return this.readsOnly && !this.autoReconnect
   }
 
   get redialing(): boolean {
@@ -202,10 +206,13 @@ export class LinkedMachineConnection {
   }
 
   start(): void {
-    this.ended = false
+    if (this.ended && this.opening) {
+      this.nextAttemptAt = Date.now()
+      return this.setStatus('connecting', null)
+    }
     this.parked = false
-    this.clearRetry()
-    void this.open()
+    this.ended = false
+    this.reconnect()
   }
 
   connect(opts: { start?: boolean; keepBackoff?: boolean } = {}): void {
@@ -227,7 +234,7 @@ export class LinkedMachineConnection {
 
   setAutoReconnect(on: boolean): void {
     this.entry = { ...this.entry, autoReconnect: on }
-    if (!on && this.nextAttemptAt !== null && this.status !== 'versions_differ' && !this.inOperation()) {
+    if (!on && !this.ended && this.nextAttemptAt !== null && this.status !== 'versions_differ' && !this.inOperation()) {
       this.clearRetry()
       if (!AWAY.has(this.status)) this.setStatus('unreachable', `Centralu on ${this.name} was not ready yet; ${WAITS_FOR_PERSON}`)
     }
@@ -249,6 +256,7 @@ export class LinkedMachineConnection {
 
   reconnect(keepBackoff = false): void {
     this.clearRetry()
+    this.readsOnly = false
     if (!keepBackoff) this.attempt = 0
     const under = this.opening
     if (under) {
@@ -265,7 +273,6 @@ export class LinkedMachineConnection {
 
   async hold(): Promise<void> {
     this.holding = true
-    this.clearRetry()
     await this.opening?.catch(() => undefined)
     this.clearRetry()
     this.socket?.close()
@@ -286,6 +293,7 @@ export class LinkedMachineConnection {
   }
 
   async stop(): Promise<void> {
+    this.parked = false
     this.ended = true
     this.clearRetry()
     this.socket?.close()
@@ -302,6 +310,7 @@ export class LinkedMachineConnection {
     follow(
       this.doOpen().finally(() => {
         this.opening = null
+        if (this.ended && this.nextAttemptAt !== null) return this.start()
         this.reach.changed()
         if (this.waitsForPerson && !this.ended) this.deps.broadcast({ type: 'machine_status', machine: this.steps.info() })
       }),
@@ -312,8 +321,6 @@ export class LinkedMachineConnection {
   private async doOpen(): Promise<void> {
     if (this.ended) return
     this.second = null
-    const readsOnly = this.readsOnly
-    this.readsOnly = false
     const quiet = this.quietRetry
     this.quietRetry = false
     const { dataDir, shell } = this.entry.remote
@@ -329,7 +336,7 @@ export class LinkedMachineConnection {
     let endpoint = await this.openTunnel()
     if (!endpoint) return
     if (this.status === 'away') this.setStatus('connecting', null)
-    const there = await this.steps.hostThere(endpoint, readsOnly)
+    const there = await this.steps.hostThere(endpoint)
     if (there === 'again') return this.doOpen()
     if (!there) return
     endpoint = there
@@ -338,7 +345,7 @@ export class LinkedMachineConnection {
     this.steps.opensWith(endpoint)
     if (!endpoint.line.hostRunning) return this.retryLater('not_running', `Centralu is installed on ${this.name}, but no \`${this.serveCommand}\` is running there`)
     if (!this.steps.admits({ version: endpoint.line.version, protocolVersion: endpoint.line.protocolVersion, dev: false })) return
-    if (readsOnly) {
+    if (this.onlyReads) {
       this.setStatus('unreachable', `The versions on ${this.name} agree now; Auto reconnect is off, so ${WAITS_FOR_PERSON}`)
       return
     }
@@ -567,7 +574,7 @@ export class LinkedMachineConnection {
     this.retriesSet++
     this.nextAttemptAt = Date.now() + delay
     this.retryTimer = setTimeout(() => {
-      this.readsOnly = mode === 'reads' && !this.autoReconnect
+      if (!this.opening) this.readsOnly = mode === 'reads'
       this.quietRetry = mode === 'backoff' && !this.opening
       this.nextAttemptAt = null
       void this.open()
