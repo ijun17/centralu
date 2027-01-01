@@ -35,6 +35,10 @@ export function repeatOf(text: string): Repeat | null {
   }
 }
 
+export function readZoneAgain(): void {
+  if (process.env.TZ === undefined) delete process.env.TZ
+}
+
 export function nextOf(repeat: Repeat, after: number): number | null {
   const from = new Date(after)
   for (let n = 0; n < DAYS_AHEAD; n++) {

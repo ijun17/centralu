@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../kernel/time-constants.js'
-import { momentOf, momentText, momentWords, nextOf, repeatOf, repeatWords } from './schedule-times.js'
+import { momentOf, momentText, momentWords, nextOf, readZoneAgain, repeatOf, repeatWords } from './schedule-times.js'
 
 afterEach(() => void vi.unstubAllEnvs())
 const inZone = (zone: string) => vi.stubEnv('TZ', zone)
@@ -69,6 +69,12 @@ describe('the next time of a repeat', () => {
     inZone('Europe/Berlin')
     expect(momentText(nextOf(repeatOf('0 9 * * *')!, ran)!)).toBe('2027-01-04 09:00')
     expect(nextOf(repeatOf('0 9 * * *')!, ran)! - ran).toBe(8 * HOUR_MS)
+  })
+
+  it('keeps the zone the host was started with by TZ when it reads the zone again', () => {
+    inZone('Asia/Seoul')
+    readZoneAgain()
+    expect(momentText(0)).toBe('1970-01-01 09:00')
   })
 })
 

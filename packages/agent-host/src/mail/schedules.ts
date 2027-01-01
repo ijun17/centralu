@@ -6,7 +6,7 @@ import { MailRefused, type AgentSchedules, type MovedSchedule, type ScheduleFaul
 import { checkedBody, checkedChoices, kindRefusal } from './rules.js'
 import { ScheduleList, dueAt, startsNew, type Kept, type When } from './schedule-list.js'
 import { ScheduleRuns, type ScheduleRunsHost } from './schedule-runs.js'
-import { momentOf, momentText, nextOf, repeatOf } from './schedule-times.js'
+import { momentOf, momentText, nextOf, readZoneAgain, repeatOf } from './schedule-times.js'
 import { ScheduleView, type ScheduleViewHost } from './schedule-view.js'
 import type { SchedulesDoor } from './schedules-rpc.js'
 import type { ListSettings } from './untold.js'
@@ -66,6 +66,7 @@ export class Schedules implements SchedulesDoor {
   }
 
   sweep(): void {
+    readZoneAgain()
     const now = this.d.now()
     const due = (s: Kept) => (dueAt(s) ?? Infinity) <= now
     for (const s of this.kept.all().filter(due)) {
