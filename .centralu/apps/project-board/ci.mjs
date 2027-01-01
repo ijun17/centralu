@@ -268,7 +268,7 @@ export function summarizeDescription(description) {
 }
 
 const SKIP_WORD = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/gi
-const SKIP_TRAILER = /^([ \t]*skip-checks)[ \t]*:[ \t]*(?=true)/gim
+const SKIP_TRAILER = /^([ \t]*skip-checks)[ \t]*:\s*(?=true)/gim
 const withoutSkips = (text) => text.replace(SKIP_WORD, '($1)').replace(SKIP_TRAILER, '$1 = ')
 
 export function squashMessage({ number, title, body, description }) {

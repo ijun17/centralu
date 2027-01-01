@@ -274,7 +274,7 @@ describe('the squash commit message', () => {
 
   it('writes the trailer that skips checks as a plain line, and leaves other brackets and words alone (#3601)', () => {
     const body = (text: string) => squashMessage({ number: 7, title: 't', body: text }).body
-    for (const trailer of ['skip-checks: true', 'skip-checks:true', 'Skip-Checks : true']) expect(body(`Why.\n\n\n${trailer}`)).toBe(`Why.\n\n${trailer.slice(0, 11)} = true`)
+    for (const trailer of ['skip-checks: true', 'skip-checks:true', 'Skip-Checks : true', 'skip-checks:\n  true']) expect(body(`Why.\n\n\n${trailer}`)).toBe(`Why.\n\n${trailer.slice(0, 11)} = true`)
     const plain = 'See [the docs](x) and [skip this]; skip ci, as a word.\n\nskip-checks: false'
     expect(body(plain)).toBe(plain)
   })
