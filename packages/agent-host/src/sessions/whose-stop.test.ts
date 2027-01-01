@@ -60,8 +60,8 @@ async function working(make: () => AgentAdapter) {
   await settle()
   tools.get(id)!.take()
   await settle()
-  const ask = async () => {
-    mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true })
+  const ask = async (needsReply = true) => {
+    mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply })
     await settle()
   }
   const outcome = async () => {
@@ -75,7 +75,7 @@ async function working(make: () => AgentAdapter) {
       told: store.mailbox.messages.feedOf(addressOf(asker), { limit: 50 }).some((m) => m.body.includes('was stopped (the person stopped it)')),
     }
   }
-  return { host, id, ask, outcome }
+  return { host, id, ask, outcome, sweep: () => void delivery.process(addressOf(id), true) }
 }
 
 it.each(ADAPTERS)('%s: a restart in a turn is no Stop, so the mail it had not read goes to the new process', async (_, make) => {
@@ -110,4 +110,34 @@ it('a mail that Codex refuses in a turn leaves the turn running, also for the ho
   codex.request = request
   codex.end()
   expect(await outcome()).toEqual({ given: true, held: false, told: false })
+})
+
+it.each([['fails', true], ['fails', false], ['is refused', true], ['is refused', false]] as const)('a mail whose turn %s every time, first given with a turn running: %s, goes once more when that turn is over, then at the sweep only', async (how, runs) => {
+  const { id, ask, sweep } = await working(() => new CodexAdapter())
+  const codex = tools.get(id) as CodexServer
+  if (!runs) codex.end()
+  await settle()
+  const request = codex.request.bind(codex)
+  let tries = 0
+  codex.request = (method, params) => {
+    if (method !== 'turn/start') return request(method, params)
+    tries++
+    return how === 'fails' ? request(method, params) : Promise.reject(new Error('busy'))
+  }
+  const failing = async () => {
+    await settle()
+    if (how === 'fails' && codex.running.length === 0 && codex.held.length > 0) codex.hookBlocks('failed')
+    await settle()
+    return tries
+  }
+  await ask(false)
+  expect(await failing()).toBe(1)
+  codex.held.splice(0)
+  codex.fails()
+  expect(await failing()).toBe(runs ? 2 : 1)
+  for (let minute = 1; minute <= 3; minute++) {
+    sweep()
+    await failing()
+    expect(await failing()).toBe((runs ? 2 : 1) + minute)
+  }
 })
