@@ -1,5 +1,5 @@
 import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
-import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LocalUsage, LocalUsageAsk, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
 import type { UsageLimit } from '../usage-limit.js'
@@ -24,7 +24,7 @@ export type AcpProfile = {
   update?(run: UpdateRun): Promise<string | null>
   readonly npm?: NpmCli
   listUsage?(): Promise<UsageSnapshot>
-  localUsage?(ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
+  localUsage?(ask?: LocalUsageAsk): Promise<LocalUsage>
   readonly takesCompactPoint?: true
   listModels?(): Promise<ModelOption[]>
   readonly shape?: AcpToolShape

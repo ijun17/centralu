@@ -15,7 +15,7 @@ const NAMED: Record<string, string> = {
   'cards.hostCards': 'hostCards',
   'children.children': 'children',
   'processes.running': 'running',
-  'toolQueries.usageFor': 'usageFor',
+  'toolQueries.limits': 'limits',
   'access.cwdFor': 'cwdFor',
 }
 const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession', 'saveIfChanged'])

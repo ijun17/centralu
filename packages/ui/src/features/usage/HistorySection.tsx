@@ -22,12 +22,14 @@ const GROUPS: { by: Extract<UsageHistoryBy, 'session' | 'project'>; label: strin
 export function HistorySection({
   tool,
   machine = null,
+  reading,
   preferredWindow = null,
   canOpen,
   onOpen,
 }: {
   tool: ToolName
   machine?: string | null
+  reading?: object
   preferredWindow?: string | null
   canOpen: (sessionId: string) => boolean
   onOpen: (sessionId: string) => void
@@ -44,7 +46,7 @@ export function HistorySection({
         .then((history) => ({ from, to, history }))
     },
     [platform, tool, machine, by],
-    [],
+    [reading],
     { keepLast: true },
   )
 

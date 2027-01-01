@@ -1,6 +1,6 @@
 import { raceTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
-import type { LocalUsage } from './contract.js'
+import type { LocalUsage, LocalUsageAsk } from './contract.js'
 
 export type SoftReadOptions<T> = {
   read: () => Promise<T>
@@ -15,7 +15,7 @@ export type SoftReadOptions<T> = {
 
 export type SoftAnswer<T> = { value: T; provisional: boolean }
 
-export type SoftAsk<T> = { settle?: boolean; quiet?: boolean; seed?: { value: T; at: number } }
+export type SoftAsk<T> = { settle?: boolean; quiet?: boolean; seed?: { value: T; at: number }; onRun?: () => void }
 
 export function softRead<T>(o: SoftReadOptions<T>): (ask?: SoftAsk<T>) => Promise<SoftAnswer<T>> {
   const now = o.now ?? Date.now
@@ -29,8 +29,9 @@ export function softRead<T>(o: SoftReadOptions<T>): (ask?: SoftAsk<T>) => Promis
   }
   const standIn = (): T => kept(now())?.v ?? o.fallback()
 
-  const start = (): Promise<T> => {
+  const start = (onRun?: () => void): Promise<T> => {
     const began = now()
+    if (!inflight) onRun?.()
     return (inflight ??= o
       .read()
       .then(
@@ -57,18 +58,18 @@ export function softRead<T>(o: SoftReadOptions<T>): (ask?: SoftAsk<T>) => Promis
     if (value && t - value.at < freshFor(value)) return { value: value.v, provisional: false }
     if (failedAt !== null && !isFromTheFuture(failedAt, t) && t - failedAt < o.failMs) return { value: standIn(), provisional: false }
     if (ask.quiet && (value || failedAt !== null)) return { value: standIn(), provisional: false }
-    const run = start()
+    const run = start(ask.onRun)
     if (value && !ask.settle) return { value: value.v, provisional: true }
     const soft: SoftAnswer<T> = { value: value ? value.v : o.fallback(), provisional: true }
     return raceTimeout(run.then((v): SoftAnswer<T> => ({ value: v, provisional: false })), ask.settle ? (o.settleMs ?? 20_000) : o.softMs, soft)
   }
 }
 
-export function localUsageReader(o: SoftReadOptions<LocalUsage>): (ask?: { settle?: boolean; quiet?: boolean; seed?: LocalUsage }) => Promise<LocalUsage> {
+export function localUsageReader(o: SoftReadOptions<LocalUsage>): (ask?: LocalUsageAsk) => Promise<LocalUsage> {
   const read = softRead(o)
   return async (ask) => {
     const at = ask?.seed?.totals?.asOf
-    const { value, provisional } = await read({ settle: ask?.settle, quiet: ask?.quiet, ...(ask?.seed && at !== undefined ? { seed: { value: ask.seed, at } } : {}) })
+    const { value, provisional } = await read({ settle: ask?.settle, quiet: ask?.quiet, onRun: ask?.onRun, ...(ask?.seed && at !== undefined ? { seed: { value: ask.seed, at } } : {}) })
     return provisional ? { ...value, provisional: true } : value
   }
 }

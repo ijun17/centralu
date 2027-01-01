@@ -1,7 +1,7 @@
 import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
 import type { InterruptionWatch } from './interruption-watch.js'
 import type { ToolQueries } from './tool-queries.js'
-import { type HostValues, liveTools, type SessionCore, type SessionTable } from './session-core.js'
+import { type HostValues, toolsWorking, type SessionCore, type SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/port.js'
 import type { SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
@@ -46,7 +46,7 @@ export type HostTenureOwn = {
   readonly record: Pick<SessionRecord, 'closeStream' | 'flushStream' | 'streams'>
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns'>
-  readonly toolQueries: Pick<ToolQueries, 'usageFor'>
+  readonly toolQueries: Pick<ToolQueries, 'usageFor' | 'limits'>
   readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'queueAfterUpdate' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
   readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
 }
@@ -168,7 +168,7 @@ export class HostTenure {
 
   restore(): void {
     this.modules().usage.startHistory(
-      () => liveTools(this.host),
+      () => [...new Set([...toolsWorking(this.host), ...this.own().toolQueries.limits.owed])],
       (tool) => this.own().toolQueries.usageFor(tool),
     )
     this.restoreAtStart()

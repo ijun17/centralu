@@ -48,13 +48,14 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
   }
 
   const read = useLoad(() => platform.agents.usage({ tool, machine }), [platform, tool, machine])
+  const kept = useLoad(() => platform.agents.usage({ tool, machine, poll: true }), [platform, tool, machine])
   const provisional = read.data?.provisional === true
   const settled = useLoad(() => (provisional ? platform.agents.usage({ tool, machine, settle: true }) : null), [platform, tool, machine, provisional])
-  const r = settled.data ?? read.data
+  const r = settled.data ?? read.data ?? (kept.data?.usage ? kept.data : undefined)
   const state: { usage: UsageSnapshot | null; reason?: string; cache?: CacheStats; sameAccount?: boolean; notReported?: boolean } = r
     ? {
         usage: r.usage,
-        reason: r.supported ? undefined : r.reason,
+        reason: r.supported ? (read.error ?? undefined) : r.reason,
         cache: r.cache,
         sameAccount: r.sameAccountAsHub,
         notReported: !r.supported && r.notReported === true,
@@ -72,7 +73,7 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
   )
 
   const preferredWindow = state.usage ? (barWindow(state.usage.windows)?.id ?? null) : null
-  const history = <HistorySection tool={tool} machine={machine} preferredWindow={preferredWindow} canOpen={(id) => id in useStore.getState().sessions} onOpen={openSession} />
+  const history = <HistorySection tool={tool} machine={machine} reading={read.data} preferredWindow={preferredWindow} canOpen={(id) => id in useStore.getState().sessions} onOpen={openSession} />
 
   if (state.notReported) {
     return (
