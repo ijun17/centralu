@@ -14,6 +14,7 @@ const NOT_ASCII = /[\u0080-\uffff]/g
 function placesAnEscapeChanges(script: string): string[] {
   const places = [...script.matchAll(NOT_ASCII)].map((m) => m.index)
   const changed = new Set<string>()
+  const file = ts.createSourceFile('main.mjs', script, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
   const visit = (node: ts.Node): void => {
     if (!places.some((i) => i >= node.pos && i < node.end)) return
     let leaf = true
@@ -22,13 +23,13 @@ function placesAnEscapeChanges(script: string): string[] {
       visit(child)
     })
     if (!leaf) return
-    const start = ts.skipTrivia(script, node.pos)
+    const start = node.getStart(file)
     for (const i of places.filter((at) => at >= start && at < node.end)) {
       const slashes = /\\*$/.exec(script.slice(start, i))![0].length
       if (!ts.isRegularExpressionLiteral(node) || slashes % 2 === 1) changed.add(script.slice(start, node.end))
     }
   }
-  visit(ts.createSourceFile('main.mjs', script, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS))
+  visit(file)
   return [...changed]
 }
 
