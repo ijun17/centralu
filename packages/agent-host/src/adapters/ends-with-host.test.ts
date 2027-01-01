@@ -4,11 +4,31 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, groupsChanged, noteGroups, type NotedGroups } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, spawnLocalAgent } from './local-process.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
-import { parentOf, pidIn } from '../process.test-helpers.js'
+import { pidIn } from '../process.test-helpers.js'
+
+vi.mock('../os/kill-tree.js', async (original) => {
+  const actual = await original<typeof import('../os/kill-tree.js')>()
+  return { ...actual, noteGroups: vi.fn(actual.noteGroups) }
+})
+
+async function duringNextLook(look: (read: () => Promise<NotedGroups>) => Promise<NotedGroups>): Promise<void> {
+  const actual = await vi.importActual<typeof import('../os/kill-tree.js')>('../os/kill-tree.js')
+  vi.mocked(noteGroups).mockImplementationOnce((root, known) => look(() => actual.noteGroups(root, known)))
+}
+
+async function lookWhileInputCloses(p: ReturnType<typeof spawnLocalAgent>): Promise<void> {
+  await duringNextLook(async (read) => {
+    const saysItIsClosed = new Promise((resolve) => p.stdout.once('data', resolve))
+    p.stdin.end()
+    await saysItIsClosed
+    return read()
+  })
+  await p.noteTree()
+}
 
 const unix = process.platform !== 'win32'
 vi.setConfig({ testTimeout: 30_000 * SLOW })
@@ -149,29 +169,28 @@ describe('a CLI that must end with its host', () => {
   })
 
   it.skipIf(!unix)('sees, at the looks asked for while another still reads, a helper started in between, with one more read', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
-    const [read, goOn] = [join(dir, 'read'), join(dir, 'go-on')]
-    writeFileSync(join(dir, 'ps'), `#!/bin/sh\ntable=$(/bin/ps "$@")\necho >> ${read}\nuntil [ -e ${goOn} ]; do sleep 0.05; done\necho "$table"\n`, { mode: 0o755 })
     const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `process.stdin.once('data', () => { ${helperCli} })`], env: process.env, endsWithHost: true })
     started.push(p.pid!)
-    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
-    const early = p.noteTree()
-    await eventually(() => spawnSync('test', ['-e', read]).status === 0)
-    p.stdin.write('start it')
-    const helper = await helperPid(p.stdout)
-    started.push(helper)
     const told = vi.spyOn(Reflect.get(p, 'child').stdio[3], 'write')
-    const looks = [early, p.noteTree(), p.noteTree(), p.noteTree()]
-    writeFileSync(goOn, '')
-    await Promise.all(looks)
-    expect(told).toHaveBeenCalledWith(`+${helper}\n`)
-    expect(spawnSync('cat', [read]).stdout.toString()).toBe('\n\n')
+    const later: Promise<void>[] = []
+    await duringNextLook(async (read) => {
+      const before = await read()
+      p.stdin.write('start it')
+      started.push(await helperPid(p.stdout))
+      later.push(p.noteTree(), p.noteTree(), p.noteTree())
+      return before
+    })
+    await p.noteTree()
+    await Promise.all(later)
+    expect(told).toHaveBeenCalledWith(`+${started.at(-1)}\n`)
+    expect(vi.mocked(noteGroups).mock.calls.filter(([root]) => root === p.pid)).toHaveLength(2)
   })
 
   it.skipIf(!unix)('ends, with it, what it held when its input was closed, though a look that began before reads its programs only as they fall apart', async () => {
     const cli = [
       "const { spawn } = require('node:child_process')",
       `const between = spawn(process.execPath, ['-e', ${JSON.stringify(`${helperCli}; process.stdin.on('end', () => process.exit(0)).resume()`)}], { stdio: ['pipe', 'inherit', 'ignore'], detached: true })`,
+      "between.once('exit', () => console.log('between ended'))",
       "process.stdin.on('end', () => between.stdin.end()).resume()",
       'setInterval(() => {}, 1000)',
     ].join('\n')
@@ -179,28 +198,16 @@ describe('a CLI that must end with its host', () => {
     const helper = await helperPid(p.stdout)
     started.push(helper, p.pid!)
     await p.noteTree()
-    const between = parentOf(helper)
-    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
-    writeFileSync(join(dir, 'ps'), `#!/bin/sh\nwhile kill -0 ${between} 2>/dev/null; do sleep 0.05; done\nexec /bin/ps "$@"\n`, { mode: 0o755 })
-    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
-    const look = p.noteTree()
-    p.stdin.end()
-    await look
+    await lookWhileInputCloses(p)
     process.kill(p.pid!, 'SIGKILL')
     expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
 
   it.skipIf(!unix)('ends, with it, a helper that only a look still reading when the input was closed has seen', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
-    const closed = join(dir, 'closed')
-    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `${helperCli}; process.stdin.on('end', () => require('node:fs').writeFileSync(${JSON.stringify(closed)}, ''))`], env: process.env, endsWithHost: true })
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `${helperCli}; process.stdin.on('end', () => console.log('closed'))`], env: process.env, endsWithHost: true })
     const helper = await helperPid(p.stdout)
     started.push(helper, p.pid!)
-    writeFileSync(join(dir, 'ps'), `#!/bin/sh\nwhile [ ! -e ${closed} ]; do sleep 0.05; done\nexec /bin/ps "$@"\n`, { mode: 0o755 })
-    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`)
-    const look = p.noteTree()
-    p.stdin.end()
-    await look
+    await lookWhileInputCloses(p)
     process.kill(p.pid!, 'SIGKILL')
     expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
