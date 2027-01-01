@@ -321,6 +321,8 @@ export class MockPlatform implements Platform {
   get appToolCalls() { return this.appsMock.appToolCalls }
   get appToolHandler() { return this.appsMock.appToolHandler }
   set appToolHandler(value: AppsMock['appToolHandler']) { this.appsMock.appToolHandler = value }
+  get appTools() { return this.appsMock.appTools }
+  get appToolReads() { return this.appsMock.appToolReads }
   get appResources() { return this.appsMock.appResources }
   get appResourceReads() { return this.appsMock.appResourceReads }
 

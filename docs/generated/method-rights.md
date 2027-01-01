@@ -204,6 +204,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `miniapps.readResource`
 - `miniapps.recoverView`
 - `miniapps.setSecret`
+- `miniapps.tools`
 - `miniapps.viewDocument`
 - `miniapps.viewFrame`
 - `miniapps.viewMessage`

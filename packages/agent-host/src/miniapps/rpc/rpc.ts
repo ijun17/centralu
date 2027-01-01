@@ -8,6 +8,7 @@ import { RpcMethods, noSuchAppText, sameApp } from '@cc/protocol'
 import { NO_EXTERNAL_APPS, rpcError, requireService } from '../../kernel/rpc-error.js'
 import { gitLogFolder } from '../../dev-services/git.js'
 import { openHomeView } from '../views/miniapp-home-view.js'
+import { pressableTools } from '../reach/tool-specs.js'
 import { miniappsHub } from './miniapps-hub.js'
 import { invokeFromView } from '../views/view-invoke.js'
 import type { Miniapps } from '../runtime/runtime.js'
@@ -140,6 +141,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
     route: app(each((r, q) => q.appRun(r))),
     handler: async ({ appId, projectId, limit }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).runs({ appId, projectId }, limit),
   }),
+  declare('miniapps.tools', { rights: 'window', route: app(), handler: pressableTools }),
   declare('miniapps.restart', {
     rights: 'everyday',
     route: app(),

@@ -29,6 +29,7 @@ describe('the calls that change a schedule (#3607)', () => {
     const save = RpcMethods['schedules.save'].params
     expect(save.safeParse({ text: 'Tidy up', projectId: 'p1', at: '2027-01-03 09:00' }).success).toBe(true)
     expect(save.safeParse({ id: 's_1', text: 'Tidy up', sessionId: 'a', every: '0 * * * *' }).success).toBe(true)
+    expect(save.parse({ text: 'Board: Look', projectId: 'p1', appId: 'board', tool: 'look', every: '0 * * * *' })).toMatchObject({ appId: 'board', tool: 'look' })
     expect(save.safeParse({ text: '', projectId: 'p1', every: '0 * * * *' }).success).toBe(false)
     expect(RpcMethods['schedules.act'].params.safeParse({ id: 's_1', act: 'snooze' }).success).toBe(false)
   })

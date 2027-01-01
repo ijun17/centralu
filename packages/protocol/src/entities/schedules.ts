@@ -5,6 +5,8 @@ export const ScheduleParty = z.object({
   sessionId: z.string().nullable().default(null),
   projectId: z.string().nullable().default(null),
   name: z.string().nullable().default(null),
+  appId: z.string().optional(),
+  tool: z.string().optional(),
 })
 export type ScheduleParty = z.infer<typeof ScheduleParty>
 
@@ -13,6 +15,7 @@ export const ScheduleRun = z.object({
   result: z.string(),
   sessionId: z.string().nullable().default(null),
   mailId: z.string().nullable().default(null),
+  runId: z.string().optional(),
   why: z.string().optional(),
 })
 export type ScheduleRun = z.infer<typeof ScheduleRun>

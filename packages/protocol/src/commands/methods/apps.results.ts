@@ -74,6 +74,7 @@ export const appsResults = {
   }),
   'miniapps.list': mergedList(MiniappInfo),
   'miniapps.runs': z.array(AppRun),
+  'miniapps.tools': z.object({ tools: z.array(z.object({ name: z.string(), title: z.string().nullable().default(null), description: z.string().nullable().default(null) })) }),
   'miniapps.restart': z.object({ ok: z.literal(true) }),
   'miniapps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
   'miniapps.reach': AppReach,
