@@ -196,7 +196,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const pid = this.child.pid
     if (pid === undefined) return
     this.stopGroupClock()
-    for (const [g, { left }] of this.groups) if (left || pidAlive(g)) stopGroup(g, KILL_GRACE_MS)
+    for (const [g, { heldOnly }] of this.groups) if (!heldOnly || pidAlive(g)) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
       if (ended.length > 0) console.error(`[agent] ended ${ended.length} process(es) pid ${pid} left running: ${ended.join(', ')}`)
     })

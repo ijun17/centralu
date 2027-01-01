@@ -833,7 +833,7 @@ describe('notedGroups', () => {
     const held = '  100  900  100\n  101  100  100\n  200  101  200\n'
     const running = rows(`${held}  300  100  300\n  301  300  300\n  400  300  400\n`)
     const first = notedGroups(running, 100, new Map(), 900, true)
-    expect(first).toEqual(new Map([[200, { left: false }], [300, { left: false }]]))
+    expect(first).toEqual(new Map([[200, { left: false, heldOnly: true }], [300, { left: false, heldOnly: true }]]))
     const returned = rows(`${held}  301    1  300\n  400    1  400\n`)
     expect([...notedGroups(returned, 100, first, 900, true).keys()]).toEqual([200])
     const ended = rows('  200    1  200\n')

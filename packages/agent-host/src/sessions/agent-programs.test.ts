@@ -120,7 +120,9 @@ describe.skipIf(process.platform === 'win32')('the programs an agent holds, once
     started.push(ownCli(agent))
     const [withAmpersand, inOwnGroup, held, ...commands] = String(await new Promise((resolve) => agent.stdout.once('data', resolve))).trim().split(' ').map(Number) as [number, number, number, number, number]
     started.push(withAmpersand, inOwnGroup, held, ...commands)
+    const told = vi.spyOn(Reflect.get(agent, 'child').stdio[3], 'write')
     await agent.noteTree(true)
+    expect(told).not.toHaveBeenCalled()
     agent.stdin.write('the commands return')
     for (const command of commands) expect(await goneWithin(command, GONE_MS)).toBe(true)
     process.kill(agent.pid!, 'SIGKILL')

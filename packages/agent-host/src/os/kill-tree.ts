@@ -183,15 +183,15 @@ function shoot(handle: KillablePty, signal: 'SIGTERM' | 'SIGKILL', os: KillOs = 
   return rows.filter((r) => tree.has(r.pid))
 }
 
-export type NotedGroups = ReadonlyMap<number, { left: boolean }>
+export type NotedGroups = ReadonlyMap<number, { left: boolean; heldOnly?: boolean }>
 
 export function notedGroups(rows: readonly ProcRow[], root: number, known: NotedGroups, self: number, heldOnly = false): NotedGroups {
   const rootRuns = rows.some((r) => r.pid === root)
   if (rows.length === 0 || (heldOnly && !rootRuns)) return known
   const live = new Set(rows.map((r) => r.pgid))
   const held = (g: number) => rows.some((r) => r.pid === g && rows.some((p) => p.pid === r.ppid && p.pgid === root))
-  const kept = new Map(heldOnly ? [] : [...known.keys()].filter((g) => live.has(g)).map((g) => [g, { left: true }]))
-  if (rootRuns) for (const g of killTargets([...rows], root, self)) if (g !== root && (!heldOnly || held(g))) kept.set(g, { left: false })
+  const kept: Map<number, { left: boolean; heldOnly?: boolean }> = new Map(heldOnly ? [] : [...known.keys()].filter((g) => live.has(g)).map((g) => [g, { left: true }]))
+  if (rootRuns) for (const g of killTargets([...rows], root, self)) if (g !== root && (!heldOnly || held(g))) kept.set(g, { left: false, ...(heldOnly && { heldOnly }) })
   return kept
 }
 
