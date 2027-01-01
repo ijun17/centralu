@@ -216,7 +216,7 @@ One session = one agent process (Claude Code, Codex or another coding agent).
 - Creating one: hover over a project row in the sidebar for the ⋯ menu → New session. In the
   window that opens, start a new conversation, or pick and load a past conversation that tool had
   in that folder (Load).
-- Projects: the folder button beside the sidebar's heading Projects, or Add a project in the
+- Projects: the plus button beside the sidebar's heading Projects, or Add a project in the
   palette, adds a folder that exists (it opens a folder picker). With linked machines the button asks
   first on which one; there the person types the folder's path. The Assistant makes a new project
   with create_project (an empty folder in ~/Centralu/projects or another location, or a clone of a
