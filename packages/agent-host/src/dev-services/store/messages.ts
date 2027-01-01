@@ -83,12 +83,12 @@ export class MessageRecords {
     const q = query.trim()
     if (!q || q.includes('\0')) return []
     const [holds, wanted, order] = q.length < 3 ? ['body LIKE ?', `%${q}%`, 'seq DESC'] : ['messages_fts MATCH ?', `"${q.replace(/"/g, '""')}"`, 'rank']
-    return this.reads.all<Place & { rowid: number }>(
-      `SELECT rowid, session_id as sessionId, seq FROM messages_fts
-        WHERE ${MAY_STOP}(rowid) AND ${holds} AND ${OUT_OF_TRASH} ORDER BY ${order} LIMIT ?`,
-      [wanted, limit],
-      first,
-    )
+    const matches = `FROM messages_fts WHERE ${MAY_STOP}(rowid) AND ${holds}`
+    const sql = limit < 0 && order === 'rank'
+      ? `WITH found AS MATERIALIZED (SELECT rowid as id, rank as score ${matches}) SELECT id as rowid, session_id as sessionId, seq
+          FROM messages m CROSS JOIN found ON id = m.rowid WHERE ${MAY_STOP}(id) AND ${OUT_OF_TRASH} ORDER BY score, id LIMIT ?`
+      : `SELECT rowid, session_id as sessionId, seq ${matches} AND ${OUT_OF_TRASH} ORDER BY ${order} LIMIT ?`
+    return this.reads.all<Place & { rowid: number }>(sql, [wanted, limit], first)
   }
 
   async searchSession(sessionId: string, query: string): Promise<Place[]> {
