@@ -16,10 +16,14 @@ COMMON_SYLLABLES = {ord(bytes([lead, trail]).decode("euc-kr")) for lead in range
 CJK_PUNCTUATION_JAMO_AND_POWERLINE = {*range(0x3000, 0x3040), *range(0x3131, 0x3164), *range(0xE0A0, 0xE0D8)}
 
 
-def in_main(char, code):
+def sans_part(char):
+    return "main" if char in COMMON_SYLLABLES or not 0xAC00 <= char <= 0xD7A3 else "rest"
+
+
+def code_part(char):
     if char in COMMON_SYLLABLES:
-        return True
-    return not 0x3000 <= char <= 0xFFEF or char in CJK_PUNCTUATION_JAMO_AND_POWERLINE if code else not 0xAC00 <= char <= 0xD7A3
+        return "hangul"
+    return "main" if not 0x3000 <= char <= 0xFFEF or char in CJK_PUNCTUATION_JAMO_AND_POWERLINE else "rest"
 
 
 def open_font(path):
@@ -52,7 +56,10 @@ for file, (sha256, name) in ORIGINALS.items():
         if hashlib.sha256(original.read()).hexdigest() != sha256:
             sys.exit(f"{file} is not the original this script knows")
     whole = widths(open_font(source))
-    main = {char for char in whole if in_main(char, name.startswith("CentraluCode"))}
-    parts = [cut(source, chars, os.path.join(out, f"{name}-{part}.woff2")) for part, chars in (("main", main), ("rest", whole.keys() - main))]
-    if {**parts[0], **parts[1]} != whole or parts[0].keys() & parts[1].keys():
-        sys.exit(f"the two parts of {file} are not the whole of it")
+    part_of = code_part if name.startswith("CentraluCode") else sans_part
+    chars = {}
+    for char in whole:
+        chars.setdefault(part_of(char), set()).add(char)
+    parts = [cut(source, own, os.path.join(out, f"{name}-{part}.woff2")) for part, own in chars.items()]
+    if sorted(item for part in parts for item in part.items()) != sorted(whole.items()):
+        sys.exit(f"the parts of {file} are not the whole of it, each character once")
