@@ -13,7 +13,8 @@ export function remoteMail(across: Pick<MailAcross, 'send'>, mailbox: Pick<Mailb
     return { id: r.messageId, to: r.address || input.to, ended: r.ended, withdrawn: r.withdrawn }
   }
   return {
-    send: async (caller, { via: _via, ...input }) => {
+    send: async (caller, { via: _via, also, ...input }) => {
+      also?.(null)
       const { id, to } = await send(caller, input)
       return { id, to }
     },

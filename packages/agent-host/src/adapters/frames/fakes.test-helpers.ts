@@ -16,6 +16,10 @@ const ASKED = { id: 'm1', sender: 'session:h/5e550000-0000-4000-8000-0000000000d
 const ROW = { messageId: 'm1', recipient: 'session:h/5e550000-0000-4000-8000-0000000000a0', recipientProject: null, via: null, dueAt: 0, attemptAt: null, deliveredAt: 0, readAt: null, held: null, attempts: 0, lastError: null, givenAgainAt: null, turnSeq: null, settled: null, settledAt: null, answerId: null, reminded: 0, remindedAt: null, releasedAt: null, releasedWhy: null, toldAt: null }
 const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW], answer: false }
 
+const missing = (what: string) => () => {
+  throw new Error(`not given: ${what}`)
+}
+
 const fakeMailbox: MailPort = {
   view: () => ({ me: ROW.recipient, starter: null, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null, later: () => null }),
   send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? ('sessionId' in input.to ? input.to.sessionId : input.to.shownId) : input.to, owed: null }),
@@ -24,6 +28,7 @@ const fakeMailbox: MailPort = {
   read: async () => ({ mail: ITEM, answers: null, replies: [] }),
   unread: async () => ({ items: [ITEM], more: 0 }),
   find: async () => [() => ITEM],
+  schedules: { add: missing('schedules.add'), list: () => [], remove: missing('schedules.remove') },
 }
 
 function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
@@ -50,10 +55,6 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
 }
 
 export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort> }
-
-const missing = (what: string) => () => {
-  throw new Error(`not given: ${what}`)
-}
 
 const directory: SessionDirectory = {
   here: () => [

@@ -5,7 +5,7 @@ import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
-import type { MailImpl, MailPort, MailTo, ReplyInput } from './port.js'
+import type { MailImpl, MailPort, MailTo, ReplyInput, SendPort } from './port.js'
 
 const NOT_THERE = new Set(['unknown_session', 'bad_address'])
 
@@ -25,7 +25,7 @@ export type MailPortsHost = {
   signedOut(address: string): Promise<string | null>
 }
 
-export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHost): MailPort {
+export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHost): Omit<MailPort, 'schedules'> & SendPort {
   const across = host.across
   const me = (caller: string) => host.address(caller)
   const target = (caller: string, to: MailTo): { impl: MailImpl; to: string; via?: string; guessed?: string } => {
@@ -67,6 +67,7 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
   }
   return {
     view: local.view,
+    reaches: (caller, to) => target(caller, to).to,
     send: async (caller, input) => {
       const wrong = kindRefusal(input.needsReply ? 'ask' : 'note', input)
       if (wrong) throw new MailRefused(wrong)

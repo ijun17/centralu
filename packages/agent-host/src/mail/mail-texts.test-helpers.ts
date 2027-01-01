@@ -9,4 +9,7 @@ export const FAKE_MAIL_TEXTS: MailTexts = {
   senderArchived: (m, by) => `sender-archived ${m.id} by ${by.id}`,
   refused: (r) => `refused ${r.why}`,
   unknownMessage: (id) => `unknown ${id}`,
+  scheduled: (text) => `scheduled ${text}`,
+  scheduleFailed: (f) => `schedule-failed ${f.text}: ${f.why}`,
+  scheduleEnded: (f, by) => `schedule-ended ${f.text} by ${by.id}`,
 }

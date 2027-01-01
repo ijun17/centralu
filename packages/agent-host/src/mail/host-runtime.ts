@@ -20,7 +20,7 @@ export type MailAcrossDeps = Parameters<typeof mailPeers>[0] & { reverse: Pick<R
 
 export function mailHost(deps: MailHostDeps) {
   const { store, sessions } = deps
-  const mail = hostMail(store, mailSessionsOf(sessions), { hostId: deps.hostId, texts: deps.texts, delivery: { secrets: { sweep: deps.sweepSecrets } } })
+  const mail = hostMail(store, mailSessionsOf(sessions), { hostId: deps.hostId, texts: deps.texts, delivery: { secrets: { sweep: deps.sweepSecrets } }, schedulesChanged: () => deps.push({ type: 'schedules_changed' }) })
   sessions.mail.view.hooks.set(mail.hooks)
   const party = personSessions((id) => {
     const s = sessions.table.sessionInfo(id)
@@ -32,6 +32,7 @@ export function mailHost(deps: MailHostDeps) {
     mailbox: mail.mailbox,
     across: mail.across,
     delivery: mail.delivery,
+    schedules: mail.schedules,
     sent: mail.sent,
     afterReady: () => mail.afterReady(),
     person,

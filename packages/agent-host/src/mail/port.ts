@@ -1,4 +1,4 @@
-import { closingFiles, displayName, type MailChoices, type MailLater } from '@cc/protocol'
+import { closingFiles, displayName, type MailChoices, type MailLater, type Schedule } from '@cc/protocol'
 import { isPerson } from '../kernel/address.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
@@ -41,6 +41,9 @@ export type Refusal =
   | { why: 'no_parent'; app: string | null }
   | { why: 'across'; to: string; said: AcrossFact }
   | { why: 'unknown_session'; word: string }
+  | { why: 'bad_schedule'; fault: ScheduleFault; given: string; clock: string }
+
+export type ScheduleFault = 'when' | 'time' | 'past' | 'repeat' | 'self_ask' | 'target' | 'unknown'
 
 export class MailRefused extends Error {
   constructor(readonly refusal: Refusal) {
@@ -73,9 +76,22 @@ export type Ending = { ended: MailRow | null; withdrawn: MailRow[] }
 export type Replied = { id: string; to: string; answers: MailRow; text: string; later?: LaterMark } & Ending
 export type Owing = { owed: MailRow | null }
 
-export type MailPort = {
+export type ScheduleTo = MailTo | 'self' | { project: string | null }
+export type ScheduleWanted = { to: ScheduleTo; text: string; needsReply: boolean; choices?: readonly string[] | undefined; at?: string | undefined; every?: string | undefined }
+export type AgentSchedules = {
+  add(caller: string, wanted: ScheduleWanted): Schedule
+  list(caller: string): Schedule[]
+  remove(caller: string, id: string): Schedule
+}
+
+export type SendPort = {
+  send(caller: string, mail: { to: MailTo; text: string; needsReply: boolean; choices?: readonly string[]; also?: (mailId: string | null) => void }): Promise<{ id: string; to: string } & Owing>
+  reaches(caller: string, to: MailTo): string
+}
+
+export type MailPort = Pick<SendPort, 'send'> & {
   view(caller: string): MailView
-  send(caller: string, mail: { to: MailTo; text: string; needsReply: boolean; choices?: readonly string[] }): Promise<{ id: string; to: string } & Owing>
+  schedules: AgentSchedules
   reply(caller: string, mail: ReplyInput): Promise<Replied & Owing>
   handled(caller: string, mailId: string): Promise<Handled>
   read(caller: string, mailId: string): Promise<MailRead>
@@ -84,7 +100,7 @@ export type MailPort = {
 }
 
 export type MailImpl = {
-  send(caller: string, mail: { to: string; via?: string; text: string; needsReply: boolean; choices?: readonly string[] }): Promise<{ id: string; to: string }>
+  send(caller: string, mail: { to: string; via?: string; text: string; needsReply: boolean; choices?: readonly string[]; also?: (mailId: string | null) => void }): Promise<{ id: string; to: string }>
   reply(caller: string, mail: ReplyInput): Promise<Replied>
 }
 
@@ -94,7 +110,7 @@ export type { HandedOverMessage } from './handoff.js'
 export type { HostMail } from './host-mail.js'
 export type { Mailbox } from './mailbox.js'
 export type { AppMail } from './mail-reads.js'
-export type { MailHooks, MailSessionTexts } from './mail-sessions.js'
+export type { MailHooks, MailSessionTexts, MovedSchedule } from './mail-sessions.js'
 export type { MailTexts, StopReason } from './mail-texts.js'
 export type { SchedulesDoor } from './schedules-rpc.js'
 export type { MailAcross, MailNotAtRest, MailPerson, MailSessionsHost, MailSessionsView }

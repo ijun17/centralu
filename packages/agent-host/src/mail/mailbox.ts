@@ -22,6 +22,8 @@ import { checkedBody, checkedChoices, choiceAt, refuse } from './rules.js'
 
 const refused = (r: Refusal): MailRefused => new MailRefused(r)
 
+export const SCHEDULED = 'schedule'
+
 export class Mailbox {
   private readonly ulids: UlidMaker
   private readonly changes: MailChanges
@@ -77,7 +79,7 @@ export class Mailbox {
     return this.changes.onChange(listener)
   }
 
-  private run<T>(fn: () => T): T {
+  run<T>(fn: () => T): T {
     return this.changes.run(fn)
   }
 
@@ -149,16 +151,18 @@ export class Mailbox {
     return parseAddress(address)?.kind === 'session' && ownSessionId(address, this.opts.hostId) === null
   }
 
-  send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
+  send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string; origin?: typeof SCHEDULED; also?: (mailId: string) => void }): StoredMail {
     const choices = checkedChoices(input.choices)
     const text = checkedBody(input.text)
     const to = this.writable(from, input.to)
     return this.run(() => {
       const now = this.now()
-      return this.put(
-        { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: input.needsReply, choices, origin: senderKind(from) === 'person' ? 'person' : senderKind(from) === 'app' ? 'app' : 'mail' },
+      const sent = this.put(
+        { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: input.needsReply, choices, origin: input.origin ?? (senderKind(from) === 'person' ? 'person' : senderKind(from) === 'app' ? 'app' : 'mail') },
         [this.row(to, { dueAt: now, ...(input.via ? { via: input.via } : {}) })],
       )
+      input.also?.(sent.id)
+      return sent
     })
   }
 

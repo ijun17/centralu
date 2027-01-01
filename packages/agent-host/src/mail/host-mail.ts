@@ -1,12 +1,14 @@
 import { HubMethods, errorMessage, linksReport, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
-import type { SessionAppWiring, SessionRecord, SessionTable, StopWhy } from '../sessions/port.js'
+import type { SessionAppWiring, SessionRecord, SessionsPort, SessionTable, StopWhy } from '../sessions/port.js'
+import type { SessionArchive } from '../sessions/archive/port.js'
+import type { SessionChildren } from '../sessions/children/port.js'
 import type { SessionRemote } from '../sessions/remote/port.js'
 import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
 import type { MailHooks, MailSessionsView } from './mail-sessions.js'
 import { personsLine, waitingForPerson } from './person.js'
-import { PERSON, appAddress, ownSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
+import { PERSON, appAddress, isPerson, ownSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
 import { mailReach, type MailReach } from './reach.js'
@@ -16,7 +18,7 @@ import { Mailbox } from './mailbox.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
-import { laterOf, owedAbove, stillOwed } from './answers.js'
+import { laterOf, owedAbove, owes, stillOwed } from './answers.js'
 import { remoteMail } from './remote-mail.js'
 import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
@@ -24,6 +26,8 @@ import { readCall, type ReverseCallTable } from '../links/reverse-calls.js'
 import { MailAcross } from './across.js'
 import type { MailFacts, MailStore } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
+import { Schedules } from './schedules.js'
+import type { ScheduleSessions } from './schedule-runs.js'
 
 export type HostMailSessions = {
   sessionInfo(id: string): SessionInfo | undefined
@@ -36,6 +40,7 @@ export type HostMailSessions = {
   appName?(app: { projectId: string | null; appId: string }): string | undefined
   sharedId?(word: string): string | null
   signedOut?(id: string): Promise<string | null>
+  schedules: ScheduleSessions
 }
 
 export type MailSessionsSource = {
@@ -44,7 +49,9 @@ export type MailSessionsSource = {
   readonly mail: { readonly view: Pick<MailSessionsView, 'mailSessions' | 'onLinkedMachine'> }
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
-  readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'> }
+  readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'>; across(): Pick<SessionsPort, 'start'> }
+  readonly children: Pick<SessionChildren, 'startForPerson'>
+  readonly archive: { readonly trash: Pick<SessionArchive['trash'], 'archiveIfAtRest'> }
   readonly signIns: { signedOut(sessionId: string): Promise<string | null> }
 }
 
@@ -60,6 +67,11 @@ export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
     appName: (app) => mgr.apps.appsHub?.rt.list().find((a) => !a.machine && sameApp(a, app))?.name ?? undefined,
     sharedId: (word) => mgr.remote.linkedHost.sharedId(word),
     signedOut: (id) => mgr.signIns.signedOut(id),
+    schedules: {
+      startAs: (caller, asked) => mgr.remote.across().start(caller, asked),
+      startForPerson: (projectId, task) => mgr.children.startForPerson(projectId, task),
+      archiveIfAtRest: (id) => mgr.archive.trash.archiveIfAtRest(id),
+    },
   }
 }
 
@@ -69,6 +81,7 @@ export type HostMail = {
   reach: MailReach
   delivery: MailDelivery
   mailbox: Mailbox
+  schedules: Schedules
   hooks: MailHooks
   sent: {
     linksReport: (sessionId: string, written: string) => boolean
@@ -77,7 +90,7 @@ export type HostMail = {
   afterReady(): void
 }
 
-export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostId: string; texts: MailTexts; delivery?: MailDeliveryOptions; now?: () => number }): HostMail {
+export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostId: string; texts: MailTexts; delivery?: MailDeliveryOptions; now?: () => number; schedulesChanged?: () => void }): HostMail {
   const { hostId } = opts
   const now = opts.now ?? Date.now
   const addressOf = (id: string) => sessionAddress(hostId, id)
@@ -181,6 +194,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       sweeps: [
         ["the reminders' sweep", () => reminders.sweep()],
         ['telling other computers again', () => across.retryUntold()],
+        ['starting what is scheduled', () => schedules.sweep()],
       ],
       ...opts.delivery,
     },
@@ -204,7 +218,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'session' ? delivery.remind(party.sessionId, text) : false
     },
   })
-  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, mailbox, addressOf), {
+  const ports = mailPorts(localMail(mailbox, addressOf), remoteMail(across, mailbox, addressOf), {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       const parent = s ? (s.askedBy ?? null) : null
@@ -224,6 +238,28 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     now,
     signedOut,
   })
+  const schedules = new Schedules({
+    hostId,
+    now,
+    settings: store.settings,
+    mailbox,
+    records,
+    mail: ports,
+    sessions: sessions.schedules,
+    session: (id) => sessions.sessionInfo(id),
+    receiver: (id) => mailSessions.receiver(id),
+    parentOf: (address) => reach.parentOf(address),
+    hears: (person) => {
+      const party = parseAddress(person)
+      return party?.kind === 'person' || (party?.kind === 'session' && across.isHub(party.host))
+    },
+    assistantId: () => sessions.assistantId(),
+    personWroteSince: (id, since) => store.messages.personWroteSince(id, since),
+    labelOf: (s) => sessions.labelOf(s),
+    projectName: (id) => projects().find((p) => p.id === id)?.name,
+    changed: () => opts.schedulesChanged?.(),
+  })
+  const mail: MailPort = { ...ports, schedules: schedules.agents }
   const hooks: MailHooks = {
     address: addressOf,
     ownIds: () => {
@@ -235,6 +271,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       store.settings.deleteAppSetting(stoppedKey(id))
       mailbox.owed.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })
       if (!how.heir) mailbox.owed.senderArchived(addressOf(id))
+      schedules.sessionGone(id)
     },
     runs: (id) => store.settings.deleteAppSetting(stoppedKey(id)),
     stopped: (id, why, error, by, at = now()) => {
@@ -249,6 +286,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     handOverPreview: (from, to) => mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to)),
     openWork: (id) => records.replies.owedBy(addressOf(id)).flatMap((r) => records.messages.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)),
+    lostWith: (id) => ({
+      questions: records.messages.search({ unansweredFrom: addressOf(id) }).filter((m) => records.messages.recipients(m.id).some((r) => isPerson(r.recipient) && owes(r))).map((m) => firstLineOf(m.body, 160)),
+      schedules: schedules.endingWith(id).map((text) => firstLineOf(text, 160)),
+    }),
+    schedulesMove: (from, to) => schedules.moved(from, to),
+    projectGone: (projectId) => schedules.projectGone(projectId),
     sessionChanged: (id) => delivery.poke(id),
     notice: (id, text, dedupeKey) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {}, ...(dedupeKey ? { dedupeKey } : {}) }),
     opening: (id, body) => void mailbox.notice(addressOf(id), { body, facts: { opening: true } }),
@@ -273,7 +316,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     linkedMail: {
       send: (callerId, childId, text) => across.send(callerId, { to: addressOf(childId), text, needsReply: true }),
-      gone: (childId) => mailbox.owed.stopped(addressOf(childId), { why: 'deleted' }),
+      gone: (childId) => {
+        mailbox.owed.stopped(addressOf(childId), { why: 'deleted' })
+        schedules.sessionGone(childId)
+      },
     },
   }
 
@@ -283,6 +329,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     reach,
     delivery,
     mailbox,
+    schedules,
     hooks,
     sent: {
       linksReport: (id, written) => records.messages.sentTexts(addressOf(id), written).some((text) => linksReport(text, written)),

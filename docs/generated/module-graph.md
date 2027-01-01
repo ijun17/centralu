@@ -60,23 +60,25 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | sessions | 2 |
 | machines | sessions/remote | 1 |
 | mail | base/agents | 3 |
-| mail | base/kernel | 42 |
+| mail | base/kernel | 50 |
 | mail | base/link | 10 |
-| mail | base/store | 19 |
+| mail | base/store | 21 |
 | mail | base/transport | 1 |
 | mail | miniapps/main | 2 |
 | mail | projects | 1 |
-| mail | sessions | 2 |
+| mail | sessions | 3 |
+| mail | sessions/archive | 1 |
+| mail | sessions/children | 2 |
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
-| mcp | base/agents | 23 |
-| mcp | base/kernel | 106 |
+| mcp | base/agents | 25 |
+| mcp | base/kernel | 111 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 4 |
 | mcp | base/store | 1 |
 | mcp | base/transport | 2 |
 | mcp | machines | 2 |
-| mcp | mail | 8 |
+| mcp | mail | 10 |
 | mcp | miniapps/main | 7 |
 | mcp | preferences | 4 |
 | mcp | projects | 6 |
@@ -182,13 +184,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/cards | sessions | 4 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
-| sessions/children | sessions | 27 |
+| sessions/children | sessions | 29 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 2 |
 | sessions/context | base/store | 1 |
 | sessions/context | sessions | 10 |
-| sessions/handoff | base/kernel | 6 |
+| sessions/handoff | base/kernel | 7 |
 | sessions/handoff | base/lifecycle | 3 |
 | sessions/handoff | base/link | 3 |
 | sessions/handoff | mail | 1 |
@@ -258,7 +260,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/link | window | 7 |
 | module-front-door | base/transport | mcp | 2 |
 | module-front-door | base/transport | window | 5 |
-| module-front-door | mail | mcp | 2 |
+| module-front-door | mail | mcp | 3 |
 | module-front-door | miniapps/main | assembly | 1 |
 | module-front-door | miniapps/main | mcp | 4 |
 | module-front-door | miniapps/main | window | 5 |
@@ -301,15 +303,17 @@ other's port is no cycle.
 | machines | sessions | 1 |
 | machines | sessions port | 2 |
 | machines port | machines | 4 |
-| mail | mail port | 19 |
+| mail | mail port | 22 |
 | mail | miniapps/main port | 2 |
 | mail | projects port | 1 |
-| mail | sessions port | 2 |
+| mail | sessions port | 3 |
+| mail | sessions/archive port | 1 |
+| mail | sessions/children port | 2 |
 | mail | sessions/context port | 1 |
 | mail | sessions/remote port | 1 |
 | mail port | mail | 15 |
 | mcp | machines port | 2 |
-| mcp | mail port | 8 |
+| mcp | mail port | 10 |
 | mcp | miniapps/main port | 7 |
 | mcp | preferences port | 4 |
 | mcp | projects port | 6 |

@@ -66,7 +66,7 @@ export function assemble(deps: AssembleDeps) {
     views: { allowedOrigins, hostPort: () => deps.listening() ?? null, call: (method, params) => door.get().router.handle(method, params) },
   })
   const hooks = wireMiniapps(mgr, apps, late)
-  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
+  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns, children: mgr.children, archive: mgr.archive }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
   const reports = wireReports({
     page: mgr.appsModule.opaquePage,
     printPage: mgr.appsModule.printPage,
@@ -184,6 +184,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       mailAcross: hostMailbox.across,
       appsAcross: apps.machineCalls,
       mailPerson: hostMailbox.person,
+      schedules: hostMailbox.schedules,
     },
     pathKnown: o.pathKnown,
     store,

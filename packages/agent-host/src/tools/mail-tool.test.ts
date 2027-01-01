@@ -15,6 +15,9 @@ const partyId = (to: MailTo) => (typeof to === 'object' ? ('sessionId' in to ? t
 
 function mailbox(calls: Calls, name = 'worker'): MailPort {
   const no = () => Promise.reject(new Error('not here'))
+  const notHere = () => {
+    throw new Error('not here')
+  }
   return {
     view: () => ({ me: addressOf(PARENT), starter: null, party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : name, id: a.slice(-36, -28) }), message: () => null, owed: () => null, later: () => null }),
     send: async (_caller, input) => {
@@ -26,6 +29,7 @@ function mailbox(calls: Calls, name = 'worker'): MailPort {
     read: no,
     unread: async () => ({ items: [], more: 0 }),
     find: async () => [],
+    schedules: { add: notHere, list: () => [], remove: notHere },
   }
 }
 

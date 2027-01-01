@@ -6,6 +6,9 @@ import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept }
 import { endedOf, writeReply } from './kinds-across.js'
 import { mayStandFor, noSession, onlyOne, otherMachineSession, partyShown, sideOf } from './across-ids.js'
 import { later } from '../kernel/later.js'
+import { SCHEDULED } from './mailbox.js'
+import { firstLineOf } from '../kernel/quoting.js'
+import type { MailRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -64,15 +67,23 @@ export class MailAcross extends AcrossReceipts {
     }
     const sessionId = sessionIdOf(sender)
     if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
-    const way = this.way(sender, input.to, kept)
+    const unknownThere = this.scheduledHere(input)
+    const way = this.way(sender, input.to, unknownThere ? { needsReply: kept.needsReply, ...(kept.choices ? { choices: kept.choices } : {}) } : kept)
     if ('why' in way) return { ok: false, ...way }
     if (!way.peer.reachable) {
       if (sessionId) this.refusedAway.peek()?.({ id: 'hubId' in way.from ? way.from.hubId : way.from.machineId, name: way.peer.name }, sessionId, partyShown(this.label(input.to, sender), this.d.reach.shownId(input.to, sender)))
       return unreachable(way.peer)
     }
     const id = this.idFor(sender, input.to, kept, way.peer.name)
-    const r = this.settle(id, await this.ask(way.peer, way.method, way.params(id, input.text)))
+    const text = unknownThere ? `About your schedule “${firstLineOf(unknownThere.body, 100)}”:\n\n${input.text}` : input.text
+    const said = this.settle(id, await this.ask(way.peer, way.method, way.params(id, text)))
+    const r = said.ok && unknownThere ? { ...said, ended: true } : said
     return this.wrote(sender, r.ok ? this.completed(input.to, r.address, way.from) : input.to, kept, way.peer.name, r)
+  }
+
+  private scheduledHere({ to, replyTo }: SendInput): MailRow | null {
+    const m = replyTo === undefined ? undefined : this.d.records.messages.message(replyTo)
+    return m && m.sender === to && m.origin === SCHEDULED ? m : null
   }
 
   private completed(named: string, answered: string, from: { hubId: string } | { machineId: string }): string {

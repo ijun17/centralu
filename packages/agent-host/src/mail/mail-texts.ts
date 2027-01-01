@@ -18,4 +18,7 @@ export type MailTexts = {
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
   unknownMessage(id: string): string
   refused(r: Refusal, view: MailView): string
+  scheduled(text: string): string
+  scheduleFailed(f: { text: string; words: string; once: boolean; why: string }): string
+  scheduleEnded(f: { text: string; words: string }, by: { name: string; id: string }): string
 }

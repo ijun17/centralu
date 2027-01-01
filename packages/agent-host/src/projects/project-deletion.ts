@@ -14,6 +14,7 @@ export type FolderTrashed = { folder: 'trashed' } | { folder: 'stayed'; reason: 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
   trashWithProject: (sessionId: string) => Promise<void>
   forgetProjectApps: (projectId: string) => void
+  endSchedules: (projectId: string) => void
   readonly worktreeRoot: string
 }
 
@@ -42,6 +43,7 @@ export class ProjectDeletion {
     this.host.store.trash.deleteProject(projectId)
     if (row) this.host.emit({ type: 'projects_changed' })
     this.host.forgetProjectApps(projectId)
+    this.host.endSchedules(projectId)
     this.projects.files.forgetProject(projectId, root)
   }
 

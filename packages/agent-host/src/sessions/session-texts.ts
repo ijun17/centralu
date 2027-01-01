@@ -7,14 +7,15 @@ export type MovedChild = {
   handle: string; name: string; state: MovedState; can: MovedCan; project?: string
   message?: boolean
   app?: boolean
+  schedule?: boolean
   folded?: boolean
 }
 
-export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'unread' | 'awaiting'
+export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'unread' | 'awaiting' | 'scheduled'
 
 export type HandedOffBy = { by: string; tool: string; successorId: string }
 
-export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'answer'
+export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'answer' | 'schedule'
 
 export type ReadStopped = { budget: number; count: number; side: 'older' | 'newer'; seq: number; viaHub: boolean }
 
