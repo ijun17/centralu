@@ -707,7 +707,7 @@ describe('messages a Stop left undelivered', () => {
     expect(useStore.getState().sessions[s]!.state).toBe('waiting_input')
   })
 
-  it('go after what the person has written, after a blank line', async () => {
+  it('go in front of what the person has written', async () => {
     const s = 'ud-s2'
     const mock = new MockPlatform()
     mock.heldSessions.set(s, sessionInfo(s))
@@ -716,7 +716,7 @@ describe('messages a Stop left undelivered', () => {
 
     useStore.getState().dispatchEvent(dropped(s, ['mine']))
 
-    expect(useStore.getState().drafts[s]?.text).toBe('already typing\n\nmine')
+    expect(useStore.getState().drafts[s]?.text).toBe('mine\nalready typing')
   })
 
   it('take only the person’s words: a drop with none of theirs, or an empty one, adds nothing to what came back', async () => {

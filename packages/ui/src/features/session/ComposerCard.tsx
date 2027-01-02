@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEventHandler, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { IconButton } from '../../components/IconButton.jsx'
 import { SendIcon } from '../../components/icons.jsx'
 import { useShortcut } from '../../app/shortcut.js'
 import { useStore } from '../../store/store.js'
+import { fitComposerHeight } from './composerFit.js'
 import { droppedPiece, insertAtCaret, type DroppedText } from './dragLink.js'
 
 export function ComposerCard({
@@ -73,6 +74,38 @@ export function SendButton({ disabled, testId }: { disabled: boolean; testId: st
       <SendIcon size={18} />
     </IconButton>
   )
+}
+
+export function useTypedText(inputRef: RefObject<HTMLTextAreaElement | null>, text: string, setText: (next: (prev: string) => string) => void) {
+  const [composed, setComposed] = useState<string | null>(null)
+  if (composed !== null && !text.endsWith(composed)) setComposed(null)
+  const value = composed ?? text
+  const last = useRef({ value, start: 0, end: 0 })
+  const see = (el: HTMLTextAreaElement) => {
+    last.current = { value: el.value, start: el.selectionStart, end: el.selectionEnd }
+  }
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    const { value: typed, start, end } = last.current
+    const before = value.length - typed.length
+    if (typed && before > 0 && value.endsWith(typed) && el === document.activeElement) el.setSelectionRange(start + before, end + before)
+    see(el)
+    fitComposerHeight(el)
+  }, [value, inputRef])
+  const typing = {
+    value,
+    onCompositionStart: () => setComposed(value),
+    onCompositionEnd: () => setComposed(null),
+    onSelect: (e: SyntheticEvent<HTMLTextAreaElement>) => see(e.currentTarget),
+    onChange: ({ currentTarget: el }: ChangeEvent<HTMLTextAreaElement>) => {
+      see(el)
+      const typed = el.value
+      setComposed((was) => (was === null ? null : typed))
+      setText((prev) => (prev.endsWith(value) ? prev.slice(0, prev.length - value.length) : '') + typed)
+    },
+  }
+  return { composing: composed !== null, typing }
 }
 
 export function useCaretInsert(

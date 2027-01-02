@@ -3,8 +3,10 @@ import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf, type MachineInfo, type MailItem } from '@cc/protocol/client'
 import { useStore, type ChatItem, type DraftSecret } from './store.js'
 import { foldFacts } from './mailPeeks.js'
-import { withUnsentReply } from './patch.js'
+import { replyPlace, withUnsentReply } from './patch.js'
 import { inboxCounts } from './inbox.js'
+import { forgetSessions } from './sessionList.js'
+import { keepDraftsIn } from './tabDrafts.js'
 import { resetStore } from './store.test-helpers.js'
 import { giveReply } from '../features/session/useReply.js'
 
@@ -555,18 +557,63 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
     expect(st().replyDrafts).toEqual({})
   })
 
-  it('that was not sent and waits with its mail begins the next reply to it in front of the box’s words; one written in the Inbox stays there (#3084)', () => {
+  const sessionHere = (id: string) => useStore.setState({ sessions: { [id]: { id, name: 'Parser' } as never } })
+
+  it('in the conversation takes the box’s words along, after those of it that could not be sent, and gives them back as it closes; one written in the Inbox stays there (#3084, #3605)', () => {
     const st = () => useStore.getState()
+    sessionHere('s1')
     const secrets = [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }]
-    const written = { text: 'main', attachments: [], secrets, entry: null, waited: true }
+    const inInbox = { text: 'release', attachments: [], secrets: [], entry: null, waited: true }
+    const here = replyPlace(st(), 'm1', 's1')
+    st().setReplyDraft('m1', inInbox)
+    st().setReplyDraft(here, { ...inInbox, text: 'main', secrets })
     st().setDraft('s1', { text: 'and more', attachments: [] })
-    st().setReplyDraft('m1', written)
-    st().replyTo('s1', item('m1'))
-    expect(st()).toMatchObject({ drafts: { s1: { text: 'and more' } }, replyDrafts: { m1: written } })
-    st().setReplyDraft('m1', { ...written, unsent: true })
     for (let i = 0; i < 2; i++) st().replyTo('s1', item('m1'))
+    expect(st().drafts).toEqual({})
+    expect(st().replyDrafts).toEqual({ m1: inInbox, [here]: { ...inInbox, text: 'main\nand more', secrets } })
+    st().endReply('s1')
     expect(st().drafts).toEqual({ s1: { text: 'main\nand more', attachments: [] } })
-    expect(st().replyDrafts.m1).toMatchObject({ text: '', secrets })
+    expect(st().replyDrafts).toEqual({ m1: inInbox, [here]: { ...inInbox, text: '', secrets } })
+  })
+
+  it('moves with the box from one mail to the next, and leaves what the box does not show: a draft behind a called-up message, and words that came back meanwhile (#3605)', () => {
+    const st = () => useStore.getState()
+    sessionHere('s1')
+    st().setDraft('s1', { text: 'my draft', attachments: [], called: { back: 1, text: 'older' } })
+    st().replyTo('s1', item('m1'))
+    expect(st().drafts).toEqual({ s1: { text: 'my draft', attachments: [] } })
+    st().dispatchEvent({ type: 'notice', sessionId: 's1', level: 'warning', text: 'not delivered', undelivered: ['lost'] })
+    st().replyTo('s1', item('m2'))
+    expect(Object.values(st().replyDrafts).map((d) => d.text)).toEqual(['older'])
+    st().endReply('s1')
+    expect(st()).toMatchObject({ replyDrafts: {}, replyingTo: {}, drafts: { s1: { text: 'lost\nmy draft\nolder' } } })
+  })
+
+  it('goes with the words kept of a session that is gone, the open one and one that waits alike, and leaves nothing of it behind (#3605)', () => {
+    const st = () => useStore.getState()
+    sessionHere('s1')
+    const inInbox = { text: 'release', attachments: [], secrets: [], entry: null, waited: true }
+    st().setReplyDraft('m1', inInbox)
+    st().setReplyDraft(replyPlace(st(), 'm1', 's1'), { ...inInbox, text: 'not sent' })
+    st().setDraft('s1', { text: 'half a reply', attachments: [] })
+    st().replyTo('s1', item('m2'))
+    useStore.setState((s) => forgetSessions(s, new Set(['s1'])))
+    expect(st().keptDrafts).toEqual([{ sessionId: 's1', name: 'Parser', text: 'not sent\nhalf a reply' }])
+    expect(st().replyDrafts).toEqual({ m1: inInbox })
+  })
+
+  it('open in the conversation is back in the message box after the tab is loaded again (#3605)', () => {
+    sessionHere('s1')
+    const held = new Map<string, string>()
+    const tab = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) } as Storage
+    keepDraftsIn(tab)()
+    const stop = keepDraftsIn(tab)
+    useStore.getState().setDraft('s1', { text: 'half a reply', attachments: [] })
+    useStore.getState().replyTo('s1', item('m1'))
+    useStore.getState().dispatchEvent({ type: 'notice', sessionId: 's1', level: 'warning', text: 'not delivered', undelivered: ['lost'] })
+    stop()
+    keepDraftsIn(tab)()
+    expect(useStore.getState().drafts).toEqual({ s1: { text: 'lost\nhalf a reply', attachments: [] } })
   })
 
   it('is never written into the workspace snapshot', async () => {

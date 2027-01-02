@@ -22,7 +22,7 @@ export type StoreGet = StoreApi<AppState>['getState']
 
 export type { Overlay } from './state/layers.js'
 export type { RaisedRow } from './state/notifications.js'
-export type { Draft, SubagentSteps } from './state/conversation.js'
+export type { Draft, OwnDraft, SubagentSteps } from './state/conversation.js'
 export { EMPTY_DRAFT } from './state/conversation.js'
 export type { DraftSecret, ReplyDraft, SecretEntry } from './state/mail.js'
 export { EMPTY_REPLY } from './state/mail.js'

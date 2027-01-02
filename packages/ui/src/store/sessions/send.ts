@@ -1,8 +1,7 @@
 import { errorMessage, isRecord, newInputId } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
 import { formatBytes } from '../../app/format.js'
-import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
-import { EMPTY_DRAFT } from '../state.js'
+import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, omitKey, withDraft } from '../patch.js'
 import { liveEventWatchers, trackWorkingSince } from '../sessionList.js'
 import { attachmentKey, images } from '../images.js'
@@ -39,13 +38,6 @@ export function closedQuestionsText(questions: string[]): string {
 
 const linkSilent = (e: unknown): boolean => isRecord(e) && isRecord(e.data) && (e.data.reason === 'dropped' || e.data.reason === 'no_answer')
 
-export function withUndelivered(drafts: Record<string, Draft>, sessionId: string, texts: readonly string[]): Record<string, Draft> {
-  const back = texts.filter((t) => t !== '').join('\n\n')
-  if (!back) return drafts
-  const cur = drafts[sessionId] ?? EMPTY_DRAFT
-  return { ...drafts, [sessionId]: { ...cur, text: cur.text ? `${cur.text}\n\n${back}` : back } }
-}
-
 function restoreDraft(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
   sessionId: string,
@@ -59,10 +51,7 @@ type SendActions = Pick<AppState, 'setDraft' | 'dismissKeptDraft' | 'attachFile'
 
 export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
   setDraft(sessionId, draft) {
-    set((s) => {
-      const drafts = withDraft(s.drafts, sessionId, draft)
-      return drafts ? { drafts } : {}
-    })
+    set((s) => ({ drafts: withDraft(s.drafts, sessionId, draft) }))
   },
 
   dismissKeptDraft(sessionId) {

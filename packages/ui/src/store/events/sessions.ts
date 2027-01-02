@@ -2,7 +2,7 @@ import { SessionInfo, gridWithSuccessor, parseTolerant, type NormalizedEvent } f
 import { sessionPanelId, withPanel } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
 import { forgetSessions, liveEventWatchers, replayPendingEvents, sessionFromInfo } from '../sessionList.js'
-import { withUndelivered } from '../sessions/send.js'
+import { draftsWith } from '../sessions/unsureSends.js'
 
 const handOf = (bySession: string | undefined, get: StoreGet): string => (bySession ? (get().sessions[bySession]?.name ?? 'A session') : 'Assistant')
 
@@ -43,8 +43,8 @@ export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSe
     return true
   }
 
-  const back = e.type === 'notice' ? e.undelivered : undefined
-  if (back?.length && get().sessions[sessionId]) set((s) => ({ drafts: withUndelivered(s.drafts, sessionId, back) }))
+  const back = e.type === 'notice' && e.undelivered?.filter(Boolean).join('\n\n')
+  if (back && get().sessions[sessionId]) set((s) => ({ drafts: draftsWith(s.drafts, sessionId, back) }))
   return false
 }
 

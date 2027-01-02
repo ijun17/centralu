@@ -1,4 +1,5 @@
 import { Attachment, isRecord } from '@cc/protocol/client'
+import { withReplyClosed } from './patch.js'
 import type { Draft } from './state.js'
 import { useStore } from './store.js'
 
@@ -30,8 +31,9 @@ function draftsOf(text: string | null): Record<string, Draft> {
 export function keepDraftsIn(tab: Storage): () => void {
   useStore.setState({ drafts: draftsOf(tab.getItem(KEPT)) })
   return useStore.subscribe((s, was) => {
-    if (s.drafts === was.drafts) return
-    const kept = Object.entries(s.drafts).map(([id, d]) => [id, { text: d.text, attachments: d.attachments.map(({ data: _, ...a }) => a) }])
+    if (s.drafts === was.drafts && s.replyDrafts === was.replyDrafts) return
+    const drafts = Object.keys(s.replyingTo).reduce((all, id) => withReplyClosed({ ...s, drafts: all }, id).drafts, s.drafts)
+    const kept = Object.entries(drafts).map(([id, d]) => [id, { text: d.text, attachments: d.attachments.map(({ data: _, ...a }) => a) }])
     tab.setItem(KEPT, JSON.stringify(Object.fromEntries(kept)))
   })
 }

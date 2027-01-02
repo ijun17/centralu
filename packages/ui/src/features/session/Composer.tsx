@@ -1,12 +1,12 @@
 import { isAssistantKind } from '@cc/protocol/client'
-import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useId, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import {
   EMPTY_DRAFT,
   composerTarget,
   useStore,
   type ChatAttachment,
-  type Draft,
+  type OwnDraft,
 } from '../../store/store.js'
 import { AttachmentStrip } from './attachments.jsx'
 import { pasteFiles, useFileAttach } from './FileAttach.jsx'
@@ -15,17 +15,20 @@ import { AutocompleteMenu, suggestionId, useAutocomplete, type Suggestion } from
 import { guiCommandFor } from './guiCommands.js'
 import { onFirstLine, onLastLine, sentMessages, stepHistory } from './history.js'
 import { visualLine, type CaretStep } from './caret.js'
-import { fitComposerHeight } from './composerFit.js'
 import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { useComposerFocus } from './composerFocus.js'
 import { composingKey, isPlainEscape } from '../../app/keys.js'
 import { composerTakes } from './dragLink.js'
-import { BOX_TEXT, ComposerCard } from './ComposerCard.jsx'
+import { BOX_TEXT, ComposerCard, useTypedText } from './ComposerCard.jsx'
 import { ReplyStrip } from './ReplyStrip.jsx'
 import { SendOrStop } from './SendOrStop.jsx'
 import { useComposerDrop, type ComposerDrop } from './useComposerDrop.jsx'
 import { ComposerFooter } from './ComposerFooter.jsx'
-import { useReplying } from './useReply.js'
+import { patchReply, useReplying } from './useReply.js'
+import { firstSentence } from './firstSentence.js'
+import { Fold } from '../../components/Fold.js'
+import { useHeld } from '../../components/presence.js'
+import { lifted, replyOf } from '../../store/patch.js'
 import { useSecretRow } from './useSecretRow.jsx'
 import { EMPTY_CHAT, EMPTY_QUESTIONS } from './empty.js'
 
@@ -64,59 +67,46 @@ export const Composer = memo(function Composer({
   const send = useStore((s) => s.send)
   const wake = useStore((s) => s.wake)
   const sendWithModifierEnter = useStore((s) => s.prefs.sendWithModifierEnter)
-  const draft = useStore((s) => s.drafts[sessionId] ?? EMPTY_DRAFT)
   const setDraft = useStore((s) => s.setDraft)
-
-  const [recall, setRecall] = useState<{ at: number; text: string } | null>(null)
-  const text = recall ? recall.text : draft.text
-  const attachments = draft.attachments
+  const own: OwnDraft = useStore((s) => s.drafts[sessionId] ?? EMPTY_DRAFT)
+  const mail = useStore((s) => s.replyingTo[sessionId] ?? null)
+  const reply = useStore((s) => replyOf(s, mail, sessionId))
+  const called = mail ? undefined : own.called
+  const { text, attachments } = mail ? reply : { ...own, ...called }
+  const behind = ((mail || called) && own.text.trim()) || (mail && own.attachments[0]?.name) || null
+  const waiting = useHeld(behind)
 
   const patchDraft = useCallback(
-    (patch: (cur: Draft) => Draft) => {
-      setDraft(sessionId, patch(useStore.getState().drafts[sessionId] ?? EMPTY_DRAFT))
+    (patch: (cur: OwnDraft) => Partial<OwnDraft>) => {
+      const s = useStore.getState()
+      const mail = s.replyingTo[sessionId]
+      if (mail) return patchReply(mail, sessionId, patch)
+      const cur = s.drafts[sessionId] ?? EMPTY_DRAFT
+      s.setDraft(sessionId, { ...cur, ...patch(cur) })
     },
-    [sessionId, setDraft],
+    [sessionId],
   )
   const setText = useCallback(
-    (next: string | ((prev: string) => string)) => {
-      if (recall) {
-        setRecall({ ...recall, text: typeof next === 'function' ? next(recall.text) : next })
-        return
-      }
-      patchDraft((cur) => ({ ...cur, text: typeof next === 'function' ? next(cur.text) : next }))
-    },
-    [patchDraft, recall],
+    (next: (prev: string) => string) =>
+      patchDraft((cur) => (cur.called ? { called: { ...cur.called, text: next(cur.called.text) } } : { text: next(cur.text) })),
+    [patchDraft],
   )
-  const emptyBox = () => {
-    setRecall(null)
-    patchDraft((cur) => (recall ? { ...cur, attachments: [] } : EMPTY_DRAFT))
-  }
+  const emptyBox = () => useStore.setState((s) => ({ drafts: lifted(s, sessionId).drafts }))
   const setAttachments = useCallback(
-    (next: (prev: ChatAttachment[]) => ChatAttachment[]) => patchDraft((cur) => ({ ...cur, attachments: next(cur.attachments) })),
+    (next: (prev: ChatAttachment[]) => ChatAttachment[]) => patchDraft((cur) => ({ attachments: next(cur.attachments) })),
     [patchDraft],
   )
   const { uploading, take: takeFiles, remove: removeAttachment } = useFileAttach(sessionId, sessionId, attachments, setAttachments)
   const [caret, setCaret] = useState(0)
-  const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { mail, answered, secrets, sending, empty, close, send: reply } = useReplying(sessionId, inputRef, !text.trim() && attachments.length === 0 && uploading === 0)
+  const { composing, typing } = useTypedText(inputRef, text, setText)
+  const { answered, secrets, sending, empty, close, send: give } = useReplying(sessionId, mail, inputRef, !text.trim() && attachments.length === 0 && uploading === 0)
   const secret = useSecretRow(inputRef, secrets)
   const blocked = (empty && !uploading) || uploading > 0 || sending
   const { accept: acceptDrop, notice: appNotice, clearNotice, requestSelection } = useComposerDrop({ sessionId, inputRef, setText, takeFiles: alive ? takeFiles : undefined, onCaret: setCaret, dropRef })
   useComposerFocus(sessionId, inputRef)
   const pressed = useRef(false)
   const stepped = useRef<CaretStep | null>(null)
-  useLayoutEffect(() => {
-    const el = inputRef.current
-    if (!el) return
-    fitComposerHeight(el)
-  }, [text])
-
-
-  useLayoutEffect(() => {
-    setRecall(null)
-  }, [sessionId])
-
   const suggestionsId = useId()
   const ac = useAutocomplete({
     sessionId,
@@ -136,7 +126,7 @@ export const Composer = memo(function Composer({
     }
     const next = ac.apply(item)
     requestSelection(next)
-    setText(next.text)
+    setText(() => next.text)
   }
 
   const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1, before: CaretStep | null): boolean => {
@@ -152,16 +142,13 @@ export const Composer = memo(function Composer({
       return false
     }
 
-    const step = stepHistory({
-      history: sentMessages(useStore.getState().chat[sessionId] ?? EMPTY_CHAT),
-      at: recall?.at ?? null,
-      dir,
-    })
+    const history = sentMessages(useStore.getState().chat[sessionId] ?? EMPTY_CHAT)
+    const step = stepHistory({ history, at: called ? Math.max(0, history.length - called.back) : null, dir })
     if (step.kind === 'none') return false
 
-    const next = step.kind === 'draft' ? draft.text : step.text
+    const next = step.kind === 'draft' ? own.text : step.text
     requestSelection({ text: next, caret: next.length })
-    setRecall(step.kind === 'draft' ? null : { at: step.at, text: step.text })
+    setDraft(sessionId, { text: own.text, attachments, ...(step.kind === 'draft' ? {} : { called: { back: history.length - step.at, text: step.text } }) })
     return true
   }
 
@@ -175,10 +162,7 @@ export const Composer = memo(function Composer({
         e.preventDefault()
         if (blocked) return
         const t = text.trim()
-        if (mail) {
-          if (reply(mail, t, attachments)) emptyBox()
-          return
-        }
+        if (mail) return give({ ...reply, text: t })
         const gui = attachments.length === 0 ? guiCommandFor(t) : null
         if (gui) {
           emptyBox()
@@ -213,6 +197,9 @@ export const Composer = memo(function Composer({
         <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={secret.thenWrite(removeAttachment)} secrets={secret.marks} />
         {secret.row}
         {appNotice}
+        <Fold key={`${sessionId} behind`} open={behind !== null}>
+          <p className="truncate px-3.5 pt-2.5 text-sm text-ink-muted" role="status" data-testid="composer-behind">Not sent yet: {firstSentence(waiting ?? '')}</p>
+        </Fold>
         {ac.open && (
           <AutocompleteMenu
             listId={suggestionsId}
@@ -228,7 +215,7 @@ export const Composer = memo(function Composer({
           ref={inputRef}
           className={BOX_TEXT}
           rows={1}
-          value={text}
+          {...typing}
           onPointerDown={() => {
             pressed.current = true
             stepped.current = null
@@ -237,11 +224,12 @@ export const Composer = memo(function Composer({
             if (!mail && (pressed.current || tabbedRecently())) void wake(sessionId)
             pressed.current = false
           }}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onSelect={(e) => {
+            typing.onSelect(e)
+            setCaret(e.currentTarget.selectionStart)
+          }}
           onChange={(e) => {
-            setText(e.target.value)
+            typing.onChange(e)
             setCaret(e.target.selectionStart)
             const st = useStore.getState()
             if (!mail && st.sessions[sessionId]?.live === false && !st.wakeError[sessionId]?.reason) void wake(sessionId)

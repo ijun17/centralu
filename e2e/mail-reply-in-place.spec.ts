@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { nextFrames } from './fixtures/control.js'
 import { openGrid } from './fixtures/panel.js'
-import { answerTo, bubble, mailLine, party, seed, twoSessions } from './fixtures/mail-lines.js'
+import { answerTo, bubble, comeBack, mailLine, party, seed, twoSessions } from './fixtures/mail-lines.js'
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg=='
 
@@ -279,12 +279,109 @@ test('A reply that fails once the box answers another mail leaves that mail and 
   await expect.poll(() => repliesTo(page, second)).toEqual(['8080'])
   await page.getByTestId('counter').click()
   await page.getByTestId(`mail-waiting-${ask}`).click()
-  await expect(page.getByTestId('inbox-right').getByTestId('mail-reply')).toHaveValue('main')
+  await expect(page.getByTestId('inbox-right').getByTestId('mail-reply')).toHaveValue('')
   expect(await repliesTo(page, ask)).toEqual([])
   await page.keyboard.press('Escape')
   await replyTo(page, ask)
   await expect(replyBox(page)).toHaveValue('main')
 })
+
+test('A reply that fails after the person closed it waits with its mail, and begins the next reply to it (#3605)', async ({ page }) => {
+  const { ask } = await asked(page)
+  await replyTo(page, ask)
+  await holdAnswer(page)
+  await page.keyboard.type('main')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await settleAnswer(page, true)
+  await expect(page.getByTestId('toast')).toContainText('Reply to that mail again for its words')
+  await expect(messageBox(page)).toHaveValue('')
+  await replyTo(page, ask)
+  await expect(replyBox(page)).toHaveValue('main')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => repliesTo(page, ask)).toEqual(['main'])
+})
+
+test('A reply that fails after its session is gone waits in the Inbox (#3605)', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  const { sid, ask } = await asked(page)
+  await replyTo(page, ask)
+  await holdAnswer(page)
+  await page.keyboard.type('main')
+  await page.keyboard.press('Enter')
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'session_deleted', sessionId: s }), sid)
+  await expect(shell(page).getByTestId('reply-strip')).toHaveCount(0)
+  await settleAnswer(page, true)
+  await expect(page.getByTestId('toast')).toContainText('Reply to that mail again for its words')
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${ask}`).click()
+  await expect(page.getByTestId('inbox-right').getByTestId('mail-reply')).toHaveValue('main')
+})
+
+const behind = (page: Page) => shell(page).getByTestId('composer-behind')
+
+for (const then of ['sent', 'closed'] as const) {
+  test(`Words that come back while a reply is open wait behind it, a line says so, and they are in the box once it is ${then} (#3605)`, async ({ page }) => {
+    const { sid, ask } = await asked(page)
+    await replyTo(page, ask)
+    await page.keyboard.type('release, ')
+    await comeBack(page, sid, 'Fix the parser. Then run it.')
+    await expect(behind(page)).toHaveText('Not sent yet: Fix the parser.')
+    await page.keyboard.type('please')
+    await expect(replyBox(page)).toHaveValue('release, please')
+    await page.keyboard.press(then === 'sent' ? 'Enter' : 'Escape')
+    await expect(messageBox(page)).toHaveValue(then === 'sent' ? 'Fix the parser. Then run it.' : 'Fix the parser. Then run it.\nrelease, please')
+    await expect(behind(page)).toHaveCount(0)
+    expect(await repliesTo(page, ask)).toEqual(then === 'sent' ? ['release, please'] : [])
+  })
+}
+
+test('A file alone that could not be sent is named behind an open reply, and stays out of it (#3605)', async ({ page }) => {
+  const { sid, ask } = await asked(page)
+  await page.evaluate(() => {
+    const { agents } = (window as any).__mock
+    agents.send = () => new Promise((_, lose) => ((window as any).__lose = () => lose(new Error('Refused'))))
+  })
+  await give(page, 'drop on the box')
+  await expect(shell(page).getByTestId('attachment-thumb')).toHaveCount(1)
+  await messageBox(page).press('Enter')
+  await replyTo(page, ask)
+  await page.evaluate(() => (window as any).__lose())
+  await expect(behind(page)).toHaveText('Not sent yet: shot.png')
+  await page.keyboard.type('main')
+  await page.keyboard.press('Enter')
+  await expect(messageBox(page)).toHaveValue('')
+  await expect(shell(page).getByTestId('attachment-thumb')).toHaveCount(1)
+  expect(await repliesTo(page, ask)).toEqual(['main'])
+  expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
+})
+
+for (const from of ['the conversation', 'the Inbox'] as const) {
+  test(`A reply half written in the conversation and one in the Inbox to the same mail leave each other alone, also once the one from ${from} is sent (#3605)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 })
+    const { ask } = await asked(page, { needsReply: false })
+    const pane = page.getByTestId('inbox-right').getByTestId('mail-reply')
+    await replyTo(page, ask)
+    await page.keyboard.type('words of the conversation')
+    await page.getByTestId('counter').click()
+    await page.getByTestId('inbox-everything-toggle').click()
+    await page.getByTestId(`mail-row-${ask}`).click()
+    await expect(pane).toHaveValue('')
+    await pane.fill('words of the Inbox')
+    if (from === 'the Inbox') {
+      await pane.press('Enter')
+      await expect.poll(() => repliesTo(page, ask)).toEqual(['words of the Inbox'])
+    }
+    await page.getByTestId('inbox-backdrop').click({ position: { x: 5, y: 840 } })
+    await expect(page.getByTestId('inbox')).toBeHidden()
+    await expect(replyBox(page)).toHaveValue('words of the conversation')
+    if (from === 'the Inbox') return
+    await replyBox(page).press('Enter')
+    await expect(messageBox(page)).toHaveValue('')
+    expect(await repliesTo(page, ask)).toEqual(['words of the conversation'])
+    expect(await page.evaluate((id) => (window as any).__store.getState().replyDrafts[id].text, ask)).toBe('words of the Inbox')
+  })
+}
 
 test('Words for a mail of a linked computer’s session are held too when it is answered elsewhere (#3084)', async ({ page }) => {
   const { sid } = await twoSessions(page)

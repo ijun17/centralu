@@ -1,0 +1,4 @@
+{
+  "bytes": 1500,
+  "reason": "Every text of the message box has its own place, a line names the words that wait behind it, and returned words leave the caret and a syllable being formed alone (#3605). Measured 2,059,688 B against 2,058,343 B on main (Linux production build), +1,345 B, 818 B over the ceiling of 2,058,870 B. Plain code with no dependency."
+}
