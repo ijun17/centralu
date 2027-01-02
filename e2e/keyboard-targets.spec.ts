@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
 import { unstar } from './fixtures/control.js'
 import { openMock } from './fixtures/mock-page.js'
+import { heldFocusWhenPressed, pressWhenDrawn } from './fixtures/press-when-drawn.js'
 
 const answers = (page: Page) => page.evaluate(() => (window as any).__mock.approvalAnswers as unknown[])
 
@@ -105,6 +106,18 @@ test('an Enter that ends an IME composition in the run dialog does not save the 
   await expect(page.getByTestId('run-command-0')).toContainText('데브 서버')
   await expect(page.getByTestId('run-command-1')).toHaveCount(0)
 })
+
+for (const [name, opener, testId] of [
+  ['Settings', 'open-settings', 'settings'],
+  ['the run dialog', 'run-open', 'run-menu'],
+] as const)
+  test(`the first time ${name} opens, it has the focus and hears Esc in the moment it is drawn`, async ({ page }) => {
+    await freshSession(page)
+    await pressWhenDrawn(page, testId, 'Escape')
+    await page.getByTestId(opener).click()
+    await expect.poll(() => heldFocusWhenPressed(page)).toBe(true)
+    await expect(page.getByTestId(testId)).toHaveCount(0)
+  })
 
 test('even with the overlay open, Esc in the terminal beside it goes to the terminal, and Esc in the settings dialog above it goes to the dialog (#181)', async ({ page }) => {
   await freshSession(page)

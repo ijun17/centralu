@@ -1,15 +1,14 @@
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
+import { useLayoutEffect, type ComponentType } from 'react'
+import { create } from 'zustand'
 
-export function lazyComponent<P extends object>(
-  load: () => Promise<ComponentType<P>>,
-  fallback: ReactNode = null,
-): ComponentType<P> {
-  const Lazy = lazy(async () => ({ default: await load() }))
+export function lazyComponent<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  const useLoaded = create<{ Part?: ComponentType<P>; error?: Error }>(() => ({}))
   return function Loaded(props: P) {
-    return (
-      <Suspense fallback={fallback}>
-        <Lazy {...props} />
-      </Suspense>
-    )
+    const { Part, error } = useLoaded()
+    useLayoutEffect(() => {
+      if (!Part) load().then((Part) => useLoaded.setState({ Part }), (error: Error) => useLoaded.setState({ error }))
+    }, [Part])
+    if (error) throw error
+    return Part ? <Part {...props} /> : null
   }
 }
