@@ -535,6 +535,41 @@ async function twoMixedConversations(page: Page): Promise<string[]> {
   })
 }
 
+test('a conversation fades in when its first rows arrive, on a switch to its end, and on a switch to the place being read', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const one = await newSession(page, 'alpha', 'one')
+  await seedLongChat(page, one)
+  const two = await newSession(page, 'alpha', 'two')
+  const stream = page.getByTestId('chat-stream')
+  await page.evaluate(() => {
+    const w = window as any
+    w.__fades = 0
+    document.addEventListener('animationstart', (e) => {
+      const el = e.target as HTMLElement
+      if (el.dataset.testid === 'chat-stream' && !el.dataset.settling) w.__fades++
+    })
+  })
+  const fadesOnce = async (act: () => Promise<unknown>) => {
+    await page.evaluate(() => ((window as any).__fades = 0))
+    await act()
+    await expect.poll(() => page.evaluate(() => (window as any).__fades)).toBe(1)
+  }
+  const show = (id: string) => page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), id)
+
+  await rowsMeasured(page, stream)
+  await fadesOnce(() => page.evaluate((sid) => (window as any).__store.setState((st: any) => ({ chat: { ...st.chat, [sid]: [] } })), two))
+  await fadesOnce(() => seedLongChat(page, two))
+  await fadesOnce(() => show(one))
+  expect(await distanceFromBottom(stream)).toBeLessThan(2)
+  await fadesOnce(() => show(two))
+  await rowsMeasured(page, stream)
+  await stream.hover()
+  await wheelUpToRead(page, stream)
+  await fadesOnce(() => show(one))
+  await fadesOnce(() => show(two))
+  expect(await distanceFromBottom(stream)).toBeGreaterThan(80)
+})
+
 test('a conversation whose rows are lower than guessed opens at its end every time (#2792)', async ({ page }) => {
   const ids = await twoMixedConversations(page)
   const stream = page.getByTestId('chat-stream')

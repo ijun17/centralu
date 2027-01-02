@@ -30,7 +30,6 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
     chatStreams: document.querySelectorAll('[data-testid="chat-stream"]').length,
     rowsMounted: document.querySelectorAll('[data-testid="chat-stream"] [data-index]').length,
     images: document.images.length,
-    animations: document.getAnimations().length,
     'store.sessions': Object.keys(s.sessions).length,
     'store.chatSessions': chats.length,
     'store.chatItems': chats.reduce((n, items) => n + items.length, 0),

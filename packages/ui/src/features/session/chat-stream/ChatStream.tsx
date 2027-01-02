@@ -178,24 +178,14 @@ function ChatStream({
   const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, atEnd })
 
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
-  const wasSettling = useRef(false)
-  const fadeIn = useCallback(() => {
-    const el = scrollRef.current
-    if (el && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
-    }
-  }, [scrollRef])
-  useLayoutEffect(() => {
-    if (wasSettling.current && !settling) fadeIn()
-    wasSettling.current = settling
-  }, [settling, fadeIn])
   const empty = chat.length === 0
   useLayoutEffect(() => {
-    const f = requestAnimationFrame(() => {
-      if (!wasSettling.current) fadeIn()
-    })
-    return () => cancelAnimationFrame(f)
-  }, [sessionId, empty, fadeIn])
+    const el = scrollRef.current
+    if (!el || settling) return
+    el.classList.remove('cc-fade')
+    void el.offsetWidth
+    el.classList.add('cc-fade')
+  }, [sessionId, empty, settling, scrollRef])
 
   const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, proposals, working], atEnd)
 

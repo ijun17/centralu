@@ -29,6 +29,11 @@ const SESSION_STATE_RULE = {
   message: "the UI works out no session state of its own: read sessionLook, waitsFor, doneMeans or toolStuck (@cc/core session/attention.ts, docs/domain-model.md §3)",
 }
 
+const SCRIPT_ANIMATION_RULE = {
+  selector: "CallExpression[callee.property.name='animate'], MemberExpression[property.name='getAnimations']",
+  message: 'animate with a CSS class (index.css): WebKit never lets go of an animation a script has held, nor of its element and all inside it',
+}
+
 export default tseslint.config(
   { ignores: [...IGNORES, '**/*.cjs'] },
   js.configs.recommended,
@@ -188,10 +193,11 @@ export default tseslint.config(
         { selector: "CallExpression[callee.name='fetch']", message: 'no fetch from ui — go through a port' },
         { selector: "MemberExpression[object.name='window'][property.name='fetch']", message: 'no fetch from ui — go through a port' },
         SESSION_STATE_RULE,
+        SCRIPT_ANIMATION_RULE,
       ],
     },
   },
-  { files: ['apps/*/src/**/*.{ts,tsx}'], rules: { 'no-restricted-syntax': ['error', SESSION_STATE_RULE] } },
+  { files: ['apps/*/src/**/*.{ts,tsx}'], rules: { 'no-restricted-syntax': ['error', SESSION_STATE_RULE, SCRIPT_ANIMATION_RULE] } },
   {
     name: 'ui tests run on the mock platform (docs/architecture.md §1)',
     files: ['packages/ui/**/*.test.{ts,tsx}'],
