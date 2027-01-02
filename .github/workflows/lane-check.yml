@@ -1,0 +1,27 @@
+name: lane check
+on:
+  push:
+    branches: ['centralu/trial-check-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.engine }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        part: [1]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { fetch-depth: 0 }
+      - run: |
+          git reset --hard HEAD~1
+          git log -1 --format='checking %H %s'
+      - uses: ./.github/actions/setup
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
+      - run: pnpm e2e e2e/page-templates
+        env: { CI: '1', E2E_BROWSER: '${{ matrix.engine }}' }
