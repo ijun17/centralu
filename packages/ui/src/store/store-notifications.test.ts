@@ -263,6 +263,21 @@ describe('agent CLI versions (#297)', () => {
     expect(numberOnIcon(useStore.getState())).toBe(1)
   })
 
+  it('a request heard while the list is read takes neither itself nor the others off it', async () => {
+    const platform = new MockPlatform()
+    platform.raiseHostRequest('Missed?')
+    useStore.setState({ platform })
+    const now = platform.requests.list
+    vi.spyOn(platform.requests, 'list').mockImplementationOnce(async () => {
+      const before = await now()
+      platform.events.subscribe((e) => useStore.getState().dispatchEvent(e))
+      platform.raiseHostRequest('Heard?')
+      return before
+    })
+    await useStore.getState().refreshHostRequests()
+    expect(useStore.getState().hostRequests.map((r) => r.question)).toEqual(['Missed?', 'Heard?'])
+  })
+
   it('a second answer to a program’s request while the first is under way sends nothing, and one that failed can be given again', async () => {
     const platform = new MockPlatform()
     const requestId = platform.raiseHostRequest('Delete it?')

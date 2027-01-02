@@ -49,7 +49,7 @@ const CHANGES = z
       deleteThemeFile: z.string().optional().describe('The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.'),
       notifications: z
         .object({
-          approval: z.boolean().optional().describe('Notify of new mail in the Inbox: approvals, questions, errors and mail to the person.'),
+          approval: z.boolean().optional().describe('Notify when something waits for the person: approvals, questions, errors, mail, requests from programs.'),
           whenFocused: z.boolean().optional().describe('Notify even while Centralu is focused.'),
           sound: z.boolean().optional(),
         })

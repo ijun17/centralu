@@ -36,6 +36,12 @@ export function raiseRow(id: string, event: string, set: StoreSet, get: StoreGet
   if (notice) alertPerson(notice, alertKind(it), event, set, get, () => row() !== undefined)
 }
 
+export function raiseRequest(id: string, set: StoreSet, get: StoreGet): void {
+  const { appFocused, prefs } = get()
+  const notice = mailNotification({ from: CENTRALU, needsReply: true, preview: 'A program on this computer asks for approval' }, { appFocused, policy: notifyPolicyOf(prefs) })
+  if (notice) alertPerson(notice, 'approval', `request:${id}`, set, get, () => get().hostRequests.some((r) => r.requestId === id))
+}
+
 const arrivalKey = (arrival: Arrival | null, s: SessionSummary, id: string | undefined): string => {
   if (arrival?.sharedCause) return arrival.what
   if (arrival?.what.startsWith('card:')) return `${arrival.what}:${s.id}:`

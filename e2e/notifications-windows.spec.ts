@@ -37,6 +37,21 @@ test('two windows raise one notification for one mail, and none for a change tha
   expect(both.reduce((n, r) => n + r.notifications, 0)).toBe(2)
 })
 
+test('two windows raise one notification for a program’s request (#3650)', async ({ page, context }) => {
+  const other = await context.newPage()
+  await openWindow(page)
+  await openWindow(other)
+  const request = { requestId: 'hr-shared', method: 'trash.purge', question: 'Delete it?', client: null, session: null, createdAt: Date.now(), expiresAt: Date.now() + 60_000 }
+  for (const w of [page, other]) await emit(w, { type: 'host_request', request })
+  for (const w of [page, other]) await expect(w.getByTestId('host-request-card')).toBeVisible()
+  const alerts = async () => (await raised(page)).alerts + (await raised(other)).alerts
+  await expect.poll(alerts).toBe(1)
+  for (const w of [page, other]) await emit(w, mail('m1'))
+  await expect.poll(alerts).toBe(2)
+  for (const w of [page, other]) await w.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect(await alerts()).toBe(2)
+})
+
 test('two windows raise one notification for an approval and one for an error, though they count the session apart', async ({ page, context }) => {
   const other = await context.newPage()
   await openWindow(page)

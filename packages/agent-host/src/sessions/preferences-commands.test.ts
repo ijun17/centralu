@@ -373,7 +373,7 @@ describe('the notification switches (#1306)', () => {
     const r = await run(orc.id, 'get_preferences')
     expect(r.text).toContain('Notifications (set_preferences notifications)')
     expect(r.text).toContain(
-      '- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person',
+      '- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person',
     )
     expect(r.text).not.toMatch(/error: |finish/)
   })
@@ -382,7 +382,7 @@ describe('the notification switches (#1306)', () => {
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: false, error: true, done: true, allDone: true, whenFocused: false, sound: false } } })
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
-    expect(r.text).toContain('- New mail in the Inbox (approval): off; even while Centralu is focused: off; sound: off')
+    expect(r.text).toContain('- Something waits for you (approval): off; even while Centralu is focused: off; sound: off')
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: true } } })
     expect(((await prefs()) as { notifyPolicy: { approval: boolean } }).notifyPolicy.approval).toBe(false)
   })
@@ -392,7 +392,7 @@ describe('the notification switches (#1306)', () => {
     announced.length = 0
     const r = await run(orc.id, 'set_preferences', { notifications: { whenFocused: true } })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe('Now: notifications: new mail in the Inbox on, even while focused on, sound on.')
+    expect(r.text).toBe('Now: notifications: something waits for the person on, even while focused on, sound on.')
     expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: true })
     expect(announced.filter((t) => t === 'prefs_changed')).toEqual(['prefs_changed'])
     expect(card(orc.id)).toBeUndefined()
@@ -416,7 +416,7 @@ describe('the notification switches (#1306)', () => {
     it('asks before it is turned off, naming what stops notifying, and turns it off on Allow', async () => {
       const orc = await mgr.assistantSlot.assistant()
       const { question, r } = await answered(orc.id, { notifications: { approval: false } }, 'allow')
-      expect(question).toContain('Stop the notifications of new mail in the Inbox?')
+      expect(question).toContain('Stop the notifications that something waits for you?')
       expect(question).toContain('no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail')
       expect(question).toContain('an approval could go unnoticed while you are away')
       expect(r.isError).toBeFalsy()
@@ -459,7 +459,7 @@ describe('the notification switches (#1306)', () => {
       mgr.late.window.set((method, params) => (method === 'prefs.get' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: false } } })
       const { question } = await answered(orc.id, { notifications: { approval: false } }, 'deny')
-      expect(question).toContain('Stop the notifications of new mail in the Inbox?')
+      expect(question).toContain('Stop the notifications that something waits for you?')
     })
 
     it('asks nothing for turning it on, or for any other switch', async () => {
@@ -501,7 +501,7 @@ describe('the notification switches (#1306)', () => {
     it('is one card with the approval notification, and a denial keeps both on', async () => {
       const orc = await mgr.assistantSlot.assistant()
       const { question, r } = await answered(orc.id, { notifications: { approval: false, sound: false } }, 'deny')
-      expect(question).toContain('Stop the notifications of new mail in the Inbox?')
+      expect(question).toContain('Stop the notifications that something waits for you?')
       expect(question).toContain('The sound is also turned off')
       expect(r.isError).toBe(true)
       expect(r.text).toContain('the approval notification and the sound stay on')

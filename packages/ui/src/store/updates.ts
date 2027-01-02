@@ -151,7 +151,8 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     const heard = get().hostRequestsHeard
     try {
       const hostRequests = await platform.requests.list()
-      if (get().hostRequestsHeard === heard) set({ hostRequests })
+      if (get().hostRequestsHeard !== heard) return await get().refreshHostRequests()
+      set({ hostRequests })
     } catch {}
   },
 

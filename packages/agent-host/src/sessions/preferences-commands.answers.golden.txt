@@ -9,7 +9,7 @@
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -36,7 +36,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -63,7 +63,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -89,7 +89,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -140,7 +140,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -167,7 +167,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -206,7 +206,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -391,7 +391,7 @@ EXAMPLE
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -420,7 +420,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - Centralu does not set when agents compact; each agent's own settings decide
 Background
@@ -447,7 +447,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -528,7 +528,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -555,7 +555,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): off; even while Centralu is focused: off; sound: off; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): off; even while Centralu is focused: off; sound: off; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -573,9 +573,9 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 
 ## the notification switches (#1306) > change one switch at once with no card, the others staying, and every window is told
 > centralu {"action":"set_preferences","args":{"notifications":{"whenFocused":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused on, sound on.
+< Now: notifications: something waits for the person on, even while focused on, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"whenFocused":false}}}
-< Now: notifications: new mail in the Inbox on, even while focused off, sound on.
+< Now: notifications: something waits for the person on, even while focused off, sound on.
 
 ## the notification switches (#1306) > refuse the "error", "finished" and "every session finished" switches with the command help, changing nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"error":false}}}
@@ -660,66 +660,66 @@ Example: centralu(action="set_preferences")
 ## the notification switches (#1306) > the approval notification > asks before it is turned off, naming what stops notifying, and turns it off on Allow
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused off, sound on.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person off, even while focused off, sound on.
 
 ## the notification switches (#1306) > the approval notification > keeps notifying when the person denies, the other switches of the call still changing
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"whenFocused":true}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused on, sound on.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person on, even while focused on, sound on.
 Not changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the approval notification > asks each time, and "always" remembers nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused off, sound on.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person off, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused off, sound on.
+< Now: notifications: something waits for the person on, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the approval notification > asks nothing for one already off, and writes nothing the card did not name
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"whenFocused":false}}}
-< Now: notifications: new mail in the Inbox off, even while focused off, sound on.
+< Now: notifications: something waits for the person off, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused on, sound on.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person off, even while focused on, sound on.
 
 ## the notification switches (#1306) > the approval notification > asks when the switches cannot be read, as if it were on
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the approval notification > asks nothing for turning it on, or for any other switch
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":true,"whenFocused":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused on, sound on.
+< Now: notifications: something waits for the person on, even while focused on, sound on.
 
 ## the notification switches (#1306) > the sound > asks to be turned off while an approval would still notify, saying that it is how an approval reaches the person
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused off, sound off.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person on, even while focused off, sound off.
 
 ## the notification switches (#1306) > the sound > stays on when the person denies, and the other switches of the call still change
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false,"whenFocused":true}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused on, sound on.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person on, even while focused on, sound on.
 Not changed: Notifications: The person did not approve it, so the sound stays on. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the sound > asks each time, and "always" remembers nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused off, sound off.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person on, even while focused off, sound off.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused off, sound on.
+< Now: notifications: something waits for the person on, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
@@ -728,24 +728,24 @@ Not changed: Notifications: The person did not approve it, so the sound stays on
 ## the notification switches (#1306) > the sound > is one card with the approval notification, and a denial keeps both on
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Notifications: The person did not approve it, so the approval notification and the sound stay on. Do not ask again unless they tell you to.
 
 ## the notification switches (#1306) > the sound > goes off with the approval notification on one Allow, and with no card once it no longer notifies, whatever "error" holds
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false,"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
-! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox off, even while focused off, sound off.
+? card: Stop the notifications that something waits for you? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, or when a program asks for your approval, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications. The sound is also turned off, and the sound is how an approval reaches you when you are away.
+! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: something waits for the person off, even while focused off, sound off.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":true}}}
-< Now: notifications: new mail in the Inbox off, even while focused off, sound on.
+< Now: notifications: something waits for the person off, even while focused off, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
-< Now: notifications: new mail in the Inbox off, even while focused off, sound off.
+< Now: notifications: something waits for the person off, even while focused off, sound off.
 
 ## the notification switches (#1306) > the sound > asks when the switches cannot be read, and nothing for turning it on or for one already off
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false,"whenFocused":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused on, sound off.
+< Now: notifications: something waits for the person on, even while focused on, sound off.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused on, sound on.
+< Now: notifications: something waits for the person on, even while focused on, sound on.
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
@@ -753,7 +753,7 @@ Not changed: Notifications: The person did not approve it, so the sound stays on
 
 ## the notification switches (#1306) > merge into what the window saved meanwhile: a patch carrying one switch does not undo another
 > centralu {"action":"set_preferences","args":{"notifications":{"whenFocused":true}}}
-< Now: notifications: new mail in the Inbox on, even while focused on, sound off.
+< Now: notifications: something waits for the person on, even while focused on, sound off.
 
 ## the notification switches (#1306) > refuse a switch that does not exist, one that is not a boolean, and an empty list, changing nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"volume":true}}}
@@ -840,7 +840,7 @@ Example: centralu(action="set_preferences")
 ## the notification switches (#1306) > go with the other changes of one call, and a switch the window would refuse is refused as the window refuses it
 > centralu {"action":"set_preferences","args":{"textSize":1.1,"notifications":{"whenFocused":true}}}
 < Now: text size 1.1.
-Now: notifications: new mail in the Inbox on, even while focused on, sound on.
+Now: notifications: something waits for the person on, even while focused on, sound on.
 
 ## set_preferences: idle sleep and the update switches > sets when idle sessions sleep, or never
 > centralu {"action":"set_preferences","args":{"idleSleepMinutes":30}}
@@ -1044,7 +1044,7 @@ Not changed: Automatic updates: The person did not approve it, so it stays off. 
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -1069,7 +1069,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -1440,7 +1440,7 @@ Now: theme "Dark Cool" [dark-cool] (the dark theme, shown now; mode dark).
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background
@@ -1468,7 +1468,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - Line height: normal (compact, normal, relaxed)
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
-- New mail in the Inbox (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
+- Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person
 Auto compact (set_preferences autoCompact)
 - agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
 Background

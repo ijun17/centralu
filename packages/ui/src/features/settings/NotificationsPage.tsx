@@ -13,7 +13,7 @@ export function NotificationsPage() {
       <SettingsGroup title="Notify me">
         {(
           [
-            ['approval', 'New mail in the Inbox', INBOX_HOLDS],
+            ['approval', 'Something waits for you', `${INBOX_HOLDS}, and requests from programs`],
             ['whenFocused', 'Notify even when Centralu is focused', null],
             ['sound', 'Play a sound', 'The one signal that reaches the next room'],
           ] as [keyof NotifyPolicy, string, string | null][]
