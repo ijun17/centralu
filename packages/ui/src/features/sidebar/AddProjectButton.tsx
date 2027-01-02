@@ -23,7 +23,7 @@ export function AddProjectButton() {
 
   return (
     <>
-      <span ref={addAnchor} className="-mr-px flex">
+      <span ref={addAnchor} className="flex">
         <IconButton
           label="Add a folder as a project"
           onClick={() => {

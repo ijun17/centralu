@@ -8,6 +8,7 @@ import { AssistantButton } from './AssistantButton.jsx'
 import { DrawnSidebar } from './drawn/DrawnSidebar.jsx'
 import { useShownLayout } from './drawn/useShownLayout.js'
 import { GridButton } from './GridButton.jsx'
+import { ROW_END } from './layout.js'
 import { FirstReadFailed, NoProjects } from './NoProjects.jsx'
 import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
@@ -89,7 +90,9 @@ function PresentSidebar() {
       </div>
       <div className="mt-5 flex shrink-0 items-center gap-0.5 pb-1 pl-4.25 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>
-        <AddProjectButton />
+        <span className={ROW_END}>
+          <AddProjectButton />
+        </span>
       </div>
       <div className="relative flex min-h-[4.5rem] flex-1 flex-col">
         <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
