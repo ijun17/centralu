@@ -548,6 +548,7 @@ test('a failed turn’s history read that never answers is given up on after 10s
   await page.clock.install()
   await wide(page)
   const sid = await failedUnread(page)
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
   await page.getByTestId('counter').click()
   await page.getByTestId(`mail-waiting-${sid}`).click({ position: { x: 40, y: 12 } })
   await expect(right(page).getByTestId('last-answer-loading')).toBeAttached()

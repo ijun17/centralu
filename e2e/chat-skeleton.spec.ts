@@ -52,6 +52,7 @@ test('a read that never answers is given up on after 10s, leaving the empty pane
   await page.clock.install()
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await storedSession(page)
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
   await focus(page, id)
   await expect(page.getByTestId('chat-skeleton')).toBeVisible()
   await page.clock.runFor(9_000)
