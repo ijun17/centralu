@@ -1,9 +1,10 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { spawnGrouped } from '../dev-services/grouped-child.js'
 import { KILL_GRACE_MS, groupsChanged, noteGroups, type NotedGroups } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, spawnLocalAgent } from './local-process.js'
@@ -13,6 +14,10 @@ import { pidIn } from '../process.test-helpers.js'
 vi.mock('../os/kill-tree.js', async (original) => {
   const actual = await original<typeof import('../os/kill-tree.js')>()
   return { ...actual, noteGroups: vi.fn(actual.noteGroups) }
+})
+vi.mock('../dev-services/grouped-child.js', async (original) => {
+  const actual = await original<typeof import('../dev-services/grouped-child.js')>()
+  return { ...actual, spawnGrouped: vi.fn(actual.spawnGrouped) }
 })
 
 async function duringNextLook(look: (read: () => Promise<NotedGroups>) => Promise<NotedGroups>): Promise<void> {
@@ -171,7 +176,7 @@ describe('a CLI that must end with its host', () => {
   it.skipIf(!unix)('sees, at the looks asked for while another still reads, a helper started in between, with one more read', async () => {
     const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `process.stdin.once('data', () => { ${helperCli} })`], env: process.env, endsWithHost: true })
     started.push(p.pid!)
-    const told = vi.spyOn(Reflect.get(p, 'child').stdio[3], 'write')
+    const told = vi.spyOn(Reflect.get(p, 'watch').stdio[3], 'write')
     const later: Promise<void>[] = []
     await duringNextLook(async (read) => {
       const before = await read()
@@ -212,7 +217,7 @@ describe('a CLI that must end with its host', () => {
     expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
 
-  it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted, though it ends at once itself', async () => {
+  it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted, though it ends at once with its input and the watch comes late', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
     writeFileSync(
@@ -220,14 +225,18 @@ describe('a CLI that must end with its host', () => {
       [
         `import { spawnLocalAgent } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'local-process.ts')).href)}`,
         `const p = spawnLocalAgent({ command: process.execPath, args: ['-e', ${JSON.stringify(endsWithInput)}], env: process.env, endsWithHost: true })`,
-        "p.stdout.on('data', (d) => process.stdout.write(d))",
+        "p.stdout.once('data', (helper) => console.log(p.pid, Reflect.get(p, 'watch').pid, String(helper)))",
         'setInterval(() => {}, 1000)',
       ].join('\n'),
     )
     const h = spawn(process.execPath, ['--import', 'tsx', host], { stdio: ['ignore', 'pipe', 'inherit'] })
-    const helper = await helperPid(h.stdout)
-    started.push(helper, h.pid!)
+    started.push(h.pid!)
+    const [cli, watch, helper] = String(await new Promise((resolve) => h.stdout.once('data', resolve))).trim().split(' ').map(Number) as [number, number, number]
+    started.push(cli, watch, helper)
+    process.kill(watch, 'SIGSTOP')
     h.kill('SIGKILL')
+    expect(await goneWithin(cli, 500)).toBe(false)
+    process.kill(watch, 'SIGCONT')
     expect(await goneWithin(helper, 10_000)).toBe(true)
   })
 
@@ -278,9 +287,29 @@ describe('a CLI that must end with its host', () => {
     expect(p.signalCode).toBe('SIGTERM')
     expect(await goneWithin(below, KILL_GRACE_MS)).toBe(true)
     expect(signals).not.toHaveBeenCalledWith(group, 'SIGKILL')
-    const watch = await eventually(() => /^\d+$/.exec(spawnSync('pgrep', ['-g', String(p.pid)]).stdout.toString().trim())?.[0])
+    const watch: number = Reflect.get(p, 'watch').pid
+    expect(alive(watch)).toBe(true)
     if (process.platform === 'linux') expect(readlinkSync(`/proc/${watch}/cwd`)).toBe('/')
-    await eventually(() => groupsChanged(new Set([p.pid!])), KILL_GRACE_MS + 5000)
+    expect(await goneWithin(watch, KILL_GRACE_MS + 5000)).toBe(true)
+  })
+
+  it.skipIf(!unix)('works on and ends as ever when the watch beside it cannot be started', async () => {
+    const actual = await vi.importActual<typeof import('../dev-services/grouped-child.js')>('../dev-services/grouped-child.js')
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const noMemory = () => {
+      throw new Error('spawn ENOMEM')
+    }
+    const noDescriptors = () => actual.tracked(new ChildProcess(), 0)
+    for (const fails of [noMemory, noDescriptors]) {
+      said.mockClear()
+      vi.mocked(spawnGrouped).mockImplementationOnce(actual.spawnGrouped).mockImplementationOnce(fails)
+      const p = spawnLocalAgent({ command: process.execPath, args: ['-e', "process.stdin.on('end', () => process.exit(7)).resume()"], env: process.env, endsWithHost: true })
+      started.push(p.pid!)
+      const exited = new Promise((r) => p.once('exit', r))
+      p.stdin.end()
+      expect(await exited).toBe(7)
+      expect(said).toHaveBeenCalledWith(expect.stringContaining(`nothing watches over pid ${p.pid}`))
+    }
   })
 
   const pidFileCli = (file: string) => ({
