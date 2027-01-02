@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from './PlatformProvider.jsx'
 import { letterOf, navButtonOf, navKeyOf } from './keys.js'
@@ -50,17 +51,17 @@ export function App({
   const themeMode = useStore((s) => s.prefs.themeMode)
   const themeDark = useStore((s) => s.prefs.themeDark)
   const themeLight = useStore((s) => s.prefs.themeLight)
-  const page = useStore((s) => s.prefs.page)
+  const pagesOn = useStore(useShallow((s) => s.prefs.pages))
   const pages = useStore((s) => s.pages)
   const listsRead = useStore((s) => s.workspaceReady)
   useLayoutEffect(() => {
     if (!listsRead) return
-    const look = lookOf({ themeMode, themeDark, themeLight, page }, pages)
+    const look = lookOf({ themeMode, themeDark, themeLight, pages: pagesOn }, pages)
     applyLook(look)
     const floor = getComputedStyle(document.body).backgroundColor
     cacheLook(look, floor)
     void platform.system.setWindowAppearance(look.base, floor).catch(() => {})
-  }, [listsRead, themeMode, themeDark, themeLight, page, pages, platform])
+  }, [listsRead, themeMode, themeDark, themeLight, pagesOn, pages, platform])
 
   useWindowListeners(platform)
 

@@ -6,18 +6,18 @@ export { THEME_PRESETS }
 
 export type Look = { id: string; base: ThemeBase; preset: string; sheets: readonly string[] }
 
-export function lookOf(prefs: Pick<UiPreferences, 'themeMode' | 'themeDark' | 'themeLight' | 'page'>, files: readonly PageFile[]): Look {
-  const sheetsOf = (name: string | null | undefined) => readPage(files.find((f) => f.name === name)?.text ?? '')
+export function lookOf(prefs: Pick<UiPreferences, 'themeMode' | 'themeDark' | 'themeLight' | 'pages'>, files: readonly PageFile[]): Look {
+  const sheetsOf = (name: string) => readPage(files.find((f) => f.name === name)?.text ?? '')
   const id = shownTheme(prefs)
   const theme = sheetsOf(id)
-  const page = sheetsOf(prefs.page)
+  const pages = (prefs.pages ?? []).map(sheetsOf).filter((page) => !page.base)
   const base = theme.base ?? (prefs.themeMode === 'light' ? 'light' : 'dark')
   const preset = THEME_PRESETS.find((p) => p.id === (theme.base ? theme.base : id)) ?? THEME_PRESETS.find((p) => p.id === base)!
   return {
     id: theme.base ? id : preset.id,
     base: preset.base,
     preset: preset.id,
-    sheets: [...(theme.base ? theme.styles : []), ...(page.base ? [] : page.styles)].map((s) => s.text),
+    sheets: [...(theme.base ? [theme] : []), ...pages].flatMap((file) => file.styles.map((s) => s.text)),
   }
 }
 

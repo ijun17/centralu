@@ -191,7 +191,7 @@ export class PreferencesFlow {
 
       const putOn = await this.chosen(call, changes)
       if (typeof putOn === 'string') return { ok: false, error: putOn }
-      for (const look of putOn) Object.assign(patch, look?.base ? { themeMode: look.base, [look.base === 'dark' ? 'themeDark' : 'themeLight']: look.id } : { page: look?.id ?? null })
+      for (const look of putOn) Object.assign(patch, look?.base ? { themeMode: look.base, [look.base === 'dark' ? 'themeDark' : 'themeLight']: look.id } : { pages: look ? [look.id] : [] })
       const toApply = { ...parsed.data, ...UiPreferencesPatch.parse(patch) }
 
       const attempt = async (part: PreferencePart, run: () => Promise<string>) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agentDepthOf, DEFAULT_UI_PREFERENCES, parseUiPreferences } from './entities.js'
-import { PageFileName, looksOf, looksShown, readPage } from './theme.js'
+import { PageFileName, looksOf, looksShown, readPage, withoutLook } from './theme.js'
 
 const file = (name: string, text: string) => ({ name, path: `/pages/${name}.html`, text })
 
@@ -47,7 +47,8 @@ describe('the file of a page or a theme (#3653)', () => {
   it('what is shown is the theme of the side that is on and the page', () => {
     const prefs = { ...DEFAULT_UI_PREFERENCES, themeLight: 'paper' }
     expect(looksShown(prefs)).toEqual(['dark'])
-    expect(looksShown({ ...prefs, themeMode: 'light', page: 'Big names' })).toEqual(['paper', 'Big names'])
+    expect(looksShown({ ...prefs, themeMode: 'light', pages: ['Big names', 'Serif'] })).toEqual(['paper', 'Big names', 'Serif'])
+    expect(withoutLook({ ...prefs, pages: ['Big names', 'paper', 'Serif'] }, 'paper')).toEqual({ themeLight: 'light', pages: ['Big names', 'Serif'] })
   })
 })
 

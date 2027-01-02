@@ -10,7 +10,7 @@ const computed = (page: Page, testId: string, prop: 'fontFamily' | 'lineHeight' 
 
 const textPage = async (page: Page, css: string) => {
   await writePage(page, 'Text', `<style>:root { ${css} }</style>`)
-  await setPrefs(page, { page: 'Text' })
+  await setPrefs(page, { pages: ['Text'] })
 }
 
 async function openDemo(page: Page) {
@@ -78,7 +78,7 @@ export function typographyTests() {
     await page.reload()
     await expect(page.getByTestId('chat-stream')).toBeVisible()
     await shown()
-    await setPrefs(page, { page: null })
+    await setPrefs(page, { pages: [] })
     await expect.poll(() => computed(page, 'markdown', 'fontFamily')).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
     expect(await rootValue(page, '--text-zoom')).toBe('1')
   })

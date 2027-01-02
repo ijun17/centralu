@@ -54,7 +54,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   unread: (reason) => `Could not read the preferences: ${reason}`,
   settings: ({ prefs: p, levels, looks, folder, sleep, updates, versions }) => {
     const theme = looks.themes.find((c) => c.id === shownTheme(p))
-    const page = looks.pages.find((c) => c.id === p.page)
+    const page = looks.pages.find((c) => c.id === p.pages?.at(-1))
     const notify = notifyPolicyOf(p)
     return [
       'Appearance',

@@ -172,7 +172,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `wireSegments` | `(path: string): string[]` | paths.ts |
 | `withAttachmentPaths` | `(text: string, attachments: readonly Pick<Attachment, 'path'>[] \| undefined): string` | entities/mail.ts |
 | `withMailFiles` | `(text: string, { attachments, secrets }: MailFiles): string` | entities/mail.ts |
-| `withoutLook` | `({ page, themeDark, themeLight }: Chosen, name: string): { page?: null; themeDark?: string; themeLight?: string }` | theme.ts |
+| `withoutLook` | `({ pages, themeDark, themeLight }: Chosen, name: string): { pages?: string[]; themeDark?: string; themeLight?: string }` | theme.ts |
 | `withoutToolRecord` | `(e: NormalizedEvent): NormalizedEvent` | events.ts |
 | `workTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `writtenReports` | `(text: string): string[]` | entities/reports.ts |

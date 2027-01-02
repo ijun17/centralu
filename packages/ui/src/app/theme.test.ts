@@ -14,16 +14,21 @@ describe('what the window shows', () => {
 
   it('a theme file stands on our Dark or Light, and the page comes after it', () => {
     const files = [theme('mine', 'dark', 'a {}'), file('Big names', '<style>b {}</style><style>c {}</style>')]
-    expect(lookOf(prefs({ themeDark: 'mine', page: 'Big names' }), files)).toEqual({ id: 'mine', base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}', 'c {}'] })
-    expect(lookOf(prefs({ themeDark: 'hc-dark', page: 'Big names' }), files)).toEqual({ id: 'hc-dark', base: 'dark', preset: 'hc-dark', sheets: ['b {}', 'c {}'] })
+    expect(lookOf(prefs({ themeDark: 'mine', pages: ['Big names'] }), files)).toEqual({ id: 'mine', base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}', 'c {}'] })
+    expect(lookOf(prefs({ themeDark: 'hc-dark', pages: ['Big names'] }), files)).toEqual({ id: 'hc-dark', base: 'dark', preset: 'hc-dark', sheets: ['b {}', 'c {}'] })
+  })
+
+  it('several pages come in their order, so the last one counts', () => {
+    const files = [file('Big names', '<style>b {}</style>'), file('Serif', '<style>c {}</style>')]
+    expect(lookOf(prefs({ pages: ['Serif', 'gone', 'Big names'] }), files).sheets).toEqual(['c {}', 'b {}'])
   })
 
   it('a page that has become a theme is no page, as in every list', () => {
-    expect(lookOf(prefs({ page: 'mine' }), [theme('mine', 'light', 'a {}')])).toMatchObject({ id: 'dark', sheets: [] })
+    expect(lookOf(prefs({ pages: ['mine'] }), [theme('mine', 'light', 'a {}')])).toMatchObject({ id: 'dark', sheets: [] })
   })
 
   it('a name that finds no file shows ours', () => {
-    expect(lookOf(prefs({ themeDark: 'gone', page: 'gone' }), [])).toEqual({ id: 'dark', base: 'dark', preset: 'dark', sheets: [] })
+    expect(lookOf(prefs({ themeDark: 'gone', pages: ['gone'] }), [])).toEqual({ id: 'dark', base: 'dark', preset: 'dark', sheets: [] })
     expect(lookOf(prefs({ themeDark: 'graphite' }), [])).toMatchObject({ preset: 'dark' })
   })
 
