@@ -364,7 +364,7 @@ const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => (
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',
-  shape: { ...shape, onConfigOptions: () => {} },
+  ...(shape ? { shape } : {}),
 })
 
 export function acpAdapter({ descriptor: { name }, shape }: Pick<AcpProfile, 'descriptor' | 'shape'>): AgentAdapter {

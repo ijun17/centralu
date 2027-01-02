@@ -207,22 +207,22 @@ describe('offeredModels', () => {
 
   it('lists what the last session offered', async () => {
     const offered = kept().at()
-    await offered.onConfigOptions(OPENCODE_OPTIONS)
+    await offered.keep(OPENCODE_OPTIONS, '1.19.4')
     expect(await ids(offered)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
-    await offered.onConfigOptions(ANTIGRAVITY_OPTIONS)
+    await offered.keep(ANTIGRAVITY_OPTIONS, '1.19.4')
     expect(await ids(offered)).toEqual(['gemini-3.8-flash'])
   })
 
   it('keeps the list it has when an update offers no model (a mode change alone)', async () => {
     const offered = kept().at()
-    await offered.onConfigOptions(OPENCODE_OPTIONS)
-    await offered.onConfigOptions(OPENCODE_OPTIONS.filter((o) => o.id !== 'model'))
+    await offered.keep(OPENCODE_OPTIONS, '1.19.4')
+    await offered.keep(OPENCODE_OPTIONS.filter((o) => o.id !== 'model'), '1.19.4')
     expect(await ids(offered)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
   })
 
   it('has the list after a restart, from the file, for the same CLI version', async () => {
     const k = kept()
-    await k.at().onConfigOptions(OPENCODE_OPTIONS)
+    await k.at().keep(OPENCODE_OPTIONS, k.cli.version)
     expect(JSON.parse(files.readFileSync(k.file, 'utf8'))).toMatchObject({ version: '1.19.4' })
     expect(await ids(k.at())).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
   })
@@ -232,13 +232,13 @@ describe('offeredModels', () => {
     const writes = vi.spyOn(files.promises, 'writeFile')
     try {
       const offered = k.at()
-      await offered.onConfigOptions(OPENCODE_OPTIONS)
-      await offered.onConfigOptions(OPENCODE_OPTIONS)
-      await k.at().onConfigOptions(OPENCODE_OPTIONS)
+      await offered.keep(OPENCODE_OPTIONS, k.cli.version)
+      await offered.keep(OPENCODE_OPTIONS, k.cli.version)
+      await k.at().keep(OPENCODE_OPTIONS, k.cli.version)
       expect(writes).toHaveBeenCalledTimes(1)
       k.cli.version = '1.20.0'
-      await offered.onConfigOptions(OPENCODE_OPTIONS)
-      await offered.onConfigOptions(ANTIGRAVITY_OPTIONS)
+      await offered.keep(OPENCODE_OPTIONS, k.cli.version)
+      await offered.keep(ANTIGRAVITY_OPTIONS, k.cli.version)
       expect(writes).toHaveBeenCalledTimes(3)
     } finally {
       writes.mockRestore()
@@ -251,10 +251,10 @@ describe('offeredModels', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const offered = k.at()
-      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      await offered.keep(OPENCODE_OPTIONS, k.cli.version)
       expect(files.existsSync(k.file)).toBe(false)
       expect(said).toHaveBeenCalledWith(expect.stringContaining('ENOSPC'))
-      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      await offered.keep(OPENCODE_OPTIONS, k.cli.version)
       expect(JSON.parse(files.readFileSync(k.file, 'utf8'))).toMatchObject({ version: '1.19.4' })
     } finally {
       refused.mockRestore()
@@ -265,17 +265,25 @@ describe('offeredModels', () => {
   it('drops the list once the CLI is another version, kept in memory or on disk', async () => {
     const k = kept()
     const offered = k.at()
-    await offered.onConfigOptions(OPENCODE_OPTIONS)
+    await offered.keep(OPENCODE_OPTIONS, k.cli.version)
     k.cli.version = '1.20.0'
     await expect(offered.list()).rejects.toThrow(NONE)
     await expect(k.at().list()).rejects.toThrow(NONE)
   })
 
-  it('keeps nothing for a CLI whose version cannot be read', async () => {
+  it('lists the last one offered when no installed version can be read, also after a restart', async () => {
     const k = kept(null)
-    await k.at().onConfigOptions(OPENCODE_OPTIONS)
-    expect(files.existsSync(k.file)).toBe(false)
-    await expect(k.at().list()).rejects.toThrow(NONE)
+    await k.at().keep(OPENCODE_OPTIONS, '2.7.0')
+    expect(await ids(k.at())).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
+    await k.at().keep(ANTIGRAVITY_OPTIONS, null)
+    expect(await ids(k.at())).toEqual(['gemini-3.8-flash'])
+  })
+
+  it('does not take the list of a session that still runs the older version for the list of the new one', async () => {
+    const k = kept('1.20.0')
+    const offered = k.at()
+    await offered.keep(OPENCODE_OPTIONS, '1.19.4')
+    await expect(offered.list()).rejects.toThrow(NONE)
   })
 
   it('reads a file that is not a model list as none, and says which file', async () => {

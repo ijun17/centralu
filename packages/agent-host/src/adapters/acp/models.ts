@@ -49,44 +49,44 @@ export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOpt
   return result
 }
 
-const SavedModels = z.object({ version: z.string(), models: z.array(ModelOption).min(1) })
+const SavedModels = z.object({ version: z.string().nullable(), models: z.array(ModelOption).min(1) })
+type SavedModels = z.infer<typeof SavedModels>
 
 export function offeredModels(
   file: string,
-  version: () => Promise<string | null>,
-): { onConfigOptions(options: readonly ConfigOption[]): Promise<void>; list(): Promise<ModelOption[]> } {
-  let latest: { models: ModelOption[]; version: Promise<string | null> } | null = null
+  installed: () => Promise<string | null>,
+): { keep: (options: readonly ConfigOption[], version: string | null) => Promise<void>; list(): Promise<ModelOption[]> } {
+  const offered = new Map<string | null, SavedModels>()
+  let latest: SavedModels | undefined
   let onDisk: string | null | undefined
   return {
-    async onConfigOptions(options) {
+    async keep(options, version) {
       const models = toModelOptions(options)
       if (models.length === 0) return
-      const offered = { models, version: version() }
-      latest = offered
-      await offered.version
-        .then(async (v) => {
-          if (!v) return
-          const text = `${JSON.stringify({ version: v, models })}\n`
-          const { files, paths } = realOs()
-          onDisk ??= await files.promises.readFile(file, 'utf8').catch(() => null)
-          if (text === onDisk) return
-          await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
-          await writeFileWholeAsync(files, file, text)
-          onDisk = text
-        })
-        .catch((err: unknown) => console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`))
+      latest = { version, models }
+      offered.set(version, latest)
+      const text = `${JSON.stringify(latest)}\n`
+      const { files, paths } = realOs()
+      try {
+        onDisk ??= await files.promises.readFile(file, 'utf8').catch(() => null)
+        if (text === onDisk) return
+        await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
+        await writeFileWholeAsync(files, file, text)
+        onDisk = text
+      } catch (err) {
+        console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`)
+      }
     },
     async list() {
-      const now = await version()
-      if (now && latest && (await latest.version) === now) return latest.models
-      const saved = now ? await readSaved(file) : null
-      if (saved?.version === now) return saved.models
+      const now = await installed()
+      const kept = (now === null ? latest : offered.get(now)) ?? (await readSaved(file))
+      if (kept && (now === null || kept.version === now)) return kept.models
       throw new Error(NO_SESSION_FOR_MODELS)
     },
   }
 }
 
-async function readSaved(file: string): Promise<z.infer<typeof SavedModels> | null> {
+async function readSaved(file: string): Promise<SavedModels | null> {
   const text = await realOs().files.promises.readFile(file, 'utf8').catch(() => null)
   if (text === null) return null
   const read = SavedModels.safeParse(tryParseJson(text))

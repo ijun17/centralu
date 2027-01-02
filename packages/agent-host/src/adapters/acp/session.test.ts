@@ -11,6 +11,7 @@ import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
 import type { AcpProfile } from './profile.js'
 import { ToolCallFields } from './wire.js'
+import { realOs } from '../../os/real.js'
 import { servedTools } from '../../tools/runner.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
@@ -698,11 +699,12 @@ describe('model and effort selection in ACP session', () => {
     expect([antigravityProfile(), openCodeProfile(), grokProfile()].map((p) => p.shape?.reportsFolder)).toEqual([REPORTS_FOLDER, undefined, undefined])
   })
 
-  it('ends a session only once what its shape keeps of the offered options is written', async () => {
+  it('ends a session only once the model list it offered is written', async () => {
     let written!: () => void
     const keeping = new Promise<void>((resolve) => (written = resolve))
-    const keptProfile: AcpProfile = { ...profile, shape: { onConfigOptions: () => keeping } }
-    const w = world(scriptWithModels, {}, keptProfile)
+    const write = vi.spyOn(realOs().files.promises, 'rename').mockReturnValueOnce(keeping)
+    onTestFinished(() => write.mockRestore())
+    const w = world(scriptWithModels, {}, { ...profile, descriptor: { ...profile.descriptor, name: 'kept' } })
     const s = await w.start()
     let gone = false
     const exited = new Promise((r) => w.peers[0]!.once('exit', r))
@@ -713,6 +715,24 @@ describe('model and effort selection in ACP session', () => {
     written()
     await disposed
     expect(gone).toBe(true)
+  })
+
+  it("names the agent's own option when it changes a model", async () => {
+    const own: PeerScript = (method, params, peer) =>
+      method === 'session/new' ? { result: { sessionId: SID, configOptions: [{ id: 'llm', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a' }, { value: 'b' }] }] } } : scriptWithModels(method, params, peer)
+    const w = world(own, { model: 'b' })
+    const s = await w.start()
+    expect(w.peers[0]!.received.find((m) => m.method === 'session/set_config_option')?.params).toEqual({ sessionId: SID, configId: 'llm', value: 'b' })
+    await s.dispose()
+  })
+
+  it('a model refused by an agent that names none leaves the record on no model, at the start and live', async () => {
+    const w = world((method, params, peer) => (method === 'session/set_config_option' ? { error: { code: -32601, message: 'Method not found' } } : base(method, params, peer)), { model: 'asked' })
+    const s = await w.start()
+    expect(s.takeOpenedSettings?.()).toEqual({ model: null, effort: null })
+    s.updateSettings!({ model: 'asked-again' })
+    expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: null, effort: null, by: 'tool' })
+    await s.dispose()
   })
 
   it('dispatches set_config_option on updateSettings', async () => {

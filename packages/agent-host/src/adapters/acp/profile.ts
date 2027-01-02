@@ -1,4 +1,4 @@
-import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
+import type { AdapterCapabilities, BackgroundTask, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LocalUsage, LocalUsageAsk, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
@@ -6,7 +6,7 @@ import type { UsageLimit } from '../usage-limit.js'
 import type { UpdateRun } from '../self-update.js'
 import type { McpCall } from '../tool-titles.js'
 import type { RpcError } from './connection.js'
-import { readUpdate, type ConfigOption, type OpenedSession, type PromptResult, type ReadUpdate, type ToolCallFields } from './wire.js'
+import { readUpdate, type OpenedSession, type PromptResult, type ReadUpdate, type ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
   verbosities: [],
@@ -26,7 +26,6 @@ export type AcpProfile = {
   listUsage?(): Promise<UsageSnapshot>
   localUsage?(ask?: LocalUsageAsk): Promise<LocalUsage>
   readonly takesCompactPoint?: true
-  listModels?(): Promise<ModelOption[]>
   readonly shape?: AcpToolShape
 }
 
@@ -97,6 +96,5 @@ export type AcpToolShape = {
   goalOf?(method: string, params: unknown): { conversation: string; goal: SessionGoal | null } | null
   readonly stopMeta?: Readonly<Record<string, unknown>>
   readonly reportsFolder?: string
-  onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined
 }
