@@ -44,6 +44,7 @@ export const TOUCHES: Record<NormalizedEvent['type'], readonly Touches[]> = {
   files_touched: ['git'],
   fs_changed: ['git'],
   activity: NOTHING,
+  agents_changed: NOTHING,
   agent_version: NOTHING,
   agent_versions: NOTHING,
   assistant_proposals_changed: NOTHING,

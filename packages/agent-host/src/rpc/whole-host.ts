@@ -1,4 +1,5 @@
 import type { AgentAdapter } from '../adapters/contract.js'
+import type { OwnAgents } from '../adapters/own/index.js'
 import type { UiCrash } from '../ui-crash-log.js'
 import type { MemoryProbe } from '../memory-probe.js'
 import type { SessionProjects } from '../projects/port.js'
@@ -55,6 +56,7 @@ export type RpcServices = {
   systemEnding?: (cancelled: boolean) => void
   devTab?: (client: number) => string
   programs?: { list(): AllowedProgram[]; allow(name: string): { program: AllowedProgram; key: string }; revoke(id: string): void }
+  ownAgents?: Pick<OwnAgents, 'list' | 'add' | 'change' | 'remove'>
   activity?: () => HostActivity
   updateApply?: UpdateApplyBroker
   hubs?: {

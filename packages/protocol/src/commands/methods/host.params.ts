@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { RelaunchCheck, SessionId } from '../../entities.js'
+import { OwnAgent, RelaunchCheck, SessionId } from '../../entities.js'
 import { HostHandover } from '../../host-logon.js'
 import { MachineId, RemoteShell } from '../../machines.js'
 import { HostMailParams, HubOffer, LinkedAppCallParams, LinkedAppCancelParams, LinkedAppNoticeParams, LinkedAppsParams, LinkedApproveParams, MailMoveParams, MailRowsParams } from '../../machines-hub.js'
@@ -42,6 +42,11 @@ export const hostParams = {
   'programs.list': z.object({}),
   'programs.allow': z.object({ name: z.string().trim().min(1).max(200) }),
   'programs.revoke': z.object({ programId: z.string().regex(/^[0-9a-f]{8}$/) }),
+  'ownAgents.list': z.object({}),
+  'ownAgents.add': OwnAgent.omit({ id: true }),
+  'ownAgents.change': OwnAgent,
+  'ownAgents.remove': z.object({ agentId: OwnAgent.shape.id }),
+  'ownAgents.check': z.object({ agentId: OwnAgent.shape.id }),
   'machines.list': z.object({}),
   'machines.add': z.object({
     name: z.string().min(1).max(64),

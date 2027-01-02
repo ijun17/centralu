@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RpcMethods, SHOWS_HOST_REQUESTS, setupOfDetection, type NormalizedEvent } from '@cc/protocol'
 import { ToolSignIn } from './adapters/core/sign-in.js'
+import { modelsFile } from './adapters/acp/models.js'
+import { gatedAgent, guideExample } from './adapters/own/guide-example.test-helpers.js'
 import { assemble, link } from './assembly.js'
 import { hostDeps, linkedAs } from './assembly.test-helpers.js'
 import { acquireInstanceLock } from './dev-services/instance-lock.js'
@@ -232,6 +234,7 @@ async function hostForPrograms(more: Partial<ReturnType<typeof hostDeps>> = {}) 
   })
   return {
     ...linked,
+    mgr: rest.mgr,
     hostUpdates,
     adapter,
     events,
@@ -293,7 +296,7 @@ it("the document's program finds the host, proves it, sends and hears under the 
   expect(JSON.stringify(window.frames)).toContain(secret)
 }, 60_000 * SLOW)
 
-it('only a window of this computer allows, lists and revokes programs: no program, session, linked computer or mini app does', async () => {
+it('only a window of this computer allows, lists and revokes programs, and adds, checks, changes and removes agents of your own: no program, session, linked computer or mini app does', async () => {
   store.projects.addProject({ id: 'p1', path: dir, name: 'p1' })
   seedSession(store, 'p1', 's1')
   const serveState = `${dir}/serve.json`
@@ -315,9 +318,111 @@ it('only a window of this computer allows, lists and revokes programs: no progra
     'mini app': (method: string, params: unknown) => host.router.handle(method, params),
   }
   for (const [who, call] of Object.entries(callers))
-    for (const [method, params] of Object.entries({ 'programs.list': {}, 'programs.allow': { name: 'Mine' }, 'programs.revoke': { programId: program.id } }))
+    for (const [method, params] of Object.entries({ 'programs.list': {}, 'programs.allow': { name: 'Mine' }, 'programs.revoke': { programId: program.id }, 'ownAgents.list': {}, 'ownAgents.add': { name: 'Mine', command: 'mine' }, 'ownAgents.change': { id: 'mine-00000000', name: 'Mine', command: 'mine' }, 'ownAgents.remove': { agentId: 'mine-00000000' }, 'ownAgents.check': { agentId: 'mine-00000000' } }))
       await expect(call(method, params), `${who} ${method}`).rejects.toThrow(/only (?:the|in a) Centralu window/i)
   expect(await window.call('programs.list')).toEqual([{ ...program, connected: true }])
+})
+
+const ownAgents = async () => {
+  vi.stubEnv('CC_DATA_DIR', dir)
+  for (const home of ['HOME', 'USERPROFILE']) vi.stubEnv(home, dir)
+  endings.push(() => vi.unstubAllEnvs())
+  store.projects.addProject({ id: 'p1', path: dir, name: 'p1', trusted: true })
+  const host = await hostForPrograms()
+  const window = await host.window()
+  const listed = async () => (await window.call<{ agents: { id: string; name: string; command: string; missing: string | null }[] }>('ownAgents.list')).agents
+  return { ...host, window, listed, add: async (name: string, command: string) => (await window.call('ownAgents.add', { name, command }), (await listed()).at(-1)!) }
+}
+type Row = { id: string; state: string; live?: boolean }
+
+it('an agent of your own works without a restart, and removing it while it works ends its program and leaves its session readable (#3643)', async () => {
+  const command = guideExample(dir)
+  const { window, listed, add, mgr, events } = await ownAgents()
+  const agent = await add('My Agent', command)
+  expect(agent).toEqual({ id: expect.stringMatching(/^my-agent-[0-9a-f]{8}$/), name: 'My Agent', command, missing: null })
+  expect(await window.call('agents.known')).toContainEqual(expect.objectContaining({ name: agent.id, label: 'My Agent', own: true }))
+  const { id: sessionId } = await window.call<Row>('agents.createSession', { projectId: 'p1', cwd: dir, tool: agent.id })
+  const text = () => events.map((e) => (e.type === 'message_delta' ? e.text : '')).join('')
+  await window.call('agents.send', { sessionId, text: 'Say word-one' })
+  await eventually(() => events.some((e) => e.type === 'turn_complete'))
+  expect(text()).toContain('word-one')
+
+  await window.call('ownAgents.change', { id: agent.id, name: 'Renamed', command })
+  expect(await listed()).toEqual([{ ...agent, name: 'Renamed' }])
+  await window.call('agents.send', { sessionId, text: 'Keep working' })
+  await eventually(() => /pid \d+/.test(text()))
+  const pid = Number(/pid (\d+)/.exec(text())![1])
+  realOs().files.mkdirSync(modelsFile(agent.id), { recursive: true })
+  await window.call('ownAgents.remove', { agentId: agent.id })
+  await eventually(() => !realOs().processes.alive(pid))
+  expect(await listed()).toEqual([])
+  expect(mgr.table.listSessions().find((r) => r.id === sessionId)).toMatchObject({ tool: agent.id, live: false })
+  expect(JSON.stringify(await window.call('messages.load', { sessionId }))).toContain('word-one')
+  await expect(window.call('agents.send', { sessionId, text: 'Say word-two' })).rejects.toThrow(`${agent.id} is not on this computer`)
+
+  const again = await add('My Agent', command)
+  expect(again.id).not.toBe(agent.id)
+  await expect(window.call('agents.send', { sessionId, text: 'Say word-two' })).rejects.toThrow(`${agent.id} is not on this computer`)
+}, 120_000 * SLOW)
+
+it('agents of your own are kept for the next start; a program that is not found is said in the list and at the start of a session (#3643)', async () => {
+  const { window, listed, add } = await ownAgents()
+  const agent = await add('\u{1F9EA}', 'no-such-program-here acp')
+  const missing = 'no-such-program-here was not found on this computer. Check the command in Settings \u2192 Agents.'
+  expect(agent).toMatchObject({ id: expect.stringMatching(/^agent-[0-9a-f]{8}$/), missing })
+  await expect(window.call('agents.createSession', { projectId: 'p1', cwd: dir, tool: agent.id })).rejects.toThrow(missing)
+  const next = hostOn(new FakeAdapter())
+  expect(assemble(next).ownAgents.list()).toEqual(await listed())
+  expect(next.adapters.get(agent.id)?.own).toBe(true)
+})
+
+it('an agent of your own removed while a session starts leaves no program and no session (#3643)', async () => {
+  const gate = `${dir}/gate`
+  const { window, add, mgr } = await ownAgents()
+  const agent = await add('Slow', gatedAgent(dir)('m', gate))
+  const starting = window.call('agents.createSession', { projectId: 'p1', cwd: dir, tool: agent.id }).catch((e: unknown) => String(e))
+  const { files, processes } = realOs()
+  await eventually(() => files.existsSync(gate) && files.readFileSync(gate, 'utf8') !== '')
+  await window.call('ownAgents.remove', { agentId: agent.id })
+  files.writeFileSync(`${gate}.open`, '')
+  expect(await starting).toContain('Slow was removed')
+  await eventually(() => !processes.alive(Number(files.readFileSync(gate, 'utf8'))))
+  expect(mgr.table.listSessions()).toEqual([])
+}, 60_000 * SLOW)
+
+it('an agent of your own whose command changed lists the models of the new command, and its command is told to nobody but a window (#3643)', async () => {
+  const offers = gatedAgent(dir)
+  const { window, add, enter } = await ownAgents()
+  const agent = await add('Models', offers('old'))
+  endings.push(() => window.call('ownAgents.remove', { agentId: agent.id }))
+  const models = async () => (await window.call<{ models: { id: string }[] }>('agents.models', { tool: agent.id })).models.map((m) => m.id).join()
+  const start = () => window.call('agents.createSession', { projectId: 'p1', cwd: dir, tool: agent.id })
+  await start()
+  await eventually(async () => (await models()) === 'old')
+  await window.call('ownAgents.change', { id: agent.id, name: 'Models', command: offers('new') })
+  expect(await models()).toBe('')
+  await start()
+  await eventually(async () => (await models()) === 'new')
+  const script = await enter(limitedToken('token'))
+  for (const method of ['agents.detect', 'agents.known']) expect(JSON.stringify(await script.call(method)), method).not.toContain('gated.mjs')
+}, 60_000 * SLOW)
+
+it('a stored agent of your own cannot stand in for one that ships (#3643)', () => {
+  const shipped = new FakeAdapter()
+  store.settings.setAppSetting('own_agents', JSON.stringify([{ id: shipped.tool, name: 'Other', command: 'other' }]))
+  const deps = hostOn(shipped)
+  expect(assemble(deps).ownAgents.list()).toEqual([])
+  expect(deps.adapters.get(shipped.tool)).toBe(shipped)
+})
+
+it('the Assistant never runs on an agent of your own (#3643)', async () => {
+  seedSession(store, null, 'a1', 'assistant')
+  const { window, add, mgr } = await ownAgents()
+  const agent = await add('Mine', 'no-such-program-here')
+  for (const [method, params] of [['assistant.configure', { tool: agent.id }], ['agents.switchTool', { sessionId: 'a1', tool: agent.id }], ['agents.handoff', { sessionId: 'a1', tool: agent.id, deleteOld: false }]] as const)
+    await expect(window.call(method, params), method).rejects.toThrow('The Assistant does not run on an agent of your own')
+  store.settings.setLastPickedTool(agent.id)
+  expect(mgr.toolRegistry.defaultToolFor(null)).not.toBe(agent.id)
 })
 
 it("asks the same right for agents.switchTool on an Assistant's session as for assistant.configure, here and on a linked computer", async () => {

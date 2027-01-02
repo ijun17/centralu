@@ -108,3 +108,10 @@ describe('centralu serve under a Node below the floor', () => {
     expect(r.status).toBe(0)
   })
 })
+
+it("`centralu check-agent` hands its words to the host's own program and ends as it ends (#3643)", () => {
+  const entry = join(tempDir(), 'main.mjs')
+  writeFileSync(entry, 'console.log(JSON.stringify(process.argv.slice(2)))\nprocess.exit(3)\n')
+  const r = spawnSync(process.execPath, [CLI, 'check-agent', '"/opt/my agents/goose" acp'], { encoding: 'utf8', env: { ...process.env, CENTRALU_HOST_ENTRY: entry, ...TEST_HOST_ENV } })
+  expect({ said: JSON.parse(r.stdout) as unknown, status: r.status }).toEqual({ said: ['check-agent', '"/opt/my agents/goose" acp'], status: 3 })
+})

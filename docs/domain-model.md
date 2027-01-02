@@ -99,6 +99,8 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Machine**: a computer running its own host, linked to the others host to host (`MachineInfo`; not remote, server).
 - **Program**: one of the person's own that they allowed by name to work with Centralu on this computer
   (`AllowedProgram`, [programs.md](programs.md)). What it sends is a script's message.
+- **Agent of your own**: an agent the person added by a name and a command, which speaks the Agent Client Protocol
+  (`OwnAgent`, [own-agents.md](own-agents.md)). Its id is made once and never used again; its name is a label.
 - **Hub**: the host a window is attached to, which routes the window's calls to the machines it links.
 
 ### 1.6 Words that mean two things

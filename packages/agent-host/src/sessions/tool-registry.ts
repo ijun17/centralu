@@ -1,7 +1,8 @@
 import type { HostValues, SessionCore } from './session-core.js'
-import { canStart, type ToolName } from '@cc/protocol'
+import { canStart, isAssistantKind, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
 import type { SessionsModules } from './other-modules.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 export type ToolRegistryHost = Pick<SessionCore, 'store'> & Pick<HostValues, 'versions'> & { readonly adapters: ReadonlyMap<ToolName, AgentAdapter> }
 
@@ -21,7 +22,14 @@ export class ToolRegistry {
   defaultToolFor(projectId: string | null): ToolName | null {
     const { settings } = this.host.store
     const own = projectId === null ? settings.assistantTool() : this.modules().projects.registry.projectRow(projectId)?.defaultTool
-    return [own, settings.lastPickedTool()].find((t) => !!t && this.host.adapters.has(t)) ?? null
+    return [own, settings.lastPickedTool()].find((t) => !!t && this.host.adapters.has(t) && !(projectId === null && this.host.adapters.get(t)?.own)) ?? null
+  }
+
+  adapterFor(kind: string | undefined, tool: ToolName): AgentAdapter {
+    const adapter = this.host.adapters.get(tool)
+    if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
+    if (adapter.own && isAssistantKind(kind)) throw rpcError('The Assistant does not run on an agent of your own', 'refused')
+    return adapter
   }
 
   heirTool(m: { tool: ToolName; projectId: string | null }): ToolName {

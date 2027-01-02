@@ -9,7 +9,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
-| assembly | base/agents | 4 |
+| assembly | base/agents | 5 |
 | assembly | base/kernel | 4 |
 | assembly | base/lifecycle | 21 |
 | assembly | base/link | 1 |
@@ -29,9 +29,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 67 |
-| base/agents | base/lifecycle | 26 |
-| base/agents | base/os | 80 |
+| base/agents | base/kernel | 69 |
+| base/agents | base/lifecycle | 27 |
+| base/agents | base/os | 84 |
 | base/agents | base/transport | 3 |
 | base/lifecycle | base/kernel | 6 |
 | base/lifecycle | base/os | 38 |
@@ -140,7 +140,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/store | 1 |
 | reports | base/transport | 4 |
 | sessions | base/agents | 28 |
-| sessions | base/kernel | 48 |
+| sessions | base/kernel | 49 |
 | sessions | base/lifecycle | 18 |
 | sessions | base/link | 5 |
 | sessions | base/os | 16 |
@@ -223,13 +223,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | base/link | 2 |
 | usage | base/store | 4 |
 | usage | sessions | 1 |
-| window | base/agents | 7 |
+| window | base/agents | 10 |
 | window | base/kernel | 11 |
 | window | base/lifecycle | 12 |
 | window | base/link | 10 |
 | window | base/os | 2 |
 | window | base/store | 1 |
-| window | base/transport | 9 |
+| window | base/transport | 10 |
 | window | machines | 2 |
 | window | mail | 2 |
 | window | mcp | 1 |

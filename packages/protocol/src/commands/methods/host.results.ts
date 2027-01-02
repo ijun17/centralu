@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AllowedProgram, HostRequest, UpdateStatus } from '../../entities.js'
+import { AgentCheckStep, AllowedProgram, ListedOwnAgent, HostRequest, UpdateStatus } from '../../entities.js'
 import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from '../../linked-apps.js'
 import {
   HostActivity,
@@ -28,6 +28,11 @@ export const hostResults = {
   'programs.list': z.array(AllowedProgram),
   'programs.allow': z.object({ program: AllowedProgram, key: z.string() }),
   'programs.revoke': z.object({ ok: z.literal(true) }),
+  'ownAgents.list': z.object({ agents: z.array(ListedOwnAgent), checkProgram: z.string() }),
+  'ownAgents.add': z.object({ ok: z.literal(true) }),
+  'ownAgents.change': z.object({ ok: z.literal(true) }),
+  'ownAgents.remove': z.object({ ok: z.literal(true) }),
+  'ownAgents.check': z.array(AgentCheckStep),
   'machines.list': z.array(MachineInfo),
   'machines.add': MachineInfo,
   'machines.sshHosts': SshHostList,

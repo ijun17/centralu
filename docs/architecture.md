@@ -112,6 +112,9 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
   transcript or state files. UNGUARDED.
 - **A check is keyed on a rule, never on a name.** Permissions read the role table (`tools/roles.ts`); no check is keyed
   on a tool's, a profile's or a session kind's name. UNGUARDED.
+- **An agent of the person's own is what the protocol says it is, no more.** It runs on the shared ACP core
+  (`adapters/acp/`) with no profile of its own (`adapters/own/`): what the core cannot read from the protocol, such an
+  agent does not have. Guard: `adapters/own/check.test.ts`.
 - **A capability is declared from a recording of a real run.** An adapter's flags and the frames its tests replay come
   from real runs; a value copied into a fake without a recording is not evidence
   ([CONTRIBUTING.md](../CONTRIBUTING.md#adapters)). A flag or measured field not

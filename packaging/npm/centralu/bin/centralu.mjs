@@ -410,6 +410,8 @@ const HELP = `${APP_NAME} ${pkg.version}
   centralu update       Upgrades if a new version is available
   centralu serve        Runs the host alone on this machine, for the app on another computer
                         to reach over SSH (\`centralu serve --help\`)
+  centralu check-agent  Tries an agent of your own: \`centralu check-agent <its command>\`.
+                        Without a command it prints how to connect one
   centralu --version    Prints the version
 
 Requires: Node ${NODE_FLOOR}+, and the claude or codex CLI (the app's first screen reports the status)`
@@ -514,6 +516,9 @@ switch (cmd) {
     }
     break
   }
+  case 'check-agent':
+    spawn(process.execPath, [requireHostEntry(), cmd, ...rest], { stdio: 'inherit' }).on('exit', (code) => (process.exitCode = code ?? 1))
+    break
   case '--version':
   case '-v':
     console.log(pkg.version)

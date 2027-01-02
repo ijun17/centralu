@@ -1,16 +1,20 @@
-import { declare, type Declaration } from './declare.js'
-import { toolUsable, type KnownTool, type ToolName, type ToolSetup } from '@cc/protocol'
+import { ack, declare, type Declaration } from './declare.js'
+import { toolUsable, type AgentCheckStep, type KnownTool, type ToolName, type ToolSetup } from '@cc/protocol'
 import type { RpcServices } from './whole-host.js'
-import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
+import type { SessionProcesses, ToolQueries, ToolRegistry } from '../sessions/port.js'
 import { each, HUB, session, type ResultFix } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
 import type { AgentAdapter, ToolSetupControl } from '../adapters/contract.js'
+import { checkProgram } from '../adapters/own/check-agent.js'
+import { checkAgent } from '../adapters/own/check.js'
 import { namesOwnPage } from '../adapters/sign-in-pages.js'
+import type { CallContext } from '../transport/server.js'
 
-type ToolsContext = Pick<RpcServices, 'signIns'> & {
+type ToolsContext = Pick<RpcServices, 'ownAgents' | 'signIns'> & {
   adapters: ReadonlyMap<ToolName, AgentAdapter>
+  readonly processes: Pick<SessionProcesses, 'closeAllOf'>
   readonly toolQueries: Pick<ToolQueries, 'listCommands' | 'listModels'>
   readonly toolRegistry: Pick<ToolRegistry, 'detect'>
 }
@@ -40,7 +44,12 @@ const ownPageOnly: ResultFix = (tool, q) => {
   return { ...tool, setup: withoutPage(tool.setup, q) }
 }
 
-const knownTool = (a: AgentAdapter): KnownTool => ({ ...a.descriptor, deletesConversation: !!a.deleteExternalConversation })
+const knownTool = (a: AgentAdapter): KnownTool => ({ ...a.descriptor, deletesConversation: !!a.deleteExternalConversation, ...(a.own ? { own: a.own } : {}) })
+
+const ownAgentsOf = ({ ownAgents }: ToolsContext, call: CallContext | undefined) => {
+  if (!ownAgents || !call?.window) throw rpcError('Agents of your own are added and removed only in a Centralu window of this computer')
+  return ownAgents
+}
 
 export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.capabilities', {
@@ -70,6 +79,40 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
     route: HUB,
     raw: true,
     handler: async (_p: unknown, { adapters }) => [...adapters.values()].map(knownTool),
+  }),
+  declare('ownAgents.list', {
+    rights: 'window',
+    route: HUB,
+    handler: async (_p, host, call) => ({ agents: ownAgentsOf(host, call).list(), checkProgram: checkProgram() }),
+  }),
+  declare('ownAgents.add', {
+    rights: 'window',
+    route: HUB,
+    handler: async (p, host, call) => ack(ownAgentsOf(host, call).add(p)),
+  }),
+  declare('ownAgents.change', {
+    rights: 'window',
+    route: HUB,
+    handler: async (p, host, call) => ack(ownAgentsOf(host, call).change(p)),
+  }),
+  declare('ownAgents.remove', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ agentId }, host, call) => {
+      ownAgentsOf(host, call).remove(agentId)
+      return ack(await host.processes.closeAllOf(agentId))
+    },
+  }),
+  declare('ownAgents.check', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ agentId }, host, call) => {
+      const agent = ownAgentsOf(host, call).list().find((a) => a.id === agentId)
+      if (!agent) throw rpcError('This agent was removed', 'refused')
+      const steps: AgentCheckStep[] = []
+      await checkAgent(agent.command, (step) => steps.push(step))
+      return steps
+    },
   }),
   declare('agents.installTool', {
     rights: 'asks',

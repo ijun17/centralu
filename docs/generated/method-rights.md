@@ -208,6 +208,11 @@ With the limited credential: refused, never a card: the person's own answers and
 - `miniapps.viewDocument`
 - `miniapps.viewFrame`
 - `miniapps.viewMessage`
+- `ownAgents.add`
+- `ownAgents.change`
+- `ownAgents.check`
+- `ownAgents.list`
+- `ownAgents.remove`
 - `programs.allow`
 - `programs.list`
 - `programs.revoke`

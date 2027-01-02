@@ -41,6 +41,11 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    as any of its sessions, never as the person; a hub has full access to each machine, so it can send as the person
    there. Guard:
    `links/reverse-asks.test.ts`, `links/reverse-app-calls.test.ts`.
+7. **Only the person in a window of this computer adds, changes, checks or removes an agent of their own**
+   ([own-agents.md](own-agents.md)): its command runs with the person's rights, each time a session starts. No session,
+   mini app, script, program or linked computer can, and the list always shows the whole command. Left open: what the
+   command names is a file, and a program of the same user can change what that file holds without anyone being asked.
+   Guard: `assembly.test.ts` "only a window of this computer".
 
 ## 2. Reach
 
