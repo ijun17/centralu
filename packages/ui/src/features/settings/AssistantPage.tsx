@@ -61,7 +61,7 @@ export function AssistantPage() {
   const chooseTool = useStore((s) => s.chooseAssistantTool)
   const peek = useLoad(() => platform.assistant.peek(), [platform], [assistantId])
   const [asking, setAsking] = useState<KnownTool | null>(null)
-  const tools = useTools()
+  const tools = useTools().filter((t) => !t.own)
 
   const current = live ?? peek.data?.tool ?? chosen
 

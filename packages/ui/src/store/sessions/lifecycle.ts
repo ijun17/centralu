@@ -61,6 +61,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
       newSessionFor: projectId,
       newSessionWorktree: (opts?.worktree ?? false) || !!prop,
       newSessionBranch: prop?.branch ?? '',
+      newSessionDraft: opts?.draft ?? '',
       ...(prop ? { worktreeProposals: queue.filter((_, i) => i !== at) } : {}),
     })
   },

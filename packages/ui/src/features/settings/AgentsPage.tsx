@@ -4,6 +4,7 @@ import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { SettingSlider } from './SettingSlider.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
 import { AgentModelsSection } from './AgentModelsSection.jsx'
+import { OwnAgentsGroup } from './OwnAgentsGroup.jsx'
 
 const COMPACT_GROWTH = `${COMPACT_GROWTH_TOKENS.toLocaleString('en-US')} tokens`
 
@@ -28,6 +29,7 @@ export function AgentsPage() {
           testId="settings-agent-depth"
         />
       </SettingsGroup>
+      <OwnAgentsGroup />
       <AgentModelsSection />
       <AutoCompactSetting setPrefs={setPrefs} />
     </SettingsPage>

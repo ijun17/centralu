@@ -13,7 +13,7 @@ import type { HostServer } from './transport/server.js'
 import { assemble, link, type AssembleDeps } from './assembly.js'
 import { PERSON } from './kernel/address.js'
 import { Store, StoreRefusedError } from './dev-services/store.js'
-import { createAdapters, removeOwnPrograms } from './adapters/registry.js'
+import { checkFromShell, createAdapters, removeOwnPrograms } from './adapters/registry.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { copySwapMayPrompt } from './os.js'
 import { OWNERSHIP_FILE, acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
@@ -31,6 +31,8 @@ import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
 import { ControlChannel } from './transport/keeper-control.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
+
+if (process.argv[2] === 'check-agent') process.exit(await checkFromShell(process.argv.slice(3), hostStdout.final))
 
 const start = new StartSequence()
 const failStart = (e: unknown) => {

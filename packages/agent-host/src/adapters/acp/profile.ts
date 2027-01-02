@@ -1,6 +1,5 @@
 import type { AdapterCapabilities, BackgroundTask, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LocalUsage, LocalUsageAsk, NpmCli, ToolSetupControl } from '../contract.js'
-import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
 import type { UsageLimit } from '../usage-limit.js'
 import type { UpdateRun } from '../self-update.js'
@@ -16,7 +15,6 @@ export const ACP_CAPABILITIES: AdapterCapabilities = {
 export type AcpProfile = {
   readonly descriptor: ToolDescriptor
   readonly capabilities: AdapterCapabilities
-  readonly surface: AdapterSurface
   launch(opts: Omit<CreateSessionOpts, 'sessionId'>): Promise<(Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string> }) | null>
   detect(): Promise<DetectResult>
   readonly setup?: ToolSetupControl

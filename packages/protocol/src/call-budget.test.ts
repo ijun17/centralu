@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APP_CALL_TIMEOUT_MS, DEFAULT_CALL_BUDGET_MS, GIT_WRITE_TIMEOUT_MS, callBudgetMs, unsentBudgetMs } from './call-budget.js'
+import { AGENT_CHECK_STEP_MS, APP_CALL_TIMEOUT_MS, DEFAULT_CALL_BUDGET_MS, GIT_WRITE_TIMEOUT_MS, callBudgetMs, unsentBudgetMs } from './call-budget.js'
 
 describe('callBudgetMs (#2170)', () => {
   it('gives a call that can revive a session or has a tool check a key 180 s, and an unlisted one 30 s', () => {
@@ -26,6 +26,11 @@ describe('callBudgetMs (#2170)', () => {
     expect(unsentBudgetMs('mail.answer')).toBe(DEFAULT_CALL_BUDGET_MS)
     expect(unsentBudgetMs('mail.done')).toBe(DEFAULT_CALL_BUDGET_MS)
     for (const method of ['agents.send', 'git.commit', 'mail.inbox']) expect(unsentBudgetMs(method), method).toBe(callBudgetMs(method))
+  })
+
+  it('gives the check of an agent its six steps and one more, and its removal the time a waking session takes (#3643)', () => {
+    expect(callBudgetMs('ownAgents.check')).toBe(7 * AGENT_CHECK_STEP_MS)
+    expect(callBudgetMs('ownAgents.remove')).toBe(180_000)
   })
 
   it('gives an app call a minute more than the host lets the app run', () => {

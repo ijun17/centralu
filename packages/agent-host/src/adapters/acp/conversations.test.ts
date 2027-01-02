@@ -33,7 +33,6 @@ const LISTS = { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabil
 const profile = (over: Partial<AcpProfile> = {}): AcpProfile => ({
   descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: 'install it', login: 'fake login' },
   capabilities: { verbosities: [], exclusiveWriter: false },
-  surface: undefined as never,
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',

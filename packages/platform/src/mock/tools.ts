@@ -1,11 +1,18 @@
 import { setupOfDetection, toolUsable, type AdapterCapabilities, type ToolName, type ToolSetup, type ToolStatus } from '@cc/protocol/client'
 import type { Emit } from './event-bus.js'
+import { OwnAgentsMock } from './own-agents.js'
 import type { HostCalls, MachineRef } from '../ports/index.js'
 
 const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter'> = { verbosities: [], exclusiveWriter: false }
 
 export class ToolsMock {
-  constructor(private readonly emit: Emit) {}
+  readonly ownAgentsMock: OwnAgentsMock
+
+  constructor(private readonly emit: Emit) {
+    this.ownAgentsMock = new OwnAgentsMock(emit, (own) => {
+      this.detected = [...this.detected.filter((t) => !t.own), ...own]
+    })
+  }
   setupCalls: { action: string; tool: ToolName; machine?: MachineRef; way?: string }[] = []
   signInCode = { url: 'https://auth.example.com/device', code: 'ABCD-EFGHI' }
 

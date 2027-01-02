@@ -57,7 +57,7 @@ function retryEnded(f: RetryEnded): string {
 function wakeRefused(f: WakeRefused): string {
   switch (f.why) {
     case 'noAdapter':
-      return `This version of Centralu does not run ${f.tool}, so this conversation cannot continue. You can still read it; start a new session to go on.`
+      return `${f.tool} is not on this computer, so this conversation cannot go on here. You can read it, or hand it off.`
     case 'lostId':
       return 'Lost this session\'s resume id — the history is still readable, and you can continue in a new session'
     case 'gone':

@@ -1,0 +1,4 @@
+{
+  "bytes": 9000,
+  "reason": "Agents of the person's own (#3643): the list in Settings with its form, check and removal, the short request a new session starts with, and the ownAgents methods of the protocol. Measured 2,066,460 B, 7,590 B over the ceiling of 2,058,870 B (production build). Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

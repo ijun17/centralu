@@ -3,7 +3,7 @@
 Which document to read before a change is in [AGENTS.md](../AGENTS.md) ("Before you change …"). The documents:
 [README.md](../README.md), [install.md](install.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md),
 [SECURITY.md](../SECURITY.md); in this folder [security.md](security.md), [security-known-gaps.md](security-known-gaps.md),
-[compatibility.md](compatibility.md), [programs.md](programs.md), [architecture.md](architecture.md),
+[compatibility.md](compatibility.md), [programs.md](programs.md), [own-agents.md](own-agents.md), [architecture.md](architecture.md),
 [domain-model.md](domain-model.md), [design-system.md](design-system.md), [ux-writing.md](ux-writing.md), [themes.md](themes.md),
 [usability.md](usability.md), [agent-interface.md](agent-interface.md), [releasing.md](releasing.md),
 [code-signing-policy.md](code-signing-policy.md), [commit-conventions.md](commit-conventions.md) and

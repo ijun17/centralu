@@ -7,6 +7,7 @@ import { OpenCodeAdapter } from './opencode/index.js'
 import type { ShippedAdapter } from './contract.js'
 
 export { removeOwnPrograms } from './antigravity/install.js'
+export { checkFromShell } from './own/check-agent.js'
 
 export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUserSettings?: boolean } = {}): Map<ToolName, ShippedAdapter> {
   const all: ShippedAdapter[] = [

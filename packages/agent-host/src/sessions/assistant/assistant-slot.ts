@@ -20,7 +20,7 @@ export type AssistantSlotOwn = {
   readonly processes: Pick<SessionProcesses, 'restartSession'>
   readonly sessionSettings: Pick<SessionSettings, 'rename'>
   readonly starts: Pick<SessionStarts, 'createSession'>
-  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
+  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor' | 'adapterFor'>
   readonly tools: Pick<AgentTools, 'calls'>
 }
 
@@ -94,6 +94,7 @@ export class AssistantSlot {
   }
 
   configureAssistant(tool: ToolName): void {
+    this.own().toolRegistry.adapterFor('assistant', tool)
     this.host.store.settings.setAssistantTool(tool)
   }
 

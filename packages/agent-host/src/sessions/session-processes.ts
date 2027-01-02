@@ -16,7 +16,7 @@ import type { SessionRemote } from './remote/port.js'
 import type { WakeRefused } from './session-texts.js'
 import type { SessionsModules } from './other-modules.js'
 
-export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting'> & Pick<SessionTable, 'sessionOf'>
+export type SessionProcessesHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionProcessesOwn = {
   readonly access: Pick<SessionAccess, 'notBeingRemoved'>
@@ -28,7 +28,7 @@ export type SessionProcessesOwn = {
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
   readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
   readonly tenure: Pick<HostTenure, 'lettingGo' | 'refuseWhileLettingGo'>
-  readonly toolRegistry: Pick<ToolRegistry, 'usable'>
+  readonly toolRegistry: Pick<ToolRegistry, 'adapterFor' | 'usable'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
 }
@@ -112,8 +112,7 @@ export class SessionProcesses {
       return asItIs()
     }
 
-    const adapter = this.host.adapters.get(tool)
-    if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
+    const adapter = this.own().toolRegistry.adapterFor(m.kind, tool)
     const refused = this.own().starts.untrusted(m.projectId)
     if (refused) throw rpcError(refused, 'refused', { retryable: false })
 
@@ -188,6 +187,17 @@ export class SessionProcesses {
       this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       closed(true)
+    }))
+  }
+
+  async closeAllOf(tool: ToolName): Promise<void> {
+    await Promise.all([...this.host.meta.values()].filter((m) => m.tool === tool).map(async ({ id: sessionId }) => {
+      await this.untilWakeWithdrawn(sessionId, { why: 'noAdapter', tool })
+      await this.closeProcess(sessionId, (hadProcess) => {
+        if (!hadProcess) return
+        this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
+        this.processEnded(sessionId)
+      })
     }))
   }
 

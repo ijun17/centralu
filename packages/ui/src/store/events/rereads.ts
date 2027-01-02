@@ -10,6 +10,10 @@ const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
   reports_changed: (get) => (get().reportsAsked ? get().refreshReports() : undefined),
   schedules_changed: (get) => get().refreshSchedules(),
   programs_changed: (_get, set) => set((s) => ({ programsHeard: s.programsHeard + 1 })),
+  agents_changed: async (get, set) => {
+    const tools = await get().platform?.agents.known().catch(() => null)
+    if (tools) set({ tools })
+  },
   prefs_changed: (get) => get().refreshPrefs(),
   grid_changed: (get) => get().refreshGrid(),
   miniapps_changed: (get) => get().refreshExternalApps(),

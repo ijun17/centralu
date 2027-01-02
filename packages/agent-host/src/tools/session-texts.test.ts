@@ -9,7 +9,7 @@ describe('the sessions words', () => {
 
   it('says a session whose tool this build does not run is still readable and goes on in a new session, naming the stored tool', () => {
     expect(SESSION_TEXTS.wakeRefused({ why: 'noAdapter', tool: 'gone' })).toBe(
-      'This version of Centralu does not run gone, so this conversation cannot continue. You can still read it; start a new session to go on.',
+      'gone is not on this computer, so this conversation cannot go on here. You can read it, or hand it off.',
     )
   })
 })

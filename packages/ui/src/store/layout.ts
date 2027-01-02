@@ -217,8 +217,8 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     set((s) => ({ paletteOpen: open ?? !s.paletteOpen }))
   },
 
-  askComposerFocus(sessionId) {
-    set({ composerFocusFor: sessionId })
+  askComposerFocus(sessionId, caret) {
+    set({ composerFocusFor: sessionId === null ? null : { sessionId, caret } })
   },
 
   toggleUsage(open) {

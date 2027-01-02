@@ -58,7 +58,6 @@ async function asked(params: unknown) {
   const profile: AcpProfile = {
     descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: '', login: '' },
     capabilities: ACP_CAPABILITIES,
-    surface: undefined as never,
     launch: async () => ({ command: 'fake', args: [] }),
     detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
     installedVersion: async () => '0',

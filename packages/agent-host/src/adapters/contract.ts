@@ -155,6 +155,7 @@ export const NO_SESSION_FOR_MODELS = 'A running session is required to list mode
 
 export interface AgentAdapter {
   readonly tool: ToolName
+  readonly own?: true
   readonly cacheBilling?: CacheBilling
   readonly contextAtRequest?: boolean
   readonly quietInput?: boolean

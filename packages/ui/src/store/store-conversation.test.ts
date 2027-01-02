@@ -930,7 +930,7 @@ describe('composerFocusFor (#528)', () => {
     useStore.getState().focusSession('cf-a')
     useStore.getState().askComposerFocus('cf-a')
     useStore.getState().focusSession('cf-a')
-    expect(useStore.getState().composerFocusFor).toBe('cf-a')
+    expect(useStore.getState().composerFocusFor).toMatchObject({ sessionId: 'cf-a' })
     useStore.getState().focusSession('cf-b')
     expect(useStore.getState().composerFocusFor).toBeNull()
     useStore.getState().askComposerFocus('cf-b')

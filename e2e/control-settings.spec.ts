@@ -597,3 +597,76 @@ test('Settings: a pick-one row moves with the arrow keys, and Tab leaves it in o
   await page.keyboard.press('Tab')
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="radiogroup"][aria-label="Line height"]'))).toBe(false)
 })
+
+test('Settings: an agent of your own is added by its name and command, checked, changed and removed (#3643)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
+  await page.getByTestId('settings-tab-agents').click()
+  const group = page.getByTestId('own-agents')
+  await expect(group).toContainText('No agents of your own yet')
+  await group.scrollIntoViewIfNeeded()
+  await screenshots(page, 'own-agents-empty')
+
+  await page.getByTestId('own-agents-add').click()
+  await expect(page.getByTestId('own-agent-save')).toBeDisabled()
+  await expect(page.getByTestId('own-agent-form')).toContainText('runs on this computer with your rights')
+  await page.getByTestId('own-agent-name').fill('Goose')
+  await page.getByTestId('own-agent-command').fill('"/opt/my agents/goose" acp --with-builtin developer')
+  await screenshots(page, 'own-agents-form')
+  await page.getByTestId('own-agent-save').click()
+  await expect(page.getByTestId('own-agent-form')).toHaveCount(0)
+  const goose = page.getByTestId('own-agent-own-00000001')
+  await expect(goose).toContainText('"/opt/my agents/goose" acp --with-builtin developer')
+
+  await page.evaluate(() => {
+    const mock = (window as any).__mock.ownAgentsMock
+    mock.missing = { 'own-00000002': 'qwen was not found on this computer. Check the command in Settings → Agents.' }
+    mock.checked = [
+      { what: 'Starts and answers', how: 'works' },
+      { what: 'Shows the commands it runs', how: 'works' },
+      { what: 'Asks you a question', how: 'none' },
+      { what: 'Takes a message sent while it works', how: 'works' },
+      { what: 'Stops', how: 'failed', said: 'It went on to the end of its answer' },
+    ]
+    return mock.ownAgents.add({ name: 'Qwen Code', command: 'qwen --acp' })
+  })
+  const qwen = page.getByTestId('own-agent-own-00000002')
+  await expect(qwen).toContainText('qwen was not found on this computer')
+  await expect(qwen.getByRole('button', { name: 'Check' })).toBeDisabled()
+  await screenshots(page, 'own-agents-two-one-not-found')
+
+  await goose.getByRole('button', { name: 'Check' }).click()
+  await expect(page.getByTestId('own-agent-check')).toContainText('on its own account')
+  await page.getByTestId('own-agent-check-start').click()
+  await expect(page.getByTestId('own-agent-check')).toContainText('Stops: does not work. It went on to the end of its answer')
+  await screenshots(page, 'own-agents-checked')
+
+  await goose.getByRole('button', { name: 'Edit' }).click()
+  await expect(page.getByTestId('own-agent-name')).toHaveValue('Goose')
+  await page.getByTestId('own-agent-name').fill('Gander')
+  await page.getByTestId('own-agent-save').click()
+  await expect(goose).toContainText('Gander')
+  await goose.getByRole('button', { name: 'Remove' }).click()
+  await screenshots(page, 'own-agents-remove')
+  await page.getByTestId('own-agent-remove-confirm').click()
+  await expect(goose).toHaveCount(0)
+  await expect(qwen).toBeVisible()
+  await page.getByTestId('settings-tab-assistant').click()
+  await expect(page.getByTestId('settings-panel')).toContainText('Claude Code')
+  await expect(page.getByTestId('settings-panel')).not.toContainText('Qwen Code')
+})
+
+test('Settings: "Have an agent write one" starts a session with the words in its box and the caret where the agent is named, and sends nothing (#3643)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
+  await page.getByTestId('settings-tab-agents').click()
+  await page.getByTestId('own-agents-write').click()
+  await expect(page.getByTestId('new-session-dialog')).toBeVisible()
+  await page.getByTestId('create-session-confirm').click()
+  const input = page.getByTestId('prompt-input')
+  await expect(input).toBeFocused()
+  await page.keyboard.type('pi')
+  await expect(input).toHaveValue('Connect this agent to Centralu as one of my own: pi\nRead the guide first: centralu check-agent')
+  await expect(page.getByTestId('msg-user')).toHaveCount(0)
+  await screenshots(page, 'own-agents-write-one')
+})

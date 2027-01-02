@@ -9,6 +9,7 @@ import { PERSON } from './kernel/address.js'
 import { later } from './kernel/later.js'
 import type { LaunchEnv } from './lifecycle/launch-env.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
+import { wireOwnAgents } from './adapters/own/index.js'
 import { signInsRunning, stopSignIns } from './tool-sign-ins.js'
 import { hubSelfId } from './links/self-id.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
@@ -42,6 +43,7 @@ export type Assembled = ReturnType<typeof assemble>
 
 export function assemble(deps: AssembleDeps) {
   const { store, adapters, launch, env } = deps
+  const ownAgents = wireOwnAgents(store.settings, adapters, () => deps.events({ type: 'agents_changed' }))
   const late = hostLater()
   const door = later<WindowHost>("the window's door")
   const mgr = wireHost({
@@ -115,7 +117,7 @@ export function assemble(deps: AssembleDeps) {
   })
   late.versions.set(hostUpdates.agentVersions)
   const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
-  return { mgr, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, signIns, activity, allowedOrigins, late: { ...late, door } }
+  return { mgr, ownAgents, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, signIns, activity, allowedOrigins, late: { ...late, door } }
 }
 
 export type LinkDeps = {
@@ -163,6 +165,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     adapters: deps.adapters,
     services: {
       signIns: mgr.signIns,
+      ownAgents: host.ownAgents,
       themes: host.themes,
       reports: host.reports,
       terminals: host.terminals,

@@ -44,7 +44,7 @@ export type SessionStartsOwn = {
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns' | 'restartReasons' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'lettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'listCommands'>
-  readonly toolRegistry: Pick<ToolRegistry, 'readyToStart' | 'toolLabel' | 'versionHint'>
+  readonly toolRegistry: Pick<ToolRegistry, 'adapterFor' | 'readyToStart' | 'toolLabel' | 'versionHint'>
   readonly tools: Pick<AgentTools, 'calls' | 'roleText'>
   readonly worktree: Pick<SessionWorktree, 'folders' | 'worktrees'>
 }
@@ -135,8 +135,7 @@ export class SessionStarts {
     if (!params.tool) {
       throw rpcError(NO_AGENT_PICKED, 'tool_not_installed')
     }
-    const adapter = this.host.adapters.get(params.tool)
-    if (!adapter) throw rpcError(`Unknown tool: ${params.tool}`, 'tool_not_installed')
+    const adapter = this.own().toolRegistry.adapterFor(params.kind, params.tool)
 
     if (params.resumeExternalId) {
       const holder = this.host.onConversation(params.tool, params.resumeExternalId)[0]
@@ -226,7 +225,10 @@ export class SessionStarts {
         imported: !!params.resumeExternalId,
         noCodeIntelligence,
         cause: params.resumeExternalId ? 'new_process' : 'cold_start',
-        stillWanted,
+        stillWanted: () => {
+          stillWanted()
+          if (!this.host.adapters.has(adapter.tool)) throw rpcError(`${adapter.descriptor.label} was removed`, 'tool_not_installed')
+        },
         record: (taken) => {
           Object.assign(info, taken)
           this.host.putSession(info)

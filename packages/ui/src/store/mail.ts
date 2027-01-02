@@ -154,7 +154,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         const { shown, drafts, replyDrafts } = lifted(s, sessionId)
         const kept = replyOf({ ...s, replyDrafts }, mail, sessionId)
         const reply = { ...kept, ...withUnsent(shown, kept.text, kept.attachments) }
-        return { drafts, replyDrafts: withDraft(replyDrafts, replyPlace(s, mail.id, sessionId), reply), replyingTo: { ...s.replyingTo, [sessionId]: mail }, composerFocusFor: sessionId }
+        return { drafts, replyDrafts: withDraft(replyDrafts, replyPlace(s, mail.id, sessionId), reply), replyingTo: { ...s.replyingTo, [sessionId]: mail }, composerFocusFor: { sessionId } }
       })
     },
 

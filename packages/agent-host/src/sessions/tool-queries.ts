@@ -163,7 +163,7 @@ export class ToolQueries {
     }
   }
 
-  private readonly modelCache = new Map<ToolName, { models: ModelOption[]; at: number; version: string | null }>()
+  private readonly modelCache = new Map<ToolName, { models: ModelOption[]; at: number; version: string | null; adapter: AgentAdapter }>()
 
   private readonly modelFetches = new Map<ToolName, { asked: string; read: Promise<ModelOption[]> }>()
 
@@ -178,7 +178,7 @@ export class ToolQueries {
 
   private keptModels(tool: ToolName): { models: ModelOption[]; fresh: boolean } | null {
     const hit = this.modelCache.get(tool)
-    if (!hit) return null
+    if (!hit || hit.adapter !== this.host.adapters.get(tool)) return null
     const recent = !isFromTheFuture(hit.at, Date.now()) && Date.now() - hit.at < 5 * 60_000
     return { models: hit.models, fresh: recent && hit.version === this.own().toolRegistry.versionHint(tool) }
   }
@@ -191,7 +191,7 @@ export class ToolQueries {
     const read = withTimeout(adapter.listModels!(from.sessions), MODEL_LIST_READ_MS, `${tool}'s model list`).then(
       (models) => {
         if (from.version === this.own().toolRegistry.versionHint(tool) || !this.modelCache.has(tool)) {
-          this.modelCache.set(tool, { models, at: Date.now(), version: from.version })
+          this.modelCache.set(tool, { models, at: Date.now(), version: from.version, adapter })
           this.modelFailures.delete(tool)
         }
         return models

@@ -23,6 +23,7 @@ await bundleHostScript({ root: ROOT, outfile: join(OUT, 'main.mjs'), buildId: BU
 
 cpSync(join(ROOT, 'packages/protocol/src/schema/schema.sql'), join(OUT, 'schema.sql'))
 for (const file of ['pty-broker.mjs', 'shell-exit.mjs']) cpSync(join(ROOT, 'packages/agent-host/src/terminal', file), join(OUT, file))
+cpSync(join(ROOT, 'docs/own-agents.md'), join(OUT, 'own-agents.md'))
 cpSync(join(ROOT, 'packages/agent-host/src/os/sqlite-worker.mjs'), join(OUT, 'sqlite-worker.mjs'))
 cpSync(join(ROOT, 'packages/agent-host/src/adapters/opencode/plugin'), join(OUT, 'opencode-plugin'), { recursive: true })
 await build({

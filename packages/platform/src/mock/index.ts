@@ -78,6 +78,7 @@ export class MockPlatform implements Platform {
   private readonly keeperMock = new KeeperMock(this.updatesMock)
   private readonly machinesMock = new MachinesMock(this.forward, this.projectStore)
   readonly programsMock = this.machinesMock.programsMock
+  readonly ownAgentsMock = this.toolsMock.ownAgentsMock
   private readonly preferencesMock = new PreferencesMock(this.forward)
   private readonly projectsMock = new ProjectsMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.gridMock, this.machinesMock, this.trashMock)
   private readonly proposalsMock = new ProposalsMock(this.forward)
@@ -120,6 +121,7 @@ export class MockPlatform implements Platform {
   readonly worktrees = this.projectsMock.worktrees
   readonly machines = this.machinesMock.machines
   readonly programs = this.programsMock.programs
+  readonly ownAgents = this.ownAgentsMock.ownAgents
   readonly mail = this.mailMock.mail
   readonly mockMail = this.mailMock
   readonly mockSchedules = this.mailMock.scheduled

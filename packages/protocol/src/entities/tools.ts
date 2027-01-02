@@ -57,6 +57,7 @@ export function toolUsable({ state, signIn }: Pick<ToolSetup, 'state' | 'signIn'
 }
 
 export function signInStep(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' | 'centralu' = 'terminal'): string {
+  if (!d.login) return 'Sign in with its own tool first.'
   return from === 'terminal' ? `Run ${d.login} in a terminal.` : d.login
 }
 
@@ -64,7 +65,7 @@ export function notSignedIn(d: Pick<ToolDescriptor, 'label' | 'login'>, from: 't
   return `${d.label} is not signed in. ${signInStep(d, from)}`
 }
 
-export const KnownTool = ToolDescriptor.extend({ deletesConversation: z.boolean() })
+export const KnownTool = ToolDescriptor.extend({ deletesConversation: z.boolean(), own: z.literal(true).optional() })
 export type KnownTool = z.infer<typeof KnownTool>
 
 export const ToolStatus = KnownTool.extend({
