@@ -111,7 +111,7 @@ async function openBigFile(page: Page, lines: number, opts: { truncated?: boolea
   await newSession(page, 'alpha', 'task')
   await page.getByTestId('evidence-tab-files').click()
   await page.getByTestId('file-big.ts').click()
-  await expect(page.getByTestId('code-viewer')).toBeVisible()
+  await expect(page.locator('[data-testid="code-viewer"] [data-line="0"]')).toBeVisible()
 }
 
 const clipboard = copied
