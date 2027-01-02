@@ -42,13 +42,13 @@ export type ConversationSlice = {
   approvalsInFlight: Record<string, true>
   uploading: Record<string, number>
   settingsMenuRequest: { sessionId: string; at: number } | null
-  composerFocusFor: string | null
+  composerFocusFor: { sessionId: string; caret?: number } | null
   loadHistory(sessionId: string, opts?: { rowsChanged?: boolean }): Promise<void>
   loadHistoryAt(sessionId: string, seq: number): Promise<void>
   loadOlder(sessionId: string, gapEdge?: keyof HistoryGap): Promise<void>
   keepFilled(sessionId: string, place: MissingPlace, load: () => Promise<void>): () => void
   loadAskBefore(sessionId: string, beforeSeq: number): Promise<void>
-  askComposerFocus(sessionId: string | null): void
+  askComposerFocus(sessionId: string | null, caret?: number): void
   requestSettingsMenu(sessionId: string): void
   setDraft: (sessionId: string, draft: OwnDraft) => void
   dismissKeptDraft(sessionId: string): void

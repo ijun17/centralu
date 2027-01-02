@@ -18,15 +18,19 @@ export function composerFocusAnswer(x: {
 }
 
 export function useComposerFocus(sessionId: string, inputRef: RefObject<HTMLTextAreaElement | null>): void {
-  const asked = useStore((s) => s.composerFocusFor === sessionId)
-  const covered = useStore((s) => s.composerFocusFor === sessionId && (isCovered(s, 'request') || (!s.replyingTo[sessionId] && s.focusedSessionId !== sessionId)))
-  const approval = useStore((s) => s.composerFocusFor === sessionId && !s.replyingTo[sessionId] && !!s.sessions[sessionId]?.pendingApproval)
+  const asked = useStore((s) => s.composerFocusFor?.sessionId === sessionId)
+  const covered = useStore((s) => s.composerFocusFor?.sessionId === sessionId && (isCovered(s, 'request') || (!s.replyingTo[sessionId] && s.focusedSessionId !== sessionId)))
+  const approval = useStore((s) => s.composerFocusFor?.sessionId === sessionId && !s.replyingTo[sessionId] && !!s.sessions[sessionId]?.pendingApproval)
   const replying = useStore((s) => s.replyingTo[sessionId])
   useEffect(() => {
     const input = inputRef.current
     const answer = composerFocusAnswer({ asked, covered, approval, holder: document.activeElement, input })
     if (answer === 'wait') return
-    if (answer === 'take') input?.focus({ preventScroll: true })
-    if (useStore.getState().composerFocusFor === sessionId) useStore.getState().askComposerFocus(null)
+    const caret = useStore.getState().composerFocusFor?.caret
+    if (answer === 'take') {
+      input?.focus({ preventScroll: true })
+      if (caret !== undefined) input?.setSelectionRange(caret, caret)
+    }
+    if (useStore.getState().composerFocusFor?.sessionId === sessionId) useStore.getState().askComposerFocus(null)
   }, [sessionId, asked, covered, approval, replying, inputRef])
 }

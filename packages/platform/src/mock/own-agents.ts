@@ -1,7 +1,6 @@
-import type { AgentCheckStep, OwnAgent } from '@cc/protocol/client'
+import type { AgentCheckStep, OwnAgent, ToolStatus } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
-import type { ToolsMock } from './tools.js'
 
 export class OwnAgentsMock {
   agents: OwnAgent[] = []
@@ -10,7 +9,7 @@ export class OwnAgentsMock {
 
   constructor(
     private readonly emit: Emit,
-    private readonly tools: ToolsMock,
+    private readonly run: (own: Omit<ToolStatus, 'setup'>[]) => void,
   ) {}
 
   readonly ownAgents: HostCalls['ownAgents'] = {
@@ -23,8 +22,7 @@ export class OwnAgentsMock {
 
   keep(agents: OwnAgent[]): void {
     this.agents = agents
-    const shipped = this.tools.detected.filter((t) => !t.own)
-    this.tools.detected = [...shipped, ...agents.map((a) => ({ name: a.id, label: a.name, mark: a.name.slice(0, 1).toUpperCase(), install: '', login: '', deletesConversation: false, own: true as const, installed: !this.missing[a.id], loggedIn: !this.missing[a.id], detail: this.missing[a.id] ?? a.command }))]
+    this.run(agents.map((a) => ({ name: a.id, label: a.name, mark: a.name.slice(0, 1).toUpperCase(), install: '', login: '', deletesConversation: false, own: true as const, installed: !this.missing[a.id], loggedIn: !this.missing[a.id], detail: this.missing[a.id] ?? '' })))
     this.emit({ type: 'agents_changed' })
   }
 }

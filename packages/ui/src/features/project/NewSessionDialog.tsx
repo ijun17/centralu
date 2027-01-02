@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { errorMessage } from '@cc/protocol/client'
+import { EMPTY_DRAFT } from '../../store/state.js'
 import { useStore } from '../../store/store.js'
 import { isTextEntry } from '../../app/keys.js'
 import { useMachineName, useSessionsOf, useTools } from '../../store/selectors.js'
@@ -38,6 +39,8 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
   const { past, resume, setResume, step } = usePastConversations(projectId, tool)
   const focusSession = useStore((s) => s.focusSession)
   const askComposerFocus = useStore((s) => s.askComposerFocus)
+  const draft = useStore((s) => s.newSessionDraft)
+  const setDraft = useStore((s) => s.setDraft)
 
   const start = async () => {
     setBusy(true)
@@ -52,7 +55,8 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         worktreeBranch: (worktree && branch.trim()) || undefined,
         worktreeBase: (worktree && baseValue.trim()) || undefined,
       })
-      askComposerFocus(created.id)
+      if (draft) setDraft(created.id, { ...EMPTY_DRAFT, text: draft })
+      askComposerFocus(created.id, draft ? draft.indexOf('\n') : undefined)
       onClose()
     } catch (err) {
       setError(errorMessage(err))

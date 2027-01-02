@@ -733,7 +733,7 @@ describe('the grid gives a composer the keyboard only to a person who came to re
     onGrid()
     useStore.getState().openWaiting('g2', { preferGrid: true })
     expect(useStore.getState().view).toBe('grid')
-    expect(useStore.getState().composerFocusFor).toBe('g2')
+    expect(useStore.getState().composerFocusFor).toEqual({ sessionId: 'g2' })
   })
 })
 

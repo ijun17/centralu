@@ -73,7 +73,7 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
       if (hiding.some((k) => folded.includes(k))) get().setGroupsFolded(hiding, false)
     }
     const asked = get().composerFocusFor
-    const replyAsk = onGrid && opts?.toReply ? { composerFocusFor: id } : asked !== null && asked !== id ? { composerFocusFor: null } : {}
+    const replyAsk = onGrid && opts?.toReply ? { composerFocusFor: { sessionId: id } } : asked !== null && asked.sessionId !== id ? { composerFocusFor: null } : {}
     set({
       focusedSessionId: id,
       overlay: null,

@@ -17,6 +17,7 @@ export type SessionsSlice = {
   worktreeProposals: { projectId: string; branch: string }[]
   newSessionWorktree: boolean
   newSessionBranch: string
+  newSessionDraft: string
   resuming: Record<string, boolean>
   startingSessions: Record<string, { tool: ToolName; had: readonly string[] }>
   wakeError: Record<string, { reason: string; saidByLine?: true; cannotOpen?: RpcResult<'agents.resumeSession'>['cannotOpen'] }>
@@ -28,7 +29,7 @@ export type SessionsSlice = {
   openSearchHit(sessionId: string, seq: number): void
   searchTargets: Record<string, { seq: number; at: number }>
   clearSearchTarget(sessionId: string, at: number): void
-  openNewSession(projectId: string | null, opts?: { worktree?: boolean }): void
+  openNewSession(projectId: string | null, opts?: { worktree?: boolean; draft?: string }): void
   startSessionNow(projectId: string): Promise<void>
   createSession(
     projectId: string,
