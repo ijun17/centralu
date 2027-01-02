@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isPlainEscape } from '../../app/keys.js'
 import { IconButton } from '../../components/IconButton.jsx'
 import { PlusIcon } from '../../components/icons.jsx'
@@ -6,8 +6,7 @@ import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { isOsFileDrag } from '../files/dragPath.js'
 import { pasteFiles, type FileAttach } from './FileAttach.jsx'
 import { AttachmentStrip } from './attachments.jsx'
-import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
-import { fitComposerHeight } from './composerFit.js'
+import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert, useTypedText } from './ComposerCard.jsx'
 import { droppedText, isTextDrag, replyTakes } from './dragLink.js'
 import { useSecretRow, type ReplySecrets } from './useSecretRow.jsx'
 import { useSendKey } from './useSendKey.js'
@@ -45,15 +44,13 @@ export function TextComposer({
 }) {
   const sendKey = useSendKey()
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const { typing } = useTypedText(inputRef, text, setText)
   const { insertDropped } = useCaretInsert(inputRef, setText)
   const secret = useSecretRow(inputRef, secrets)
   const words = text.trim()
   const uploading = (files?.uploading ?? 0) > 0
   const blocked = (!words && !files?.attachments.length && !secrets?.held.length) || sending || disabled || uploading
 
-  useLayoutEffect(() => {
-    if (inputRef.current) fitComposerHeight(inputRef.current)
-  }, [text, inputRef])
   useEffect(() => {
     if (pressed > 0) inputRef.current?.focus()
   }, [pressed])
@@ -99,9 +96,8 @@ export function TextComposer({
           ref={inputRef}
           className={BOX_TEXT}
           rows={1}
-          value={text}
+          {...typing}
           disabled={disabled}
-          onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => sendKey(e) && e.currentTarget.form?.requestSubmit()}
           onPaste={(e) => files && pasteFiles(e, files.take)}
           placeholder={placeholder}

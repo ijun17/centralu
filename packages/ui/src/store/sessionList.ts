@@ -120,7 +120,7 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
   }
   for (const id of gone) pendingEvents.delete(id)
   const unsent = (id: string) =>
-    [...(s.chat[id] ?? []).map((it) => (it.kind === 'user' && it.pending ? it.text : '')), s.drafts[id]?.text ?? ''].filter((text) => text.trim()).join('\n')
+    [...(s.chat[id] ?? []).map((it) => (it.kind === 'user' && it.pending ? it.text : '')), s.drafts[id]?.text ?? '', ...Object.entries(s.replyDrafts).map(([place, { text }]) => (place.startsWith(`${id}:`) ? text : ''))].filter((text) => text.trim()).join('\n')
   const lost = [...gone].map((id) => ({ sessionId: id, name: s.sessions[id]?.name ?? null, text: unsent(id) })).filter((d) => d.text)
   return {
     ...(lost.length ? { keptDrafts: [...s.keptDrafts.filter((d) => !gone.has(d.sessionId)), ...lost] } : {}),
@@ -135,6 +135,7 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
     foldOpen: keep(s.foldOpen),
     drafts: keep(s.drafts),
     replyingTo: keep(s.replyingTo),
+    replyDrafts: Object.fromEntries(Object.entries(s.replyDrafts).filter(([place]) => !gone.has(place.split(':')[0] ?? ''))),
     stickToBottom: keep(s.stickToBottom),
     searchTargets: keep(s.searchTargets),
     wakeError: keep(s.wakeError),

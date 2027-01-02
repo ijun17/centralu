@@ -24,4 +24,7 @@ export async function twoSessions(page: Page): Promise<{ other: string; sid: str
   return { other, sid }
 }
 
+export const comeBack = (page: Page, sessionId: string, words: string) =>
+  page.evaluate(([s, w]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'warning', text: '1 message(s) were not delivered', undelivered: [w] }), [sessionId, words] as const)
+
 export const answerTo = (page: Page, ask: string) => page.evaluate((id) => (window as any).__mock.mail.read({ id }).then((r: any) => r.chain.find((m: any) => m.replyTo === id) as { id: string; body: string; choice: { n: number } | null }), ask)

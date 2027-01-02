@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/control.js'
+import { comeBack } from './fixtures/mail-lines.js'
 
 async function composeStep(page: Page, value: string, opts: { start?: boolean } = {}) {
   await page.evaluate(
@@ -85,4 +86,64 @@ test('the Enter that finishes a syllable does not send the message', async ({ pa
   await page.getByTestId('prompt-input').press('Enter')
   await expect(page.getByTestId('prompt-input')).toHaveValue('')
   await expect(page.getByTestId('msg-user').last()).toContainText('안녕')
+})
+
+test('words that come back while a syllable is being formed wait until it is whole, and the caret stays behind it (#3605)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'task', { tool: 'claude' })
+  const input = page.getByTestId('prompt-input')
+  await input.click()
+  await page.keyboard.insertText('가 ')
+  await composeStep(page, '가 ㅎ', { start: true })
+  await composeStep(page, '가 하')
+  await comeBack(page, sid, 'lost')
+  await composeStep(page, '가 한')
+  await expect(input).toHaveValue('가 한')
+  await endComposition(page, '한')
+  await expect(input).toHaveValue('lost\n가 한')
+  await page.keyboard.insertText('글')
+  await expect(input).toHaveValue('lost\n가 한글')
+})
+
+test('words that come back do not cut off a syllable the input method is forming (#3605)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test drive an input method')
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'task', { tool: 'claude' })
+  const input = page.getByTestId('prompt-input')
+  const cdp = await page.context().newCDPSession(page)
+  const form = (text: string) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  await input.click()
+  await input.evaluate((el) => {
+    const w = window as never as { __ends: string[] }
+    w.__ends = []
+    el.addEventListener('compositionend', (e) => w.__ends.push((e as CompositionEvent).data))
+  })
+  await page.keyboard.insertText('가 ')
+  await form('ㅎ')
+  await form('하')
+  await comeBack(page, sid, 'lost')
+  await form('한')
+  await expect(input).toHaveValue('가 한')
+  expect(await page.evaluate(() => (window as never as { __ends: string[] }).__ends)).toEqual([])
+  await cdp.send('Input.insertText', { text: '한' })
+  await form('ㄱ')
+  await form('글')
+  await cdp.send('Input.insertText', { text: '글' })
+  await expect(input).toHaveValue('lost\n가 한글')
+  expect(await page.evaluate(() => (window as never as { __ends: string[] }).__ends)).toEqual(['한', '글'])
+})
+
+test('a syllable left unfinished in one session holds nothing back in the next (#3605)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const next = await newSession(page, 'alpha', 'next task', { tool: 'claude' })
+  await newSession(page, 'alpha', 'task', { tool: 'claude' })
+  const input = page.getByTestId('prompt-input')
+  await input.click()
+  await composeStep(page, '가', { start: true })
+  await page.evaluate((id) => (window as never as { __store: any }).__store.getState().focusSession(id), next)
+  await expect(input).toHaveValue('')
+  await input.focus()
+  await page.keyboard.type('half')
+  await comeBack(page, next, 'lost')
+  await expect(input).toHaveValue('lost\nhalf')
 })

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, emitEvent, dropFile, QUESTIONS } from './fixtures/control.js'
+import { comeBack } from './fixtures/mail-lines.js'
 
 test('Attachments: attaching a file shows it in the list and rides along with the send', async ({
   page,
@@ -479,10 +480,79 @@ for (const use of ['sent', 'sent with a file', 'made a command', 'sent as a repl
     }
     if (use === 'made a command') await input.fill('/usage')
     await input.press('Enter')
-    await expect(input).toHaveValue('not yet sent text')
+    await expect(page.getByTestId('prompt-input')).toHaveValue('not yet sent text')
     await expect(page.getByTestId('attachment-list')).toHaveCount(0)
   })
 }
+
+test('Words that come back behind a called-up message are named over it, stay there on another session, and ArrowDown shows them (#3605)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const other = await newSession(page, 'alpha', 'other task')
+  const sid = await newSession(page, 'alpha', 'sent message')
+  const input = page.getByTestId('prompt-input')
+  const behind = page.getByTestId('composer-behind')
+  await input.click()
+  await input.press('ArrowUp')
+  await expect(input).toHaveValue('sent message')
+  await expect(behind).toHaveCount(0)
+  await comeBack(page, sid, 'the lost words')
+  await expect(behind).toHaveText('Not sent yet: the lost words')
+  await page.keyboard.type(', again')
+
+  await page.getByTestId(`session-row-${other}`).click()
+  await expect(input).toHaveValue('')
+  await expect(behind).toHaveCount(0)
+  await page.getByTestId(`session-row-${sid}`).click()
+  await expect(input).toHaveValue('sent message, again')
+  await expect(behind).toHaveText('Not sent yet: the lost words')
+  await input.click()
+  await input.press('ArrowDown')
+  await expect(input).toHaveValue('the lost words')
+  await expect(behind).toHaveCount(0)
+})
+
+test('ArrowUp goes on from the called-up message after another session was open, also in a conversation longer than what stays loaded (#3605)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const other = await newSession(page, 'alpha', 'other task')
+  const sid = await newSession(page, 'alpha', 'task')
+  await page.evaluate((id) => {
+    for (let i = 0; i < 80; i++) (window as any).__mock.emit({ type: 'user_message', sessionId: id, seq: i + 10, text: `line ${i}` })
+  }, sid)
+  const input = page.getByTestId('prompt-input')
+  await expect(page.getByTestId('chat-stream')).toContainText('line 79')
+  await input.click()
+  for (let i = 0; i < 20; i++) await input.press('ArrowUp')
+  await expect(input).toHaveValue('line 60')
+  await page.getByTestId(`session-row-${other}`).click()
+  await expect(input).toHaveValue('')
+  await page.getByTestId(`session-row-${sid}`).click()
+  await expect(input).toHaveValue('line 60')
+  await input.click()
+  await input.press('ArrowUp')
+  await expect(input).toHaveValue('line 59')
+  await input.press('ArrowDown')
+  await input.press('ArrowDown')
+  await expect(input).toHaveValue('line 61')
+})
+
+test('Words that come back while the person types stand in front, and the caret and the selection stay where they were (#3605)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'task')
+  const input = page.getByTestId('prompt-input')
+  const selected = () => input.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))
+  await input.click()
+  await page.keyboard.type('half thought')
+  for (let i = 0; i < 'thought'.length; i++) await page.keyboard.press('ArrowLeft')
+  await comeBack(page, sid, 'first')
+  await expect(input).toHaveValue('first\nhalf thought')
+  await page.keyboard.type('a ')
+  await expect(input).toHaveValue('first\nhalf a thought')
+  for (let i = 0; i < 'thought'.length; i++) await page.keyboard.press('Shift+ArrowRight')
+  await expect.poll(selected).toBe('thought')
+  await comeBack(page, sid, 'second')
+  await expect(input).toHaveValue('second\nfirst\nhalf a thought')
+  expect(await selected()).toBe('thought')
+})
 
 test('recall does not reach into another session (#38)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

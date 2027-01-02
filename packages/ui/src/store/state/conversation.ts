@@ -7,7 +7,8 @@ import type { ChatAttachment, ChatItem } from '../transcript.js'
 export type AnswerOutcome = 'sent' | 'unsure' | 'failed'
 
 export type Draft = { text: string; attachments: ChatAttachment[] }
-export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
+export type OwnDraft = Draft & { called?: { back: number; text: string } }
+export const EMPTY_DRAFT: OwnDraft = { text: '', attachments: [] }
 
 export type KeptDraft = { sessionId: string; name: string | null; text: string }
 
@@ -20,7 +21,7 @@ export type LoadFailure = { reason: string | null; raw: string }
 
 export type ConversationSlice = {
   chat: Record<string, ChatItem[]>
-  drafts: Record<string, Draft>
+  drafts: Record<string, OwnDraft>
   keptDrafts: KeptDraft[]
   stickToBottom: Record<string, boolean>
   scrollAnchor: Record<string, { seq: number; offset: number }>
@@ -49,7 +50,7 @@ export type ConversationSlice = {
   loadAskBefore(sessionId: string, beforeSeq: number): Promise<void>
   askComposerFocus(sessionId: string | null): void
   requestSettingsMenu(sessionId: string): void
-  setDraft: (sessionId: string, draft: Draft) => void
+  setDraft: (sessionId: string, draft: OwnDraft) => void
   dismissKeptDraft(sessionId: string): void
   setStickToBottom(sessionId: string, sticking: boolean): void
   setScrollAnchor(sessionId: string, anchor: { seq: number; offset: number } | null): void

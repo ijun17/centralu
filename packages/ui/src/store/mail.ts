@@ -2,9 +2,9 @@ import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/cl
 import type { MailItem, MailSecret, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
-import { EMPTY_DRAFT, type AppState, type StoreGet, type StoreSet } from './state.js'
+import type { AppState, StoreGet, StoreSet } from './state.js'
 import { alertPerson, raiseLine } from './events/notices.js'
-import { omitKey, withDraft, withUnsent } from './patch.js'
+import { lifted, omitKey, replyOf, replyPlace, withDraft, withReplyClosed, withUnsent } from './patch.js'
 import { heldPeeks, peekEach, READING, withAnswers, type Peeks } from './mailPeeks.js'
 import { shownReads } from './mailReads.js'
 import { unsettled } from './settledHere.js'
@@ -145,24 +145,21 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       return settling(id, act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done({ id }))))
     },
 
-    setReplyDraft(mailId, draft) {
-      set((s) => {
-        const replyDrafts = withDraft(s.replyDrafts, mailId, draft)
-        return replyDrafts ? { replyDrafts } : {}
-      })
+    setReplyDraft(place, draft) {
+      set((s) => ({ replyDrafts: withDraft(s.replyDrafts, place, draft) }))
     },
 
     replyTo(sessionId, mail) {
-      const kept = get().replyDrafts[mail.id]
-      if (kept?.unsent) {
-        get().setDraft(sessionId, withUnsent(get().drafts[sessionId] ?? EMPTY_DRAFT, kept.text, kept.attachments))
-        get().setReplyDraft(mail.id, { ...kept, ...EMPTY_DRAFT, unsent: false })
-      }
-      set((s) => ({ replyingTo: { ...s.replyingTo, [sessionId]: mail }, composerFocusFor: sessionId }))
+      set((s) => {
+        const { shown, drafts, replyDrafts } = lifted(s, sessionId)
+        const kept = replyOf({ ...s, replyDrafts }, mail, sessionId)
+        const reply = { ...kept, ...withUnsent(shown, kept.text, kept.attachments) }
+        return { drafts, replyDrafts: withDraft(replyDrafts, replyPlace(s, mail.id, sessionId), reply), replyingTo: { ...s.replyingTo, [sessionId]: mail }, composerFocusFor: sessionId }
+      })
     },
 
     endReply(sessionId) {
-      set((s) => ({ replyingTo: omitKey(s.replyingTo, sessionId) }))
+      set((s) => ({ ...withReplyClosed(s, sessionId), replyingTo: omitKey(s.replyingTo, sessionId) }))
     },
 
     ...scheduleActions(set, get),

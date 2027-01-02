@@ -21,7 +21,7 @@ import { type AppState, type InlineView, type PinnedView, type RaisedRow, type S
 export { EMPTY_DRAFT, EMPTY_REPLY } from './state.js'
 import type { CommandRun } from './state/projects.js'
 export type { CommandRun } from './state/projects.js'
-export type { AppState, Draft, DraftSecret, InlineView, PinnedView, ReplyDraft, SecretEntry } from './state.js'
+export type { AppState, Draft, DraftSecret, InlineView, OwnDraft, PinnedView, ReplyDraft, SecretEntry } from './state.js'
 import type { ProjectMiniapp } from './appKeys.js'
 export { gridAppViewKey, isApp } from './appKeys.js'
 import { rootAppOf, screenOf } from './screens.js'
