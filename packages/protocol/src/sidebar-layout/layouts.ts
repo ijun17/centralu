@@ -6,7 +6,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
     text: `<style>
   .top { padding: 10px 8px 0; }
   search { margin-bottom: 8px; }
-  .head { display: flex; align-items: center; margin: 20px 8px 0 17px; padding-bottom: 4px; }
+  .head { display: flex; align-items: center; margin: 20px 14px 0 17px; padding-bottom: 4px; }
   .head span { flex: 1; color: var(--ink-faint); font-size: 12px; font-weight: 500; }
   scroll { padding: 1px 8px 10px; }
   project[away] { opacity: 0.6; }
@@ -28,7 +28,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
 
   .project { height: 29px; margin-left: 0; padding-left: 2px; color: var(--ink); font-weight: 500; letter-spacing: -0.025em; }
   .project arrow { width: 28px; }
-  .project counts { margin: 0 8px; }
+  .project counts { margin: 0 2.5px 0 8px; }
   .rows { padding-bottom: 10px; }
 
   @container (max-width: 210px) {
@@ -69,7 +69,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
     text: `<style>
   .top { padding: 10px 8px 0; }
   search { margin-bottom: 8px; }
-  .head { display: flex; align-items: center; margin: 20px 8px 0 17px; padding-bottom: 4px; }
+  .head { display: flex; align-items: center; margin: 20px 14px 0 17px; padding-bottom: 4px; }
   .head span { flex: 1; color: var(--ink-faint); font-size: 12px; font-weight: 500; }
   scroll { padding: 1px 5px 10px; }
   project[away] { opacity: 0.6; }
@@ -91,7 +91,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
 
   .project { height: 29px; margin-left: 0; padding-left: 2px; color: var(--ink); font-weight: 500; letter-spacing: -0.025em; }
   .project arrow { width: 28px; }
-  .project counts { margin: 0 8px; }
+  .project counts { margin: 0 2.5px 0 8px; }
 
   .ground { padding: 0 3px; border-radius: 9px; background-color: color-mix(in oklab, var(--surface-raised) 82%, var(--surface-hover)); transition: background-color 150ms; }
   project[folded] .ground { background-color: transparent; }

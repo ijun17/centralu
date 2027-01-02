@@ -12,7 +12,7 @@ import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../../../app/reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
-import { PROJECT_NAME, projectRow } from '../layout.js'
+import { COUNTS_AND_ACTIONS, PROJECT_NAME, projectRow } from '../layout.js'
 import { appBlocked, opensRootApp } from '../apps/appBlocked.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
@@ -107,24 +107,24 @@ export function ProjectHeader({
         </span>
 
         <ProjectMarks project={project} />
-        {foldShown && <FoldSummary name={project.name} counts={summary} />}
-        <span
-          ref={menuAnchor}
-          className={`flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
-            foldShown ? '' : 'ml-auto'
-          } ${
-            menuAt || proposalHere ? 'opacity-100' : 'opacity-0'
-          } ${proposalHere ? 'breathe rounded-md text-ink' : ''}`}
-          data-testid={`project-actions-${project.name}`}
-          data-worktree-proposal={proposalHere || undefined}
-        >
-          <IconButton
-            label={`Actions for ${project.name}`}
-            onClick={() => setMenuAt((at) => (at ? null : menuAnchor.current))}
-            testId={`project-menu-${project.name}`}
+        <span className={COUNTS_AND_ACTIONS}>
+          {foldShown && <FoldSummary name={project.name} counts={summary} />}
+          <span
+            ref={menuAnchor}
+            className={`flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+              menuAt || proposalHere ? 'opacity-100' : 'opacity-0'
+            } ${proposalHere ? 'breathe rounded-md text-ink' : ''}`}
+            data-testid={`project-actions-${project.name}`}
+            data-worktree-proposal={proposalHere || undefined}
           >
-            <DotsIcon size={14} />
-          </IconButton>
+            <IconButton
+              label={`Actions for ${project.name}`}
+              onClick={() => setMenuAt((at) => (at ? null : menuAnchor.current))}
+              testId={`project-menu-${project.name}`}
+            >
+              <DotsIcon size={14} />
+            </IconButton>
+          </span>
         </span>
       </header>
       <ProjectMenu

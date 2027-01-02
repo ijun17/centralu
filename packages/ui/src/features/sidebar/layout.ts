@@ -23,7 +23,9 @@ export const projectRow = (onScreen: boolean): string =>
     onScreen ? ON_SCREEN : '[&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-selected/50'
   }`
 export const PROJECT_NAME = '-mx-0.5 flex min-w-0 items-baseline gap-1 overflow-x-clip px-0.5'
-export const ROW_END = 'mr-1.5 flex w-5.5 shrink-0 justify-center empty:pointer-events-none'
+export const END_COLUMN = 'flex w-5.5 shrink-0 justify-center'
+export const ROW_END = `mr-1.5 ${END_COLUMN} empty:pointer-events-none`
+export const COUNTS_AND_ACTIONS = 'ml-auto flex shrink-0 items-center gap-[2.5px]'
 export const pressBeside = (press: () => void) => (e: MouseEvent) => {
   if (e.target === e.currentTarget) press()
 }

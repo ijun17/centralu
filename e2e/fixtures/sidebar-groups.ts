@@ -213,12 +213,26 @@ export function sidebarGroupTests(): void {
       })
     }
 
-    test('the fold arrow of a session ends where the counts of its project end', async ({ page }) => {
-      await seed(page)
+    test('the marks at the right stand in two columns: the plus over the dots, a project’s last count over the fold arrows', async ({ page }) => {
+      const { projectId } = await seed(page)
       await page.evaluate((id) => (window as any).__mock.emit({ type: 'state_change', sessionId: id, state: 'working' }), PARENT)
-      const counts = (await page.getByTestId('fold-summary-alpha').boundingBox())!
-      const arrow = (await page.getByTestId(`children-fold-${PARENT}`).locator('path').boundingBox())!
-      expect(Math.abs(arrow.x + arrow.width - (counts.x + counts.width))).toBeLessThanOrEqual(2)
+      const middle = async (testId: string) => {
+        const box = (await page.getByTestId(testId).boundingBox())!
+        return box.x + box.width / 2
+      }
+      const dots = await middle('project-menu-alpha')
+      expect(await middle('add-project')).toBeCloseTo(dots, 0)
+      expect(await middle(`session-menu-${PARENT}`)).toBeCloseTo(dots, 0)
+      const arrow = await middle(`children-fold-${PARENT}`)
+      await expect(page.getByTestId('fold-summary-alpha')).toHaveText('1')
+      expect(await middle('fold-summary-alpha')).toBeCloseTo(arrow, 0)
+      await page.evaluate((id) => {
+        const store = (window as any).__store
+        const { projects } = store.getState()
+        store.setState({ projects: { ...projects, [id]: { ...projects[id], placeOf: { hubId: 'hub', projectId: 'elsewhere', hubName: 'Attic' } } } })
+      }, projectId)
+      await expect(page.getByTestId('project-machine-alpha')).toHaveText('Attic')
+      expect(await middle('fold-summary-alpha')).toBeCloseTo(arrow, 0)
     })
 
     test('a row opens at every point its box covers, beside the dots and in the empty place of an app’s Stop too', async ({ page }) => {

@@ -1,10 +1,10 @@
 import { Tooltip } from '../../../components/primitives.jsx'
 import { ChevronIcon } from '../../../components/icons.jsx'
-import { DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
+import { DISCLOSURE_BUTTON, DISCLOSURE_ICON, END_COLUMN } from '../layout.js'
 
 export function GroupToggle({ folded, label, testId, onToggle }: { folded: boolean; label: string; testId: string; onToggle: () => void }) {
   return (
-    <span className="flex w-5.5 shrink-0 justify-center">
+    <span className={END_COLUMN}>
       <Tooltip content={label} testId={`${testId}-tip`}>
         <button
           type="button"
