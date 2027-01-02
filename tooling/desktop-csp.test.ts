@@ -22,6 +22,13 @@ describe('desktop CSP', () => {
     expect(csp().get('frame-src')).toEqual(['http://127.0.0.1:*'])
   })
 
+  it('lets a page of the person load no picture, font or style from elsewhere', () => {
+    const d = csp()
+    expect(d.get('img-src')).toEqual(["'self'", 'data:', 'blob:'])
+    expect(d.get('style-src')).toEqual(["'self'", "'unsafe-inline'"])
+    for (const name of ['font-src', 'media-src', 'style-src-elem']) expect(d.has(name), name).toBe(false)
+  })
+
   it('has no child-src/default-src workaround that widens frames', () => {
     const d = csp()
     expect(d.get('default-src')).toEqual(["'self'"])

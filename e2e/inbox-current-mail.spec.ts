@@ -16,7 +16,7 @@ const watchPairing = (page: Page) =>
     const look = () => {
       const inbox = document.querySelector('[data-testid="inbox"]')
       if (!inbox) return
-      const lit = inbox.querySelector('[data-cursor] [data-testid^="mail-waiting-"]')
+      const lit = inbox.querySelector('mail-row[selected] [data-testid^="mail-waiting-"]')
       const pane = inbox.querySelector('[data-testid="inbox-right"]')
       const bubbles = pane ? [...pane.querySelectorAll('[data-testid^="mail-bubble-"]')] : []
       const shown = idOf(bubbles.find((b) => b.hasAttribute('data-opened')) ?? (bubbles.length === 1 ? bubbles[0] : null), 'mail-bubble-')
@@ -25,10 +25,10 @@ const watchPairing = (page: Page) =>
       const apart = highlighted !== null ? highlighted !== shown : listed
       if (apart) w.__drift.push({ highlighted, shown })
     }
-    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cursor', 'data-opened', 'inert'] })
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['selected', 'data-opened', 'inert'] })
   })
 const drift = (page: Page) => page.evaluate(() => (window as any).__drift as unknown[])
-const lit = (page: Page) => page.locator('[data-testid="inbox"] [data-cursor]')
+const lit = (page: Page) => page.locator('[data-testid="inbox"] mail-row[selected]')
 
 const holdRead = (page: Page, id: string) =>
   page.evaluate((held) => {

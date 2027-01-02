@@ -122,13 +122,13 @@ export function UsageDonuts() {
               </span>
             )}
           </header>
-          <div className="-mx-1 max-h-[calc(60vh/var(--text-zoom))] overflow-y-auto">
+          <usage-panel agent={drop.tool} className="-mx-1 block max-h-[calc(60vh/var(--text-zoom))] overflow-y-auto">
             {(groups[drop.machine ?? HERE] ?? EMPTY).signedOut.includes(drop.tool) ? (
               <SignedOutPanel tool={drop.tool} machine={drop.machine} group={groups[drop.machine ?? HERE] ?? EMPTY} redetect={() => loadOne(drop.machine, { poll: true, fresh: [drop.tool] })} />
             ) : (
               <UsagePanel key={`${drop.machine ?? ''}:${drop.tool}`} tool={drop.tool} machine={drop.machine} />
             )}
-          </div>
+          </usage-panel>
         </Popover>
       )}
     </span>

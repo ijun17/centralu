@@ -30,14 +30,15 @@ export function TopBar() {
   const { away, refs } = useGivingWay(TIGHTER_BY)
   return (
     <DragRegion
+      as="top-bar"
       className="box-content flex h-header shrink-0 items-center gap-2 border-b border-line-chrome bg-surface-side pr-4 pt-px relative has-data-[away=3]:gap-1 has-data-[away=4]:gap-1"
       style={{ paddingLeft: Math.max(controlsInset, EDGE_PADDING) }}
       testId="app-header"
     >
-      <span className="mr-1 flex shrink-0 items-center gap-1.5">
+      <nav-buttons className="mr-1 flex shrink-0 items-center gap-1.5">
         <SidebarToggle />
         <NavButtons />
-      </span>
+      </nav-buttons>
 
       <Clock away={away > 3} ref={refs.last} />
       <span className="relative flex min-w-min shrink-[9999]">

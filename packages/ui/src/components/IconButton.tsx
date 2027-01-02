@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode, Ref } from 'react'
-import { Tooltip } from './primitives.jsx'
+import { Tooltip, type TipAnchor } from './primitives.jsx'
 
 export function IconButton({
   label,
@@ -16,6 +16,7 @@ export function IconButton({
   expanded,
   ref,
   className = '',
+  anchor,
 }: {
   label: string
   onClick?: MouseEventHandler<HTMLButtonElement>
@@ -31,9 +32,10 @@ export function IconButton({
   expanded?: boolean
   ref?: Ref<HTMLButtonElement>
   className?: string
+  anchor?: TipAnchor
 }) {
   return (
-    <Tooltip content={label} placement={placement} align={align}>
+    <Tooltip content={label} placement={placement} align={align} {...anchor}>
       <button
         ref={ref}
         type={type}

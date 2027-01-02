@@ -6,11 +6,10 @@
     <title>Centralu</title>
     <!--
       First paint (#340). Runs before any stylesheet or module, so the very first frame is the floor
-      of the theme the last run showed instead of the webview's own default, which is white under a
-      light OS appearance. It reads the same cache app/theme.ts writes (`cc-theme`) and picks the
-      side the same way; nothing cached is the stylesheet's Dark. The two values are set through
-      the CSSOM, which no CSP governs, and applyTheme takes them back off <html> once a theme is
-      applied. The same text is in apps/web/index.html, and its hash is in the desktop CSP's
+      the last run showed instead of the webview's own default, which is white under a light OS
+      appearance. It reads the cache app/theme.ts writes (`cc-theme`), also as builds before pages
+      wrote it; nothing cached is the stylesheet's Dark. The two values are set through the CSSOM,
+      which no CSP governs, and applyLook takes them back off <html> once a look is applied. The same text is in apps/web/index.html, and its hash is in the desktop CSP's
       script-src: change a byte and tooling/first-paint.test.ts names what to update.
     -->
     <script>
@@ -19,12 +18,10 @@
         var t = null
         try {
           var c = JSON.parse(localStorage.getItem('cc-theme') || 'null')
-          var m = c && c.mode
-          var light = m === 'light'
-          t = c && (light ? c.light : c.dark)
+          t = c && (c.mode === 'light' ? c.light : c.dark || c)
         } catch (e) {}
         var isLight = !!t && t.base === 'light'
-        var floor = t && t.tokens && t.tokens['--color-surface-floor']
+        var floor = t && (t.floor || (t.tokens && t.tokens['--color-surface-floor']))
         if (typeof floor !== 'string' || !CSS.supports('color', floor)) {
           floor = t && Object.prototype.hasOwnProperty.call(floors, t.preset) ? floors[t.preset] : isLight ? floors.light : floors.dark
         }

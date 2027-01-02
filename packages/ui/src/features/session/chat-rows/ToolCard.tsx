@@ -14,6 +14,7 @@ import { CentraluCallBody, InputFields, answerRepeats, inputRepeats } from './Ce
 import { shownCall } from './callName.js'
 import { useKeptOpen } from './keptOpen.js'
 import { Badge } from '../../../components/Badge.jsx'
+import { factText } from '../../../page/facts.js'
 
 export function ToolCard({
   item,
@@ -110,68 +111,73 @@ export function ToolCard({
   )
 
   return (
-    <div
+    <tool-call
+      tool={item.tool}
+      input={factText(title)}
+      result={item.ok === false ? 'failed' : running ? 'running' : 'ok'}
       className={
         call
-          ? `rounded-lg border bg-surface-hover/15 ${item.ok === false ? 'border-dashed border-ink-muted' : 'border-line-strong'}`
-          : `rounded-lg border bg-surface-raised/40 ${item.ok === false ? 'border-dashed border-line-strong' : 'border-line'}`
+          ? `block rounded-lg border bg-surface-hover/15 ${item.ok === false ? 'border-dashed border-ink-muted' : 'border-line-strong'}`
+          : `block rounded-lg border bg-surface-raised/40 ${item.ok === false ? 'border-dashed border-line-strong' : 'border-line'}`
       }
       data-testid="tool-card"
       data-call={item.callId}
       data-centralu-call={call ? (call.app ? 'app' : 'centralu') : undefined}
     >
-      {call ? (
-        <CentraluCallHeader
-          item={item}
-          call={call}
-          sessionId={sessionId}
-          open={open}
-          onToggle={toggle}
-        />
-      ) : linked ? (
-        <div className="flex w-full items-baseline">
+      <tool-header className="block">
+        {call ? (
+          <CentraluCallHeader
+            item={item}
+            call={call}
+            sessionId={sessionId}
+            open={open}
+            onToggle={toggle}
+          />
+        ) : linked ? (
+          <div className="flex w-full items-baseline">
+            <button
+              className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
+              onClick={toggle}
+              aria-expanded={open}
+              data-testid="tool-card-toggle"
+            >
+              {name}
+            </button>
+            <span className="font-mono min-w-0 truncate py-2 text-xs text-ink-muted" data-testid="tool-card-title" title={item.title}>
+              {pieces.map((p, i) =>
+                p.ref ? (
+                  <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
+                    {pathText(p.text)}
+                  </FileLink>
+                ) : (
+                  <span key={i}>{pathText(p.text)}</span>
+                ),
+              )}
+            </span>
+            <div
+              className="flex min-h-[2rem] flex-1 shrink-0 items-center justify-end gap-2.5 self-stretch px-3"
+              onClick={toggle}
+              aria-hidden
+            >
+              {marks}
+            </div>
+          </div>
+        ) : (
           <button
-            className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
             onClick={toggle}
             aria-expanded={open}
             data-testid="tool-card-toggle"
+            title={item.title}
           >
             {name}
-          </button>
-          <span className="font-mono min-w-0 truncate py-2 text-xs text-ink-muted" data-testid="tool-card-title" title={item.title}>
-            {pieces.map((p, i) =>
-              p.ref ? (
-                <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-                  {pathText(p.text)}
-                </FileLink>
-              ) : (
-                <span key={i}>{pathText(p.text)}</span>
-              ),
-            )}
-          </span>
-          <div
-            className="flex min-h-[2rem] flex-1 shrink-0 items-center justify-end gap-2.5 self-stretch px-3"
-            onClick={toggle}
-            aria-hidden
-          >
+            <span className="font-mono min-w-0 flex-1 self-baseline truncate text-xs text-ink-muted" data-testid="tool-card-title">
+              {pathText(title)}
+            </span>
             {marks}
-          </div>
-        </div>
-      ) : (
-        <button
-          className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
-          onClick={toggle}
-          aria-expanded={open}
-          data-testid="tool-card-toggle"
-          title={item.title}
-        >
-          {name}
-          <span className="font-mono min-w-0 flex-1 self-baseline truncate text-xs text-ink-muted" data-testid="tool-card-title">
-            {pathText(title)}
-          </span>
-          {marks}
-        </button>
-      )}
+          </button>
+        )}
+      </tool-header>
 
       {open &&
         (call || titleHoldsInput(item) || !item.callId ? (
@@ -183,7 +189,7 @@ export function ToolCard({
         ))}
 
       {children}
-    </div>
+    </tool-call>
   )
 }
 

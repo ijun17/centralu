@@ -23,7 +23,7 @@ beforeEach(() => {
 function render(detail: ApprovalDetail): { html: string; text: string } {
   const html = renderToStaticMarkup(
     <PlatformProvider platform={platform}>
-      <ApprovalCard sessionId="s1" requestId="ag-1" detail={detail} />
+      <ApprovalCard sessionId="s1" requestId="ag-1" detail={detail} facts={{}} />
     </PlatformProvider>,
   )
   return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim() }

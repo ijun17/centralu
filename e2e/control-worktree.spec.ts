@@ -78,7 +78,7 @@ test('A worktree session the person makes stands on its own; one a session start
 
   const sidebar = page.getByTestId('sidebar')
   await expect(sidebar.getByText('Worktree manager', { exact: true })).toHaveCount(0)
-  await expect(page.locator('li[data-nested]')).toHaveCount(0)
+  await expect(page.locator('session-row[data-nested]')).toHaveCount(0)
 
   await page.evaluate(() => {
     const m = (window as any).__mock
@@ -96,8 +96,8 @@ test('A worktree session the person makes stands on its own; one a session start
       },
     })
   })
-  await expect(page.locator('li[data-nested]')).toHaveCount(1)
-  await expect(page.locator('li[data-nested]').getByText('centralu/write-the-parser-1a2b')).toBeVisible()
+  await expect(page.locator('session-row[data-nested]')).toHaveCount(1)
+  await expect(page.locator('session-row[data-nested]').getByText('centralu/write-the-parser-1a2b')).toBeVisible()
 
   await page.evaluate(() => {
     const m = (window as any).__mock
@@ -108,8 +108,8 @@ test('A worktree session the person makes stands on its own; one a session start
       session: { ...parent, id: 'child-2', name: 'review the parser', worktree: null, parentSessionId: null, askedBy: parent.id },
     })
   })
-  await expect(page.locator('li[data-nested]')).toHaveCount(2)
-  await expect(page.locator('li[data-nested]').getByText('review the parser')).toBeVisible()
+  await expect(page.locator('session-row[data-nested]')).toHaveCount(2)
+  await expect(page.locator('session-row[data-nested]').getByText('review the parser')).toBeVisible()
 })
 
 test('A new worktree session forks from the project trunk, and the project menu no longer sets it (#733)', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { setTextSize } from './pages.js'
 
 async function emit(page: Page, events: Record<string, unknown>[]) {
   await page.evaluate((list) => {
@@ -128,7 +129,7 @@ export function narrowWindowTests() {
       if (system === 'Windows') parts.push('window-controls')
 
       const barAt = async (textSize: number, width: number) => {
-        await page.evaluate((size) => (window as any).__store.getState().setPrefs({ textSize: size }), textSize)
+        await setTextSize(page, textSize)
         await page.setViewportSize({ width, height: 700 })
         await expect
           .poll(async () => {

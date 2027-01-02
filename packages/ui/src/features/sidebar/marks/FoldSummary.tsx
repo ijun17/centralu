@@ -7,15 +7,13 @@ import { BackgroundDot } from './ToolMark.jsx'
 export function FoldSummary({ name, counts }: { name: string; counts: FoldCount[] }) {
   const label = counts.map((c) => `${c.count} ${lookLabel(c.look)}`).join(' · ')
   return (
-    <span className="-my-1 ml-auto flex shrink-0 self-center">
-      <Tooltip content={label} testId={`fold-summary-tip-${name}`} align="right">
-        <span className="flex items-center gap-1" aria-label={label} data-testid={`fold-summary-${name}`}>
-          {FOLD_LOOKS.map((look) => (
-            <LookCount key={look} look={look} count={counts.find((c) => c.look === look)?.count ?? 0} />
-          ))}
-        </span>
-      </Tooltip>
-    </span>
+    <Tooltip as="project-counts" content={label} testId={`fold-summary-tip-${name}`} align="right" className="-my-1 ml-auto shrink-0 self-center">
+      <span className="flex items-center gap-1" aria-label={label} data-testid={`fold-summary-${name}`}>
+        {FOLD_LOOKS.map((look) => (
+          <LookCount key={look} look={look} count={counts.find((c) => c.look === look)?.count ?? 0} />
+        ))}
+      </span>
+    </Tooltip>
   )
 }
 

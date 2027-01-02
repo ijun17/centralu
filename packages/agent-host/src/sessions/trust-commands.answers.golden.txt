@@ -272,10 +272,8 @@ Changes settings the window offers, as it does; give only what changes (get_pref
 Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
 Arguments:
   - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
-  - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
-  - bodyFont (string): A font family; empty for the default.
-  - codeFont (string): A font family; empty for the default.
-  - lineHeight ("compact" | "normal" | "relaxed")
+  - page (string): Puts a page on, which changes how Centralu looks, also its text size and fonts: its name or the path of its file in the folder get_preferences names; empty for Centralu's own look.
+  - deletePage (string): The name of a page or theme of the person to remove; the file is kept under .removed.
   - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
   - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
   - updateAgentClis (boolean)
@@ -284,19 +282,15 @@ Arguments:
   - continueOnNetwork (boolean): Continue a turn the network or a lost sign-in stopped once it is back.
   - foldedGroups (object): Which sidebar groups of children are folded; the rest stay as they are.
   - agentModels (object): The model (and effort) sessions(action="create_sub", args={difficulty: "…"}) runs, per tool then light, standard or heavy; null clears one. The rest stay.
-  - themeFile (object): Writes a theme file as Settings does; pick it afterwards with theme (its id or name).
   - sidebarLayout (string): Draws the sidebar: the name of a layout get_preferences lists, or a layout file as text (get_preferences sidebarLayout shows the one in use); empty for Centralu's own.
-  - deleteThemeFile (string): The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.
   - notifications (object): The notification switches to change; the rest stay.
   - autoCompact (object): When agents compact by themselves.
 Example: centralu(action="set_preferences")
 > centralu {"action":"get_preferences","args":{}}
 < Appearance
-- Theme mode: dark; dark theme "Dark" [dark]; light theme "Light" [light]
-- Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
-- Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
-- Body font: Centralu's own; code font: Centralu's own
-- Line height: normal (compact, normal, relaxed)
+- Theme: "Dark" [dark]; to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
+- Page: none, Centralu's own look; to choose from (set_preferences page): none
+- Colors, text size, fonts, line height and how each part looks are CSS in an HTML file in : get_preferences guide "page" says how to write one
 - Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
 Notifications (set_preferences notifications)
 - Something waits for you (approval): on; even while Centralu is focused: off; sound: on; turning the first off, or the sound while it notifies, asks the person

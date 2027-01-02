@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { formatWhen } from '@cc/core'
 import { plainLine, type Schedule, type ScheduleAct, type ScheduleRun } from '@cc/protocol/client'
 import { Button } from '../../components/Button.jsx'
@@ -43,7 +44,7 @@ export function ScheduleList({ acting, onAct, onEdit }: { onEdit: (schedule: Sch
   const place = useRef<HTMLDivElement>(null)
   useKeptFocus(place)
   return (
-    <div ref={place} className="outline-none">
+    <schedule-list ref={place} className="block outline-none">
       <LoadFailedFold what="the schedules" error={schedules?.trouble ?? null} onRetry={() => void useStore.getState().refreshSchedules()} className="px-4 pt-2" testId="schedules-trouble" />
       {shown.length === 0 && schedules === null ? (
         <SkeletonLines className="px-4 py-3" label="Loading the schedules" testId="schedules-loading" />
@@ -57,16 +58,20 @@ export function ScheduleList({ acting, onAct, onEdit }: { onEdit: (schedule: Sch
         </ul>
       )}
       <Unreached what="schedules" unreached={schedules?.unreached} className="px-4 pb-3 pt-1" testId="schedules-unreached" />
-    </div>
+    </schedule-list>
   )
 }
 
 function ScheduleRow({ schedule, open, leaving, onToggle, ...does }: { schedule: StartsByItself; open: boolean; leaving: boolean; onToggle: () => void; onEdit: () => void } & Acting) {
-  const who = useStore((s) => whoOf(s, schedule))
-  const { id, text, words, zone, next, paused } = schedule
+  const { id, text, words, zone, next, paused, to } = schedule
+  const [who, project] = useStore(useShallow((s) => [whoOf(s, schedule), to.projectId ? projectLabelOf(s.projects, to.projectId) : undefined]))
+  const line = plainLine(text, LINE_MAX)
+  const time = next === null ? undefined : formatWhen(next)
   const often = zoneElsewhere(zone) ? `${words} (${zone})` : words
   return (
     <ListRow
+      as="schedule-row"
+      facts={{ text: line, time, session: to.sessionId ?? undefined, project, paused }}
       compact
       leaving={leaving}
       expanded={open}
@@ -79,7 +84,7 @@ function ScheduleRow({ schedule, open, leaving, onToggle, ...does }: { schedule:
       }
     >
       <span className="cc-fade block">
-        <RowLines title={plainLine(text, LINE_MAX)} strong={!paused} end={paused ? 'Paused' : next === null ? null : formatWhen(next)}>
+        <RowLines title={line} strong={!paused} end={paused ? 'Paused' : time}>
           <span className="min-w-0 truncate">{[often, who].filter(Boolean).join(' · ')}</span>
         </RowLines>
       </span>

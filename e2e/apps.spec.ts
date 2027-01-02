@@ -80,7 +80,7 @@ test('the settings app list: every app shows in one list, and status and reason 
   await expect(list).toContainText('alpha')
   await expect(list).toContainText('beta')
   const notes = page.getByTestId(`external-app-${pid}/notes`)
-  await expect(notes).toHaveAttribute('data-status', 'running')
+  await expect(notes).toHaveAttribute('state', 'running')
   await expect(notes.getByTestId('external-app-status')).toHaveText('Running')
   const broken = page.getByTestId(`external-app-${pid}/broken`)
   await expect(broken.getByTestId('external-app-status')).toHaveText('Invalid')

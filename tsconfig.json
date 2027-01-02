@@ -19,6 +19,9 @@
       "@cc/protocol/client": [
         "./packages/protocol/src/client.ts"
       ],
+      "@cc/protocol/page-names": [
+        "./packages/protocol/src/page-names/index.ts"
+      ],
       "@cc/protocol/sidebar-layout": [
         "./packages/protocol/src/sidebar-layout/index.ts"
       ],

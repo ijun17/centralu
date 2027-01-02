@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { TEXT_SIZES } from '@cc/protocol'
 import { setup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
+import { setTextSize } from './fixtures/pages.js'
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
@@ -28,12 +28,11 @@ async function cutNames(page: Page, within: string, where: string): Promise<{ re
   }, where)
 }
 
-for (const textSize of [TEXT_SIZES[0], TEXT_SIZES.at(-1)!])
+for (const textSize of [0.85, 1.25])
   test(`no name of ours is cut in the menus and Settings at text size ${textSize} (#3046)`, async ({ page }) => {
     await setup(page, { projects: ['/tmp/alpha'] })
     await startSession(page, 'alpha')
-    await page.evaluate((size) => (window as any).__store.getState().setPrefs({ textSize: size }), textSize)
-    await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom))).toBeCloseTo(textSize)
+    await setTextSize(page, textSize)
     const found: { read: number; cut: string[] }[] = []
     const look = async (within: string, where = within) => found.push(await cutNames(page, within, where))
 

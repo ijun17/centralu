@@ -39,9 +39,9 @@ export function Modal({
       onClick={onClose}
       data-testid={testId}
     >
-      <div ref={panelRef} {...dialog} className="outline-none" onClick={(e) => e.stopPropagation()}>
+      <dialog-box ref={panelRef} {...dialog} className="block outline-none" onClick={(e) => e.stopPropagation()}>
         <OuterLayer.Provider value={layer}>{children}</OuterLayer.Provider>
-      </div>
+      </dialog-box>
     </div>,
     document.body,
   )

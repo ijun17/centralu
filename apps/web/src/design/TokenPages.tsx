@@ -1,11 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { THEME_TOKENS, type ThemeTokenDef } from '@cc/protocol/client'
-import { INK_ORDER, inkContrasts, READING_SURFACES, resolveColors, urgencyBreaks, type ResolvedTheme } from '../../../../packages/ui/src/app/theme.js'
+import { INK_ORDER, inkContrasts, READING_SURFACES, resolveColors, urgencyBreaks, type Look } from '../../../../packages/ui/src/app/theme.js'
 import { Button } from '../../../../packages/ui/src/components/Button.js'
 import stylesheet from '../../../../packages/ui/src/styles/index.css?raw'
 import type { GalleryPage } from './Nav.js'
 
-type PageProps = { theme: ResolvedTheme }
+type PageProps = { theme: Look }
 
 function scale(prefix: string): string[] {
   const start = stylesheet.indexOf('@theme {')
@@ -22,9 +22,9 @@ const RADII = scale('--radius-')
 const SHADOWS = THEME_TOKENS.filter((t) => t.kind === 'shadow')
 const COLOR_GROUPS = [...new Set(THEME_TOKENS.filter((t) => t.kind !== 'shadow').map((t) => t.group))]
 
-function useReading<T>(theme: ResolvedTheme, read: (theme: ResolvedTheme) => T, none: T): T {
+function useReading<T>(theme: Look, read: () => T, none: T): T {
   const [value, setValue] = useState(none)
-  useEffect(() => setValue(read(theme)), [theme, read])
+  useEffect(() => setValue(read()), [theme, read])
   return value
 }
 
@@ -60,15 +60,15 @@ function ColorsPage({ theme }: PageProps) {
       <h2 className="pb-1 text-md font-semibold">{group}</h2>
       <ul>
         {THEME_TOKENS.filter((t) => t.group === group && t.kind !== 'shadow').map((t) => (
-          <TokenRow key={t.key} sample={swatch(t)} name={t.cssVar} label={t.follows ? `${t.label} (left out of a theme file, follows ${t.follows})` : t.label} value={values[t.cssVar]} />
+          <TokenRow key={t.key} sample={swatch(t)} name={t.cssVar} label={t.follows ? `${t.label} (set it with ${t.follows})` : t.label} value={values[t.cssVar]} />
         ))}
       </ul>
     </section>
   ))
 }
 
-const readInk = (theme: ResolvedTheme) => {
-  const colors = resolveColors(theme.tokens, [...READING_SURFACES.map(([name]) => name), ...INK_ORDER.map(([name]) => name)])
+const readInk = () => {
+  const colors = resolveColors([...READING_SURFACES.map(([name]) => name), ...INK_ORDER.map(([name]) => name)])
   return { contrasts: inkContrasts(colors), breaks: urgencyBreaks(colors) }
 }
 

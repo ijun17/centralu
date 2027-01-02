@@ -165,8 +165,8 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col" data-testid="code-viewer">
-      <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
+    <file-view className="flex min-h-0 flex-1 flex-col" data-testid="code-viewer">
+      <div className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
         <span className="font-mono truncate text-xs text-ink-muted" data-testid="viewer-path">
           {pathText(path)}
         </span>
@@ -216,7 +216,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
             {ide.label}
           </Button>
         )}
-      </header>
+      </div>
 
       {error !== null ? (
         <div className="p-3">
@@ -314,7 +314,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           {file.truncated && <p className="p-2 text-xs text-ink-faint">{TRUNCATED_NOTICE}</p>}
         </div>
       )}
-    </section>
+    </file-view>
   )
 }
 

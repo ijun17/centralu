@@ -5,7 +5,7 @@ const body = <p className="px-2 py-1.5 text-sm text-ink-muted">What the button o
 
 export default entry({
   name: 'Popover',
-  also: ['PopoverSurface', 'OuterLayer'],
+  also: ['PopoverSurface', 'PlacedPopover', 'OuterLayer'],
   file: 'packages/ui/src/components/Popover.tsx',
   rows: { prop: 'side', values: POPOVER_SIDES, default: 'below' },
   render: ({ row }) => (

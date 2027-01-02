@@ -7,19 +7,21 @@ import { useShortcut } from '../../app/shortcut.js'
 import { isTyping } from '../../app/keys.js'
 import { Button } from '../../components/Button.jsx'
 import { Kbd } from '../../components/primitives.jsx'
-import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
+import { WaitingCard, WaitingFooter, type CardFacts } from '../../components/WaitingCard.jsx'
 import { approvalCardCovered, approvalKeyAction, APPROVAL_COMBOS, composerOf, useComposerFocused, type Answer, type AnswerKeys, BARE_KEYS } from './approvalKeys.js'
 
 export function ApprovalCard({
   sessionId,
   requestId,
   detail,
+  facts,
   waits,
   settled = true,
 }: {
   sessionId: string
   requestId: string
   detail: ApprovalDetail
+  facts: CardFacts
   waits?: (pressedAt: number) => boolean
   settled?: boolean
 }) {
@@ -51,22 +53,25 @@ export function ApprovalCard({
     return () => window.removeEventListener('keydown', onKey)
   }, [sessionId, requestId, waits, respond])
 
-  const card = { busy, settled, keys, onAnswer: (decision: Answer) => void respond(sessionId, requestId, decision) }
+  const card = { facts, busy, settled, keys, onAnswer: (decision: Answer) => void respond(sessionId, requestId, decision) }
   if (detail.kind === 'project_create') return <ProjectCreateCard detail={detail} {...card} />
   if (detail.kind === 'project_add') return <ProjectAddCard detail={detail} {...card} />
 
   return (
     <WaitingCard
+      facts={facts}
       testId="approval-card"
       keys={inComposer ? 'composer' : 'bare'}
       subtitle="Agent is blocked, waiting"
     >
-      <pre
-        className="mt-2 whitespace-pre-wrap break-words px-3 font-mono text-sm leading-body text-ink"
-        data-testid="approval-detail"
-      >
-        {detailText(detail)}
-      </pre>
+      <card-body className="block">
+        <pre
+          className="mt-2 whitespace-pre-wrap break-words px-3 font-mono text-sm leading-body text-ink"
+          data-testid="approval-detail"
+        >
+          {detailText(detail)}
+        </pre>
+      </card-body>
 
       <AnswerFooter {...card} />
     </WaitingCard>
@@ -75,6 +80,7 @@ export function ApprovalCard({
 
 type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
   detail: Extract<ApprovalDetail, { kind: K }>
+  facts: CardFacts
   busy: boolean
   settled: boolean
   keys: AnswerKeys
@@ -98,68 +104,72 @@ function NameOnMachine({ name, machine }: { name: string; machine: string | null
   )
 }
 
-function ProjectCreateCard({ detail, busy, settled, keys, onAnswer }: ProjectCardProps<'project_create'>) {
+function ProjectCreateCard({ detail, facts, busy, settled, keys, onAnswer }: ProjectCardProps<'project_create'>) {
   const text = projectCardText(detail)
   return (
     <WaitingCard
+      facts={facts}
       testId="approval-card"
-      kind="project_create"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
       subtitle="The Assistant wants to make a new project, and waits"
     >
-      <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
-        {detail.source ? 'Clone a repository as the new project' : 'Make a new project'}{' '}
-        <NameOnMachine name={text.name} machine={text.machine} />
-        ?
-      </p>
-      {detail.source && (
-        <p
-          className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink"
-          data-testid="approval-source"
-        >
-          {detail.source.git}
-          {text.branch ? ` (branch ${text.branch})` : ''}
+      <card-body className="block">
+        <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
+          {detail.source ? 'Clone a repository as the new project' : 'Make a new project'}{' '}
+          <NameOnMachine name={text.name} machine={text.machine} />
+          ?
         </p>
-      )}
-      <p
-        className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted"
-        data-testid="approval-path"
-      >
-        {detail.source ? 'into ' : ''}
-        {pathText(detail.path)}
-      </p>
-      <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        {text.note}
-      </p>
+        {detail.source && (
+          <p
+            className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink"
+            data-testid="approval-source"
+          >
+            {detail.source.git}
+            {text.branch ? ` (branch ${text.branch})` : ''}
+          </p>
+        )}
+        <p
+          className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted"
+          data-testid="approval-path"
+        >
+          {detail.source ? 'into ' : ''}
+          {pathText(detail.path)}
+        </p>
+        <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
+          {text.note}
+        </p>
+      </card-body>
       <AnswerFooter allowLabel="Create" keys={keys} busy={busy} settled={settled} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
 
-function ProjectAddCard({ detail, busy, settled, keys, onAnswer }: ProjectCardProps<'project_add'>) {
+function ProjectAddCard({ detail, facts, busy, settled, keys, onAnswer }: ProjectCardProps<'project_add'>) {
   const found = !detail.exists ? 'Nothing is there' : detail.folder ? 'A folder that exists' : 'Not a folder'
   const text = projectCardText(detail)
   return (
     <WaitingCard
+      facts={facts}
       testId="approval-card"
-      kind="project_add"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
       subtitle="The Assistant wants to add a folder as a project, and waits"
     >
-      <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
-        Add the folder <NameOnMachine name={text.name} machine={text.machine} />{' '}
-        as a project?
-      </p>
-      <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted" data-testid="approval-path">
-        {pathText(detail.path)}
-      </p>
-      <p className="mt-1 px-3 text-xs leading-body text-ink" data-testid="approval-found">
-        {found}
-      </p>
-      <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
-        choose Add.
-      </p>
+      <card-body className="block">
+        <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
+          Add the folder <NameOnMachine name={text.name} machine={text.machine} />{' '}
+          as a project?
+        </p>
+        <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted" data-testid="approval-path">
+          {pathText(detail.path)}
+        </p>
+        <p className="mt-1 px-3 text-xs leading-body text-ink" data-testid="approval-found">
+          {found}
+        </p>
+        <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
+          It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
+          choose Add.
+        </p>
+      </card-body>
       <AnswerFooter allowLabel="Add" keys={keys} busy={busy} settled={settled} onAnswer={onAnswer} />
     </WaitingCard>
   )
@@ -205,8 +215,8 @@ function AnswerFooter({
   )
   return (
     <WaitingFooter>
-      {answer('allow', allowLabel)}
-      {answer('deny', 'Deny')}
+      <allow-button className="flex">{answer('allow', allowLabel)}</allow-button>
+      <deny-button className="flex">{answer('deny', 'Deny')}</deny-button>
     </WaitingFooter>
   )
 }

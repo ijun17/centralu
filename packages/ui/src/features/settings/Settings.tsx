@@ -73,7 +73,7 @@ export function Settings() {
       data-testid="settings"
       inert={leaving}
     >
-      <div
+      <settings-view
         ref={panelRef}
         {...dialog}
         className={`flex h-[min(680px,calc(82vh/var(--text-zoom)))] w-[800px] max-w-[calc(92vw/var(--text-zoom))] flex-col overflow-hidden rounded-lg border border-line bg-surface-side shadow-(--shadow-modal) outline-none ${
@@ -103,7 +103,7 @@ export function Settings() {
             {category === 'archive' && <ArchiveSection />}
           </div>
         </div>
-      </div>
+      </settings-view>
     </div>
   )
 }

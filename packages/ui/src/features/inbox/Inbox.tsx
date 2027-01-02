@@ -135,7 +135,7 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
       <InboxPanel
         ref={panelRef}
         layout={wide ? 'wide' : covered ? 'covered' : 'narrow'}
-        data-no-drag
+        data-no-drag=""
         tabIndex={-1}
         role="dialog"
         aria-label="Inbox"

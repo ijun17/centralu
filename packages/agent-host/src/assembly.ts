@@ -35,7 +35,6 @@ export type AssembleDeps = {
   keeperOpts: HostDeps['keeperOpts']
   env: Record<string, string | undefined>
   dataRoot: string
-  themesFolder: string
   drain: Drain
 }
 
@@ -116,8 +115,8 @@ export function assemble(deps: AssembleDeps) {
     drain: deps.drain,
   })
   late.versions.set(hostUpdates.agentVersions)
-  const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
-  return { mgr, ownAgents, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, signIns, activity, allowedOrigins, late: { ...late, door } }
+  const pages = mgr.preferences.pages(deps.dataRoot, deps.events)
+  return { mgr, ownAgents, apps, hooks, hostMailbox, terminals, commandRuns, hostUpdates, pages, reports, signIns, activity, allowedOrigins, late: { ...late, door } }
 }
 
 export type LinkDeps = {
@@ -166,7 +165,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     services: {
       signIns: mgr.signIns,
       ownAgents: host.ownAgents,
-      themes: host.themes,
+      pages: host.pages,
       reports: host.reports,
       terminals: host.terminals,
       updates: hostUpdates.updates,

@@ -25,8 +25,8 @@ export function ComposerCard({
 }) {
   const [dragging, setDragging] = useState(false)
   return (
-    <div
-      className={`pointer-events-auto relative rounded-bubble border bg-surface-raised shadow-(--card-shadow) transition-[border-color,box-shadow] duration-300 focus-within:border-line-strong motion-reduce:transition-none ${
+    <input-card
+      className={`pointer-events-auto relative block rounded-bubble border bg-surface-raised shadow-(--card-shadow) transition-[border-color,box-shadow] duration-300 focus-within:border-line-strong motion-reduce:transition-none ${
         dragging ? 'border-ink-muted' : 'border-line'
       }`}
       onDragEnter={(e) => {
@@ -44,15 +44,15 @@ export function ComposerCard({
       }}
       onKeyDown={onKeyDown}
       data-testid="input-dropzone"
-      data-composer-card
+      data-composer-card=""
     >
       {strip}
       {children}
       <div className="@container flex items-center justify-end gap-1.5 pb-2.5 pl-3.5 pr-2.5">
         {footer}
-        <div className="flex shrink-0 gap-px">{buttons}</div>
+        <input-buttons className="flex shrink-0 gap-px">{buttons}</input-buttons>
       </div>
-    </div>
+    </input-card>
   )
 }
 

@@ -2,18 +2,16 @@ import { useStore } from '../../store/store.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
+import { LookSection } from './LookSection.jsx'
 import { SidebarLayoutSection } from './SidebarLayoutSection.jsx'
-import { ThemeSection } from './ThemeSection.jsx'
-import { TypographySection } from './TypographySection.jsx'
 
 export function AppearancePage() {
   const modEnter = useStore((s) => s.prefs.sendWithModifierEnter)
   const setPrefs = useStore((s) => s.setPrefs)
   const sc = useShortcut()
   return (
-    <SettingsPage title="Appearance" lead="The theme, the text, and how the message box behaves.">
-      <ThemeSection />
-      <TypographySection />
+    <SettingsPage title="Appearance" lead="How Centralu looks, and how the message box behaves.">
+      <LookSection />
       <SidebarLayoutSection />
 
       <SettingsGroup title="Message box">

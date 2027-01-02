@@ -94,7 +94,7 @@ function LevelRow({
 }) {
   const entry = listedModel(models, value?.model)
   const listed = !value || !!entry
-  const choice = useOtherChoice({ other: false, draft: '' })
+  const choice = useOtherChoice()
   const { other } = choice
   const options = value && !entry ? [...models, { id: value.model, label: value.model, efforts: [] }] : models
   const efforts = entry?.efforts ?? [...new Set(models.flatMap((m) => m.efforts))]
@@ -134,7 +134,7 @@ function LevelRow({
             draft={choice.draft}
             onDraft={choice.setDraft}
             commit={commit}
-            autoFocus={choice.asked}
+            autoFocus
             placeholder="Model name"
             aria-label={`${label} model name`}
             size="sm"

@@ -10,6 +10,7 @@ import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
 import { evidencePanelStands } from './screens.js'
 import { assistantPanelShown } from './assistant-sessions.js'
+import { textZoom } from '../app/textZoom.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
 
@@ -141,13 +142,13 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   setPanelWidth(px) {
     const s = get()
-    set({ panelWidth: fitWidth(px, PANEL_MIN, PANEL_MAX, s.sidebarWidth, s.prefs.textSize) })
+    set({ panelWidth: fitWidth(px, PANEL_MIN, PANEL_MAX, s.sidebarWidth, textZoom()) })
     get().saveWorkspace()
   },
 
   setAssistantPanelWidth(px) {
     const s = get()
-    set({ assistantPanelWidth: fitWidth(px, PANEL_MIN, PANEL_MAX, s.sidebarWidth, s.prefs.textSize) })
+    set({ assistantPanelWidth: fitWidth(px, PANEL_MIN, PANEL_MAX, s.sidebarWidth, textZoom()) })
     get().saveWorkspace()
   },
 
@@ -162,7 +163,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     const s = get()
     const [open, width] = assistantPanelShown(s) ? [s.assistantPanelOpen, s.assistantPanelWidth] : [s.panelOpen, s.panelWidth]
     const panel = open ? width : 32
-    set({ sidebarWidth: fitWidth(px, SIDEBAR_MIN, SIDEBAR_MAX, panel, s.prefs.textSize) })
+    set({ sidebarWidth: fitWidth(px, SIDEBAR_MIN, SIDEBAR_MAX, panel, textZoom()) })
     get().saveWorkspace()
   },
 

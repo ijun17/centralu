@@ -20,6 +20,7 @@ import {
 import { useStore } from '../../store/store.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { Button } from '../../components/Button.jsx'
+import { Surface } from '../../components/Surface.jsx'
 import { MachineStatusMark } from '../machines/MachineStatusMark.jsx'
 import { AwayNote } from '../machines/AwayNote.jsx'
 import { WhyMark } from '../machines/WhyMark.jsx'
@@ -29,7 +30,7 @@ import { AddMachineForm, SHELL_LABEL, withCode } from './AddMachineForm.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { Switch } from '../../components/Switch.jsx'
 import { ProgramsGroup } from './ProgramsGroup.jsx'
-import { More, SettingsCard, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
+import { More, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
 export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category: 'background') => void }) {
   const machines = useStore((s) => s.machines)
@@ -90,7 +91,7 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
     .filter(Boolean)
     .join(' · ')
   return (
-    <SettingsCard as="li" testId={`machine-row-${m.id}`} data-status={m.status}>
+    <Surface as="settings-machine" role="listitem" name={m.name} state={m.status} className="block divide-y divide-line" data-testid={`machine-row-${m.id}`}>
       <div className="px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex min-w-0 flex-[1_1_6rem] flex-wrap items-center gap-x-2 gap-y-1">
@@ -184,7 +185,7 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
       <InstalledRow m={m} />
       <AutoReconnectSwitch m={m} />
       <AutostartSwitch m={m} />
-    </SettingsCard>
+    </Surface>
   )
 }
 

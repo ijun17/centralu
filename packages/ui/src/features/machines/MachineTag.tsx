@@ -80,7 +80,7 @@ export function useBadgePlace(): { ref: RefObject<HTMLSpanElement | null>; at: {
     const place = () => setAt((was) => (was && was.left === el.offsetLeft && was.top === el.offsetTop ? was : { left: el.offsetLeft, top: el.offsetTop }))
     place()
     const watch = new ResizeObserver(place)
-    if (el.parentElement) watch.observe(el.parentElement)
+    if (el.offsetParent) watch.observe(el.offsetParent)
     watch.observe(el)
     return () => watch.disconnect()
   })

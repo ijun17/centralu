@@ -6,27 +6,7 @@ const open = async (page: Page, tab: string) => {
   await page.getByTestId(`settings-tab-${tab}`).click()
 }
 
-test('choosing Other… under a font puts the keyboard in the name field, and a value typed there is applied', async ({ page }) => {
-  await setup(page, ['/tmp/alpha'])
-  await open(page, 'appearance')
-  await page.getByTestId('settings-font-code').selectOption({ label: 'Other…' })
-  const field = page.getByTestId('settings-font-code-other')
-  await expect(field).toBeFocused()
-  await field.fill('Iosevka')
-  await field.press('Enter')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.codeFont)).toBe('Iosevka')
-})
-
-test('a font that is not listed shows its name field already open, without taking the keyboard', async ({ page }) => {
-  await setup(page, ['/tmp/alpha'])
-  await page.evaluate(() => (window as any).__store.getState().setPrefs({ codeFont: 'Iosevka' }))
-  await open(page, 'appearance')
-  const field = page.getByTestId('settings-font-code-other')
-  await expect(field).toHaveValue('Iosevka')
-  await expect(field).not.toBeFocused()
-})
-
-test('choosing Other… under an agent model still puts the keyboard in the name field', async ({ page }) => {
+test('choosing Other… under an agent model puts the keyboard in the name field', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   await open(page, 'agents')
   await page.getByTestId('settings-agent-model-claude-light').selectOption({ label: 'Other…' })

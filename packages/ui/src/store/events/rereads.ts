@@ -6,7 +6,7 @@ type Read = (get: StoreGet, set: StoreSet, e?: NormalizedEvent) => unknown
 const proposals = (get: StoreGet) => Promise.all([get().refreshMcpProposals(), get().refreshSkillProposals()])
 
 const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
-  themes_changed: (get) => get().refreshThemes(),
+  pages_changed: (get) => get().refreshPages(),
   reports_changed: (get) => (get().reportsAsked ? get().refreshReports() : undefined),
   schedules_changed: (get) => get().refreshSchedules(),
   programs_changed: (_get, set) => set((s) => ({ programsHeard: s.programsHeard + 1 })),

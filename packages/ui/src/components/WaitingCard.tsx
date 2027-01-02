@@ -2,31 +2,35 @@ import type { ReactNode } from 'react'
 import { bubbleLook } from './bubble.js'
 import { Pill } from './Pill.jsx'
 
+export type CardFacts = { kind?: string; action?: string; text?: string; from?: string | undefined }
+
 export function WaitingCard({
+  as: Card = 'approval-card',
+  facts,
   pill = 'Awaiting approval',
   subtitle,
   subtitleTestId,
   testId,
-  kind,
   keys,
   children,
 }: {
+  as?: 'approval-card' | 'question-card' | 'request-card'
+  facts?: CardFacts
   pill?: string | null
   subtitle: ReactNode
   subtitleTestId?: string
   testId?: string
-  kind?: string
   keys?: 'composer' | 'bare'
   children: ReactNode
 }) {
   return (
-    <div
-      className={`overflow-hidden [--edge-fade:var(--color-surface-raised)] rounded-bubble border ${bubbleLook('theirs', true)}`}
+    <Card
+      {...facts}
+      className={`block overflow-hidden [--edge-fade:var(--color-surface-raised)] rounded-bubble border ${bubbleLook('theirs', true)}`}
       data-testid={testId}
-      data-kind={kind}
       data-keys={keys}
     >
-      <div className="flex items-center gap-2 px-3 pt-3">
+      <card-header className="flex items-center gap-2 px-3 pt-3">
         {pill !== null && (
           <Pill size="label" edge="solid" tone="bright">
             {pill}
@@ -35,15 +39,15 @@ export function WaitingCard({
         <span className="text-xs text-ink-faint" data-testid={subtitleTestId}>
           {subtitle}
         </span>
-      </div>
+      </card-header>
       {children}
-    </div>
+    </Card>
   )
 }
 
 export function WaitingFooter({ question = false, children }: { question?: boolean; children: ReactNode }) {
   return (
-    <div
+    <card-buttons
       className={
         question
           ? 'mt-3 flex items-center gap-2 border-t border-line px-3 py-2'
@@ -51,6 +55,6 @@ export function WaitingFooter({ question = false, children }: { question?: boole
       }
     >
       {children}
-    </div>
+    </card-buttons>
   )
 }

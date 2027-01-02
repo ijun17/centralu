@@ -177,7 +177,7 @@ export function StickyUser({ sticky }: { sticky: StickyUserState }) {
       </>
     )
   return (
-    <div
+    <pinned-message
       className={`sticky -top-[10px] z-10 -mx-4 mb-1 flex justify-end px-4 transition-[translate,opacity] duration-[180ms] ease-out motion-reduce:transition-[opacity] ${
         stickyFolded ? '-translate-y-[calc(100%+12px)] opacity-0 motion-reduce:translate-y-0' : 'translate-y-0 opacity-100'
       } ${stickyObscured || stickyFolded ? 'pointer-events-none' : ''}`}
@@ -213,6 +213,6 @@ export function StickyUser({ sticky }: { sticky: StickyUserState }) {
           </button>
         )}
       </div>
-    </div>
+    </pinned-message>
   )
 }

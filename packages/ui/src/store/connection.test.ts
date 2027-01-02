@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent, SessionInfo, ThemeFileEntry } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { DEFAULT_UI_PREFERENCES, SessionState, sessionLiveDefaults } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore, type ChatItem } from './store.js'
-import { goodThemes } from './connection.js'
 import { RETRY_MS } from './retry.js'
 
 function sessionInfo(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
@@ -76,7 +75,7 @@ describe('attaching to a platform', () => {
     vi.spyOn(mock.agents, 'detect').mockRejectedValue(timedOut())
     vi.spyOn(mock.prefs, 'get').mockRejectedValue(timedOut())
     vi.spyOn(mock.miniapps, 'list').mockRejectedValue(timedOut())
-    vi.spyOn(mock.themes, 'list').mockRejectedValue(timedOut())
+    vi.spyOn(mock.pages, 'list').mockRejectedValue(timedOut())
     vi.spyOn(mock.machines, 'list').mockRejectedValue(timedOut())
 
     await useStore.getState().attach(mock)
@@ -87,7 +86,7 @@ describe('attaching to a platform', () => {
     expect(s.prefs).toEqual(DEFAULT_UI_PREFERENCES)
     expect(s.gridPanels).toEqual([])
     expect(s.externalApps).toEqual([])
-    expect(s.themeFiles).toEqual([])
+    expect(s.pages).toEqual([])
   })
 
   it('a save the previous platform could not store is not sent to the next one', async () => {
@@ -193,25 +192,5 @@ describe('the recovery\'s retries', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     await recovery
     expect(list).toHaveBeenCalledTimes(RETRY_MS.length + 1)
-  })
-})
-
-describe('goodThemes: the last clean read of each theme file', () => {
-  const theme = (id: string, over: Partial<ThemeFileEntry> = {}): ThemeFileEntry => ({
-    id, path: `/themes/${id}.json`, name: id, base: 'dark', tokens: { '--color-ink': '#eee' }, problems: [], broken: false, ...over,
-  })
-
-  it('a clean read replaces the last one', () => {
-    const next = theme('t1', { tokens: { '--color-ink': '#fff' } })
-    expect(goodThemes({ t1: theme('t1') }, [next])).toEqual({ t1: next })
-  })
-
-  it('a file broken mid-edit keeps its last clean read', () => {
-    const clean = theme('t1')
-    expect(goodThemes({ t1: clean }, [theme('t1', { broken: true, tokens: {} })])).toEqual({ t1: clean })
-  })
-
-  it('a file broken from the start has nothing to keep, and a deleted file is forgotten', () => {
-    expect(goodThemes({ gone: theme('gone') }, [theme('t2', { broken: true })])).toEqual({})
   })
 })

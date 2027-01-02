@@ -14,7 +14,7 @@ import { AgentVersionService } from '../../agent-host/src/updates/agent-versions
 import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
 import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
-import { ThemeFiles } from '../../agent-host/src/preferences/themes.js'
+import { PageFiles } from '../../agent-host/src/preferences/pages.js'
 import { ViewHost } from '../../agent-host/src/miniapps/views/view-host.js'
 import { OriginPorts } from '../../agent-host/src/miniapps/views/origin-ports.js'
 import { Miniapps } from '../../agent-host/src/miniapps/runtime/runtime.js'
@@ -108,7 +108,7 @@ type Harness = {
   cleanup: () => Promise<void>
   offerUpdate: (version: string) => void
   makeDir: (root: string, rel: string) => void
-  outsideThemeFile: (name: string, text: string) => string
+  writePage: (name: string, text: string) => void
   agentSays: (events: NormalizedEvent[]) => void
 }
 
@@ -143,9 +143,8 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
         ? { ok: false as const, reason: REGISTRY_UNREACHABLE }
         : { ok: true as const, version: registryVersion },
   })
-  const themesRoot = mkdtempSync(join(tmpdir(), 'cc-contract-themes-'))
-  const themes = new ThemeFiles(join(themesRoot, 'themes'), () => server.broadcast({ type: 'themes_changed' }))
-  await themes.start()
+  const pagesRoot = mkdtempSync(join(tmpdir(), 'cc-contract-pages-'))
+  const pages = new PageFiles(pagesRoot, (e) => server.broadcast(e))
   const agentVersions = new AgentVersionService({
     tools: () => [],
     sessions: mgr.table,
@@ -161,7 +160,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     rights: METHOD_RIGHTS,
     port: 0,
     token: 'contract',
-    onRpc: createRpcHandler(mgr, adapters, { updates, themes, agentVersions, mailPerson: mail }),
+    onRpc: createRpcHandler(mgr, adapters, { updates, pages, agentVersions, mailPerson: mail }),
   })
   const port = await server.listen()
   const platform = await connect(port, 'contract')
@@ -175,18 +174,17 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     agentSays: (events) => {
       for (const e of events) echo.sinks.get(e.sessionId!)!(e)
     },
-    outsideThemeFile: (name, text) => {
-      const path = join(themesRoot, name)
-      writeFileSync(path, text)
-      return path
+    writePage: (name, text) => {
+      mkdirSync(join(pagesRoot, 'pages'), { recursive: true })
+      writeFileSync(join(pagesRoot, 'pages', `${name}.html`), text)
     },
     cleanup: async () => {
       await platform.dispose()
       await mgr.tenure.disposeAll()
       await server.close()
-      themes.close()
+      pages.close()
       store.close()
-      rmSync(themesRoot, { recursive: true, force: true })
+      rmSync(pagesRoot, { recursive: true, force: true })
     },
   }
 }
@@ -207,11 +205,7 @@ async function makeMock(): Promise<Harness> {
       ]
       platform.fsState.entries[rel] ??= []
     },
-    outsideThemeFile: (name, text) => {
-      const path = `/elsewhere/${name}`
-      platform.themeImportSources.set(path, text)
-      return path
-    },
+    writePage: (name, text) => platform.pageFiles.write(name, text),
     agentSays: (events) => {
       for (const e of events) platform.emit(e)
     },
@@ -897,20 +891,21 @@ describe.each([
     })
   })
 
-  it('theme files: save, list, overwrite and import round-trip, and each change is announced', async () => {
+  it('pages and themes: what lies in the folder is listed with its text, a choice and a removal are announced, and what is removed is no longer on', async () => {
     const seen: NormalizedEvent[] = []
     const off = h.platform.events.subscribe((e) => seen.push(e))
-    const saved = await h.platform.themes.save({ id: null, content: { name: 'Paper', base: 'light', tokens: { 'surface-floor': '#fafafa' } } })
-    expect(saved).toMatchObject({ id: 'paper', name: 'Paper', base: 'light', tokens: { 'surface-floor': '#fafafa' }, broken: false })
-    await waitFor(() => seen.some((e) => e.type === 'themes_changed'))
-
-    await h.platform.themes.save({ id: 'paper', content: { name: 'Paper', base: 'light', tokens: { ink: '#111111' } } })
-    expect((await h.platform.themes.list()).map((t) => [t.id, t.tokens])).toEqual([['paper', { ink: '#111111' }]])
-
-    const path = h.outsideThemeFile('Shared.json', JSON.stringify({ name: 'Paper', base: 'light', tokens: { 'ink-faint': '#999999' } }))
-    const imported = await h.platform.themes.import({ path })
-    expect(imported).toMatchObject({ id: 'paper-2', tokens: { 'ink-faint': '#999999' } })
-    expect((await h.platform.themes.list()).map((t) => t.id)).toEqual(['paper', 'paper-2'])
+    h.writePage('Big names', '<style>p {}</style>')
+    const { folder, files } = await h.platform.pages.list()
+    expect(files).toMatchObject([{ name: 'Big names', text: '<style>p {}</style>', path: expect.stringContaining(folder) }])
+    await h.platform.prefs.set({ patch: { page: 'Big names' } })
+    await waitFor(() => seen.some((e) => e.type === 'pages_changed'))
+    seen.length = 0
+    h.writePage('Big names', '<style>b {}</style>')
+    await waitFor(() => seen.some((e) => e.type === 'pages_changed'))
+    expect((await h.platform.pages.remove({ name: 'Big names' })).keptAt).toMatch(/\.removed/)
+    expect((await h.platform.pages.list()).files).toEqual([])
+    expect((await h.platform.prefs.get()).page).toBeNull()
+    expect(await h.platform.pages.remove({ name: 'Big names' })).toEqual({ keptAt: null })
     off()
   })
 

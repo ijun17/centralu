@@ -19,12 +19,13 @@ export default entry({
   rows: { prop: 'active', values: [false, true], default: false },
   render: ({ row }) => (
     <ul className="w-96">
-      <ListRow active={row} onClick={press} testId="gallery-list-row">
+      <ListRow as="mail-row" facts={{ selected: row }} active={row} onClick={press} testId="gallery-list-row">
         {words}
       </ListRow>
     </ul>
   ),
   props: [
+    { name: 'as, facts', meaning: 'The row’s published name and what it says of itself as attributes, for a page that styles it' },
     { name: 'onClick, testId', meaning: 'The row’s one button: what a press or Enter on the row does' },
     { name: 'current', meaning: 'The page the person is on, as a Settings category: selected, and its words in full ink' },
     { name: 'compact', meaning: 'Less space above and below, for a long list of two-line rows: All mail' },
@@ -39,7 +40,7 @@ export default entry({
     {
       draw: () => (
         <ul className="w-96">
-          <ListRow compact onClick={press} testId="gallery-list-row-lines">
+          <ListRow as="schedule-row" facts={{ text: 'Look at the new issues' }} compact onClick={press} testId="gallery-list-row-lines">
             <RowLines title="Look at the new issues" end="09:00">
               Weekdays at 09:00
             </RowLines>
@@ -52,6 +53,8 @@ export default entry({
       draw: () => (
         <ul className="w-96">
           <ListRow
+            as="mail-row"
+            facts={{}}
             onClick={press}
             testId="gallery-list-row-do"
             trailing={

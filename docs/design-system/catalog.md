@@ -213,6 +213,7 @@ A row of a list the person moves through with keys (the Inbox's), or that unfold
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `active` | false, true | false |  |
+| `as, facts` |  |  | The row’s published name and what it says of itself as attributes, for a page that styles it |
 | `onClick, testId` |  |  | The row’s one button: what a press or Enter on the row does |
 | `current` |  |  | The page the person is on, as a Settings category: selected, and its words in full ink |
 | `compact` |  |  | Less space above and below, for a long list of two-line rows: All mail |
@@ -350,7 +351,7 @@ Don’t:
 
 Drawn by: design-system.md §6, design-system.md §1, design-system.md §11. A copy of its look fails guard/hand-made-looks (capsule).
 
-## Popover, PopoverSurface, OuterLayer
+## Popover, PopoverSurface, PlacedPopover, OuterLayer
 
 `packages/ui/src/components/Popover.tsx`
 
@@ -467,7 +468,8 @@ A card that waits on the person (an approval, a question, a program's request): 
 | `pill` |  |  | The kind, in the capsule at the top left: "Awaiting approval" unless it asks; null draws none, where every such card is one kind (a waiting mail) |
 | `subtitle` |  |  | The quiet line beside the capsule: what is blocked |
 | `keys` | composer, bare |  | Which keys answer it, the composer’s or bare ones, as data for the tests |
-| `kind` |  |  | What it asks for, as data for the tests (project_access) |
+| `as` | approval-card, question-card, request-card |  | The name a page styles it by |
+| `facts` |  |  | What it asks for, as a page reads it: kind, action, text and who asks |
 
 Do:
 - The answers at its foot below a hairline, each with its key (design-system.md §8)

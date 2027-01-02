@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
+import { setTextSize } from './pages.js'
 
 const AGENT = { id: 'a202e1fd007fa1e73', kind: 'agent', description: 'Measure the sleep probe', parentCallId: 'toolu_agent', stopsWithTurn: true, stoppable: true }
 const SHELL = { id: 'bzztskv5d', kind: 'shell', description: 'sleep 191; echo bg-shell-done', parentCallId: 'toolu_shell', stopsWithTurn: false, stoppable: true }
@@ -177,8 +178,7 @@ export function backgroundTasksTests(): void {
         await expect(list).toHaveCount(0)
       }
 
-      await page.evaluate(() => (window as any).__store.setState((s: any) => ({ prefs: { ...s.prefs, textSize: 1.25 } })))
-      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text-zoom').trim())).toBe('1.25')
+      await setTextSize(page, 1.25)
       const badge = page.getByTestId(`grid-panel-${ids[1]}`).getByTestId('background-badge')
       await badge.click()
       await expectListUsable(page)
@@ -186,7 +186,7 @@ export function backgroundTasksTests(): void {
       const gap = async () => (await list.boundingBox())!.y - under
       await expect.poll(gap).toBeGreaterThanOrEqual(0)
       await page.keyboard.press('Escape')
-      await page.evaluate(() => (window as any).__store.setState((s: any) => ({ prefs: { ...s.prefs, textSize: 1 } })))
+      await setTextSize(page, 1)
 
       await page.setViewportSize({ width: 900, height: 760 })
       await page.getByTestId(`session-row-${ids[1]}`).click()

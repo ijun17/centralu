@@ -7,7 +7,7 @@ import { ASSISTANT_CHANGE, type AgentVersions, type ToolName, type UpdateStatus,
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { ThemeFiles } from '../preferences/preferences.test-helpers.js'
+import { PageFiles } from '../preferences/preferences.test-helpers.js'
 import type { UpdateService } from '../updates/updates.test-helpers.js'
 import type { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -62,7 +62,13 @@ function fakeVersions() {
   return { service: service as unknown as AgentVersionService, applied, answer: (r: typeof result) => (result = r) }
 }
 
+const pagesDir = () => join(root, 'pages')
+const writePage = (name: string, text: string) => writeFileSync(join(pagesDir(), `${name}.html`), text)
+const themeText = (title: string, base: string) => `<title>${title}</title><meta name="color-scheme" content="${base}"><style>:root { --color-ink: #eee }</style>`
+let windowSays: string[] | null
+
 beforeEach(() => {
+  windowSays = []
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-prefs-')))
   store = new Store()
   store.settings.setAssistantTool('claude')
@@ -73,9 +79,12 @@ beforeEach(() => {
   mgr = testHost(store, agents, (e) => announced.push(e.type))
   updates = fakeUpdates()
   versions = fakeVersions()
-  const themes = new ThemeFiles(join(root, 'themes'), () => {})
-  mkdirSync(join(root, 'themes'), { recursive: true })
-  const handler = createRpcHandler(mgr, agents, { themes, updates: updates.service, sleeper: mgr.sleeper, agentVersions: versions.service })
+  mkdirSync(pagesDir())
+  const pages = new PageFiles(root, (e) => {
+    announced.push(e.type)
+    if (e.type === 'page_question' && windowSays) pages.answer(e.requestId, windowSays)
+  }, 50)
+  const handler = createRpcHandler(mgr, agents, { pages, updates: updates.service, sleeper: mgr.sleeper, agentVersions: versions.service })
   rpc = (method, params) => handler(method, params)
   mgr.late.window.set(rpc)
 })
@@ -93,15 +102,14 @@ const answered = (orcId: string, args: Record<string, unknown>, decision: 'allow
 const prefs = () => rpc('prefs.get', {}) as Promise<Record<string, unknown>>
 
 describe('get_preferences', () => {
-  it('reads what Settings shows: the theme and the themes to choose from, the type settings, idle sleep, the update switches', async () => {
+  it('reads what Settings shows: the theme and the page with those to choose from, idle sleep, the update switches', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('- Theme mode: dark; dark theme "Dark" [dark]; light theme "Light" [light]')
+    expect(r.text).toContain('- Theme: "Dark" [dark]; to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light)')
     expect(r.text).toContain('"High contrast light" [hc-light] (light)')
-    expect(r.text).toContain('- Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)')
-    expect(r.text).toContain("- Body font: Centralu's own; code font: Centralu's own")
-    expect(r.text).toContain('- Line height: normal (compact, normal, relaxed)')
+    expect(r.text).toContain("- Page: none, Centralu's own look; to choose from (set_preferences page): none")
+    expect(r.text).toContain(`CSS in an HTML file in ${pagesDir()}`)
     expect(r.text).toContain('- Idle sessions sleep after: 15 minutes')
     expect(r.text).toContain('- Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on)')
     expect(r.text).toContain('running 1.0.0, latest known 1.1.0 (newer)')
@@ -125,11 +133,13 @@ describe('get_preferences', () => {
     expect(r.text).not.toContain('the window keeps these switches')
   })
 
-  it('lists a theme file that reads cleanly, quoted, and leaves out a broken one', async () => {
-    await rpc('themes.save', { id: null, content: { name: 'Evening "blue"', base: 'dark', tokens: {} } })
+  it('lists the files of the person by what they are, quoted', async () => {
+    writePage('evening', themeText('Evening "blue"', 'dark'))
+    writePage('Big names', '<style>session-name { font-size: 15px }</style>')
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
-    expect(r.text).toContain('"Evening \\"blue\\"" [evening-blue] (dark, a theme file)')
+    expect(r.text).toContain('"Evening \\"blue\\"" [evening] (dark)')
+    expect(r.text).toContain('(set_preferences page): "Big names"')
   })
 
   it('still answers when a part cannot be read (no update service on this host)', async () => {
@@ -166,10 +176,10 @@ describe('a sidebar layout (#3197)', () => {
     const orc = await mgr.assistantSlot.assistant()
     const good = layout('#fff')
     await run(orc.id, 'set_preferences', { sidebarLayout: good })
-    const refused = await run(orc.id, 'set_preferences', { sidebarLayout: `${good}\n<img/>`, textSize: 1.25 })
+    const refused = await run(orc.id, 'set_preferences', { sidebarLayout: `${good}\n<img/>`, sendWithModifierEnter: true })
     expect(refused.isError).toBe(true)
     expect(refused.text).toMatch(/Line 3: .*img/)
-    expect(await prefs()).toMatchObject({ sidebarLayout: { now: good, before: null }, textSize: 1 })
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: good, before: null }, sendWithModifierEnter: false })
   })
 
   it('a name that is no layout answers with the names, and nothing changes', async () => {
@@ -295,19 +305,19 @@ describe('set_preferences: appearance', () => {
     const orc = await mgr.assistantSlot.assistant()
     const byId = await run(orc.id, 'set_preferences', { theme: 'hc-light' })
     expect(byId.isError).toBeFalsy()
-    expect(byId.text).toBe('Now: theme "High contrast light" [hc-light] (the light theme, shown now; mode light).')
+    expect(byId.text).toBe('Now: the theme "High contrast light" [hc-light] (light) is on.')
     expect(await prefs()).toMatchObject({ themeMode: 'light', themeLight: 'hc-light', themeDark: 'dark' })
     const byName = await run(orc.id, 'set_preferences', { theme: 'high CONTRAST dark' })
-    expect(byName.text).toContain('[hc-dark] (the dark theme, shown now; mode dark)')
+    expect(byName.text).toContain('[hc-dark] (dark) is on')
     expect(await prefs()).toMatchObject({ themeMode: 'dark', themeDark: 'hc-dark', themeLight: 'hc-light' })
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('picks a theme file the person or an agent saved, by its name', async () => {
-    await rpc('themes.save', { id: null, content: { name: 'Paper', base: 'light', tokens: {} } })
+  it('picks a theme file by its title, says where it lies and that a save shows at once', async () => {
+    writePage('paper', themeText('Paper', 'light'))
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { theme: 'paper' })
-    expect(r.text).toContain('"Paper" [paper] (the light theme')
+    const r = await run(orc.id, 'set_preferences', { theme: 'Paper' })
+    expect(r.text).toBe(`Now: the theme "Paper" [paper] (light) is on, from ${join(pagesDir(), 'paper.html')}: a save shows at once. Everything in "Paper" [paper] is used.`)
     expect(await prefs()).toMatchObject({ themeMode: 'light', themeLight: 'paper' })
   })
 
@@ -321,49 +331,20 @@ describe('set_preferences: appearance', () => {
   it('names the themes to choose from when the theme is not one, and changes nothing', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const before = await prefs()
-    const r = await run(orc.id, 'set_preferences', { theme: 'solarized', textSize: 1.25 })
+    const r = await run(orc.id, 'set_preferences', { theme: 'solarized', sendWithModifierEnter: true })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('No theme is called "solarized". Choose one of: "Dark" [dark], "Light" [light]')
+    expect(r.text).toContain('Nothing is called "solarized". Themes: "Dark" [dark] (dark), "Light" [light] (light)')
     expect(await prefs()).toEqual(before)
   })
 
   it('refuses a theme name that hides characters, and two themes of one name', async () => {
-    await rpc('themes.save', { id: null, content: { name: 'Twin Peaks', base: 'dark', tokens: {} } })
-    await rpc('themes.save', { id: null, content: { name: 'Twin Peaks', base: 'light', tokens: {} } })
+    writePage('one', themeText('Twin Peaks', 'dark'))
+    writePage('two', themeText('Twin Peaks', 'light'))
     const orc = await mgr.assistantSlot.assistant()
     const hidden = await run(orc.id, 'set_preferences', { theme: 'dark‮' })
-    expect(hidden.text).toMatch(/theme has a control or formatting character/)
+    expect(hidden.text).toMatch(/The name has a control or formatting character/)
     const twice = await run(orc.id, 'set_preferences', { theme: 'twin peaks' })
-    expect(twice.text).toMatch(/Several themes are called "twin peaks"; give one of their ids: twin-peaks, twin-peaks-2/)
-  })
-
-  it('sets the text size to the nearest step, as the window does', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { textSize: 1.2 })
-    expect(r.text).toBe('Now: text size 1.25.')
-    expect(((await prefs()) as { textSize: number }).textSize).toBe(1.25)
-  })
-
-  it('sets and clears the fonts and the line height', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const set = await run(orc.id, 'set_preferences', { bodyFont: ' Inter ', codeFont: 'JetBrains Mono', lineHeight: 'relaxed' })
-    expect(set.text).toBe('Now: body font "Inter"; code font "JetBrains Mono"; line height relaxed.')
-    expect(await prefs()).toMatchObject({ bodyFont: 'Inter', codeFont: 'JetBrains Mono', lineHeight: 'relaxed' })
-    const cleared = await run(orc.id, 'set_preferences', { bodyFont: '', codeFont: '' })
-    expect(cleared.text).toBe("Now: body font Centralu's own; code font Centralu's own.")
-    expect(await prefs()).toMatchObject({ bodyFont: '', codeFont: '', lineHeight: 'relaxed' })
-  })
-
-  it("refuses a font the window's own schema refuses (too long), and one with a hidden character, changing nothing", async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const before = await prefs()
-    const long = await run(orc.id, 'set_preferences', { bodyFont: 'x'.repeat(201) })
-    expect(long.isError).toBe(true)
-    expect(long.text).toMatch(/Nothing changed: .*bodyFont/)
-    await expect(rpc('prefs.set', { patch: { bodyFont: 'x'.repeat(201) } })).rejects.toThrow(/bodyFont/)
-    const hidden = await run(orc.id, 'set_preferences', { codeFont: 'Menlo\u0007' })
-    expect(hidden.text).toMatch(/codeFont has a control or formatting character/)
-    expect(await prefs()).toEqual(before)
+    expect(twice.text).toMatch(/Several are called "twin peaks"; give one of their ids: one, two/)
   })
 })
 
@@ -556,8 +537,8 @@ describe('the notification switches (#1306)', () => {
 
   it('go with the other changes of one call, and a switch the window would refuse is refused as the window refuses it', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { textSize: 1.1, notifications: { whenFocused: true } })
-    expect(r.text).toContain('Now: text size 1.1.')
+    const r = await run(orc.id, 'set_preferences', { sendWithModifierEnter: true, notifications: { whenFocused: true } })
+    expect(r.text).toContain('Now: send with Ctrl+Enter (Enter breaks the line).')
     expect(r.text).toContain('even while focused on')
     await expect(rpc('prefs.set', { patch: { notifyPolicy: { sound: 'loud' } } })).rejects.toThrow(/sound/)
   })
@@ -594,12 +575,12 @@ describe('set_preferences: idle sleep and the update switches', () => {
     it('asks before turning it on, saying what the computer then does by itself, and turns it on only on Allow', async () => {
       const orc = await mgr.assistantSlot.assistant()
       await run(orc.id, 'set_preferences', { updateAgentClis: false })
-      const denied = await answered(orc.id, { updateAgentClis: true, textSize: 1.1 }, 'deny')
+      const denied = await answered(orc.id, { updateAgentClis: true, sendWithModifierEnter: true }, 'deny')
       expect(denied.question).toBe(
         'Turn on "Update agent CLIs automatically"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, ' +
           'and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.',
       )
-      expect(denied.r.text).toContain('Now: text size 1.1.')
+      expect(denied.r.text).toContain('Now: send with Ctrl+Enter (Enter breaks the line).')
       expect(denied.r.text).toContain('Not changed: Update agent CLIs automatically: The person did not approve it, so it stays off.')
       expect((await prefs()).updateAgentClis).toBe(false)
       expect((await answered(orc.id, { updateAgentClis: true }, 'allow')).r.text).toBe('Update agent CLIs automatically: on.')
@@ -657,9 +638,9 @@ describe('set_preferences: idle sleep and the update switches', () => {
 
     it('leaves both halves as they were when the person denies, and still makes the other changes of the call', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      const { r } = await answered(orc.id, { autoUpdate: true, textSize: 1.1 }, 'deny')
+      const { r } = await answered(orc.id, { autoUpdate: true, sendWithModifierEnter: true }, 'deny')
       expect(r.isError).toBeFalsy()
-      expect(r.text).toContain('Now: text size 1.1.')
+      expect(r.text).toContain('Now: send with Ctrl+Enter (Enter breaks the line).')
       expect(r.text).toContain('Not changed: Automatic updates: The person did not approve it, so it stays off.')
       expect(updates.calls.filter((c) => c.startsWith('set'))).toEqual([])
     })
@@ -778,7 +759,7 @@ describe('what set_preferences does not reach', () => {
   it('has no field for what stays with the person: an unknown or trust-changing setting is refused with the command help', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const before = await prefs()
-    for (const args of [{ sessionTools: false }, { agentCeiling: 0 }, { agentDepth: 3 }, { themeMode: 'system' }, { fontSize: 14 }, { accent: '#ff0000' }]) {
+    for (const args of [{ sessionTools: false }, { agentCeiling: 0 }, { agentDepth: 3 }, { themeMode: 'system' }, { textSize: 1.1 }, { accent: '#ff0000' }]) {
       const r = await run(orc.id, 'set_preferences', args)
       expect(r.isError, JSON.stringify(args)).toBe(true)
       expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences: .+\. Nothing ran\.\n\n## set_preferences\n/)
@@ -790,7 +771,7 @@ describe('what set_preferences does not reach', () => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_preferences', {})
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/Nothing to change: give at least one of theme, textSize/)
+    expect(r.text).toMatch(/Nothing to change: give at least one of theme, page/)
   })
 })
 
@@ -818,69 +799,74 @@ describe('who may run them', () => {
     const s = (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' })) as { id: string }
     const before = await prefs()
     for (const name of COMMANDS) {
-      expect(await mgr.assistantSlot.runCentraluTool(s.id, 'centralu', { action: name, args: { textSize: 1.25 } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
-      expect(await mgr.assistantSlot.runCentraluTool(s.id, name, { textSize: 1.25 }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
+      expect(await mgr.assistantSlot.runCentraluTool(s.id, 'centralu', { action: name, args: { page: '' } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+      expect(await mgr.assistantSlot.runCentraluTool(s.id, name, { page: '' }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
     }
     expect(await prefs()).toEqual(before)
     expect(updates.calls).toEqual([])
   })
 })
 
-describe('theme files and the models for started agents (#1978)', () => {
-  const themesDir = () => join(root, 'themes')
+describe('a page and a theme of the person (#3653)', () => {
+  const page = '<style>session-name { font-size: 15px }</style>'
 
-  it('writes a theme file as Settings does, and picks it in the same call', async () => {
+  it('puts a page on by name and takes it off with an empty one, the theme untouched, and says what in it does nothing', async () => {
+    writePage('Big names', page)
+    windowSays = ['Line 14: key-cap is not a name of this Centralu, so it does nothing.']
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', {
-      themeFile: { name: 'Dark Cool', base: 'dark', tokens: { 'surface-floor': '#101820', ink: '#dde6ee' } },
-      theme: 'Dark Cool',
-    })
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('Wrote the theme file "Dark Cool" [dark-cool] (dark, 2 tokens).')
-    expect(r.text).toContain('theme "Dark Cool" [dark-cool]')
-    expect(await prefs()).toMatchObject({ themeMode: 'dark', themeDark: 'dark-cool' })
-    const listed = (await rpc('themes.list', {})) as { id: string; tokens: Record<string, string> }[]
-    expect(listed.find((t) => t.id === 'dark-cool')?.tokens).toEqual({ 'surface-floor': '#101820', ink: '#dde6ee' })
+    const on = await run(orc.id, 'set_preferences', { page: 'big names' })
+    expect(on.text).toContain('Now: the page "Big names" is on')
+    expect(on.text).toContain('Does nothing in "Big names":\n- "Line 14: key-cap is not a name of this Centralu, so it does nothing."')
+    expect(await prefs()).toMatchObject({ page: 'Big names', themeDark: 'dark', themeMode: 'dark' })
+    expect(announced).toContain('pages_changed')
+    const off = await run(orc.id, 'set_preferences', { page: '' })
+    expect(off.text).toBe("Now: no page is on: Centralu's own look.")
+    expect(await prefs()).toMatchObject({ page: null })
   })
 
-  it('applies the rules of themes.save: a name that is empty, an id that is not one, plain text; nothing is written', async () => {
+  it('a page is a file in the folder, named by its name or its path', async () => {
+    writePage('Evening', themeText('Evening', 'dark'))
+    const outside = join(root, 'Outside.html')
+    writeFileSync(outside, page)
     const orc = await mgr.assistantSlot.assistant()
-    expect((await run(orc.id, 'set_preferences', { themeFile: { name: ' ', base: 'dark', tokens: {} } })).isError).toBe(true)
-    expect((await run(orc.id, 'set_preferences', { themeFile: { id: '../x', name: 'X', base: 'dark', tokens: {} } })).text).toMatch(/is not a theme id/)
-    expect((await run(orc.id, 'set_preferences', { themeFile: { name: 'X', base: 'dark', tokens: { ink: 'red‮' } } })).text).toMatch(/control or formatting character/)
-    expect(await rpc('themes.list', {})).toEqual([])
+    expect((await run(orc.id, 'set_preferences', { page: join(pagesDir(), 'Evening.html') })).text).toContain('the theme "Evening" (dark) is on')
+    const refused = await run(orc.id, 'set_preferences', { page: outside, sendWithModifierEnter: true })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain(`A new one is an HTML file in ${pagesDir()}.`)
+    expect(readdirSync(pagesDir())).toEqual(['Evening.html'])
+    expect(await prefs()).toMatchObject({ themeDark: 'Evening', sendWithModifierEnter: false })
   })
 
-  it('says what the reader will skip: an unknown token is written and reported', async () => {
+  it('says where a file lies and what in it does nothing, and says so when no window looked', async () => {
+    writePage('Big names', page)
     const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { themeFile: { name: 'Odd', base: 'light', tokens: { 'no-such-token': 'red' } } })
-    expect(r.text).toMatch(/Unknown token .*no-such-token.* is ignored/)
+    expect((await run(orc.id, 'get_preferences', { page: 'Big names' })).text).toBe(`"Big names" is a page, not on. Its file: ${join(pagesDir(), 'Big names.html')}. Everything in "Big names" is used.`)
+    windowSays = null
+    expect((await run(orc.id, 'get_preferences', { page: 'Big names' })).text).toContain('No Centralu window answered, so nobody has looked')
+    expect((await run(orc.id, 'get_preferences', { page: 'nope' })).isError).toBe(true)
   })
 
-  it('replaces the file of an id, and lists files with get_preferences, one in full on request', async () => {
+  it('removes a file without losing it, and what showed it goes back to ours', async () => {
+    writePage('Serif', page)
     const orc = await mgr.assistantSlot.assistant()
-    await run(orc.id, 'set_preferences', { themeFile: { name: 'Mist', base: 'light', tokens: { ink: '#111111' } } })
-    await run(orc.id, 'set_preferences', { themeFile: { id: 'mist', name: 'Mist', base: 'light', tokens: { ink: '#222222' } } })
-    const all = await run(orc.id, 'get_preferences')
-    expect(all.text).toContain('Theme files (set_preferences themeFile writes one, deleteThemeFile removes one): "Mist" [mist] (light, 1 tokens)')
-    const one = await run(orc.id, 'get_preferences', { themeFile: 'mist' })
-    expect(one.text).toContain('  ink: "#222222"')
-    expect(one.text).toContain('Token keys to set: surface-floor')
+    await run(orc.id, 'set_preferences', { page: 'Serif' })
+    const r = await run(orc.id, 'set_preferences', { deletePage: 'Serif' })
+    expect(r.text).toMatch(/^Removed "Serif"; its file is kept at .*\.removed.* It was on; Centralu's own look shows now\.$/)
+    expect(await prefs()).toMatchObject({ page: null })
+    expect(readdirSync(pagesDir())).toEqual(['.removed'])
+    expect((await run(orc.id, 'set_preferences', { deletePage: 'dark' })).text).toContain('only a file of the person can be removed')
   })
 
-  it('deletes a theme file without losing it, and puts a side that showed it back on its preset', async () => {
+  it('tells how to write one, every name and value from the lists the window uses', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    await run(orc.id, 'set_preferences', { themeFile: { name: 'Gone', base: 'dark', tokens: {} }, theme: 'gone' })
-    const r = await run(orc.id, 'set_preferences', { deleteThemeFile: 'gone' })
-    expect(r.text).toMatch(/Removed the theme file \[gone\]; it is kept at .*\.removed/)
-    expect(await rpc('themes.list', {})).toEqual([])
-    expect(await prefs()).toMatchObject({ themeDark: 'dark' })
-    expect(readdirSync(join(themesDir(), '.removed')).some((f) => f.startsWith('gone-'))).toBe(true)
-    const again = await run(orc.id, 'set_preferences', { deleteThemeFile: 'gone' })
-    expect(again.isError).toBe(true)
-    expect(again.text).toContain('No theme file [gone]')
+    const guide = async (area: string) => (await run(orc.id, 'get_preferences', { guide: area })).text
+    expect(await guide('page')).toContain(`Write one HTML file into ${pagesDir()}`)
+    expect(await guide('sidebar')).toContain('session-row [session, name, project, agent, state')
+    expect(await guide('theme')).toContain('--color-line-chrome: Lines, Window line')
   })
+})
 
+describe('the models for started agents (#1978)', () => {
   it('sets the model for a difficulty, merges with what is saved, and clears one with null', async () => {
     const orc = await mgr.assistantSlot.assistant()
     await run(orc.id, 'set_preferences', { agentModels: { claude: { heavy: { model: 'opus', effort: 'high' } } } })
@@ -912,99 +898,8 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect((await run(orc.id, 'set_preferences', { agentModels: { claude: { heavy: { model: ' ' } } } })).isError).toBe(true)
     await run(orc.id, 'set_preferences', { agentModels: { claude: { heavy: null } } })
     expect((await prefs()).agentModels).toEqual({})
-    await run(orc.id, 'set_preferences', { agentModels: { claude: { light: null } }, textSize: 1.1 })
+    await run(orc.id, 'set_preferences', { agentModels: { claude: { light: null } }, sendWithModifierEnter: true })
     expect((await prefs()).agentModels).toEqual({})
-  })
-
-  it('a theme named by the id the new file will get is picked in the same call, also when the id carries a number', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const first = await run(orc.id, 'set_preferences', { themeFile: { name: 'My theme', base: 'dark', tokens: {} }, theme: 'my-theme' })
-    expect(first.isError).toBeFalsy()
-    expect(await prefs()).toMatchObject({ themeDark: 'my-theme' })
-    const second = await run(orc.id, 'set_preferences', { themeFile: { name: 'My theme', base: 'light', tokens: {} }, theme: 'my-theme-2' })
-    expect(second.isError).toBeFalsy()
-    expect(await prefs()).toMatchObject({ themeMode: 'light', themeLight: 'my-theme-2' })
-  })
-
-  it('a theme file named like a preset is filed under another id, and picked by that id in the same call; the preset stays pickable', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const made = await run(orc.id, 'set_preferences', { themeFile: { name: 'Dark', base: 'dark', tokens: {} }, theme: 'dark-2' })
-    expect(made.isError).toBeFalsy()
-    expect(made.text).toContain('Wrote the theme file "Dark" [dark-2]')
-    expect(await prefs()).toMatchObject({ themeDark: 'dark-2' })
-    expect((await run(orc.id, 'set_preferences', { theme: 'dark' })).isError).toBeFalsy()
-    expect(await prefs()).toMatchObject({ themeDark: 'dark' })
-  })
-
-  it('a theme file and its own name in one call picks the new file, not the preset of that name', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const made = await run(orc.id, 'set_preferences', { themeFile: { name: 'Dark', base: 'dark', tokens: {} }, theme: 'Dark' })
-    expect(made.isError).toBeFalsy()
-    expect(made.text).toContain('[dark-2]')
-    expect(await prefs()).toMatchObject({ themeDark: 'dark-2' })
-  })
-
-  it('a theme file removed between its write and the pick is reported as not picked, and the rest of the call is applied', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const real = rpc
-    mgr.late.window.set(async (method, params) => {
-      const result = await real(method, params)
-      if (method === 'themes.save') await real('themes.remove', { id: (result as { id: string }).id })
-      return result
-    })
-    const r = await run(orc.id, 'set_preferences', { themeFile: { name: 'Fleeting', base: 'dark', tokens: {} }, theme: 'Fleeting', textSize: 1.25 })
-    expect(r.text).toMatch(/Theme: not picked. No theme is called "fleeting"/)
-    expect(await prefs()).toMatchObject({ textSize: 1.25, themeDark: 'dark' })
-  })
-
-  it('a preset id is not taken by an explicit id; a file already stored under it is edited in place', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const refused = await run(orc.id, 'set_preferences', { themeFile: { id: 'hc-dark', name: 'Mine', base: 'dark', tokens: {} } })
-    expect(refused.isError).toBe(true)
-    expect(refused.text).toContain("hc-dark is a preset's id")
-    expect(readdirSync(themesDir())).not.toContain('hc-dark.json')
-    writeFileSync(join(themesDir(), 'light.json'), JSON.stringify({ name: 'My light', base: 'light', tokens: {} }))
-    const edited = await run(orc.id, 'set_preferences', { themeFile: { id: 'light', name: 'My light', base: 'light', tokens: { 'surface-floor': '#101820' } } })
-    expect(edited.isError).toBeFalsy()
-  })
-
-  it('a full failure carries one "Nothing changed" prefix', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'set_preferences', { autoCompact: { share: 5 } })
-    expect(r.isError).toBe(true)
-    expect(r.text.match(/Nothing changed/g)).toHaveLength(1)
-  })
-
-  it('a refused call leaves no theme file behind, whichever check refuses it', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const file = { name: 'Kept out', base: 'dark', tokens: {} }
-    expect((await run(orc.id, 'set_preferences', { themeFile: file, bodyFont: 'x‮' })).isError).toBe(true)
-    expect((await run(orc.id, 'set_preferences', { themeFile: file, foldedGroups: { fold: ['../x'] } })).isError).toBe(true)
-    const noTheme = await run(orc.id, 'set_preferences', { themeFile: file, theme: 'nope' })
-    expect(noTheme.isError).toBe(true)
-    expect(noTheme.text).toContain('No theme is called "nope"')
-    expect(noTheme.text).not.toContain('Wrote the theme file')
-    expect(await rpc('themes.list', {})).toEqual([])
-  })
-
-  it('the name of the file written in the call picks that file, also when an older file has the same name', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    await run(orc.id, 'set_preferences', { themeFile: { name: 'Twin Peaks', base: 'dark', tokens: {} } })
-    const r = await run(orc.id, 'set_preferences', { themeFile: { name: 'Twin Peaks', base: 'light', tokens: {} }, theme: 'twin peaks', textSize: 1.1 })
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('Wrote the theme file "Twin Peaks" [twin-peaks-2]')
-    expect(r.text).not.toContain('Not changed')
-    expect(await prefs()).toMatchObject({ textSize: 1.1, themeMode: 'light', themeLight: 'twin-peaks-2' })
-  })
-
-  it('refuses a theme file the reader would not read (too large) before writing', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    const tokens = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => ['t' + i, 'x'.repeat(390)]))
-    const r = await run(orc.id, 'set_preferences', { themeFile: { name: 'Huge', base: 'dark', tokens } })
-    expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^Nothing changed: themeFile is too large/)
-    expect(r.text).not.toMatch(/Nothing changed: Nothing changed/)
-    expect(await rpc('themes.list', {})).toEqual([])
   })
 })
 

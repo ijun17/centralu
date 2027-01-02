@@ -107,7 +107,7 @@ export function sessionLookTests() {
         const apart = toldApart()
         for (const { name, look, patch } of CASES) {
           await patchUnwatched(page, id, patch)
-          await expect(panel, name).toHaveAttribute('data-look', look)
+          await expect(panel, name).toHaveAttribute('state', look)
           await apart(panel, look, name)
           await expectStill(panel)
         }
@@ -121,10 +121,10 @@ export function sessionLookTests() {
         await addSessionPanels(page, [id])
         const panel = page.getByTestId(`project-panel-session:${id}`)
         await patchUnwatched(page, id, { state: 'waiting_approval' })
-        await expect(panel).toHaveAttribute('data-look', 'waiting')
+        await expect(panel).toHaveAttribute('state', 'waiting')
         const waiting = await drawn(panel)
         await patchUnwatched(page, id, { state: 'error' })
-        await expect(panel).toHaveAttribute('data-look', 'stopped')
+        await expect(panel).toHaveAttribute('state', 'stopped')
         expect(await drawn(panel)).not.toBe(waiting)
       })
     })

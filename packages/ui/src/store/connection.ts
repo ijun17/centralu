@@ -4,7 +4,7 @@ import type {
   GridPanel,
   GridSpan,
   MachineInfo,
-  ThemeFileEntry,
+  PageFile,
   KnownTool,
 } from '@cc/protocol/client'
 import {
@@ -103,18 +103,6 @@ export const storeSubscriptionCount = () => subscriptions.length
 
 function detachAll(): void {
   for (const off of subscriptions.splice(0)) off()
-}
-
-export function goodThemes(
-  prev: Record<string, ThemeFileEntry>,
-  files: readonly ThemeFileEntry[],
-): Record<string, ThemeFileEntry> {
-  const next: Record<string, ThemeFileEntry> = {}
-  for (const f of files) {
-    const good = f.broken ? prev[f.id] : f
-    if (good) next[f.id] = good
-  }
-  return next
 }
 
 function applyWorkspaceSnapshot(snap: WorkspaceSnapshot, get: () => AppState, set: StoreSet, screen: boolean): boolean {
@@ -299,7 +287,7 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
       unread.push(what)
       return empty
     }
-  const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines, layout] =
+  const [projects, sessions, gridPanels, tools, prefs, miniapps, pages, machines, layout] =
     await Promise.all([
       platform.projects.list({ withoutGit: true }),
       platform.sessions.list(),
@@ -312,7 +300,7 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
         .get()
         .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
       platform.miniapps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
-      platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
+      platform.pages.list().then((r) => r.files, orEmpty('the pages and themes', [] as PageFile[])),
       platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
       platform.workspace.load().then(
         (snap) => ({ snap }),
@@ -337,8 +325,7 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
       tools,
       prefs,
       ...miniapps,
-      themeFiles,
-      lastGoodThemes: goodThemes(st.lastGoodThemes, themeFiles),
+      pages,
       machines: {
         ...Object.fromEntries(machines.map((m) => [m.id, m])),
         ...Object.fromEntries(Object.entries(st.machines).filter(([id, m]) => m !== askedMachines[id])),

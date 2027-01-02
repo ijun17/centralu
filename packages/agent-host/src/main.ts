@@ -197,14 +197,13 @@ const assembleDeps: AssembleDeps = {
   },
   env: process.env,
   dataRoot: dataRoot(),
-  themesFolder: join(dataRoot(), 'themes'),
   drain: hostDrain,
 }
 const host = assemble(assembleDeps)
-const { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity } = host
+const { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, pages, reports, activity } = host
 const { updates, agentVersions } = hostUpdates
 const { sleeper } = mgr
-await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
+await mgr.preferences.startLooks(pages, mgr.preferences.store, join(dataRoot(), 'themes'))
 if (process.env.CC_SLEEP_AFTER_MS) console.error(`[agent-host] idle sessions sleep after ${sleeper.afterMs() ?? 'never'} ms (CC_SLEEP_AFTER_MS)`)
 let stopNow: (() => void) | null = null
 let stopAsked = false
@@ -281,7 +280,7 @@ const shutdown = new Shutdown({
       sessions: mgr.tenure,
       signIns: host.signIns,
       appChanges: apps.appChanges,
-      themes,
+      pages,
       reports,
       inlineViews: apps.inlineViews,
       views: apps.views,

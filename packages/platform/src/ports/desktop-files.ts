@@ -7,6 +7,4 @@ export interface DesktopFilesPort {
   revealMessageFile(sessionId: string, path: string): Promise<NativeOutcome>
   removeReport(id: string): Promise<NativeOutcome>
   openReport(id: string): Promise<NativeOutcome>
-  removeTheme(id: string): Promise<NativeOutcome>
-  revealTheme(id: string): Promise<NativeOutcome>
 }

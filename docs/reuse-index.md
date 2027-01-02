@@ -50,8 +50,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `failureExcerpt` | `(message: string): string` | session-state.ts |
 | `failureSentence` | `(message: string): string` | session-state.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | paths.ts |
-| `formatThemeFile` | `(content: ThemeFileContent): string` | theme.ts |
-| `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | theme.ts |
 | `gitRemoteKey` | `(url: string): string \| null` | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | paths.ts |
 | `goalStatusWords` | `(status: string): string` | entities/sessions.ts |
@@ -69,7 +67,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isLocalBuildVersion` | `(v: string \| null \| undefined): boolean` | semver.ts |
 | `isLossAlone` | `(stop: Pick<Interruption, 'reason' \| 'undelivered'>): boolean` | turn-stop.ts |
 | `isNewerVersion` | `(a: string, b: string): boolean` | semver.ts |
-| `isPresetThemeId` | `(id: string): boolean` | theme.ts |
 | `isRecord` | `(v: unknown): v is Record<string, unknown>` | tolerant.ts |
 | `isReportName` | `(name: string): boolean` | entities/reports.ts |
 | `isSessionId` | `(value: string): boolean` | entities/ids.ts |
@@ -79,10 +76,13 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `keepsInstalledCopy` | `(target: string, copyVersion: string \| null \| undefined): boolean` | semver.ts |
 | `keepsSubagentStep` | `(step: SubagentStep): boolean` | transcript-rows.ts |
 | `launchesSubagent` | `(tool: string): boolean` | events.ts |
+| `lineCounter` | `(text: string): (index: number) => number` | theme.ts |
 | `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
 | `linksReport` | `(text: string, written: string): boolean` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
+| `looksOf` | `(files: readonly PageFile[]): { themes: (LookChoice & { base: ThemeBase })[]; pages: LookChoice[] }` | theme.ts |
+| `looksShown` | `(chosen: Chosen): string[]` | theme.ts |
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
@@ -109,18 +109,16 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `parseEventLenient` | `(raw: unknown): NormalizedEvent \| null` | events.ts |
 | `parseRpcResult` | `(method: RpcMethodName, raw: unknown): unknown` | rpc-results.ts |
 | `parseServerFrame` | `(raw: unknown)` | envelope.ts |
-| `parseThemeFile` | `(id: string, path: string, text: string): ThemeFileEntry` | theme.ts |
 | `parseTolerant` | `(schema: z.ZodType, raw: unknown): unknown` | tolerant.ts |
 | `parseUiPreferences` | `(raw: unknown): UiPreferences` | entities/preferences.ts |
 | `pausedOnBackground` | `(s: { state: unknown; backgroundTasks?: readonly BackgroundTask[]; interruption?: unknown }): boolean` | session-state.ts |
-| `pickableThemes` | `(files: readonly Pick<ThemeFileEntry, 'id' \| 'name' \| 'base' \| 'broken'>[]): { id: string; name: string; base: 'dark' \| 'light'; file: boolean }[]` | theme.ts |
 | `plainLine` | `(body: string, max: number): string` | plain-line.ts |
 | `plainLines` | `(body: string, lines: number, max: number): string` | plain-line.ts |
-| `presetIdRefusal` | `(id: string): string` | theme.ts |
 | `projectAddQuestion` | `(d: { name: string; path: string; machine?: string }): string` | entities/approvals.ts |
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |
+| `readPage` | `(text: string): PageParts` | theme.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
 | `repoNameOf` | `(url: string): string` | paths.ts |
@@ -138,6 +136,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `setsAsideStreamRow` | `(open: OpenStreamRow, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `settledAutoCompact` | `(c: AutoCompact): AutoCompact` | entities/preferences.ts |
 | `setupOfDetection` | `(installed: boolean, loggedIn: boolean \| null): ToolSetup` | entities/tools.ts |
+| `shownTheme` | `({ themeMode, themeDark, themeLight }: Chosen): string` | theme.ts |
 | `sidebarParentOf` | `(s: { id: string; parentSessionId?: string \| null; askedBy?: string \| null }, inList: (id: string) => boolean): string \| null` | session-tree.ts |
 | `sidebarProjectOf` | `<K>(own: K, placeOf: K \| undefined, listed: (project: K) => boolean): K` | session-tree.ts |
 | `signInStep` | `(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | entities/tools.ts |
@@ -149,8 +148,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `storeWorkWords` | `(work: Pick<StoreWork, 'doing'>, whose = 'its'): string` | store-work.ts |
 | `streamRowKind` | `(e: NormalizedEvent): StreamRowKind \| null` | transcript-rows.ts |
 | `subagentStepRow` | `(step: SubagentStep): Pick<StoredMessage, 'kind' \| 'role'>` | transcript-rows.ts |
-| `themeFileJsonSchema` | `(): Record<string, unknown>` | theme.ts |
-| `themeSlug` | `(name: string): string` | theme.ts |
 | `titleHoldsInput` | `(s: Pick<ToolSummary, 'tool' \| 'title'>): boolean` | centralu-calls.ts |
 | `toolUsable` | `({ state, signIn }: Pick<ToolSetup, 'state' \| 'signIn'>): boolean` | entities/tools.ts |
 | `transition` | `(from: SessionState, event: NormalizedEvent): TransitionResult` | session-state.ts |
@@ -175,9 +172,15 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `wireSegments` | `(path: string): string[]` | paths.ts |
 | `withAttachmentPaths` | `(text: string, attachments: readonly Pick<Attachment, 'path'>[] \| undefined): string` | entities/mail.ts |
 | `withMailFiles` | `(text: string, { attachments, secrets }: MailFiles): string` | entities/mail.ts |
+| `withoutLook` | `({ page, themeDark, themeLight }: Chosen, name: string): { page?: null; themeDark?: string; themeLight?: string }` | theme.ts |
 | `withoutToolRecord` | `(e: NormalizedEvent): NormalizedEvent` | events.ts |
 | `workTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `writtenReports` | `(text: string): string[]` | entities/reports.ts |
+
+## @cc/protocol/page-names
+
+| Helper | Signature | Module |
+|---|---|---|
 
 ## @cc/protocol/sidebar-layout
 

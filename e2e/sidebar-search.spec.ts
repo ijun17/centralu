@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { setTextSize } from './fixtures/pages.js'
 
 async function demo(page: Page, width = 1440, height = 900): Promise<void> {
   await page.setViewportSize({ width, height })
@@ -55,8 +56,7 @@ test('the field fits the sidebar at its narrowest and its widest', async ({ page
 
 test('the field fits the narrowest sidebar when the text is zoomed in', async ({ page }) => {
   await demo(page, 1440)
-  await page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1.25 }))
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.textSize)).toBe(1.25)
+  await setTextSize(page, 1.25)
   await page.evaluate(() => (window as any).__store.getState().setSidebarWidth(0))
   await expect.poll(async () => Math.round((await box(page.getByTestId('sidebar'))).width)).toBe(180)
   await expect(field(page)).toBeVisible()

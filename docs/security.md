@@ -187,6 +187,12 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    never put into the page. It has no script, address or image, its style reaches only the sidebar's own elements, and it
    is stored without its comments. It can hide a session; the Inbox and notifications do not depend on it. Guard:
    `sidebar-layout.test.ts`, `e2e/sidebar-layout.spec.ts`.
+9. **A theme or page is a list of styles, never code.** `readPage` takes only `<style>`, `<title>` and the color scheme
+   out of the file, in the host and in the window; the rest is left out, and the file's own text is never put into the
+   document. What a style may load is bound by the desktop CSP. A page is a file in `<data>/pages/`.
+   A linked computer's events about its pages are dropped. Guard:
+   `packages/protocol/src/theme.test.ts`, `tooling/desktop-csp.test.ts`, `preferences/pages.test.ts`,
+   `links/links-lifecycle.test.ts`.
 
 ## 6. Mini apps
 

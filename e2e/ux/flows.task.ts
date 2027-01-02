@@ -638,7 +638,7 @@ uxTask({
     await u.click(page.getByTestId('open-settings'))
     await u.until('settings', () => expect(page.getByTestId('settings')).toBeVisible())
     await u.click(page.getByTestId('settings-tab-appearance'), { among: page.locator('[data-testid^="settings-tab-"]') })
-    await u.until('appearance', () => expect(page.getByTestId('settings-theme')).toBeVisible())
+    await u.until('appearance', () => expect(page.getByTestId('settings-look')).toBeVisible())
     const pick = page.getByTestId('settings-theme-pick')
     await u.click(pick)
     await pick.selectOption('light')

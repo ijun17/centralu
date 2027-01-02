@@ -19,7 +19,7 @@ export type HostParts = {
   sessions: { disposeAll(): Promise<void> }
   signIns: { stop(): Promise<void> }
   appChanges: { dispose(): void }
-  themes: { close(): void }
+  pages: { close(): void }
   reports: { close(): void }
   inlineViews: { dispose(): void }
   views: { dispose(): Promise<void> }
@@ -53,7 +53,7 @@ export function stopPlan(p: HostParts): Step[] {
       run: () => both(() => p.apps.dispose(), () => both(() => p.sessions.disposeAll(), () => p.signIns.stop())),
     },
     { name: 'mini app change signals', run: () => p.appChanges.dispose() },
-    { name: 'the themes watcher', run: () => p.themes.close() },
+    { name: 'the pages watcher', run: () => p.pages.close() },
     { name: 'the reports watcher', run: () => p.reports.close() },
     { name: 'mini app views in conversations', run: () => p.inlineViews.dispose() },
     { name: 'mini app views', run: () => p.views.dispose() },

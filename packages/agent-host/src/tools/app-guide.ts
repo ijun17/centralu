@@ -80,7 +80,7 @@ permissions, Codex with no sandbox and no permission prompts.
 Changing a live session's settings restarts the conversation in place — the change applies from
 the next turn on.
 Centralu's settings (the Settings button in the top bar): Assistant (change the Centralu tools
-and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance (theme, text, and the sidebar's layout: the Assistant changes it with set_preferences sidebarLayout, and the page goes back to the one before or to Centralu's own),
+and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance (the theme, the page that changes how Centralu looks, also its text size and fonts: the Assistant writes one, get_preferences guide says how; and the sidebar's layout, which set_preferences sidebarLayout changes),
 Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.`,
 
   updates: `# Updates

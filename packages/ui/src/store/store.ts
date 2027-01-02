@@ -6,7 +6,6 @@ import type {
   GridPanel,
   GridSpan,
   ToolName,
-  ThemeFileEntry,
   AgentVersions,
   MachineInfo,
 } from '@cc/protocol/client'
@@ -86,10 +85,6 @@ export function registerInlineFrame(sessionId: string, callId: string, frame: In
   }
 }
 
-export function useTextZoom(): number {
-  return useStore((s) => s.prefs.textSize)
-}
-
 const NOTHING_REPLACED: AppState['replacing'] = {}
 
 export function usageTools(s: AppState): ToolName[] {
@@ -157,7 +152,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     unplacedMiniapps: [],
     appArrivals: [],
     appsSeen: {},
-    themeFiles: [] as ThemeFileEntry[],
+    pages: [],
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
     heardAside: {},
@@ -276,13 +271,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     ...layoutActions(set, get),
   }
 }))
-
-export function usableThemeFiles(s: {
-  themeFiles: ThemeFileEntry[]
-  lastGoodThemes: Record<string, ThemeFileEntry>
-}): ThemeFileEntry[] {
-  return s.themeFiles.map((f) => (f.broken ? (s.lastGoodThemes[f.id] ?? f) : f))
-}
 
 function recordScreen(next: AppState, prev: AppState): void {
   if (navigating || restoringWorkspace) return

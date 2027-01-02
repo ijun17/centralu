@@ -32,18 +32,20 @@ export function ProposalCard({ proposal: { kind, name }, bounded = false }: { pr
     )
   }
   return (
-    <WaitingCard testId={`${kind}-proposal-${name}`} subtitle={`The Assistant wants to ${skill ? 'save the skill' : 'install the MCP server'}`}>
-      <p className="mt-2 px-3 text-md leading-body text-ink">
-        {name}
-        {asked.why && <span className="text-ink-muted"> — {asked.why}</span>}
-      </p>
-      <BoundedText
-        text={'content' in asked ? asked.content : [asked.command, ...asked.args].join(' ')}
-        className={`mt-2 px-3 text-xs leading-body text-ink-muted ${skill ? 'font-sans' : 'font-mono'} ${bounded ? 'max-h-80' : ''}`}
-      />
+    <WaitingCard facts={{ kind, action: skill ? 'Save skill' : 'Install', text: name }} testId={`${kind}-proposal-${name}`} subtitle={`The Assistant wants to ${skill ? 'save the skill' : 'install the MCP server'}`}>
+      <card-body className="block">
+        <p className="mt-2 px-3 text-md leading-body text-ink">
+          {name}
+          {asked.why && <span className="text-ink-muted"> — {asked.why}</span>}
+        </p>
+        <BoundedText
+          text={'content' in asked ? asked.content : [asked.command, ...asked.args].join(' ')}
+          className={`mt-2 px-3 text-xs leading-body text-ink-muted ${skill ? 'font-sans' : 'font-mono'} ${bounded ? 'max-h-80' : ''}`}
+        />
+      </card-body>
       <WaitingFooter>
-        {answer(true, skill ? 'Save & restart' : 'Install')}
-        {answer(false, 'Dismiss')}
+        <allow-button className="flex">{answer(true, skill ? 'Save & restart' : 'Install')}</allow-button>
+        <deny-button className="flex">{answer(false, 'Dismiss')}</deny-button>
       </WaitingFooter>
     </WaitingCard>
   )

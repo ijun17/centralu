@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-const tinted = (page: Page) => page.getByTestId('sidebar').locator('section[data-selected]')
-const nameRow = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('> header')
+const tinted = (page: Page) => page.getByTestId('sidebar').locator('project-block[selected]')
+const nameRow = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('> project-row')
 const marked = (page: Page) => page.getByTestId('sidebar').locator('[aria-current]')
 
 const layout = (page: Page) =>
@@ -10,7 +10,7 @@ const layout = (page: Page) =>
     const bar = document.querySelector('[data-testid="sidebar"]')!
     const boxes = [
       ...bar.querySelectorAll(
-        'section, section > header, [data-testid^="project-fold-"], [data-testid^="project-header-"], [data-testid^="session-row-"]',
+        'project-block, project-row, [data-testid^="project-fold-"], [data-testid^="project-header-"], [data-testid^="session-row-"]',
       ),
     ].map((el) => {
       const r = el.getBoundingClientRect()
@@ -27,7 +27,7 @@ export function sidebarSelectionTests(): void {
 
       await page.getByTestId('project-header-alpha').click()
       await expect(page.getByTestId('project-view-name')).toHaveText('alpha')
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
       await expect(tinted(page)).toHaveCount(1)
       await expect(page.getByTestId('project-header-alpha')).toHaveAttribute('aria-current', 'page')
       await expect(nameRow(page, 'alpha')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -36,7 +36,7 @@ export function sidebarSelectionTests(): void {
 
       await page.getByTestId('project-header-beta').click()
       await expect(page.getByTestId('project-view-name')).toHaveText('beta')
-      await expect(page.getByTestId('project-beta')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-beta')).toHaveAttribute('selected')
       await expect(page.getByTestId('project-header-beta')).toHaveAttribute('aria-current', 'page')
       await expect(tinted(page)).toHaveCount(1)
       await expect(marked(page)).toHaveCount(1)
@@ -73,7 +73,7 @@ export function sidebarSelectionTests(): void {
       )
 
       await page.getByTestId(`app-row-${pid}/slider`).click()
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
       await expect(tinted(page)).toHaveCount(1)
       await expect(page.getByTestId(`app-row-${pid}/slider`)).toHaveAttribute('aria-current', 'page')
       await expect(page.getByTestId('project-header-alpha')).not.toHaveAttribute('aria-current', 'page')
@@ -89,7 +89,7 @@ export function sidebarSelectionTests(): void {
 
       await page.getByTestId(`session-row-${a}`).click()
       await expect(page.getByTestId('session-view')).toBeVisible()
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
       await expect(tinted(page)).toHaveCount(1)
       await expect(page.getByTestId(`session-row-${a}`)).toHaveAttribute('aria-current', 'page')
       await expect(nameRow(page, 'alpha')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -97,7 +97,7 @@ export function sidebarSelectionTests(): void {
       await expect(marked(page)).toHaveCount(1)
 
       await page.getByTestId(`session-row-${b}`).click()
-      await expect(page.getByTestId('project-beta')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-beta')).toHaveAttribute('selected')
       await expect(page.getByTestId(`session-row-${b}`)).toHaveAttribute('aria-current', 'page')
       await expect(tinted(page)).toHaveCount(1)
       await expect(marked(page)).toHaveCount(1)
@@ -106,7 +106,7 @@ export function sidebarSelectionTests(): void {
     test('the grid and the Assistant tint nothing, whichever project was open before them', async ({ page }) => {
       await setup(page, ['/tmp/alpha'])
       await newSession(page, 'alpha')
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
 
       await page.getByTestId('grid-button').click()
       await expect(page.getByTestId('grid-button')).toHaveAttribute('aria-pressed', 'true')
@@ -114,7 +114,7 @@ export function sidebarSelectionTests(): void {
       await expect(marked(page)).toHaveCount(0)
 
       await page.getByTestId('project-header-alpha').click()
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
       await page.getByTestId('assistant-button').click()
       await expect(page.getByTestId('assistant-button')).toHaveAttribute('aria-pressed', 'true')
       await expect(tinted(page)).toHaveCount(0)
@@ -124,7 +124,7 @@ export function sidebarSelectionTests(): void {
     test('a session with no project tints nothing, though a project was open just before it', async ({ page }) => {
       await setup(page, ['/tmp/alpha'])
       const worker = await newSession(page, 'alpha')
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
 
       const coordinator = await page.evaluate((memberId) => {
         const m = (window as any).__mock
@@ -227,15 +227,15 @@ export function sidebarSelectionTests(): void {
         'asks you',
       )
       await expect(project.getByTestId(`session-row-${removedAppAgent}`)).toContainText('Gone · agent 09:00')
-      await expect(project.getByTestId(`session-row-${startedAgent}`).locator('xpath=ancestor::li[1]')).toHaveAttribute(
+      await expect(project.getByTestId(`session-row-${startedAgent}`).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')).toHaveAttribute(
         'data-nested',
         'true',
       )
-      await expect(project.getByTestId(`session-row-${worktree}`).locator('xpath=ancestor::li[1]')).toHaveAttribute(
+      await expect(project.getByTestId(`session-row-${worktree}`).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')).toHaveAttribute(
         'data-nested',
         'true',
       )
-      await expect(apps.getByTestId(`app-session-row-${builderChild}`).locator('xpath=ancestor::li[1]')).toHaveAttribute(
+      await expect(apps.getByTestId(`app-session-row-${builderChild}`).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')).toHaveAttribute(
         'data-nested',
         '2',
       )
@@ -280,19 +280,19 @@ export function sidebarSelectionTests(): void {
       await setup(page, ['/tmp/alpha', '/tmp/beta'])
       const a = await newSession(page, 'alpha')
       await page.getByTestId('project-fold-alpha').click()
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
 
       await page.getByTestId('project-header-alpha').click()
       await expect(page.getByTestId('project-view-name')).toHaveText('alpha')
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
       await expect(page.getByTestId('project-header-alpha')).toHaveAttribute('aria-current', 'page')
 
       await page.evaluate((id) => (window as any).__store.getState().focusSession(id, { reveal: false }), a)
       await expect(page.getByTestId('session-view')).toBeVisible()
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
       await expect(page.getByTestId(`session-row-${a}`)).toHaveCount(0)
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
       await expect(page.getByTestId('project-header-alpha')).not.toHaveAttribute('aria-current', 'page')
       await expect(nameRow(page, 'alpha')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(nameRow(page, 'beta')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')

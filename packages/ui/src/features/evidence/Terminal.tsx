@@ -91,7 +91,7 @@ export function TerminalPane({ projectId }: { projectId: string }) {
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col" data-testid="evidence-terminal">
+    <terminal-view className="flex min-h-0 flex-1 flex-col" data-testid="evidence-terminal">
       <TabActions>
         <IconButton label="New terminal" onClick={() => void add()} testId="terminal-add" align="right">
           <PlusIcon size={16} />
@@ -129,7 +129,7 @@ export function TerminalPane({ projectId }: { projectId: string }) {
           />
         ))}
       </div>
-    </section>
+    </terminal-view>
   )
 }
 

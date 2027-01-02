@@ -151,9 +151,9 @@
   --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.7);
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(0 0 0 / 0.5), 0 1px 0 rgb(0 0 0 / 0.6);
 
-  --font-mono: 'Centralu Code', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+  --font-mono: var(--code-font, 'Centralu Code'), 'Centralu Code', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
   --font-sans:
-    'Centralu Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
+    var(--body-font, 'Centralu Sans'), 'Centralu Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
 
   --text-*: initial;
   --text-2xs: 10px;
@@ -201,7 +201,7 @@
   padding-inline: max(1rem, calc((100% - var(--container-conversation)) / 2));
 }
 
-[data-theme='light'] {
+:where([data-theme='light']) {
   --color-surface-floor: #ffffff;
   --color-surface-side: #efefef;
   --color-surface-raised: #f7f7f8;
@@ -276,7 +276,7 @@
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 2px rgb(0 0 0 / 0.06), 0 1px 0 rgb(0 0 0 / 0.08);
 }
 
-[data-theme='hc-dark'] {
+:where([data-theme='hc-dark']) {
   --color-surface-floor: #000000;
   --color-surface-side: #000000;
   --color-surface-raised: #0f0f0f;
@@ -338,7 +338,7 @@
   --color-term-bright-white: #eeeeec;
 }
 
-[data-theme='hc-light'] {
+:where([data-theme='hc-light']) {
   --color-surface-floor: #ffffff;
   --color-surface-side: #ffffff;
   --color-surface-raised: #ffffff;
@@ -414,10 +414,17 @@
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 2px rgb(0 0 0 / 0.1), 0 1px 0 rgb(0 0 0 / 0.2);
 }
 
+@property --text-zoom {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
 @layer base {
   html {
     color-scheme: dark;
-    --text-zoom: 1;
+    zoom: var(--text-zoom);
+    font-family: 'Centralu Sans', system-ui, sans-serif;
     overscroll-behavior: none;
     height: 100%;
     overflow: hidden;
@@ -1140,17 +1147,17 @@
   background-color: var(--color-surface-selected);
 }
 
-.cc-panel[data-look='working'] {
+.cc-panel[state='working'] {
   border-color: var(--color-line-answering);
   box-shadow:
     0 0 0 1px var(--color-line-answering),
     0 0 8px 0 color-mix(in srgb, var(--color-line-answering) 25%, transparent);
 }
-.cc-panel[data-look='stopped'],
-.cc-panel[data-look='waiting'] {
+.cc-panel[state='stopped'],
+.cc-panel[state='waiting'] {
   border-color: var(--color-ink-signal);
 }
-.cc-panel[data-look='stopped'] {
+.cc-panel[state='stopped'] {
   border-style: dashed;
 }
 

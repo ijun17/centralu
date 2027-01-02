@@ -1,15 +1,14 @@
 import { z } from 'zod'
 import { trimmed } from '../../kernel/json-value.js'
 import { call, FILL } from '../../kernel/call-shape.js'
+import { GUIDE_AREAS, pageGuide } from './page-guide.js'
 import { flowAnswer, command, proposal } from './command.js'
 
 const CHANGES = z
     .object({
       theme: z.string().optional().describe('A theme by id or name. It sets the dark or light side by its base and shows that side.'),
-      textSize: z.number().optional().describe('0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.'),
-      bodyFont: z.string().optional().describe('A font family; empty for the default.'),
-      codeFont: z.string().optional().describe('A font family; empty for the default.'),
-      lineHeight: z.enum(['compact', 'normal', 'relaxed']).optional(),
+      page: z.string().optional().describe("Puts a page on, which changes how Centralu looks, also its text size and fonts: its name or the path of its file in the folder get_preferences names; empty for Centralu's own look."),
+      deletePage: z.string().optional().describe('The name of a page or theme of the person to remove; the file is kept under .removed.'),
       idleSleepMinutes: z.union([z.number().int().positive(), z.literal('never')]).optional().describe('Minutes before an idle session sleeps, or "never".'),
       autoUpdate: z.boolean().optional().describe('Automatic updates: check for, install, and apply a newer Centralu when idle.'),
       updateAgentClis: z.boolean().optional(),
@@ -35,18 +34,7 @@ const CHANGES = z
         )
         .optional()
         .describe(`The model (and effort) ${call('sessions', 'create_sub', { difficulty: FILL })} runs, per tool then light, standard or heavy; null clears one. The rest stay.`),
-      themeFile: z
-        .object({
-          id: z.string().optional().describe('An existing theme file to replace; leave out to make a new file named after the theme.'),
-          name: z.string().describe('The theme name, 1 to 80 characters.'),
-          base: z.enum(['dark', 'light']),
-          tokens: z.record(z.string(), z.string()).describe('Token key to CSS value (get_preferences themeFile shows the keys); a token left out keeps its preset value.'),
-        })
-        .strict()
-        .optional()
-        .describe('Writes a theme file as Settings does; pick it afterwards with theme (its id or name).'),
       sidebarLayout: z.string().optional().describe('Draws the sidebar: the name of a layout get_preferences lists, or a layout file as text (get_preferences sidebarLayout shows the one in use); empty for Centralu\'s own.'),
-      deleteThemeFile: z.string().optional().describe('The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.'),
       notifications: z
         .object({
           approval: z.boolean().optional().describe('Notify when something waits for the person: approvals, questions, errors, mail, requests from programs.'),
@@ -70,16 +58,16 @@ const CHANGES = z
         .describe('When agents compact by themselves.'),
     })
 
-const FOUND_BY = ['sidebar', 'layout', 'appearance', 'look']
+const FOUND_BY = ['sidebar', 'layout', 'appearance', 'look', 'font', 'text size', 'theme']
 
 export const PREFERENCES = [
   command('preferences', {
     name: 'get_preferences',
     about:
-      "Reads the person's settings: theme and the themes to choose from (theme files with their problems), text size, fonts, line height, the notification switches, idle sleep, automatic updates, the models for started agents.",
-    args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.'), sidebarLayout: z.enum(['now', 'rules']).optional().describe('Only the sidebar\'s layout: "now" is the file that draws it, to change it; "rules" is how to write one.') }),
+      "Reads the person's settings: the theme and page that are on and those to choose from, the notification switches, idle sleep, automatic updates, the models for started agents.",
+    args: z.object({ page: z.string().optional().describe('The name of a page or theme of the person: says where its file is and what in it does nothing.'), guide: z.enum(GUIDE_AREAS).optional().describe('How to write one: begin with "page"; an area lists its names.'), sidebarLayout: z.enum(['now', 'rules']).optional().describe('Only the sidebar\'s layout: "now" is the file that draws it, to change it; "rules" is how to write one.') }),
     tags: FOUND_BY,
-    run: (args, ctx) => flowAnswer(ctx.preferences.get(trimmed(args.themeFile), args.sidebarLayout)),
+    run: async (args, ctx) => (args.guide ? { text: pageGuide(args.guide, await ctx.preferences.pagesFolder()) } : flowAnswer(ctx.preferences.get(trimmed(args.page), args.sidebarLayout))),
   }),
   command('preferences', {
     name: 'set_preferences',

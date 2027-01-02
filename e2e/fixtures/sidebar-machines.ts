@@ -18,7 +18,7 @@ export async function link(page: Page, name: string): Promise<string> {
   return id
 }
 
-async function setMachine(page: Page, id: string, patch: Record<string, unknown>): Promise<void> {
+export async function setMachine(page: Page, id: string, patch: Record<string, unknown>): Promise<void> {
   await page.evaluate(([i, p]) => (window as unknown as MockWindow).__mock.machineRow(i, p), [id, patch] as const)
 }
 
@@ -33,7 +33,7 @@ export async function addOn(page: Page, machine: string, path: string): Promise<
 
 const listed = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="sidebar"] section[data-testid^="project-"]')].map((el) => el.getAttribute('data-testid')!.slice('project-'.length)),
+    [...document.querySelectorAll('[data-testid="sidebar"] project-block')].map((el) => el.getAttribute('data-testid')!.slice('project-'.length)),
   )
 
 const border = (page: Page, testId: string) => page.getByTestId(testId).evaluate((el) => getComputedStyle(el).borderTopStyle)
@@ -91,14 +91,14 @@ export function sidebarMachinesTests(): void {
       await expect(badge).toHaveAttribute('data-status', 'connected')
       expect(await border(page, 'project-machine-api')).toBe('solid')
       await expect(badge).toHaveAttribute('title', 'Box — me@box')
-      await expect(page.getByTestId('project-api')).not.toHaveAttribute('data-away', 'true')
+      await expect(page.getByTestId('project-api')).not.toHaveAttribute('away')
 
       await setMachine(page, 'box', { status: 'unreachable', error: 'ssh: connect to host box port 22: Operation timed out' })
       await expect(badge).toHaveAttribute('data-status', 'unreachable')
       expect(await border(page, 'project-machine-api')).toBe('dashed')
       await expect(badge).toHaveAttribute('title', 'Box is not connected — ssh: connect to host box port 22: Operation timed out')
       await expect(badge.locator('span[aria-hidden]')).toHaveCount(1)
-      await expect(page.getByTestId('project-api')).toHaveAttribute('data-away', 'true')
+      await expect(page.getByTestId('project-api')).toHaveAttribute('away')
 
       await setMachine(page, 'box', { status: 'connecting', error: null })
       expect(await border(page, 'project-machine-api')).toBe('dashed')
@@ -179,11 +179,11 @@ export function sidebarMachinesTests(): void {
       const badge = page.getByTestId('project-machine-api')
       await expect(badge).toHaveAttribute('data-status', 'connected')
       expect(await border(page, 'project-machine-api')).toBe('solid')
-      await expect(page.getByTestId('project-api')).not.toHaveAttribute('data-away', 'true')
+      await expect(page.getByTestId('project-api')).not.toHaveAttribute('away')
       expect(await opacity(page.getByTestId('project-api'))).toBe(1)
 
       await setMachine(page, box, { status: 'unreachable', error: 'ssh: connect to host box port 22: Operation timed out' })
-      await expect(page.getByTestId('project-api')).toHaveAttribute('data-away', 'true')
+      await expect(page.getByTestId('project-api')).toHaveAttribute('away')
       expect(await border(page, 'project-machine-api')).toBe('dashed')
     })
 
@@ -192,7 +192,7 @@ export function sidebarMachinesTests(): void {
       await link(page, 'Box')
       await addOn(page, 'box', '/home/me/api')
       await setMachine(page, 'box', { status: 'unreachable', error: 'ssh: connect to host box port 22: Operation timed out' })
-      await expect(page.getByTestId('project-api')).toHaveAttribute('data-away', 'true')
+      await expect(page.getByTestId('project-api')).toHaveAttribute('away')
       expect(await opacity(page.getByTestId('project-api'))).toBeLessThan(1)
 
       await page.getByTestId('project-menu-api').click()
@@ -404,17 +404,17 @@ export function sidebarMachinesTests(): void {
       await expect(page.getByTestId('project-alpha').getByTestId('session-row-box.child-1')).toHaveCount(0)
       await expect(page.getByTestId('project-alpha').getByTestId('session-row-box.child-2')).toHaveCount(0)
       await expect(page.getByTestId('project-alpha').getByTestId(`children-fold-${parent}`)).toHaveCount(0)
-      const item = cc.locator('li', { has: page.getByTestId('session-row-box.child-1') })
-      await expect(item).toHaveAttribute('data-level', '1')
+      const item = cc.locator('session-row', { has: page.getByTestId('session-row-box.child-1') })
+      await expect(item).toHaveAttribute('level', '1')
       await expect(item).not.toHaveAttribute('data-nested')
       await expect(page.getByTestId('session-machine-box.child-1')).toHaveCount(0)
 
       await page.getByTestId('session-row-box.child-1').click()
       await page.getByTestId('session-more').click()
       await expect(page.getByTestId('asked-by-back')).toContainText('in alpha')
-      await expect(page.getByTestId('project-cc')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-cc')).toHaveAttribute('selected')
       await page.getByTestId('asked-by-back').click()
-      await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
+      await expect(page.getByTestId('project-alpha')).toHaveAttribute('selected')
     })
 
     test('the parent’s row draws no pointer to them; a child that waits on approval shows in the inbox and in its own project row', async ({ page }) => {
@@ -442,7 +442,7 @@ export function sidebarMachinesTests(): void {
         m.emit({ type: 'session_created', sessionId: 'local-kid', session: { ...base, id: 'local-kid', name: 'local kid', worktree: null, parentSessionId: null, askedBy: pid, appId: null } })
       }, parent)
       await expect(page.getByTestId('project-alpha').getByTestId('session-row-local-kid')).toBeVisible()
-      await expect(page.getByTestId('project-alpha').locator('li[data-level]', { has: page.getByTestId('session-row-local-kid') })).toHaveAttribute('data-level', '2')
+      await expect(page.getByTestId('project-alpha').locator('session-row[level]', { has: page.getByTestId('session-row-local-kid') })).toHaveAttribute('level', '2')
       await expect(page.locator('[data-testid^="handed-off-"]')).toHaveCount(0)
     })
 
@@ -456,11 +456,11 @@ export function sidebarMachinesTests(): void {
       }, ccId)
       await expect(page.getByTestId('project-cc')).toHaveCount(0)
       const alpha = page.getByTestId('project-alpha')
-      await expect(alpha.locator('li[data-level]', { has: page.getByTestId('session-row-box.child-1') })).toHaveAttribute('data-level', '2')
+      await expect(alpha.locator('session-row[level]', { has: page.getByTestId('session-row-box.child-1') })).toHaveAttribute('level', '2')
       await expect(alpha.getByTestId(`children-fold-${parent}`)).toBeAttached()
       await expect(alpha.getByTestId('session-machine-box.child-1')).toHaveText('Box')
       await page.getByTestId('session-row-box.child-1').click()
-      await expect(alpha).toHaveAttribute('data-selected', 'true')
+      await expect(alpha).toHaveAttribute('selected')
     })
 
     test("on the machine that holds them, the places of one project share one block with the hub's badge, and its fold outlasts a place (#2920)", async ({ page }) => {
@@ -484,13 +484,13 @@ export function sidebarMachinesTests(): void {
       await expect(shop.getByTestId('project-machine-shop')).toHaveText('Mac')
       await expect(shop.getByTestId('project-menu-shop')).toHaveCount(0)
       await page.getByTestId('project-fold-shop').click()
-      await expect(shop).toHaveAttribute('data-folded', 'true')
+      await expect(shop).toHaveAttribute('folded')
       await page.evaluate(() => {
         const store = (window as unknown as MockWindow).__store
         store.setState({ projects: Object.fromEntries(Object.entries(store.getState().projects).filter(([id]) => id !== 'pl1')) })
       })
       expect(await listed(page)).toEqual(['alpha', 'beta', 'shop'])
-      await expect(shop).toHaveAttribute('data-folded', 'true')
+      await expect(shop).toHaveAttribute('folded')
       await page.getByTestId('project-fold-shop').click()
       await expect(shop.getByTestId('session-row-place-b')).toBeVisible()
     })

@@ -148,7 +148,7 @@ export function interruptedSessionTests() {
     await expect(note.getByTestId('auto-continue-stop')).toBeVisible()
     await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)
     await expect(note).not.toContainText('Stopped: usage limit')
-    await expect(page.getByTestId('session-name').locator('xpath=..').getByTestId('auto-continue')).toHaveCount(0)
+    await expect(page.getByTestId('pane-header').getByTestId('auto-continue')).toHaveCount(0)
 
     await page.getByTestId('auto-continue-stop').click()
     await expect(page.getByTestId('auto-continue')).toHaveCount(0)
@@ -207,7 +207,7 @@ export function interruptedSessionTests() {
       { type: 'state_change', sessionId: s, state: 'working' },
       { type: 'error', sessionId: s, error: { code: 'internal', message: words, retryable: false, data: { reason: 'model_rejected', model: 'gpt-5.5' } } },
     ])
-    await expect(page.locator('[data-testid="msg-mark"][data-mark="failed"]')).toHaveText(words)
+    await expect(page.locator('event-line[kind="failed"]')).toHaveText(words)
     await expect(note.getByTestId('stop-note-words')).toHaveText('Stopped: error · pick another model')
     await expect.poll(buttons).toEqual(['Pick another model', 'Done'])
     await page.getByTestId('stop-note-pick-model').click()

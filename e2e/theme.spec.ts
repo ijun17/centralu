@@ -1,4 +1,5 @@
-import { presetTests, themeTests } from './fixtures/theme.js'
+import { pageTests, presetTests, themeTests } from './fixtures/theme.js'
 
 themeTests()
+pageTests()
 presetTests()

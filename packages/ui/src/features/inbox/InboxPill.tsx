@@ -19,30 +19,30 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
   const [hopping, setHopping] = useState(hops)
   if (hops && !hopping) setHopping(true)
   return (
-    <button
-      type="button"
-      className="group flex h-7 min-w-min items-center justify-center rounded-full"
-      onClick={onOpen}
-      data-testid="counter"
-      title={title}
-      data-edge={counts.stops > 0 ? 'error' : answers ? 'answer' : undefined}
-      data-hop={answers || undefined}
-      aria-label={`${total} waiting`}
-    >
-      <span
-        data-testid="counter-capsule"
-        className={`grid h-7 min-w-min grid-cols-[auto_auto_minmax(0,auto)] items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
-        onAnimationIteration={(e) => {
-          if (e.target === e.currentTarget && !hops) setHopping(false)
-        }}
+    <inbox-button count={total} state={counts.stops > 0 ? 'stopped' : answers ? 'waiting' : undefined} className="flex min-w-min">
+      <button
+        type="button"
+        className="group flex h-7 min-w-min items-center justify-center rounded-full"
+        onClick={onOpen}
+        data-testid="counter"
+        title={title}
+        aria-label={`${total} waiting`}
       >
-        <MailIcon size={TOP_BAR_ICON} />
-        <span className="readout ml-1.5 shrink-0 text-md leading-none" data-testid="count-waiting">
-          {total}
+        <span
+          data-testid="counter-capsule"
+          className={`grid h-7 min-w-min grid-cols-[auto_auto_minmax(0,auto)] items-center justify-center rounded-full border ${edge} ${fill} px-2.5 transition-colors ${tone} ${hopping ? 'cc-hop' : ''}`}
+          onAnimationIteration={(e) => {
+            if (e.target === e.currentTarget && !hops) setHopping(false)
+          }}
+        >
+          <MailIcon size={TOP_BAR_ICON} />
+          <span className="readout ml-1.5 shrink-0 text-md leading-none" data-testid="count-waiting">
+            {total}
+          </span>
+          <PeekLine text={peek ? oneLineText(peek.line, PEEK_CHARS) + (peek.more > 0 ? ` · ${peek.more} more` : '') : null} />
         </span>
-        <PeekLine text={peek ? oneLineText(peek.line, PEEK_CHARS) + (peek.more > 0 ? ` · ${peek.more} more` : '') : null} />
-      </span>
-    </button>
+      </button>
+    </inbox-button>
   )
 }
 

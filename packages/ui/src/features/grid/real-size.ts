@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { textZoom } from '../../app/textZoom.js'
 
 export function useRealSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {
   const [width, setWidth] = useState(1200)
@@ -7,7 +8,7 @@ export function useRealSize(ref: RefObject<HTMLElement | null>): { width: number
     const el = ref.current
     if (!el) return
     const measure = (w: number, h: number) => {
-      const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
+      const zoom = textZoom()
       setWidth(w * zoom)
       setHeight(h * zoom)
     }
