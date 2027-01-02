@@ -359,6 +359,44 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
   })
 })
 
+describe('a program’s request notifies as an approval does (#3650)', () => {
+  it('once for each that arrives, in words of our own, and not in the header, which has no row for it', async () => {
+    const mock = await working()
+    const request = { title: 'Question from Centralu', body: 'A program on this computer asks for approval' }
+    mock.raiseHostRequest('Delete "secret plans"?', { client: '"a program"' })
+    await vi.waitFor(() => expect(mock.notifications).toEqual([request]))
+    expect(mock.alerts).toEqual([{ kind: 'approval', sound: true }])
+    expect(lines()).toEqual([])
+    mock.raiseHostRequest('Delete another?')
+    await vi.waitFor(() => expect(mock.notifications).toEqual([request, request]))
+    await useStore.getState().refreshHostRequests()
+    await settled()
+    expect(claimed.keys).toHaveLength(2)
+  })
+
+  it('raises nothing in front of the person, with the switch off, or for one answered or gone while the claim was asked', async () => {
+    const mock = await working()
+    const waits = (approval: boolean) => useStore.setState((s) => ({ prefs: { ...s.prefs, notifyPolicy: { ...notifyPolicyOf(s.prefs), approval } } }))
+    useStore.setState({ appFocused: true })
+    mock.raiseHostRequest('In front?')
+    useStore.setState({ appFocused: false })
+    waits(false)
+    mock.raiseHostRequest('Switched off?')
+    expect(claimed.keys).toEqual([])
+    waits(true)
+    let release = () => {}
+    claimed.hold = new Promise((r) => (release = r))
+    const answered = mock.raiseHostRequest('Answered?')
+    const gone = mock.raiseHostRequest('Gone?')
+    await useStore.getState().answerHostRequest(answered, 'deny')
+    mock.withdrawHostRequest(gone)
+    release()
+    await settled()
+    expect(claimed.keys).toEqual([`request:${answered}`, `request:${gone}`])
+    expect([mock.notifications, mock.alerts]).toEqual([[], []])
+  })
+})
+
 describe('rows already there raise nothing (owner, 2026-12-22)', () => {
   const waitingHost = async () => {
     const mock = new MockPlatform()

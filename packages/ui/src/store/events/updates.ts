@@ -1,5 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol/client'
 import type { StoreGet, StoreSet } from '../state.js'
+import { raiseRequest } from './notices.js'
 
 export function updateEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): boolean {
   if (e.type === 'update_status') {
@@ -17,6 +18,7 @@ export function updateEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): b
   if (e.type === 'host_request') {
     const request = e.request
     set((s) => ({ hostRequests: [...s.hostRequests.filter((r) => r.requestId !== request.requestId), request], hostRequestsHeard: s.hostRequestsHeard + 1 }))
+    raiseRequest(request.requestId, set, get)
     return true
   }
   if (e.type === 'host_request_resolved') {

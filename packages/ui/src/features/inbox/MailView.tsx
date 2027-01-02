@@ -82,6 +82,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
             <ReplyBox
               mail={m}
               own={choosing}
+              older={thread.findLast((t) => mailPane(t).reply)?.id !== m.id}
               pressed={own.pressed}
               onClose={() => {
                 setOwn({ open: false, pressed: own.pressed + (choosing ? 0 : 1) })

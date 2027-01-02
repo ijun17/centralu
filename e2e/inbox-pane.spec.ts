@@ -247,6 +247,63 @@ test('a half-written reply is the mail’s: it is there again when the Inbox ope
   await expect(right(page).getByTestId('mail-reply')).toHaveValue('')
 })
 
+test('a half-written reply is reached from All mail once its mail is answered elsewhere, and a mail of the chain that waits comes first (#3647)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const answer = (id: string) => page.evaluate((to) => (window as any).__store.getState().answerMail(to, 'main'), id)
+  const waiting = page.getByTestId('count-waiting')
+  const close = async () => {
+    await page.getByTestId('inbox-backdrop').click({ position: { x: 5, y: 840 } })
+    await expect(page.getByTestId('inbox')).toBeHidden()
+  }
+  const first = await seed(page, { from: party(sid, 'Lexer'), body: 'Which branch?' })
+  const openChain = async () => {
+    await page.getByTestId('counter').click()
+    await page.getByTestId('inbox-everything-toggle').click()
+    await page.getByTestId(`mail-row-${first}`).click()
+  }
+  await page.getByTestId('counter').click()
+  await right(page).getByTestId('mail-reply').fill('Half a reply')
+  await close()
+  await answer(first)
+  await expect(waiting).toHaveText('0')
+
+  await openChain()
+  await expect(right(page).getByTestId('mail-reply')).toHaveValue('Half a reply')
+  await expect(right(page).getByTestId('reply-strip')).toContainText('Already answered')
+  await close()
+
+  const second = await seed(page, { from: party(sid, 'Lexer'), body: 'And the tag?', replyTo: first })
+  await expect(waiting).toHaveText('1')
+  await openChain()
+  await expect(right(page).getByTestId('mail-message').locator('[data-opened]')).toContainText('And the tag?')
+  await expect(right(page).getByTestId('mail-reply')).toHaveValue('')
+  await close()
+  await answer(second)
+  await expect(waiting).toHaveText('0')
+  await openChain()
+  await expect(right(page).getByTestId('mail-reply')).toHaveValue('Half a reply')
+})
+
+test('a reply to a mail that is not the newest of its chain says which one it answers (#3647)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const first = await seed(page, { from: party(sid, 'Lexer'), body: 'The first note', needsReply: false })
+  const strip = right(page).getByTestId('reply-strip')
+  await page.getByTestId('counter').click()
+  await page.getByTestId('inbox-everything-toggle').click()
+  await page.getByTestId(`mail-row-${first}`).click()
+  await right(page).getByTestId('mail-reply').fill('Half a reply')
+  await expect(strip).toHaveCount(0)
+  await seed(page, { from: party(sid, 'Lexer'), body: 'The second note', needsReply: false, replyTo: first })
+  await expect(strip).toContainText('Reply to Lexer')
+  await expect(strip).toContainText('The first note')
+  await expect(strip.getByTestId('reply-strip-close')).toHaveCount(0)
+  await expect(right(page).getByTestId('mail-reply')).toHaveValue('Half a reply')
+  await right(page).getByTestId('mail-reply').press('Enter')
+  await expect.poll(() => page.evaluate(async (id) => (await (window as any).__mock.mail.read({ id })).chain.at(-1).replyTo, first)).toBe(first)
+})
+
 test('typing in a reply box, or a row that joins the list beside it, never redraws the mail’s pane (docs/architecture.md §1.1)', async ({ page }) => {
   await countRenders(page, ['MailView', 'ReplyBox'])
   await wide(page)

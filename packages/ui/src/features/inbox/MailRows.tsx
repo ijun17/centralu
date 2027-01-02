@@ -5,6 +5,7 @@ import { RelativeAge } from '../../components/RelativeAge.js'
 import { ListRow, RowLines } from '../../components/ListRow.jsx'
 import { PartyName } from '../session/PartyName.js'
 import { mailStateLabel } from '../session/mailLabels.js'
+import { emptyDraft } from '../session/useReply.js'
 import { Button } from '../../components/Button.js'
 import { RowApproval } from '../approval/RowApproval.jsx'
 import { SessionMachineTag } from '../machines/MachineTag.jsx'
@@ -21,11 +22,12 @@ export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
   const m = chain.latest
   const id = m.rootId
+  const withWords = () => useStore.getState().mail?.feed.find((f) => f.rootId === id && !emptyDraft(f.id))
   const byPerson = m.sender.kind === 'person'
   const latest = plainLine(byPerson ? closingFiles(m).text : m.body, MAIL_ROW_MAX)
   const saysLatest = m.chainFirst !== undefined && chain.size > 1
   return (
-    <ListRow compact onClick={() => void open(chain.waits ?? m)} testId={`mail-row-${id}`}>
+    <ListRow compact onClick={() => void open(chain.waits ?? withWords() ?? m)} testId={`mail-row-${id}`}>
       <span className="flex min-w-0 gap-1">
         <span className={`w-3 shrink-0 text-center text-2xs/5 ${chain.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={chain.unread ? 'Unread' : undefined}>
           ●

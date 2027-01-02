@@ -5,13 +5,13 @@ import { ReplyStrip } from './ReplyStrip.jsx'
 import { TextComposer } from './TextComposer.jsx'
 import { useReply } from './useReply.js'
 
-export const ReplyBox = memo(function ReplyBox({ mail, own, pressed, onClose }: { mail: MailItem; own: boolean; pressed: number; onClose: () => void }) {
+export const ReplyBox = memo(function ReplyBox({ mail, own, older, pressed, onClose }: { mail: MailItem; own: boolean; older: boolean; pressed: number; onClose: () => void }) {
   const { box, answered, release } = useReply(mail)
   const close = () => {
     if (answered) release()
     onClose()
   }
-  const strip = own || answered
+  const closes = own || answered
   return (
     <div className={DOCK_SHADOW}>
       <TextComposer
@@ -21,8 +21,8 @@ export const ReplyBox = memo(function ReplyBox({ mail, own, pressed, onClose }: 
         testId="mail-reply"
         sendTestId="mail-send"
         pressed={pressed}
-        strip={<ReplyStrip mail={strip ? mail : null} answered={answered} onClose={close} />}
-        onEscape={strip ? close : undefined}
+        strip={<ReplyStrip mail={closes || older ? mail : null} answered={answered} onClose={closes ? close : undefined} />}
+        onEscape={closes ? close : undefined}
       />
     </div>
   )

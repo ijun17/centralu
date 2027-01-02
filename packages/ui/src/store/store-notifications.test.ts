@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, UpdateStatus } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { appliedVersionsText, messagesToChat, useStore } from './store.js'
-import { computeInbox, inboxCounts } from './inbox.js'
+import { computeInbox, inboxCounts, numberOnIcon } from './inbox.js'
 import { holdList, resetStore, sessionInfo } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -252,6 +252,30 @@ describe('agent CLI versions (#297)', () => {
     await expect(useStore.getState().loadSleepPolicy()).resolves.toBeUndefined()
     await expect(useStore.getState().refreshHostRequests()).resolves.toBeUndefined()
     expect(useStore.getState()).toMatchObject({ agentVersions: null, sleepPolicy: null, hostRequests: [] })
+  })
+
+  it('a program’s request waits for the person without being a row of the Inbox (#3650)', async () => {
+    const platform = new MockPlatform()
+    platform.raiseHostRequest('Delete it?')
+    useStore.setState({ platform })
+    await useStore.getState().refreshHostRequests()
+    expect(inboxCounts(useStore.getState()).total).toBe(0)
+    expect(numberOnIcon(useStore.getState())).toBe(1)
+  })
+
+  it('a request heard while the list is read takes neither itself nor the others off it', async () => {
+    const platform = new MockPlatform()
+    platform.raiseHostRequest('Missed?')
+    useStore.setState({ platform })
+    const now = platform.requests.list
+    vi.spyOn(platform.requests, 'list').mockImplementationOnce(async () => {
+      const before = await now()
+      platform.events.subscribe((e) => useStore.getState().dispatchEvent(e))
+      platform.raiseHostRequest('Heard?')
+      return before
+    })
+    await useStore.getState().refreshHostRequests()
+    expect(useStore.getState().hostRequests.map((r) => r.question)).toEqual(['Missed?', 'Heard?'])
   })
 
   it('a second answer to a program’s request while the first is under way sends nothing, and one that failed can be given again', async () => {

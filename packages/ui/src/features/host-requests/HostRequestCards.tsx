@@ -28,7 +28,7 @@ export function HostRequestCards() {
   return (
     <div
       ref={cardRef}
-      className="absolute left-1/2 top-3 z-30 w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 shadow-(--shadow-popover)"
+      className="absolute left-1/2 top-3 z-50 w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 shadow-(--shadow-popover)"
       role="alertdialog"
       aria-label="A program asks for your approval"
       data-testid="host-request-card"
@@ -49,12 +49,14 @@ export function HostRequestCards() {
           It came from outside this window, so it runs only if you allow it. If you did not ask for this, deny it.
         </p>
         <WaitingFooter>
-          <Button shape="answer" onClick={() => answer('allow')} disabled={!live} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" data-testid="host-request-allow">
-            Allow
-          </Button>
-          <Button shape="answer" onClick={() => answer('deny')} disabled={!live} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" data-testid="host-request-deny">
-            Deny
-          </Button>
+          <span className="contents" onMouseDown={(e) => e.preventDefault()}>
+            <Button shape="answer" onClick={() => answer('allow')} disabled={!live} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" data-testid="host-request-allow">
+              Allow
+            </Button>
+            <Button shape="answer" onClick={() => answer('deny')} disabled={!live} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" data-testid="host-request-deny">
+              Deny
+            </Button>
+          </span>
           {more > 0 && (
             <span className="ml-auto text-xs text-ink-faint" data-testid="host-request-more">
               {more === 1 ? '1 more waits' : `${more} more wait`}
