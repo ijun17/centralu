@@ -6,7 +6,7 @@ import { useHeld } from '../../components/presence.js'
 import { usePartyName } from './PartyName.js'
 import { firstSentence } from './firstSentence.js'
 
-export function ReplyStrip({ mail, answered, onClose }: { mail: MailItem | null; answered: boolean; onClose: () => void }) {
+export function ReplyStrip({ mail, answered, onClose }: { mail: MailItem | null; answered: boolean; onClose?: () => void }) {
   const shown = useHeld(mail)
   const words = shown && firstSentence(shown.body)
   return (
@@ -20,9 +20,11 @@ export function ReplyStrip({ mail, answered, onClose }: { mail: MailItem | null;
             </span>
             {words && <span className="truncate text-ink-faint" title={words}>{words}</span>}
           </div>
-          <IconButton label="Close reply" onClick={onClose} testId="reply-strip-close" placement="top" align="right" className="shrink-0">
-            <CloseIcon />
-          </IconButton>
+          {onClose && (
+            <IconButton label="Close reply" onClick={onClose} testId="reply-strip-close" placement="top" align="right" className="shrink-0">
+              <CloseIcon />
+            </IconButton>
+          )}
         </div>
       )}
     </Fold>
