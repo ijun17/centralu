@@ -34,10 +34,10 @@ export function SendOrStop({
     <span
       ref={place}
       className="flex shrink-0"
-      onPointerDownCapture={(e) => {
+      onMouseDownCapture={(e) => {
         pressedAt.current = e.timeStamp
+        e.preventDefault()
       }}
-      onMouseDownCapture={(e) => e.preventDefault()}
       onClickCapture={(e) => {
         const byHand = e.detail > 0
         if (!byHand || !wait.waits(pressedAt.current)) return

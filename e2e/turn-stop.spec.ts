@@ -119,7 +119,7 @@ for (const { to, frozen } of [
         freeze('before it is drawn')
         await frame()
         await frame()
-        const down = new PointerEvent('pointerdown', { bubbles: true })
+        const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
         freeze('before the press is heard')
         place.dispatchEvent(down)
         place.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
@@ -137,6 +137,18 @@ for (const { to, frozen } of [
       expect(await done()).toBe(1)
     }).toPass()
   })
+
+test('The first press after a drag and drop, which WebKit on macOS sends without its pointerdown, stops the turn', async ({ page }) => {
+  await idleSession(page)
+  await box(page).fill('go on')
+  await pointAt(page, 'send')
+  await press(page)
+  await expect(stop(page)).toBeVisible()
+  await page.clock.runFor(600)
+  await page.evaluate(() => window.addEventListener('pointerdown', (e) => e.stopImmediatePropagation(), true))
+  await press(page)
+  await expect.poll(() => stops(page)).toBe(1)
+})
 
 test('A press that goes down on Send and up on Stop does neither (#3033)', async ({ page }) => {
   const sid = await idleSession(page)
