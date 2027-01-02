@@ -34,13 +34,14 @@ describe('a turn its process took with it (#839)', () => {
   it.each([
     ['a restart', (w: CrossWorld, id: string) => w.mgr.processes.restartSession(id)],
     ['a tool switch', (w: CrossWorld, id: string) => w.mgr.processes.switchTool(id, 'codex')],
-  ])('%s leaves the task the child owed open, and its starter is told', async (_, swap) => {
+  ])('%s is no Stop: the task the child owed stays open, nothing says it was stopped, and it is reminded as at any rest', async (_, swap) => {
     const s = await parent()
     const child = await startedChild(s)
     expect(w.mgr.table.listSessions().find((x) => x.id === child)?.state).toBe('working')
     await swap(w, child)
-    await w.until(() => notices(s).some((t) => t.includes('before answering your') && t.includes('gets your mail when it runs again')))
+    expect(w.mgr.table.listSessions().find((x) => x.id === child)?.state).toBe('idle')
     expect(w.store.mailbox.replies.owedBy(addressOf(child))).toHaveLength(1)
+    expect(notices(s)).toEqual([])
+    expect(w.store.settings.appSetting(`mail_stopped:${child}`)).toBeNull()
   })
-
 })

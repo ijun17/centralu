@@ -5,6 +5,7 @@ import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { IDLE_COMPACT_MINUTES, type SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR } from './self-compaction.js'
 import { compactAnswer, world } from './self-compaction.test-helpers.js'
+import { PROCESS_CLOSED } from '../interruptions.js'
 import { MINUTE_MS } from '../../kernel/time-constants.js'
 
 const answered = (c: Pick<SelfCompaction, 'request'>, ...a: Parameters<SelfCompaction['request']>) => compactAnswer(c.request(...a))
@@ -344,11 +345,14 @@ describe('compact_self then (#2024)', () => {
     })
   })
 
-  it('sends nothing when the person interrupts the turn that asked, or the compact turn before or after the compaction was reported, and tells the session quietly', async () => {
+  it.each([
+    ['the person interrupts', interrupted],
+    ['a restart or a tool switch ends', { ...interrupted, reason: PROCESS_CLOSED }],
+  ])('sends nothing when %s the turn that asked, or the compact turn before or after the compaction was reported, and tells the session quietly', async (_, ends) => {
     const before = world()
     before.startTurn()
     answered(before.c, 's1', undefined, 'next')
-    before.endTurn(interrupted)
+    before.endTurn(ends)
     await settled()
     expect(before.sent).toEqual([])
     expect(before.thens).toEqual([])
@@ -357,7 +361,7 @@ describe('compact_self then (#2024)', () => {
     const during = world()
     asked(during, undefined, 'next')
     during.startTurn()
-    during.endTurn(interrupted)
+    during.endTurn(ends)
     during.startTurn()
     during.emit(compaction)
     during.endTurn()
@@ -369,7 +373,7 @@ describe('compact_self then (#2024)', () => {
 
     const after = world()
     asked(after, undefined, 'next')
-    await compactTurn(after, interrupted)
+    await compactTurn(after, ends)
     expect(after.thens).toEqual([])
     expect(after.nudges).toEqual([expect.stringMatching(/the compact turn was interrupted/)])
     expect(after.nudges[0]).not.toMatch(/did not compact/)

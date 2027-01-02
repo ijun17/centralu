@@ -5,6 +5,7 @@ import type { ExternalConversations } from './external-conversations.js'
 import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
 import { canStart, cardOrTurn, lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
+import { PROCESS_CLOSED } from './interruptions.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -242,7 +243,7 @@ export class SessionProcesses {
   endTurnWithProcess(sessionId: string): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    if (inTurn(m.state)) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
+    if (inTurn(m.state)) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: PROCESS_CLOSED })
     else if (m.interruption?.undelivered) this.own().events.settleState(m, { type: 'state_change', sessionId, state: m.state })
   }
 }

@@ -115,6 +115,9 @@
     "ItemStartedNotification": [
       "turnId"
     ],
+    "ErrorNotification": [
+      "turnId"
+    ],
     "TurnStartResponse": [
       "turn"
     ],

@@ -479,15 +479,13 @@ describe('a cut turn whose tool ends a turn of its own while its session wakes (
     ['only lost background work waits to be told', 0, undefined],
     ['the turn that ended had taken an input', 1, ['an input']],
   ])('hides no real turn end: %s', async (_, cut, taken) => {
-    const { b, id, handle, wokenUp } = await wakingOne(cut)
+    const { id, handle, wokenUp } = await wakingOne(cut)
     Object.assign(handle, { turnInputs: () => taken })
-    const seen: string[] = []
-    b.mgr.inputs.turnObservers.set(id, new Set([{ onEvent: (e: NormalizedEvent) => seen.push(e.type), fail: () => {} } as never]))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     handle.emit({ type: 'state_change', sessionId: id, state: 'working' })
     handle.answer()
     handle.finish()
-    expect(seen).toContain('turn_complete')
-    b.mgr.inputs.turnObservers.delete(id)
+    expect(said.mock.calls.filter(([line]) => String(line).includes("not the work's end"))).toEqual([])
     await wokenUp()
     expect(handle.sent).toHaveLength(1)
   })

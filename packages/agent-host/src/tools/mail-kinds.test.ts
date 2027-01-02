@@ -252,7 +252,7 @@ describe('the pause', () => {
     expect(said).toContain(other.id)
   })
 
-  it('sets a task aside while its reader waits on the person, until the person writes to it; then the reminder names the open ask to the person', async () => {
+  it('sets a task aside while its reader waits on the person, until it has what the person writes to it; then the reminder names the open ask to the person', async () => {
     const w = world()
     const task = ask(w, A, B, 'Fix it.')
     await rests(w, 'b')
@@ -263,6 +263,11 @@ describe('the pause', () => {
     expect(reminders(w, 'b')).toEqual([])
     personWrites(w, 'b', '  /compact')
     personWrites(w, 'b', CONTINUE_WORDS)
+    const asked = w.clock.t
+    personWrites(w, 'b', 'dev')
+    expect(w.store.messages.personWroteSince('b', asked, 'an answer')).toBe(true)
+    w.store.messages.markUndelivered('b', w.store.messages.nextSeq('b') - 1)
+    expect((['an answer', 'taking part'] as const).map((as) => w.store.messages.personWroteSince('b', asked, as))).toEqual([false, true])
     await w.advance(REMINDER_MS.first + 2 * 60_000)
     expect(reminders(w, 'b')).toEqual([])
     personWrites(w, 'b', 'main')

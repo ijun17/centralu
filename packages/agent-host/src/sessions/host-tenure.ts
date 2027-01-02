@@ -1,4 +1,4 @@
-import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
+import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue } from './port.js'
 import type { InterruptionWatch } from './interruption-watch.js'
 import type { ToolQueries } from './tool-queries.js'
 import { type HostValues, toolsWorking, type SessionCore, type SessionTable } from './session-core.js'
@@ -39,7 +39,6 @@ export type HostTenureOwn = {
   readonly events: Pick<SessionEvents, 'applyStateHint' | 'closeHandle' | 'settleState' | 'turnStarts'>
   readonly externals: Pick<ExternalConversations, 'processRested'>
   readonly handoffs: Pick<SessionHandoff, 'handoffFlow' | 'handoffNotes'>
-  readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'markTurnLost' | 'stopAll'>
   readonly merges: Pick<MergeChecks, 'checkMergedInBackground' | 'mergeChecks' | 'mergeChecksStop'>
   readonly processes: Pick<SessionProcesses, 'changing' | 'processesClosing'>
@@ -126,7 +125,7 @@ export class HostTenure {
     const standing = this.own().turnContinue.cutTurnsStanding()
     this.own().turnContinue.stopAll()
     this.disposing = true
-    this.leaveHost('Centralu is shutting down')
+    this.leaveHost()
     const sessions = this.stoppingForUpdate && this.host.keeperOpts.updateResume ? this.host.listSessions() : []
     const running = cutTurns({ sessions, terminals: 0, commandRuns: 0 }, woken.filter((w) => w.turn).map((w) => w.sessionId))
     const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCall(id, callId)?.payload.input, woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
@@ -155,12 +154,11 @@ export class HostTenure {
     }
   }
 
-  private leaveHost(why: string): void {
+  private leaveHost(): void {
     this.own().interruptions.stopAll()
     this.modules().projects.files.close()
     this.own().merges.mergeChecksStop.abort()
     this.own().apps.appsHub?.rt.attachBrokerHost(null)
-    for (const readers of this.own().inputs.turnObservers.values()) for (const observer of readers) observer.fail(new Error(why))
     this.own().cards.hostCards.endHostAsks()
     this.own().apps.appAccess?.dispose()
     this.own().apps.appsHub?.dispose()

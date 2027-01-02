@@ -2,6 +2,7 @@ import type { SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
 import { sep } from 'node:path'
 import {
+  Attachment,
   ATTACHMENT_MAX_BYTES,
   appViewRecord,
   continuesStreamRow,
@@ -12,7 +13,6 @@ import {
   setsAsideStreamRow,
   streamRowKind,
   subagentStepRow,
-  type Attachment,
   type MessageFile,
   type MessageImage,
   type NormalizedEvent,
@@ -28,6 +28,7 @@ import {
   stripFileLocation,
   writtenForms,
 } from './message-image.js'
+import { asObj } from '../kernel/json-value.js'
 import { ownAttachmentPath, readAttachment, saveAttachment } from '../dev-services/attachments.js'
 import { saveSecret } from '../dev-services/secret-files.js'
 import type { SessionCore, SessionTable } from './session-core.js'
@@ -314,19 +315,20 @@ export class SessionRecord {
           }
         }
         if (r.kind === 'text' && r.role === 'user') {
-          const p = r.payload as { attachments?: Attachment[] }
-          if (!p?.attachments?.some((a) => a.kind === 'image')) return r
+          const stored = asObj(r.payload).attachments
+          if (!Array.isArray(stored)) return r
           const attachments = await Promise.all(
-            p.attachments.map(async (a) => {
-              if (a.kind !== 'image') return a
+            stored.map(async (a: unknown) => {
+              const { data: image } = Attachment.safeParse(a)
+              if (image?.kind !== 'image') return a
               try {
-                return { ...a, data: await readAttachment(sessionId, a.path) }
+                return { ...image, data: await readAttachment(sessionId, image.path) }
               } catch {
-                return a
+                return image
               }
             }),
           )
-          return { ...r, payload: { ...p, attachments } }
+          return { ...r, payload: { ...asObj(r.payload), attachments } }
         }
         return r
       }),

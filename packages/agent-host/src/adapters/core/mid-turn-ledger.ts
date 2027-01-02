@@ -8,9 +8,9 @@ import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
 
 const TURNS_KEPT = 8
 
-const keep = (list: string[], id: string): void => {
-  list.push(id)
-  if (list.length > TURNS_KEPT) list.shift()
+const keep = <T>(turns: Map<string, T>, id: string, value: T): void => {
+  turns.set(id, value)
+  for (const oldest of [...turns.keys()].slice(0, -TURNS_KEPT)) turns.delete(oldest)
 }
 
 const trackedOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => (i.receipt ? [i.receipt] : []))
@@ -25,8 +25,8 @@ export class MidTurnLedger {
   private queue: MidTurnInput[] = []
   private readonly receipts = new InputReceipts()
   private running: string | null = null
-  private readonly ended: string[] = []
-  private readonly stopped: string[] = []
+  private readonly ended = new Map<string, Error | null>()
+  private readonly stopped = new Map<string, Error>()
   private readonly unread = new Map<readonly MidTurnInput[], string | null>()
   private blocking = false
   private stopWait: StopWait | null = null
@@ -42,11 +42,7 @@ export class MidTurnLedger {
       if (this.phase === 'opening') this.phase = 'ready'
       this.drain()
     })
-    this.ready
-      .then(() => {})
-      .catch((err: Error) => {
-        if (this.receipts.size > 0) this.interrupt(err)
-      })
+    this.ready.catch((err: Error) => void this.receipts.failAll(err))
   }
 
   get closed(): boolean {
@@ -132,7 +128,7 @@ export class MidTurnLedger {
       .catch((err: Error) => {
         this.unread.delete(inputs)
         if (blocking) this.unblock()
-        this.refused(inputs, err, queued)
+        this.refused(inputs, err)
       })
   }
 
@@ -141,12 +137,13 @@ export class MidTurnLedger {
     this.inputs?.took(inputIdsOf(inputs))
   }
 
-  private refused(inputs: readonly MidTurnInput[], err: Error, queued: boolean): void {
+  private refused(inputs: readonly MidTurnInput[], err: Error): void {
     if (this.closed) return
     this.inputs?.dropped(inputIdsOf(inputs), noTurnFrom(this.wire.label))
     const tracked = trackedOf(inputs)
     if (tracked.length > 0 && tracked.every((r) => r.cancelled || r.completed)) return
-    if (queued ? this.receipts.size > 0 : tracked.length > 0) this.interrupt(err)
+    this.receipts.fail(tracked.map((r) => r.id), err)
+    if (this.running !== null) return
     this.emit({ type: 'error', sessionId: this.sessionId, error: this.wire.refusal?.(err) ?? { code: 'internal', message: err.message, retryable: true } })
   }
 
@@ -158,7 +155,7 @@ export class MidTurnLedger {
     if (!this.unread.has(inputs)) return
     if (!turn) return void this.taken(inputs, null)
     this.unread.set(inputs, turn)
-    if (this.ended.includes(turn)) this.settleUnread(turn)
+    if (this.ended.has(turn)) this.settleUnread(turn)
     else if (trackedOf(inputs).some((r) => r.cancelled)) this.stop(turn, false, true)
     else this.running ??= turn
   }
@@ -168,12 +165,13 @@ export class MidTurnLedger {
   }
 
   private settleUnread(turn: string): void {
+    const lost = this.stopped.get(turn) ?? this.ended.get(turn)
     for (const [inputs, handedTo] of this.unread) {
       if (handedTo !== turn) continue
       this.unread.delete(inputs)
-      if (this.stopped.includes(turn)) {
-        this.inputs?.dropped(inputIdsOf(inputs), QUEUED_AT_STOP)
-        this.receipts.fail(inputIdsOf(inputs), new Error(NOTE_STOPPED))
+      if (lost) {
+        this.inputs?.dropped(inputIdsOf(inputs), this.stopped.has(turn) ? QUEUED_AT_STOP : UNREAD_AT_END)
+        this.receipts.fail(inputIdsOf(inputs), lost)
         continue
       }
       this.inputs?.dropped(inputIdsOf(inputs.filter((i) => !i.receipt)), UNREAD_AT_END)
@@ -187,18 +185,18 @@ export class MidTurnLedger {
     if (tracked.length > 0) {
       if (tracked.every((r) => r.completed)) return false
       if (!id) {
-        this.interrupt(new Error(`${this.wire.label} did not identify the turn accepting the parent note`))
+        this.receipts.fail(tracked.map((r) => r.id), new Error(`${this.wire.label} did not identify the turn accepting the parent note`))
         return false
       }
       if (tracked.some((r) => r.cancelled)) {
-        if (!this.ended.includes(id)) this.stop(id, false, true)
+        if (!this.ended.has(id)) this.stop(id, false, true)
         return false
       }
     }
     if (!id) return true
-    if (!this.ended.includes(id)) this.running ??= id
+    if (!this.ended.has(id)) this.running ??= id
     for (const r of tracked) this.receipts.bind(r, id)
-    if (this.ended.includes(id)) this.receipts.complete(tracked.map((r) => r.id))
+    if (this.ended.has(id)) this.receipts.endTurn(id, this.ended.get(id))
     return true
   }
 
@@ -207,7 +205,7 @@ export class MidTurnLedger {
     this.running = null
     this.wire.turnOver?.()
     if (id) {
-      keep(this.ended, id)
+      keep(this.ended, id, ending?.how === 'failed' ? new Error(ending.error.message) : null)
       this.settleUnread(id)
     }
     if (id ? id === was : ending) this.endStopWait()
@@ -219,10 +217,10 @@ export class MidTurnLedger {
         this.emit({ type: 'turn_complete', sessionId })
         break
       case 'interrupted':
-        this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: id && this.stopped.includes(id) ? 'interrupted' : INTERRUPTED_BY_TOOL })
+        this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: id && this.stopped.has(id) ? 'interrupted' : INTERRUPTED_BY_TOOL })
         break
       case 'failed':
-        if (this.receipts.size > 0) this.interrupt(new Error(ending.error.message))
+        if (id) this.receipts.endTurn(id, this.ended.get(id))
         this.emit({ type: 'error', sessionId, error: ending.error })
         return
     }
@@ -252,15 +250,11 @@ export class MidTurnLedger {
   }
 
   stopSent(turnId: string): boolean {
-    return this.stopped.includes(turnId)
-  }
-
-  failed(reason: Error): void {
-    if (this.receipts.size > 0) this.interrupt(reason)
+    return this.stopped.has(turnId)
   }
 
   private stop(turnId: string, running: boolean, tracked: boolean): void {
-    if (!this.stopped.includes(turnId)) keep(this.stopped, turnId)
+    keep(this.stopped, turnId, new Error(NOTE_STOPPED))
     const wait = running ? this.awaitStop() : null
     if (wait) wait.asks++
     void this.wire.interrupt(turnId, tracked).catch((err: Error) => {
@@ -291,10 +285,10 @@ export class MidTurnLedger {
     if (!this.closed) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
   }
 
-  interrupt(reason = new Error(NOTE_STOPPED), tracked = this.receipts.size > 0): void {
+  interrupt(tracked = this.receipts.size > 0): void {
     const waking = this.phase === 'opening' && !this.wire.hasConversation?.() && this.queue.length > 0
-    for (const turn of this.receipts.failAll(reason)) {
-      if (turn !== this.running && !this.ended.includes(turn)) this.stop(turn, false, tracked)
+    for (const turn of this.receipts.failAll(new Error(NOTE_STOPPED))) {
+      if (turn !== this.running && !this.ended.has(turn)) this.stop(turn, false, tracked)
     }
     this.queue = this.queue.filter((q) => !q.receipt)
     this.wire.releaseCards(tracked)
@@ -308,7 +302,7 @@ export class MidTurnLedger {
 
   stopByPerson(): void {
     const tracked = this.receipts.size > 0
-    this.interrupt(undefined, tracked)
+    this.interrupt(tracked)
     if (this.phase !== 'opening') this.inputs?.dropped(inputIdsOf(this.queue.splice(0)), QUEUED_AT_STOP)
     if (this.phase === 'ready' && this.running === null && this.unread.size === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)

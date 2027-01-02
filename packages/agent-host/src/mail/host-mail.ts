@@ -205,7 +205,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     sweepEveryMs: delivery.sweepEveryMs,
     personWroteSince: (address, since) => {
       const party = parseAddress(address)
-      return party?.kind === 'session' && store.messages.personWroteSince(party.sessionId, since)
+      return party?.kind === 'session' && store.messages.personWroteSince(party.sessionId, since, 'an answer')
     },
     rest: (address) => {
       const party = parseAddress(address)
@@ -253,7 +253,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'person' || (party?.kind === 'session' && across.isHub(party.host))
     },
     assistantId: () => sessions.assistantId(),
-    personWroteSince: (id, since) => store.messages.personWroteSince(id, since),
+    personWroteSince: (id, since) => store.messages.personWroteSince(id, since, 'taking part'),
     labelOf: (address) => reach.labelOf(address),
     foreign: (address) => across.foreign(address),
     projectName: (id) => projects().find((p) => p.id === id)?.name,

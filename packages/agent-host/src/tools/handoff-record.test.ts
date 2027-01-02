@@ -17,6 +17,24 @@ const call = (seq: number, tool: string, path: string, body: string): StoredMess
   row(seq + 1, 'system', 'tool_result', { callId: `c${seq}`, ok: true, summary: body }),
 ]
 
+describe('a tool call whose stored summary is not as it is written today', () => {
+  it('is written as far as it can be read', () => {
+    for (const { summary, line } of [
+      { summary: { tool: 'Read', title: 'a.ts', paths: [7, 'a.ts'] }, line: 'Read a.ts' },
+      { summary: { tool: 7, title: null }, line: '?' },
+      { summary: 'Read a.ts', line: '?' },
+    ]) {
+      const text = buildHandoffRecord({ ...base, rows: [row(1, 'user', 'text', { text: 'go' }), row(2, 'system', 'tool_call', { callId: 'c', summary })] })
+      expect(text).toContain(`[2] ${line}\n`)
+    }
+  })
+
+  it('names the files its calls touched as far as they can be read', () => {
+    const calls = [[7, null, '', 'a.ts'], 'b.ts'].map((paths, i) => row(i + 2, 'system', 'tool_call', { callId: `c${i}`, summary: { tool: 'Edit', title: 'x', paths } }))
+    expect(buildHandoffRecord({ ...base, rows: [row(1, 'user', 'text', { text: 'go' }), ...calls] })).toMatch(/touched: a\.ts$/m)
+  })
+})
+
 describe("whose words the record says they are (#694 review)", () => {
   it("only the person's rows are [user]: a session's or an app's text is labelled and JSON-quoted, as read_session does", () => {
     const text = buildHandoffRecord({

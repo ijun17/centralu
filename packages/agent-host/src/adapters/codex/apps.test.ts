@@ -186,9 +186,10 @@ describe('the in-conversation screen card id — Codex', () => {
     const c = await start(WORKER)
     c.note({ method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'turn-1' } } })
     c.note({ method: 'item/started', params: mcpItem('call_waits', 'centralu', poke(10)) })
-    c.request = () => Promise.reject(new Error('refused'))
+    const refused = vi.fn(() => Promise.reject(new Error('refused')))
+    c.request = refused
     handle!.send('and one more thing')
-    await kit.until(() => events.some((e) => e.type === 'error'), Boolean)
+    await kit.until(() => refused.mock.calls.length > 0, Boolean)
     await hub.liveFor(WORKER.id)!.call('app-notes', 'poke', { to: 10 })
     expect(await ids[0]).toBe('call_waits')
   })

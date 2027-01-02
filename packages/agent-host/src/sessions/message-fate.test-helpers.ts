@@ -200,13 +200,13 @@ export class CodexServer extends StandInTool {
     this.asked.get(next.id)?.resolve({ turn: { id: turn } })
     this.asked.delete(next.id)
   }
-  hookBlocks(): void {
+  hookBlocks(status = 'completed'): void {
     const ask = this.asked.get(this.held.shift()!.id)!
     const turn = { id: `turn-${++this.turns}` }
     this.asked.delete(ask.id)
     ask.resolve({ turn })
     this.tell('turn/started', { turn })
-    this.tell('turn/completed', { turn: { ...turn, status: 'completed' } })
+    this.tell('turn/completed', { turn: { ...turn, status } })
   }
   override refuse(begun = false): void {
     const ask = this.asked.get(this.held[0]?.id ?? '')

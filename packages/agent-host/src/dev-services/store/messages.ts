@@ -215,7 +215,7 @@ export class MessageRecords {
       .all({ sessionId })
   }
 
-  personWroteSince(sessionId: string, since: number): boolean {
+  personWroteSince(sessionId: string, since: number, as: 'an answer' | 'taking part'): boolean {
     return (
       this.db
         .prepare(
@@ -223,9 +223,10 @@ export class MessageRecords {
            WHERE session_id = ? AND ts > ? AND role = 'user' AND kind = 'text' AND json_valid(payload) AND json_extract(payload, '$.byPerson') = 1
              AND json_type(payload, '$.from') IS NULL AND json_type(payload, '$.fromApp') IS NULL AND json_type(payload, '$.fromScript') IS NULL
              AND ltrim(COALESCE(json_extract(payload, '$.text'), '')) NOT LIKE '/%' AND COALESCE(json_extract(payload, '$.text'), '') <> ?
+             AND (? = 'taking part' OR json_type(payload, '$.undelivered') IS NULL)
            LIMIT 1`,
         )
-        .get(sessionId, since, CONTINUE_WORDS) !== undefined
+        .get(sessionId, since, CONTINUE_WORDS, as) !== undefined
     )
   }
 
