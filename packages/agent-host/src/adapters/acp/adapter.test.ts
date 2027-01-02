@@ -89,12 +89,31 @@ describe('what an ACP tool says about its usage (#1623, #2459)', () => {
 })
 
 describe('what an ACP tool says about its models (#2479)', () => {
-  it('exposes listModels only when profile declares it (Antigravity, OpenCode, Grok)', () => {
-    expect(new FakeAdapter(profile).listModels).toBeUndefined()
-    expect(new FakeAdapter(grokProfile()).listModels).toBeTypeOf('function')
-    const openCode = new FakeAdapter(openCodeProfile())
-    expect(openCode.listModels).toBeTypeOf('function')
-    const agy = new FakeAdapter(antigravityProfile())
-    expect(agy.listModels).toBeTypeOf('function')
+  it('is what the last session of any agent offered, with nothing declared in its profile', async () => {
+    const script: PeerScript = (method) => {
+      if (method === 'initialize') return { result: INIT_RESULT }
+      return { result: { sessionId: 'a', configOptions: [{ id: 'llm', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
+    }
+    const adapter = new FakeAdapter({ ...profile, descriptor: { ...profile.descriptor, name: 'plain' }, launch: async () => ({ command: 'plain', args: [] }), installedVersion: async () => null }, () => new FakeAcpPeer(script))
+    await expect(adapter.listModels()).rejects.toThrow('A running session is required')
+    const session = await adapter.createSession({ sessionId: 's', cwd: '/work' }, () => {})
+    expect((await adapter.listModels()).map((m) => m.id)).toEqual(['one', 'two'])
+    await session.dispose()
+  })
+
+  it("lists the installed version's models also after a session still on the older version changed its own", async () => {
+    const offer = (...models: string[]) => [{ id: 'model', type: 'select', currentValue: models[0], options: models.map((value) => ({ value })) }]
+    const peerOf = (version: string, ...models: string[]) =>
+      new FakeAcpPeer((method) => ({ result: method === 'initialize' ? { ...INIT_RESULT, agentInfo: { name: 'two', version } } : { sessionId: `on-${version}`, configOptions: offer(...models) } }))
+    const older = peerOf('2.7.0', 'old')
+    const peers = [older, peerOf('2.8.0', 'new-1', 'new-2')]
+    const adapter = new FakeAdapter({ ...profile, descriptor: { ...profile.descriptor, name: 'two' }, installedVersion: async () => '2.8.0' }, () => peers.shift()!)
+    const first = await adapter.createSession({ sessionId: 'first', cwd: '/work' }, () => {})
+    const second = await adapter.createSession({ sessionId: 'second', cwd: '/work' }, () => {})
+    older.update('on-2.7.0', { sessionUpdate: 'config_option_update', configOptions: offer('old', 'older') })
+    await older.ask('after/update', {})
+    await first.dispose()
+    expect((await adapter.listModels()).map((m) => m.id)).toEqual(['new-1', 'new-2'])
+    await second.dispose()
   })
 })

@@ -17,6 +17,9 @@ import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { lastLines } from '../history-events.js'
 import type { UpdateRun } from '../self-update.js'
 import { spawnLocalAgent } from '../local-process.js'
+import { dataRoot } from '../../data-dir.js'
+import { realOs } from '../../os/real.js'
+import { offeredModels } from './models.js'
 import { launchedIn, type AcpProfile } from './profile.js'
 import { STOP_CONFIRM_MS } from '../core/stop-wait.js'
 import { toolNotInstalled } from '../core/tool-process.js'
@@ -34,8 +37,7 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (listUsage) this.listUsage = listUsage
     const localUsage = profile.localUsage?.bind(profile)
     if (localUsage) this.localUsage = localUsage
-    const listModels = profile.listModels?.bind(profile)
-    if (listModels) this.listModels = listModels
+    this.offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', `${profile.descriptor.name}.json`), () => profile.installedVersion())
     const update = profile.update?.bind(profile)
     if (update) this.update = update
     if (profile.setup) this.setup = profile.setup
@@ -71,7 +73,11 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   readonly localUsage?: (ask?: LocalUsageAsk) => Promise<LocalUsage>
 
-  readonly listModels?: () => Promise<ModelOption[]>
+  private readonly offered: ReturnType<typeof offeredModels>
+
+  listModels(): Promise<ModelOption[]> {
+    return this.offered.list()
+  }
 
   readonly update?: (run: UpdateRun) => Promise<string | null>
 
@@ -123,6 +129,7 @@ export abstract class AcpAdapter implements AgentAdapter {
       ...(this.takesCompactPoint && opts.autoCompactShare ? { compactShare: opts.autoCompactShare } : {}),
       ...(shape ? { shape } : {}),
       capabilities: this.profile.capabilities,
+      keepModels: this.offered.keep,
       replays: {
         keep: (externalId, lines) => void this.replays.set(externalId, lines),
         drop: (externalId, lines) => {

@@ -4,7 +4,6 @@ import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import { acpSignedOut } from '../acp/failure.js'
-import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
 import { agentTextOf } from '../contract/agent-text.js'
@@ -52,7 +51,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
     }
     return install
   }
-  const offered = offeredModels(os.paths.path.join(dataDir, 'acp-models', 'antigravity.json'), version)
   const setup = new ToolSignIn({ label, ways: AGY_SIGN_IN_WAYS, run: agySignIn(label, os) })
   return {
     descriptor: DESCRIPTOR,
@@ -75,7 +73,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
       picturesOf: (call) => agyPictures(call, os.paths),
       joinedPromptTakesOver: true,
       reportsFolder: deps.reportsFolder ?? REPORTS_FOLDER,
-      onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {
         const tools = !!(opts.centraluTools && opts.centraluBridge)
         const append = agentTextOf(opts, tools)
@@ -83,7 +80,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
         return Object.keys(own).length ? { antigravity: own } : undefined
       },
     },
-    listModels: () => offered.list(),
     async listUsage() {
       const install = await usable()
       if (!install) throw toolNotInstalled(DESCRIPTOR)

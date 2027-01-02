@@ -1,10 +1,8 @@
 import { type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
-import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResult } from '../contract.js'
-import { dataRoot } from '../../data-dir.js'
 import { updateCli } from '../core/installed-cli.js'
 import { ToolSignIn } from '../core/sign-in.js'
 import { keptFor } from '../kept-for.js'
@@ -44,7 +42,6 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
   const os = deps.os ?? realOs()
   const installed = keptFor(INSTALL_FOR_MS, () => installedGrok(os))
   const version = deps.version ?? (async () => (await installed())?.version ?? null)
-  const offered = offeredModels(os.paths.path.join(dataRoot(), 'acp-models', 'grok.json'), version)
   const setup = new ToolSignIn({ label: DESCRIPTOR.label, ways: GROK_SIGN_IN_WAYS, run: grokSignIn(DESCRIPTOR.label, os) })
   return {
     descriptor: DESCRIPTOR,
@@ -78,13 +75,11 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       background: GROK_BACKGROUND,
       goalOf: grokGoal,
       stopMeta: GROK_STOP,
-      onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {
         const rules = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
         return rules ? { rules } : undefined
       },
     },
-    listModels: () => offered.list(),
     async detect(): Promise<DetectResult> {
       const install = await installed()
       if (!install) return setup.missing(DESCRIPTOR)

@@ -99,7 +99,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         const opened = recording.frames.find((f) => f.dir === 'in' && (f.msg?.result as { configOptions?: unknown } | undefined)?.configOptions)
         const select = (opened?.msg?.result as { configOptions: { id: string; options: { value: string; name: string }[] }[] }).configOptions.find((c) => c.id === 'model')!
         const { adapter } = await replay(dir, 'basic')
-        const models = await adapter.listModels!()
+        const models = await adapter.listModels()
         expect(models.map((m) => [m.id, m.label])).toEqual(select.options.map((o) => [o.value, o.name]))
       })
     }

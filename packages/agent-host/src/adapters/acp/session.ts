@@ -16,7 +16,7 @@ import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError
 import { ChildSessions } from './children.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { acpFailure, limitEnding } from './failure.js'
-import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
+import { currentEffortOf, currentModelOf, effortOptionOf, modelOptionOf } from './models.js'
 import { optionOf, selected } from './permission-options.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import { formQuestions } from './question-form.js'
@@ -33,6 +33,7 @@ import {
   offers,
   OpenedSession,
   PromptResult,
+  type ConfigOption,
   type ReadUpdate,
   SessionList,
   RequestPermission,
@@ -52,6 +53,7 @@ export type AcpSessionDeps = {
   compactShare?: number
   shape?: AcpToolShape
   capabilities: Pick<AdapterCapabilities, 'instructionChannel'>
+  keepModels: (options: readonly ConfigOption[], version: string | null) => Promise<void>
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 
@@ -107,7 +109,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
       followCentraluCalls(emit, opts.apps),
       new AcpWire(opts, deps),
     )
-    this.tellsReads = () => (deps.shape?.steer ?? deps.shape?.joinBy) !== undefined
+    this.tellsReads = () => !deps.shape?.joinedPromptTakesOver
   }
 
   updateSettings(settings: { model?: string | null; effort?: string | null }): void {
@@ -183,7 +185,8 @@ class AcpWire implements ToolWire {
   private readonly current: ToolSettings = { model: null, effort: null }
   private windows: ReadonlyMap<string, number> = new Map()
   private openedWith: OpenedWith | null = null
-  private effortConfigId = 'thought_level'
+  private readonly optionIds: Record<keyof ToolSettings, string> = { model: 'model', effort: 'thought_level' }
+  private version: string | null = null
   private settingsQueue = Promise.resolve()
   private settingsPending = 0
   private readonly refusedSettings = new Set<keyof ToolSettings>()
@@ -222,17 +225,18 @@ class AcpWire implements ToolWire {
 
   private handleConfigOptions(options: OpenedSession['configOptions']): void {
     if (!options) return
-    this.effortConfigId = effortOptionOf(options)?.id || this.effortConfigId
+    this.optionIds.model = modelOptionOf(options)?.id || this.optionIds.model
+    this.optionIds.effort = effortOptionOf(options)?.id || this.optionIds.effort
     this.current.model = currentModelOf(options) ?? this.current.model
     this.current.effort = currentEffortOf(options) ?? this.current.effort
     if (this.current.model !== null || this.current.effort !== null) this.openedSettings = { ...this.current }
-    const kept = this.deps.shape?.onConfigOptions?.(options)
-    if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
+    const kept = this.deps.keepModels(options, this.version)
+    this.keeping = this.keeping.then(() => kept)
   }
 
   private async setConfigOption(key: keyof ToolSettings, value: string): Promise<boolean> {
     if (!this.conversation) return false
-    const configId = key === 'model' ? 'model' : this.effortConfigId
+    const configId = this.optionIds[key]
     try {
       const answer = await this.conn.request('session/set_config_option', {
         sessionId: this.conversation,
@@ -247,6 +251,7 @@ class AcpWire implements ToolWire {
       return true
     } catch (err) {
       this.refusedSettings.add(key)
+      this.openedSettings = { ...this.current }
       console.error(`[${this.label}] session/set_config_option failed (${configId}=${value}):`, err)
       return false
     }
@@ -279,7 +284,7 @@ class AcpWire implements ToolWire {
   }
 
   private putBackSettings(): void {
-    if (this.conn.isClosed || (this.current.model === null && this.current.effort === null)) return
+    if (this.conn.isClosed) return
     this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.current.model, effort: this.current.effort, verbosity: null, by: 'tool' })
   }
 
@@ -318,8 +323,8 @@ class AcpWire implements ToolWire {
     )
     try {
       const init = InitializeResult.parse(await this.conn.request('initialize', { ...INITIALIZE_PARAMS, clientCapabilities: { ...INITIALIZE_PARAMS.clientCapabilities, ...this.deps.shape?.clientCapabilities } }, 60_000))
-      const version = init.agentInfo?.version ?? (await this.deps.version())
-      if (version) this.emit({ type: 'agent_version', sessionId: this.sessionId, version })
+      this.version = init.agentInfo?.version ?? (await this.deps.version())
+      if (this.version) this.emit({ type: 'agent_version', sessionId: this.sessionId, version: this.version })
       this.canClose = offers(init.agentCapabilities?.sessionCapabilities?.close)
       this.imagesInPrompt = init.agentCapabilities?.promptCapabilities?.image === true
       const meta = this.deps.shape?.sessionMeta?.(this.opts)
@@ -400,7 +405,8 @@ class AcpWire implements ToolWire {
   }
 
   join(input: TurnInput): void {
-    const turn = this.turn
+    const { turn, deps: { shape } } = this
+    if (!(shape?.steer ?? shape?.joinBy ?? shape?.joinedPromptTakesOver)) return
     if (!turn?.input || this.any('writing') || this.holds(turn.input.id)) return
     if ((!isCommand(turn.input.text) || turn.goalRuns) && !isCommand(input.text)) void this.prompt(input)
   }
@@ -464,8 +470,8 @@ class AcpWire implements ToolWire {
     const steer = this.deps.shape?.steer
     const takesOver = this.deps.shape?.joinedPromptTakesOver
     const joinBy = opens ? undefined : this.deps.shape?.joinBy
-    if (opens || !(steer || takesOver || joinBy)) this.noteRead(id)
-    if (takesOver || ((steer || joinBy) && !opens)) this.prompts.set(id, 'unread')
+    if (opens) this.noteRead(id)
+    if (takesOver || !opens) this.prompts.set(id, 'unread')
     const answered = (answer: unknown) => (joinBy ? this.joined(id, joinBy.took(answer)) : this.answered(id, answer))
     this.conn.ask(joinBy?.method ?? 'session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
     if (opens && this.turn?.core.stopAsked) this.interrupt()

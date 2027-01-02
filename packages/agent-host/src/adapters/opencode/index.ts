@@ -1,6 +1,5 @@
 import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
-import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { ToolRecords } from '../../lifecycle/folder-records.js'
 import { realOs } from '../../os/real.js'
@@ -15,7 +14,6 @@ import { OPENCODE_SURFACE } from './surface.js'
 import { openCodeUsageReader } from './usage.js'
 import { whichTool } from '../../env-path.js'
 import { execText } from '../../os/exec.js'
-import { dataRoot } from '../../data-dir.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { updateItself } from '../self-update.js'
 
@@ -46,7 +44,6 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     const { command, args } = launch
     return (await execText(command, [...args, 'stats', '--all', '--json', '--standalone'], { timeoutMs: timeout, maxBuffer: 4 * 1024 * 1024 })).stdout
   })
-  const offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', 'opencode.json'), version)
   return {
     descriptor: DESCRIPTOR,
     setup,
@@ -64,9 +61,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
       turnInLog: openCodeTurn,
       ownTurnStop: 'centralu-stop',
       joinBy: OPENCODE_JOIN,
-      onConfigOptions: (options) => offered.onConfigOptions(options),
     },
-    listModels: () => offered.list(),
     localUsage,
     async launch(opts) {
       const l = await ready()
