@@ -15,6 +15,8 @@ export function inboxCounts(state: AppState): WaitingCounts {
   return { ...own, total: own.total + mail, answers: own.answers + mail }
 }
 
+export const numberOnIcon = (state: AppState): number => inboxCounts(state).total + state.hostRequests.length
+
 export function currentWaitingId(state: AppState): string | null {
   if (state.view === 'assistant') {
     const last = computeInbox(state).findLast((i) => i.proposal)

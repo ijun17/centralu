@@ -21,6 +21,20 @@ test('a host request names what goes and who asked, and Allow answers it', async
   expect(await answers(page)).toEqual([{ requestId: id, decision: 'allow' }])
 })
 
+test('a host request is in the number of the icon and not in the Inbox’s, which has no row for it (#3650)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sessionId = await newSession(page, 'alpha', 'one')
+  const badge = () => page.evaluate(() => (window as any).__mock.badge as number)
+  await page.evaluate((id) => (window as any).__mock.requestApproval(id, { kind: 'command', command: 'make', cwd: '/tmp/alpha' }, 'r1'), sessionId)
+  await expect.poll(badge).toBe(1)
+  await raise(page, QUESTION)
+  await raise(page, 'Delete another?')
+  await expect.poll(badge).toBe(3)
+  await expect(page.getByTestId('count-waiting')).toHaveText('1')
+  await page.getByTestId('host-request-deny').click()
+  await expect.poll(badge).toBe(2)
+})
+
 test('a host request from a session credential names the session it says it runs under', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await raise(page, QUESTION, '"host-rpc"', '"Assistant"')

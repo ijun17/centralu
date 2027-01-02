@@ -7,6 +7,7 @@ import { Inbox } from '../features/inbox/Inbox.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
 import { Clock } from '../features/schedules/Clock.jsx'
 import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
+import { numberOnIcon } from '../store/inbox.js'
 import { useCounts } from '../store/selectors.js'
 import { canStep, screenExists, useStore } from '../store/store.js'
 import { useCapability, usePlatform } from './PlatformProvider.jsx'
@@ -20,7 +21,8 @@ const TIGHTER_BY = 28
 export function TopBar() {
   const counts = useCounts()
   const { system } = usePlatform()
-  useEffect(() => void system.setBadge(counts.total), [system, counts.total])
+  const onIcon = useStore(numberOnIcon)
+  useEffect(() => void system.setBadge(onIcon), [system, onIcon])
   const installed = useAutoApplyUpdate()
 
   const controlsInset = useCapability('windowControlsInset')
