@@ -240,7 +240,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
     <>
       <App platform={platform} banner={buildBarNode} />
       {hostFailure !== null && (
-        <div className="fixed inset-0 z-40 bg-surface-floor/95" data-testid="host-failed">
+        <div className="fixed inset-0 z-50 bg-surface-floor/95" data-testid="host-failed">
           <StartupFailure
             message={hostFailure}
             title="The agent host stopped"
