@@ -254,7 +254,8 @@ export class Qualifier {
       case 'update_status':
       case 'update_apply_request':
       case 'update_apply_go':
-      case 'themes_changed':
+      case 'pages_changed':
+      case 'page_question':
       case 'prefs_changed':
       case 'grid_changed':
       case 'app_state_changed':

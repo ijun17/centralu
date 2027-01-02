@@ -24,7 +24,7 @@ export function ContinueButton({ it, at, ...look }: { it: InboxItem; at: 'inbox'
 export function RowActions({ it, onOpen, className }: { it: InboxItem; onOpen: () => void; className: string }) {
   const open = opensAs(it)
   return (
-    <div className={`flex flex-wrap gap-1.5 ${className}`}>
+    <mail-actions className={`flex flex-wrap gap-1.5 ${className}`}>
       <ContinueButton it={it} at="inbox" shape="pill" />
       <Button shape="pill" onClick={onOpen} aria-label={`${open}: ${it.name}`} data-testid={`inbox-open-${it.id}`}>
         {open}
@@ -34,6 +34,6 @@ export function RowActions({ it, onOpen, className }: { it: InboxItem; onOpen: (
           Done
         </Button>
       )}
-    </div>
+    </mail-actions>
   )
 }

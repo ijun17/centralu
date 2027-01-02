@@ -18,12 +18,12 @@ export function AssistantView() {
 
   if (!id)
     return (
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <assistant-view className="flex min-h-0 min-w-0 flex-1">
         <AssistantEmpty />
-      </div>
+      </assistant-view>
     )
   return (
-    <div className="relative flex min-w-0 flex-1 flex-col">
+    <assistant-view className="relative flex min-w-0 flex-1 flex-col">
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <SessionPane sessionId={id} />
@@ -36,7 +36,7 @@ export function AssistantView() {
           )}
         </div>
       </div>
-    </div>
+    </assistant-view>
   )
 }
 

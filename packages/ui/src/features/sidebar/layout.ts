@@ -3,7 +3,6 @@ import type { MouseEvent } from 'react'
 const STEPS_IN = { 1: '[--steps-in:0]', 2: '[--steps-in:1]', 3: '[--steps-in:2]', 4: '[--steps-in:3]', 5: '[--steps-in:4]' } as const
 export type RowLevel = keyof typeof STEPS_IN
 export const MAX_LEVEL = 5
-export const GUTTER_WIDTH = 'w-7'
 export const GROUP_END = 'pb-2.5'
 export const ROW_PAD = 'pl-1.5'
 export const rowStart = (level: RowLevel): string => `${STEPS_IN[level]} ml-[calc(24px+var(--steps-in)*clamp(4px,(100%-123px)/5,20px))]`
@@ -16,7 +15,7 @@ export const menuRow = (onScreen: boolean): string => `${pressable(onScreen)} ${
 export const groupRow = (level: RowLevel, onScreen: boolean): string => `relative ${pressable(onScreen)} h-6.75 ${rowStart(level)}`
 export const panelRow = (onScreen: boolean): string => `relative ${pressable(onScreen)} h-7.25`
 const CLIPPED = 'min-w-0 flex-1 overflow-hidden supports-[overflow:clip]:overflow-clip'
-export const ROW_CONTENT = `relative flex h-full ${CLIPPED}`
+export const ENDS_WITH_THE_BUTTON = 'h-full w-0 [clip-path:inset(0_0_0_-100vw)]'
 export const rowButton = `flex h-full ${CLIPPED} items-center gap-2 rounded-md text-left ${FOCUS} ${ROW_PAD}`
 export const projectRow = (onScreen: boolean): string =>
   `group ${ROW} h-7.25 cursor-pointer gap-2 pl-0.5 pr-1.5 [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))_[data-fold-trigger]_button]:text-ink ${

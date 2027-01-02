@@ -79,7 +79,7 @@ function parts() {
     },
     signIns: { stop: async () => void did.push('sign-ins') },
     appChanges: { dispose: rec('mini app changes') },
-    themes: { close: rec('themes') },
+    pages: { close: rec('pages') },
     reports: { close: rec('reports') },
     inlineViews: { dispose: rec('inline views') },
     views: { dispose: async () => void did.push('views') },

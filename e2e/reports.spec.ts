@@ -46,7 +46,7 @@ test('a card per report, newest first, opens full size and comes back to all rep
   ])
   const cards = page.getByTestId('report-card')
   await expect(cards).toHaveCount(2)
-  await expect(cards.nth(0)).toHaveAttribute('data-report', '2026-12-15-gpu-memory')
+  await expect(cards.nth(0)).toHaveAttribute('report', '2026-12-15-gpu-memory')
   await expect(cards.nth(0)).toContainText('2h ago')
   await expect(cards.nth(0).getByTestId('report-preview')).toBeVisible()
   await expect.poll(() => page.evaluate(() => [...(window as any).__mock.mockReports.previews.keys()].sort())).toEqual(['2026-12-14-sales', '2026-12-15-gpu-memory'])
@@ -75,7 +75,7 @@ test('a search narrows the cards by report and project name, outlives an opened 
 
   await field.fill('shop  SALES')
   await expect(cards).toHaveCount(1)
-  await expect(cards).toHaveAttribute('data-report', '2026-12-15-sales')
+  await expect(cards).toHaveAttribute('report', '2026-12-15-sales')
   await screenshots(page, 'report-search-found')
   await cards.getByRole('button', { name: /Sales by region/ }).click()
   await page.getByTestId('report-back').click()
@@ -96,7 +96,7 @@ test('a search narrows the cards by report and project name, outlives an opened 
       el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: value.slice(-1) }))
     }, forming)
     await expect(field).toHaveValue(forming)
-    await expect(cards).toHaveAttribute('data-report', '2026-12-14-korean')
+    await expect(cards).toHaveAttribute('report', '2026-12-14-korean')
   }
   await field.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
   await expect(field).toHaveValue('하늘')
@@ -128,9 +128,9 @@ test('a card shows its kept preview over the poster, and opens full size', async
   await start(page, reports.map((r, i) => ({ ...r, png: shots[i] })))
   await expect(page.getByTestId('report-preview')).toHaveCount(3)
   await expect(page.getByTestId('report-poster')).toHaveCount(0)
-  await page.locator('[data-report="2026-12-15-sales"]').hover()
+  await page.locator('report-card[report="2026-12-15-sales"]').hover()
   await screenshots(page, 'report-grid')
-  await page.locator('[data-report="2026-12-15-gpu-memory"]').getByRole('button', { name: /GPU memory/ }).click()
+  await page.locator('report-card[report="2026-12-15-gpu-memory"]').getByRole('button', { name: /GPU memory/ }).click()
   await expect(page.getByTestId('report-title')).toHaveText('GPU memory by panel count')
   await screenshots(page, 'report-full')
 })
@@ -140,7 +140,7 @@ test('Delete asks, moves the folder to the Trash and takes the card away', async
     { id: '2026-12-15-keep', title: 'Keep', ago: HOUR },
     { id: '2026-12-15-drop', title: 'Drop', ago: 2 * HOUR },
   ])
-  const card = page.locator('[data-report="2026-12-15-drop"]')
+  const card = page.locator('report-card[report="2026-12-15-drop"]')
   await card.hover()
   await card.getByTestId('report-menu').click()
   await expect(page.getByTestId('report-go-session')).toHaveCount(0)

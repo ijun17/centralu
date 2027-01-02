@@ -121,13 +121,13 @@ test("Sidebar: the arrow folds and unfolds a project's session rows (#205)", asy
 
   await page.getByTestId('project-fold-alpha').click()
   await expect(sessionRows(page, 'alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
   await expect(page.getByTestId('project-header-alpha')).toBeVisible()
-  await expect(page.getByTestId('project-beta')).not.toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-beta')).not.toHaveAttribute('folded')
 
   await page.getByTestId('project-fold-alpha').click()
   await expect(sessionRows(page, 'alpha')).toHaveCount(1)
-  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('folded')
 })
 
 test('Sidebar: clicking the name opens the project screen instead of folding (#205)', async ({ page }) => {
@@ -144,7 +144,7 @@ test('Sidebar: clicking the name opens the project screen instead of folding (#2
   await page.getByTestId('project-fold-alpha').click()
   await page.getByTestId('project-header-alpha').click()
   await expect(page.getByTestId('project-view')).toBeVisible()
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
   await expect(sessionRows(page, 'alpha')).toHaveCount(0)
 })
 
@@ -163,12 +163,12 @@ test('Sidebar: folding survives a restart (#205)', async ({ page }) => {
   const id = await register()
 
   await page.getByTestId('project-fold-alpha').click()
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects)).toEqual([id])
 
   await page.reload()
   expect(await register()).toBe(id)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
   await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Expand alpha')
 })
 
@@ -402,7 +402,7 @@ test('Sidebar: navigating from the inbox to a session in a folded project unfold
   await expect(page.getByTestId('inbox')).toBeHidden()
 
   await expect(page.getByTestId('approval-card')).toBeVisible()
-  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('folded')
   await expect(sessionRows(page, 'alpha')).toHaveCount(1)
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects)).toEqual([])
 })
@@ -445,7 +445,7 @@ test("The row above's bottom line and the row below's top line land at the same 
   const lineY = async (id: string, half: 'top' | 'bottom') =>
     page.evaluate(
       async ({ sel, half }: { sel: string; half: 'top' | 'bottom' }) => {
-        const el = (document.querySelector(sel) as HTMLElement).closest('li') as HTMLElement
+        const el = (document.querySelector(sel) as HTMLElement).closest('session-row') as HTMLElement
         const r = el.getBoundingClientRect()
         const over = () => {
           const dt = new DataTransfer()

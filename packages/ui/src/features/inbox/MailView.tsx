@@ -26,6 +26,7 @@ import { usePartyName } from '../session/PartyName.js'
 import { mailPane } from '../session/mailPane.js'
 import type { PaneShows } from './inboxList.js'
 import { ContinueButton, opensAs } from './RowActions.js'
+import { factText } from '../../page/facts.js'
 
 export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; onOpenSession: (id: string) => void; onBack?: () => void }) {
   const { mail: m, about, thread } = shows
@@ -48,7 +49,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   }, [m.id, above, chain])
   useHeldEnd(scroller, thread.length)
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view" data-dock-pane>
+    <mail-pane className="relative flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view" data-dock-pane="">
       <CompactHeader
         name={session?.name ?? about?.name ?? other}
         projectId={session?.projectId}
@@ -92,7 +93,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
           </Fold>
         </MessageDock>
       )}
-    </div>
+    </mail-pane>
   )
 }
 
@@ -160,10 +161,15 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
   const own = mine ? closingFiles(m) : null
   const [from, to] = [usePartyName(m.sender), usePartyName(m.to)]
   return (
-    <div
+    <mail-message
+      mail={m.id}
+      from={from}
+      to={to}
+      text={factText(own?.text ?? m.body)}
+      mine={mine}
       className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`}
       data-testid={`mail-bubble-${m.id}`}
-      data-opened={opened || undefined}
+      data-opened={opened ? 'true' : undefined}
     >
       <span className={`text-2xs ${opened ? 'text-ink' : 'text-ink-faint'}`} data-testid={`mail-head-${m.id}`}>
         {from} → {to} · <RelativeAge when={m.createdAt} />
@@ -175,6 +181,6 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       </div>
       <MailReports mail={m} />
       {children}
-    </div>
+    </mail-message>
   )
 }

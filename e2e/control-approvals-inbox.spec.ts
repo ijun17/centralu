@@ -65,12 +65,12 @@ test('The global counter counts the rows of the Inbox as one, a finished turn in
   await injectApproval(page, 0, { kind: 'command', command: 'x', cwd: '/tmp' })
   await emitEvent(page, 1, { type: 'turn_complete' })
   await expect(page.getByTestId('count-waiting')).toHaveText('1')
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'answer')
+  await expect(page.locator('inbox-button')).toHaveAttribute('state', 'waiting')
   await failTurnOf(page, 2)
 
   await expect(page.getByTestId('count-waiting')).toHaveText('2')
   await expect.poll(() => page.evaluate(() => (window as any).__mock.badge)).toBe(2)
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'error')
+  await expect(page.locator('inbox-button')).toHaveAttribute('state', 'stopped')
 })
 
 test('Control loop: clearing five waiting items using only the keyboard', async ({
@@ -108,7 +108,7 @@ test('Control loop: clearing five waiting items using only the keyboard', async 
     await expect(page.getByTestId('approval-card')).toBeHidden()
     await page.keyboard.press('Meta+i')
   }
-  await expect(page.getByTestId('counter')).not.toHaveAttribute('data-hop')
+  await expect(page.getByTestId('counter-capsule')).toHaveCSS('animation-name', 'none')
 
   for (let i = 0; i < 5; i++) {
     const remaining = await inboxRows(page).count()
@@ -217,7 +217,7 @@ test('The arrow keys keep the inbox row and the palette row they are on in view 
   })
   const cursorInView = (panel: string) =>
     page.evaluate((testId) => {
-      const row = document.querySelector(`[data-testid="${testId}"] [data-cursor]`)
+      const row = document.querySelector(`[data-testid="${testId}"] [selected]`)
       const list = row?.closest('ul')
       if (!row || !list) return false
       const r = row.getBoundingClientRect()

@@ -1,6 +1,6 @@
 import { createRef, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MiniappFrame, PlatformProvider, applyTypography, typographyOf, useStore, type MiniappFrameHandle, type MiniappFrameProps } from '@cc/ui'
+import { MiniappFrame, PlatformProvider, applyLook, useStore, type MiniappFrameHandle, type MiniappFrameProps } from '@cc/ui'
 import { createMockPlatform } from '@cc/platform/mock'
 import type { AppViewFrame } from '@cc/platform/ports'
 import '../../../../packages/ui/src/styles/index.css'
@@ -23,7 +23,7 @@ declare global {
 const mock = createMockPlatform()
 window.__mock = mock
 window.__store = useStore
-;(window as never as { __typography: unknown }).__typography = (prefs: Parameters<typeof typographyOf>[0]) => applyTypography(typographyOf(prefs))
+;(window as never as { __pageCss: unknown }).__pageCss = (css: string) => applyLook({ base: 'dark', preset: 'dark', sheets: [css] })
 mock.viewFrameProvider = (appId, instanceId, opts) => {
   if (!window.__viewFrame) throw new Error('No view host is attached to this harness')
   return window.__viewFrame(appId, instanceId, opts)

@@ -11,11 +11,13 @@ import { foldKeys } from '../rows/groupFold.js'
 
 export function AppRow({
   app,
+  project,
   sessions,
   folded,
   onFold,
 }: {
   app: ExternalCatalogApp
+  project: string
   sessions: SessionSummary[]
   folded: boolean
   onFold: (folded: boolean) => void
@@ -27,10 +29,14 @@ export function AppRow({
   const hidesScreen = useStore((s) => folded && s.view === 'focus' && sessions.some((x) => x.id === s.focusedSessionId))
   const open = () => openApp(app.projectId, app.appId)
   return (
-    <li
+    <app-row
+      role="listitem"
+      name={app.title}
+      project={project}
+      state={app.info.status}
+      folded={folded}
+      selected={active || hidesScreen}
       className={groupRow(1, active || hidesScreen)}
-      data-level={1}
-      data-folded={folded || undefined}
       draggable
       onClick={pressBeside(open)}
       onDragStart={(e) => {
@@ -66,6 +72,6 @@ export function AppRow({
       <span className={ROW_END}>
         <StopApp app={app} />
       </span>
-    </li>
+    </app-row>
   )
 }

@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./page-names": "./src/page-names/index.ts",
     "./sidebar-layout": "./src/sidebar-layout/index.ts"
   },
   "dependencies": {

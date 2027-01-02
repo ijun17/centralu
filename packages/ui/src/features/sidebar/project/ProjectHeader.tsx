@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { appKeyOf } from '@cc/core'
 import type { ProjectInfo } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
@@ -27,6 +27,7 @@ export function ProjectHeader({
   project,
   projectId,
   folded,
+  away,
   onScreen,
   onToggleFold,
   sessions,
@@ -37,6 +38,7 @@ export function ProjectHeader({
   project: ProjectInfo
   projectId: string
   folded: boolean
+  away: boolean
   onScreen: boolean
   onToggleFold: () => void
   sessions: SessionSummary[]
@@ -48,7 +50,6 @@ export function ProjectHeader({
   const projectShown = useIsProjectSelected(projectId)
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === projectId))
   const [menuAt, setMenuAt] = useState<RowMenuAnchor>(null)
-  const menuAnchor = useRef<HTMLSpanElement>(null)
   const openApp = useStore((s) => s.openApp)
   const appShown = useStore(
     (s) =>
@@ -60,7 +61,11 @@ export function ProjectHeader({
 
   return (
     <>
-      <header
+      <project-row
+        project={project.name}
+        folded={folded}
+        selected={onScreen}
+        away={away}
         className={projectRow(onScreen)}
         {...contextMenu(setMenuAt)}
         draggable
@@ -79,7 +84,7 @@ export function ProjectHeader({
         }}
       >
         <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
-        <span className={PROJECT_NAME}>
+        <project-name className={PROJECT_NAME}>
           <Tooltip content={<ProjectDetail project={project} appBlocked={rootApp && appBlocked(rootApp)} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
@@ -104,29 +109,31 @@ export function ProjectHeader({
           {project.machine && (
             <MachineBadge machine={project.machine} testId={`project-machine-${project.name}`} className="-translate-y-px" />
           )}
-        </span>
+        </project-name>
 
         <ProjectMarks project={project} />
         <span className={COUNTS_AND_ACTIONS}>
           {foldShown && <FoldSummary name={project.name} counts={summary} />}
-          <span
-            ref={menuAnchor}
-            className={`flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
-              menuAt || proposalHere ? 'opacity-100' : 'opacity-0'
-            } ${proposalHere ? 'breathe rounded-md text-ink' : ''}`}
-            data-testid={`project-actions-${project.name}`}
-            data-worktree-proposal={proposalHere || undefined}
+          <IconButton
+            label={`Actions for ${project.name}`}
+            onClick={(e) => {
+              const el = e.currentTarget
+              setMenuAt((at) => (at ? null : el))
+            }}
+            testId={`project-menu-${project.name}`}
+            anchor={{
+              as: 'project-actions',
+              className: `shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+                menuAt || proposalHere ? 'opacity-100' : 'opacity-0'
+              } ${proposalHere ? 'breathe rounded-md text-ink' : ''}`,
+              'data-testid': `project-actions-${project.name}`,
+              'data-worktree-proposal': proposalHere ? 'true' : undefined,
+            }}
           >
-            <IconButton
-              label={`Actions for ${project.name}`}
-              onClick={() => setMenuAt((at) => (at ? null : menuAnchor.current))}
-              testId={`project-menu-${project.name}`}
-            >
-              <DotsIcon size={14} />
-            </IconButton>
-          </span>
+            <DotsIcon size={14} />
+          </IconButton>
         </span>
-      </header>
+      </project-row>
       <ProjectMenu
         open={!!menuAt}
         project={project}

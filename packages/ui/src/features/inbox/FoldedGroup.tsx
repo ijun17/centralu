@@ -20,7 +20,7 @@ export function FoldedGroup({
   children: ReactNode
 }) {
   return (
-    <>
+    <inbox-group name={label} count={count} className="block">
       <div className="px-4 py-1">
         <Disclosure open={open} onToggle={onToggle} data-testid={`${testId}-toggle`}>
           <span className="readout">
@@ -32,6 +32,6 @@ export function FoldedGroup({
       <Fold open={open} testId={testId}>
         <ul className="flex flex-col gap-0.5 p-1">{children}</ul>
       </Fold>
-    </>
+    </inbox-group>
   )
 }

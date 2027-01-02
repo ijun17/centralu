@@ -5,6 +5,7 @@ import { backgroundNote } from '../../session/BackgroundTasks.jsx'
 import { usePresence } from '../../../components/presence.js'
 
 export function ToolMark({
+  as,
   tool,
   state,
   look,
@@ -13,6 +14,7 @@ export function ToolMark({
   why = null,
   background,
 }: {
+  as?: 'session-mark'
   tool: ToolName
   state: SessionState
   look: AgentLook
@@ -30,6 +32,7 @@ export function ToolMark({
 
   return (
     <Tooltip
+      as={as}
       content={
         <>
           {base}
@@ -42,24 +45,18 @@ export function ToolMark({
         </>
       }
       testId={`tool-mark-tip-${tool}`}
-      className="shrink-0"
+      className="cc-mark shrink-0 rounded-md"
+      data-look={look}
+      aria-label={label}
+      data-testid={`tool-mark-${tool}`}
+      data-state={state}
+      data-interruption={interruption?.reason}
+      data-asleep={asleep ? 'true' : undefined}
     >
-      <span
-        className="cc-mark relative shrink-0 rounded-md"
-        data-look={look}
-        aria-label={label}
-        data-testid={`tool-mark-${tool}`}
-        data-state={state}
-        data-interruption={interruption?.reason}
-        data-asleep={asleep || undefined}
-      >
-        <span
-          className="cc-chip flex size-[14px] items-center justify-center rounded-sm border border-line-strong text-2xs font-semibold leading-none text-ink"
-        >
-          {meta.mark}
-        </span>
-        {background && dot.shown && <BackgroundDot testId={background.testId} leaving={dot.leaving} />}
+      <span className="cc-chip flex size-[14px] items-center justify-center rounded-sm border border-line-strong text-2xs font-semibold leading-none text-ink">
+        {meta.mark}
       </span>
+      {background && dot.shown && <BackgroundDot testId={background.testId} leaving={dot.leaving} />}
     </Tooltip>
   )
 }

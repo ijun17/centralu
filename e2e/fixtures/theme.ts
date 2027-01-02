@@ -1,24 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
+import { rootValue, setPrefs, writePage } from './pages.js'
 import { tokenColor } from './tokens.js'
 import { INK_ORDER, READING_SURFACES, THEME_PRESETS, contrast, urgencyBreaks, type Rgba } from '../../packages/ui/src/app/theme.js'
-
-type Mock = {
-  themeFiles: Map<string, string>
-  writeThemeFile(id: string, text: string): void
-  themeImportSources: Map<string, string>
-  nextPickedFile: string | null
-  revealedThemes: string[]
-  windowAppearance: { scheme: 'dark' | 'light' | null; background: string } | null
-}
 
 const DARK_FLOOR = '#1d1d1d'
 const LINE_FLOOR = 1.1
 const INK_FLOORS = [['--color-ink', 7], ['--color-ink-muted', 4.5], ['--color-ink-faint', 3]] as const
 const LINE_GROUNDS = ['--color-surface-floor', '--color-surface-side', '--color-surface-raised'] as const
 
-export async function token(page: Page, name: string): Promise<string> {
-  return page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
-}
+export const token = rootValue
 
 async function openDemo(page: Page) {
   await page.goto('/?demo')
@@ -28,7 +18,7 @@ async function openDemo(page: Page) {
 async function openAppearance(page: Page) {
   await page.getByTestId('open-settings').click()
   await page.getByTestId('settings-tab-appearance').click()
-  await expect(page.getByTestId('settings-theme')).toBeVisible()
+  await expect(page.getByTestId('settings-look')).toBeVisible()
 }
 
 async function pickTheme(page: Page, id: string) {
@@ -44,16 +34,8 @@ async function prefsOf(page: Page): Promise<{ themeMode: string; themeDark: stri
 
 const windowAppearance = (page: Page) => page.evaluate(() => (window as any).__mock.windowAppearance)
 
-async function writeFile(page: Page, id: string, file: unknown) {
-  await page.evaluate(
-    ([i, text]) => (window as never as { __mock: Mock }).__mock.writeThemeFile(i!, text!),
-    [id, typeof file === 'string' ? file : JSON.stringify(file)],
-  )
-}
-
-async function fileText(page: Page, id: string): Promise<string | undefined> {
-  return page.evaluate((i) => (window as never as { __mock: Mock }).__mock.themeFiles.get(i), id)
-}
+const writeTheme = (page: Page, name: string, base: 'dark' | 'light', css: string, title = name) =>
+  writePage(page, name, `<title>${title}</title>\n<meta name="color-scheme" content="${base}">\n<style>:root { ${css} }</style>`)
 
 async function presetColors(page: Page, names: readonly string[]): Promise<Record<string, Rgba>> {
   return page.evaluate((list) => {
@@ -81,24 +63,20 @@ export function presetTests() {
   const chromeBorders = (page: Page) => [
     [page.getByTestId('app-header'), 'border-bottom-color'],
     [page.getByTestId('sidebar'), 'border-right-color'],
-    [page.getByTestId('session-name').locator('..'), 'border-bottom-color'],
+    [page.getByTestId('pane-header'), 'border-bottom-color'],
     [page.getByTestId('evidence-panel'), 'border-left-color'],
     [page.getByTestId('evidence-project').locator('..'), 'border-bottom-color'],
   ] as const
 
-  test('the window borders are the one colour line-chrome, and a theme file without it gets its own line (#2207)', async ({ page }) => {
+  test('the window borders are the one colour line-chrome, and a theme file sets it', async ({ page }) => {
     await openDemo(page)
     await expect(page.getByTestId('evidence-panel')).toBeVisible()
     const chrome = await tokenColor(page, '--color-line-chrome')
     expect(chrome).not.toBe(await tokenColor(page, '--color-line'))
     for (const [el, prop] of chromeBorders(page)) await expect(el).toHaveCSS(prop, chrome)
 
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { line: '#aa0000' } })
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'dark', themeDark: 'mine' }))
-    await expect.poll(() => token(page, '--color-line')).toBe('#aa0000')
-    for (const [el, prop] of chromeBorders(page)) await expect(el).toHaveCSS(prop, 'rgb(170, 0, 0)')
-
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { line: '#aa0000', 'line-chrome': '#00aa00' } })
+    await writeTheme(page, 'mine', 'dark', '--color-line-chrome: #00aa00')
+    await setPrefs(page, { themeDark: 'mine' })
     for (const [el, prop] of chromeBorders(page)) await expect(el).toHaveCSS(prop, 'rgb(0, 170, 0)')
   })
 
@@ -150,35 +128,17 @@ export function presetTests() {
     expect(await token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
   })
 
-  test('a custom theme named like a preset gets its own id; both are in the picker, and each applies its own tokens (#2214)', async ({ page }) => {
+  test('a theme file under the name of one of ours takes its place in the list, and gives it back when it goes (#2214)', async ({ page }) => {
     await openDemo(page)
-    const saved = await page.evaluate(() =>
-      (window as any).__store.getState().platform.themes.save({ id: null, content: { name: 'Dark', base: 'dark', tokens: { 'surface-floor': '#223344' } } }),
-    )
-    expect(saved.id).toBe('dark-2')
+    await writeTheme(page, 'dark', 'dark', '--color-surface-floor: #101820', 'My dark')
     await openAppearance(page)
-    const pick = page.getByTestId('settings-theme-pick')
-    await expect(pick.locator('option[value="dark"]')).toHaveText('Dark')
-    await expect(pick.locator('option[value="dark-2"]')).toHaveText('Dark')
-
-    await pickTheme(page, 'dark')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
-    await pickTheme(page, 'dark-2')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#223344')
-    expect(await prefsOf(page)).toMatchObject({ themeDark: 'dark-2' })
-    await pickTheme(page, 'dark')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
-  })
-
-  test('a theme file stored under a preset id before then keeps working, listed once as the custom theme it is (#2214)', async ({ page }) => {
-    await openDemo(page)
-    await writeFile(page, 'dark', { name: 'My dark', base: 'dark', tokens: { 'surface-floor': '#101820' } })
-    await openAppearance(page)
-    const pick = page.getByTestId('settings-theme-pick')
-    await expect(pick.locator('option[value="dark"]')).toHaveText('My dark')
-    await expect(pick.locator('option[value="dark"]')).toHaveCount(1)
-    await pickTheme(page, 'dark')
+    const option = page.getByTestId('settings-theme-pick').locator('option[value="dark"]')
+    await expect(option).toHaveText('My dark')
+    await expect(option).toHaveCount(1)
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#101820')
+    await page.getByTestId('page-delete-dark').click()
+    await expect(option).toHaveText('Dark')
+    await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
   })
 
   const showPreset = async (page: Page, preset: (typeof THEME_PRESETS)[number], names: readonly string[]) => {
@@ -202,7 +162,7 @@ export function presetTests() {
       }
     })
 
-    test(`${preset.name} keeps white readable on a button that destroys, at rest and under the pointer, whatever a theme file sets`, async ({ page }) => {
+    test(`${preset.name} keeps white readable on a button that destroys, at rest and under the pointer, also where a theme file sets danger to white`, async ({ page }) => {
       const white: Rgba = [255, 255, 255, 1]
       const fills = ['--danger-fill', '--danger-fill-hover']
       const colors = await showPreset(page, preset, [...fills, ...READING_SURFACES.map(([n]) => n)])
@@ -210,7 +170,7 @@ export function presetTests() {
       expect(colors[fills[0]!]).not.toEqual(colors[fills[1]!])
       if (preset.id.startsWith('hc-')) for (const [surface] of READING_SURFACES) expect(contrast(colors[fills[0]!]!, colors[surface]!), surface).toBeGreaterThanOrEqual(3)
 
-      await writeFile(page, 'pale', { name: 'Pale', base: preset.base, tokens: { danger: '#ffffff', 'danger-bg': '#ffffff', 'danger-fill': '#ffffff' } })
+      await writeTheme(page, 'pale', preset.base, '--color-danger: #ffffff; --color-danger-bg: #ffffff')
       await page.evaluate(
         (base) => (window as any).__store.getState().setPrefs(base === 'dark' ? { themeDark: 'pale' } : { themeLight: 'pale' }),
         preset.base,
@@ -239,116 +199,29 @@ export function presetTests() {
 }
 
 export function themeTests() {
-  test('Customise copies the showing theme into a file, and editing a token there changes the page live and writes the file', async ({ page }) => {
+  test('a theme file shows at once when it is saved, a half-written one as far as it goes', async ({ page }) => {
     await openDemo(page)
-    await openAppearance(page)
-    expect(await token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
-
-    await page.getByTestId('settings-theme-duplicate').click()
-    const row = page.getByTestId('theme-file-dark-copy')
-    await expect(row).toBeVisible()
-    const written = JSON.parse((await fileText(page, 'dark-copy'))!)
-    expect(written).toMatchObject({ $schema: './theme.schema.json', name: 'Dark copy', base: 'dark' })
-    expect(written.tokens['surface-floor']).toBe(DARK_FLOOR)
-    await expect(page.getByTestId('settings-theme-pick')).toHaveValue('dark-copy')
-
-    const field = page.getByTestId('theme-token-surface-floor')
-    await field.fill('#202830')
-    await field.press('Enter')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#202830')
-    expect(JSON.parse((await fileText(page, 'dark-copy'))!).tokens['surface-floor']).toBe('#202830')
-
-    await field.fill('not a colour')
-    await field.press('Enter')
-    await expect(field).toHaveAttribute('aria-invalid', 'true')
-    expect(JSON.parse((await fileText(page, 'dark-copy'))!).tokens['surface-floor']).toBe('#202830')
-  })
-
-  test('a swatch shows the color of its field however it is written, and the preset where the field is empty', async ({ page }) => {
-    await openDemo(page)
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-side': '#fff', 'surface-raised': 'rebeccapurple', 'surface-selected': 'var(--color-surface-raised)', ink: 'rgb(16 32 48 / 50%)' } })
-    await openAppearance(page)
-    await page.getByTestId('theme-edit-mine').click()
-    const swatch = (key: string) => page.getByTestId(`theme-swatch-${key}`)
-    await expect(swatch('surface-side')).toHaveValue('#ffffff')
-    await expect(swatch('surface-raised')).toHaveValue('#663399')
-    await expect(swatch('surface-selected')).toHaveValue('#663399')
-    await expect(swatch('ink')).toHaveValue('#102030')
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeDark: 'mine' }))
-    const floor = page.getByTestId('theme-token-surface-floor')
-    await floor.fill('red')
-    await floor.press('Enter')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('red')
-    await expect(swatch('surface-floor')).toHaveValue('#ff0000')
-    await floor.fill('')
-    await expect(swatch('surface-floor')).toHaveValue(DARK_FLOOR)
-  })
-
-  test("a theme file is judged and shown by its own side's preset, whichever theme the page has", async ({ page }) => {
-    await openDemo(page)
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-side': '#202020' } })
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'light' }))
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
-    await openAppearance(page)
-    await expect(page.getByTestId('theme-file-mine')).toBeVisible()
-    await expect(page.getByTestId('theme-urgency-mine')).toHaveCount(0)
-    await page.getByTestId('theme-edit-mine').click()
-    await expect(page.getByTestId('theme-swatch-surface-floor')).toHaveValue(DARK_FLOOR)
-  })
-
-  test('a theme renamed by hand while its editor is open keeps the new name when the name field is left', async ({ page }) => {
-    await openDemo(page)
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: {} })
-    await openAppearance(page)
-    await page.getByTestId('theme-edit-mine').click()
-    const name = page.getByTestId('theme-name-mine')
-    await expect(name).toHaveValue('Mine')
-
-    await writeFile(page, 'mine', { name: 'Renamed', base: 'dark', tokens: {} })
-    await expect(name).toHaveValue('Renamed')
-    await name.click()
-    await name.press('Tab')
-    await page.evaluate(() => new Promise((r) => setTimeout(r, 100)))
-    expect(JSON.parse((await fileText(page, 'mine'))!).name).toBe('Renamed')
-  })
-
-  test('a theme file edited by hand updates the page live; a broken save keeps the last good theme and says why', async ({ page }) => {
-    await openDemo(page)
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-floor': '#101820' } })
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeDark: 'mine' }))
+    await writeTheme(page, 'mine', 'dark', '--color-surface-floor: #101820')
+    await setPrefs(page, { themeDark: 'mine' })
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#101820')
-
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-floor': '#182030', ink: '#dddddd' } })
+    await writeTheme(page, 'mine', 'dark', '--color-surface-floor: #182030; --color-ink: #dddddd')
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#182030')
     expect(await token(page, '--color-ink')).toBe('#dddddd')
-
-    await writeFile(page, 'mine', '{ "name": "Mine", "base": "dark", "tokens": { "surface-floor": ')
-    await openAppearance(page)
-    await expect(page.getByTestId('theme-problems-mine')).toContainText('cannot be read as a theme')
-    await expect(page.getByTestId('theme-problems-mine')).toContainText('Not valid JSON')
-    expect(await token(page, '--color-surface-floor')).toBe('#182030')
-
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', sparkle: 1, tokens: { 'surface-floor': '#223344', glitter: '#fff', ink: 'blue-ish' } })
+    await writePage(page, 'mine', '<meta name="color-scheme" content="dark"><style>:root { --color-surface-floor: #223344; --color-i')
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#223344')
-    const problems = page.getByTestId('theme-problems-mine')
-    await expect(problems).toContainText('Unknown key "sparkle" is ignored.')
-    await expect(problems).toContainText('Unknown token "glitter" is ignored.')
-    await expect(problems).toContainText('"blue-ish" is not a usable value for ink')
     expect(await token(page, '--color-ink')).toBe('#f5f5f7')
   })
 
-  test('the theme choice and the file survive a reload, and the last theme is cached for the first frame', async ({ page }) => {
+  test('the theme and its file survive a reload, and the last look is there before the app has asked for anything', async ({ page }) => {
     await openDemo(page)
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-floor': '#101820' } })
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeDark: 'mine' }))
+    await writeTheme(page, 'mine', 'dark', '--color-surface-floor: #101820')
+    await setPrefs(page, { themeDark: 'mine' })
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#101820')
     const cached = await page.evaluate(() => JSON.parse(localStorage.getItem('cc-theme') ?? 'null'))
-    expect(cached.dark.tokens['--color-surface-floor']).toBe('#101820')
-
+    expect(cached).toMatchObject({ base: 'dark', preset: 'dark', floor: 'rgb(16, 24, 32)' })
     await page.addInitScript(() => {
-      document.addEventListener('DOMContentLoaded', () => {
-        ;(window as any).__floorAtStart = document.documentElement.style.getPropertyValue('--color-surface-floor')
-      })
+      const wait = () => (document.getElementById('root')?.childElementCount ? ((window as any).__floorAtStart = getComputedStyle(document.documentElement).getPropertyValue('--color-surface-floor').trim()) : requestAnimationFrame(wait))
+      wait()
     })
     await page.reload()
     await expect(page.getByTestId('chat-stream')).toBeVisible()
@@ -356,23 +229,10 @@ export function themeTests() {
     expect(await token(page, '--color-surface-floor')).toBe('#101820')
   })
 
-  test('a custom theme whose file is broken when the window starts keeps its floor instead of falling to Dark', async ({ page }) => {
-    await openDemo(page)
-    await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-floor': '#101820' } })
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeDark: 'mine' }))
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#101820')
-    await writeFile(page, 'mine', '{ "name": "Mine", "base": "dark", "tokens": { "surface-floor": ')
-    await page.reload()
-    await expect(page.getByTestId('chat-stream')).toBeVisible()
-    expect(await token(page, '--color-surface-floor')).toBe('#101820')
-    const cached = await page.evaluate(() => JSON.parse(localStorage.getItem('cc-theme') ?? 'null'))
-    expect(cached.dark).toMatchObject({ id: 'mine', tokens: { '--color-surface-floor': '#101820' } })
-  })
-
   test('a light theme file picked in Settings sets the light side and tells the window; picking Dark again takes it back, whatever the OS says', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await openDemo(page)
-    await writeFile(page, 'paper', { name: 'Paper', base: 'light', tokens: { 'surface-floor': '#fafafa', ink: '#1a1a1a' } })
+    await writeTheme(page, 'paper', 'light', '--color-surface-floor: #fafafa; --color-ink: #1a1a1a', 'Paper')
     await openAppearance(page)
     expect(await token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
 
@@ -391,51 +251,130 @@ export function themeTests() {
 
   test('there is no accent: Settings offers none, and one an older build stored colours neither focus nor selection', async ({ page }) => {
     await openDemo(page)
-    await openAppearance(page)
-    await expect(page.getByTestId('settings-accent-toggle')).toHaveCount(0)
     const focus = await token(page, '--color-focus')
     const selection = await token(page, '--color-selection')
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ accent: '#6ea8fe' }))
-    await pickTheme(page, 'light')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#fff')
-    await pickTheme(page, 'dark')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
+    await setPrefs(page, { accent: '#6ea8fe' })
+    await openAppearance(page)
+    await expect(page.getByTestId('settings-accent-toggle')).toHaveCount(0)
     expect(await token(page, '--color-focus')).toBe(focus)
     expect(await token(page, '--color-selection')).toBe(selection)
   })
+}
 
-  test('Import copies a theme file in, and Show in Finder reveals one', async ({ page }) => {
+export function pageTests() {
+  test('a page changes parts by their names over our own styles, stands after the theme and stays when the theme changes', async ({ page }) => {
     await openDemo(page)
-    await page.evaluate(() => {
-      const mock = (window as any).__mock as Mock
-      mock.themeImportSources.set('/elsewhere/sunset.json', JSON.stringify({ name: 'Sunset', base: 'dark', tokens: { 'surface-floor': '#201010' } }))
-      mock.nextPickedFile = '/elsewhere/sunset.json'
-    })
+    await writeTheme(page, 'mine', 'dark', '--color-ink: #aaaaaa')
+    await writePage(page, 'Big names', '<style>:root { --color-ink: #bbbbbb }\nsession-name { font-size: 20px }</style>')
+    await setPrefs(page, { themeDark: 'mine', page: 'Big names' })
+    await expect.poll(() => token(page, '--color-ink')).toBe('#bbbbbb')
+    await expect(page.locator('session-name').first()).toHaveCSS('font-size', '20px')
     await openAppearance(page)
-    await page.getByTestId('settings-theme-import').click()
-    await expect(page.getByTestId('theme-file-sunset')).toBeVisible()
-    expect(JSON.parse((await fileText(page, 'sunset'))!).tokens['surface-floor']).toBe('#201010')
-    await pickTheme(page, 'sunset')
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#201010')
-
-    await page.getByTestId('theme-reveal-sunset').click()
-    await expect.poll(() => page.evaluate(() => (window as any).__mock.revealedThemes)).toEqual(['sunset'])
-
-    await page.getByTestId('theme-delete-sunset').click()
-    await expect(page.getByTestId('theme-file-sunset')).toHaveCount(0)
-    await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
-    await expect(page.getByTestId('settings-theme-pick')).toHaveValue('dark')
+    await expect(page.getByTestId('settings-page-pick')).toHaveValue('Big names')
+    await pickTheme(page, 'light')
+    await expect.poll(() => token(page, '--color-surface-floor')).toBe('#fff')
+    await expect(page.locator('session-name').first()).toHaveCSS('font-size', '20px')
+    await page.getByTestId('settings-page-pick').selectOption('')
+    await expect(page.locator('session-name').first()).not.toHaveCSS('font-size', '20px')
   })
 
-  test('a theme that breaks the urgency order is flagged next to it', async ({ page }) => {
+  test('without a file Settings says how to get one; with one it opens and deletes it, and what was on goes back to ours', async ({ page }) => {
     await openDemo(page)
-    await writeFile(page, 'flat', { name: 'Flat', base: 'dark', tokens: { 'ink-faint': '#ffffff' } })
     await openAppearance(page)
-    const warning = page.getByTestId('theme-urgency-flat')
-    await expect(warning).toContainText('The urgency order breaks')
-    await expect(warning).toContainText('On the floor, background information stands out as much as secondary or more.')
+    await expect(page.getByTestId('settings-look')).toContainText('tell the Assistant what you want to look different')
+    await writePage(page, 'Big names', '<style>session-name { font-size: 20px }</style>')
+    await expect(page.getByTestId('settings-look')).not.toContainText('tell the Assistant what you want to look different')
+    await page.getByTestId('settings-page-pick').selectOption('Big names')
+    await expect(page.locator('session-name').first()).toHaveCSS('font-size', '20px')
+    await page.getByTestId('page-delete-Big names').click()
+    await expect(page.getByTestId('page-file-Big names')).toHaveCount(0)
+    await expect(page.getByTestId('settings-page-pick')).toHaveValue('')
+    await expect(page.locator('session-name').first()).not.toHaveCSS('font-size', '20px')
+  })
 
-    await writeFile(page, 'flat', { name: 'Flat', base: 'dark', tokens: { 'ink-faint': '#707070' } })
-    await expect(warning).toHaveCount(0)
+  test('names what does nothing with its line, and nothing that works', async ({ page }) => {
+    await openDemo(page)
+    const works = [
+      '<title>Works</title>',
+      '<style>',
+      '@import url("nothing.css") layer(x);',
+      '@font-face { font-family: Mine; src: local("Arial"); unicode-range: U+0-7F }',
+      '@media (min-width: 10px) { session-row[state=waiting]:hover > session-name::after { content: "a; b { c" } }',
+      '@keyframes turn { 50% { rotate: 1turn } }',
+      'side-bar { --mine: 1px; padding: var(--mine); &:hover { color: red } > * { margin: 0 !important } }',
+      ':root { --text-zoom: 1.1; --body-font: "My Font", Inter; --leading-body: 1.8; --color-ink: color-mix(in srgb, red, blue); --shadow-modal: none }',
+      'button[aria-pressed="true"], session-row:not([aria-current]), html[data-theme-base=light] session-row, svg [stroke-width="2"] { color: red }',
+      '<!-- @view-transition { navigation: auto } -->',
+      'chat-list :is(user-message, agent-message[part]) { background: url(data:image/png;base64,AA==) }',
+      '</style>',
+    ]
+    const odd = [
+      '<div>x</div><script>var a = "{"</script>',
+      '<style>',
+      'key-cap { color: red }',
+      'session-row[nme=a] { colr: red; color: redd }',
+      ':root { --text-zoom: large; --color-ink: blue-ish; --body-font: 3px }',
+      'a:::b { color: red }',
+      ':root { --color-surface-flor: red; --text-size: 2 }',
+      '> session-name { color: red }',
+      'session-row { color: red };',
+      'session-name { color: red }',
+      '</style>',
+    ]
+    await writePage(page, 'works', works.join('\n'))
+    await writePage(page, 'odd', odd.join('\n'))
+    await writePage(page, 'bare', 'session-name { color: red }')
+    const says = (name: string) =>
+      page.evaluate(async (n) => {
+        const { __store: store, __mock: mock } = window as any
+        await store.getState().answerPageQuestion(n, n)
+        return mock.pageFiles.answers.at(-1).says as string[]
+      }, name)
+    expect(await says('works')).toEqual(['Line 3: @import is left out.'])
+    expect(await says('odd')).toEqual([
+      'Line 1: <div> is left out. This Centralu reads only <style>.',
+      'Line 1: <script> is left out. A page holds no code in this Centralu.',
+      'Line 3: key-cap is not a name of this Centralu, so it does nothing.',
+      'Line 4: session-row has no nme. It has: session, name, project, agent, state, level, folded, selected, starred.',
+      'Line 4: this window cannot use "colr: red".',
+      'Line 4: this window cannot use "color: redd".',
+      'Line 5: this window cannot use "--text-zoom: large".',
+      'Line 5: this window cannot use "--color-ink: blue-ish".',
+      'Line 5: this window cannot use "--body-font: 3px".',
+      'Line 6: the selector "a:::b" cannot be read, so the rule does nothing.',
+      'Line 7: --color-surface-flor is not a name of this Centralu, so it does nothing.',
+      'Line 7: --text-size is not a name of this Centralu, so it does nothing.',
+      'Line 8: the selector "> session-name" cannot be read, so the rule does nothing.',
+      'Line 9: ";" stands outside of a rule, so the browser leaves it out, and the rule after it too.',
+    ])
+    expect(await says('bare')).toEqual(['There is no <style> in it, or it is larger than 256 KB, so it does nothing.'])
+    await openAppearance(page)
+    await expect(page.getByTestId('page-file-odd')).toContainText('Line 3: key-cap is not a name of this Centralu, so it does nothing.')
+  })
+
+  test('a value that cannot be used leaves ours, on every theme and inside other rules', async ({ page }) => {
+    await openDemo(page)
+    const ours = { dark: await token(page, '--color-ink'), light: '' }
+    await setPrefs(page, { themeMode: 'light' })
+    await expect.poll(() => token(page, '--color-ink')).not.toBe(ours.dark)
+    ours.light = await token(page, '--color-ink')
+    await writePage(page, 'odd', '<style>html { --color-ink: #12; --color-surface-floor: reddish; --color-danger: rgb(1, 2, 3) } @media all { :root { --color-ink: nope } }</style>')
+    await setPrefs(page, { page: 'odd' })
+    for (const side of ['light', 'dark'] as const) {
+      await setPrefs(page, { themeMode: side })
+      await expect.poll(() => token(page, '--color-ink')).toBe(ours[side])
+      expect(await token(page, '--color-danger')).toBe('rgb(1, 2, 3)')
+    }
+  })
+
+  test('a page loads nothing and runs nothing: what is not a style never reaches the document', async ({ page }) => {
+    await openDemo(page)
+    const asked: string[] = []
+    page.on('request', (r) => asked.push(r.url()))
+    await writePage(page, 'odd', '<script>window.__ran = 1</script><img src="https://elsewhere.example/a.png" onerror="window.__ran = 2"><link rel="stylesheet" href="https://elsewhere.example/a.css"><style>@import "https://elsewhere.example/b.css"; session-name { font-size: 20px }</style>')
+    await setPrefs(page, { page: 'odd' })
+    await expect(page.locator('session-name').first()).toHaveCSS('font-size', '20px')
+    expect(asked.filter((url) => url.includes('elsewhere'))).toEqual([])
+    expect(await page.evaluate(() => (window as any).__ran)).toBeUndefined()
   })
 }

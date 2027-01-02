@@ -5,9 +5,9 @@ import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
 import { Gust } from './Gust.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
-import { applyTheme, cacheChoice, pickTheme, resolveChoice } from './theme.js'
-import { applyTypography, cacheTypography, typographyOf } from './typography.js'
-import { centerFloor, projectScreenOf, usableThemeFiles, useStore, useTextZoom } from '../store/store.js'
+import { useTextZoom } from './textZoom.js'
+import { applyLook, cacheLook, lookOf } from './theme.js'
+import { centerFloor, projectScreenOf, useStore } from '../store/store.js'
 import { showsIntro } from '../store/screens.js'
 import { dialogOpen } from '../store/layers.js'
 import { Sidebar, SidebarFailureInTheMiddle } from '../features/sidebar/Sidebar.jsx'
@@ -50,43 +50,17 @@ export function App({
   const themeMode = useStore((s) => s.prefs.themeMode)
   const themeDark = useStore((s) => s.prefs.themeDark)
   const themeLight = useStore((s) => s.prefs.themeLight)
-  const themeFiles = useStore((s) => s.themeFiles)
-  const lastGoodThemes = useStore((s) => s.lastGoodThemes)
-  const connected = useStore((s) => s.connection === 'connected')
-  const [prefsArrived, setPrefsArrived] = useState(false)
-  if (connected && !prefsArrived) setPrefsArrived(true)
-  useEffect(() => {
-    if (!prefsArrived) return
-    const choice = resolveChoice(
-      { ...useStore.getState().prefs, themeMode, themeDark, themeLight },
-      usableThemeFiles({ themeFiles, lastGoodThemes }),
-    )
-    const theme = pickTheme(choice)
-    applyTheme(theme)
-    cacheChoice(choice)
-    void platform.system
-      .setWindowAppearance(theme.base, getComputedStyle(document.body).backgroundColor)
-      .catch(() => {})
-  }, [
-    prefsArrived,
-    themeMode,
-    themeDark,
-    themeLight,
-    themeFiles,
-    lastGoodThemes,
-    platform,
-  ])
-
-  const bodyFont = useStore((s) => s.prefs.bodyFont)
-  const codeFont = useStore((s) => s.prefs.codeFont)
-  const lineHeight = useStore((s) => s.prefs.lineHeight)
-  const textSize = useStore((s) => s.prefs.textSize)
+  const page = useStore((s) => s.prefs.page)
+  const pages = useStore((s) => s.pages)
+  const listsRead = useStore((s) => s.workspaceReady)
   useLayoutEffect(() => {
-    if (!prefsArrived) return
-    const typography = typographyOf({ bodyFont, codeFont, lineHeight, textSize })
-    applyTypography(typography)
-    cacheTypography(typography)
-  }, [prefsArrived, bodyFont, codeFont, lineHeight, textSize])
+    if (!listsRead) return
+    const look = lookOf({ themeMode, themeDark, themeLight, page }, pages)
+    applyLook(look)
+    const floor = getComputedStyle(document.body).backgroundColor
+    cacheLook(look, floor)
+    void platform.system.setWindowAppearance(look.base, floor).catch(() => {})
+  }, [listsRead, themeMode, themeDark, themeLight, page, pages, platform])
 
   useWindowListeners(platform)
 
@@ -111,9 +85,11 @@ export function App({
     <PlatformProvider platform={platform}>
       <ErrorBoundary platform={platform}>
         <div className="relative flex h-full flex-col bg-surface-floor text-ink">
-          <TopBar />
-          {banner}
-          <Body />
+          <app-screen className="flex min-h-0 flex-1 flex-col">
+            <TopBar />
+            {banner}
+            <Body />
+          </app-screen>
           <HostRequestCards />
           <CommandPalette />
           <OnceOpened open={settingsOpen}>
@@ -158,9 +134,9 @@ function Body() {
     return (
       <div className="relative flex min-h-0 flex-1">
         <Sidebar />
-        <div className="relative flex min-h-0 min-w-0 flex-1" data-testid="screen-waiting">
+        <main-view className="relative flex min-h-0 min-w-0 flex-1" data-testid="screen-waiting">
           <SidebarFailureInTheMiddle />
-        </div>
+        </main-view>
       </div>
     )
   }
@@ -169,9 +145,9 @@ function Body() {
     return (
       <div className="relative flex min-h-0 flex-1">
         <Sidebar />
-        <div className="cc-fade relative flex min-h-0 min-w-0 flex-1">
+        <main-view className="cc-fade relative flex min-h-0 min-w-0 flex-1">
           <Intro />
-        </div>
+        </main-view>
       </div>
     )
   }
@@ -179,7 +155,7 @@ function Body() {
   return (
     <div className="relative flex min-h-0 flex-1 overflow-clip">
       <Sidebar />
-      <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
+      <main-view className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
         <div className="contents" data-covered={covered || undefined}>
           {view === 'assistant' ? (
             <AssistantView />
@@ -195,7 +171,7 @@ function Body() {
           <PinnedMiniapps />
         </div>
         <Overlay />
-      </div>
+      </main-view>
       <RightPanel />
     </div>
   )
@@ -293,7 +269,7 @@ function Toast() {
   }, [toast, toastAt, action, held, setToast])
   if (!toast) return null
   return (
-    <div
+    <toast-message
       className="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line bg-surface-raised py-2 pl-3 pr-1.5 text-sm text-ink shadow-(--shadow-popover)"
       data-testid="toast"
       role="status"
@@ -324,6 +300,6 @@ function Toast() {
       >
         <CloseIcon size={11} />
       </IconButton>
-    </div>
+    </toast-message>
   )
 }

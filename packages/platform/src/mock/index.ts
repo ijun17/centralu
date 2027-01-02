@@ -32,7 +32,7 @@ import { SessionStore } from './session-store.js'
 import { SessionsMock } from './sessions.js'
 import { SystemMock } from './system.js'
 import { TerminalsMock } from './terminals.js'
-import { ThemesMock } from './themes.js'
+import { PagesMock } from './pages.js'
 import { ToolsMock } from './tools.js'
 import { TrashMock } from './trash.js'
 import { UpdatesMock } from './updates.js'
@@ -83,7 +83,7 @@ export class MockPlatform implements Platform {
   private readonly projectsMock = new ProjectsMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.gridMock, this.machinesMock, this.trashMock)
   private readonly proposalsMock = new ProposalsMock(this.forward)
   private readonly systemMock = new SystemMock()
-  private readonly themesMock = new ThemesMock(this.forward)
+  readonly pageFiles = new PagesMock(this.forward, this.preferencesMock.prefs)
   readonly mockReports = new ReportsMock(this.forward)
   private readonly usageMock = new UsageMock()
 
@@ -132,7 +132,7 @@ export class MockPlatform implements Platform {
   readonly subagents = this.trashMock.subagents
   readonly fs = this.filesMock.fs
   readonly files = this.filesMock.files
-  readonly desktopFiles: DesktopFilesPort = { ...this.filesMock.desktopFiles, ...this.mockReports.desktopFiles, ...this.themesMock.desktopFiles }
+  readonly desktopFiles: DesktopFilesPort = { ...this.filesMock.desktopFiles, ...this.mockReports.desktopFiles }
   readonly git = this.gitMock.git
   readonly terminal = this.terminalsMock.terminal
   readonly commands = this.commandsMock.commands
@@ -140,7 +140,7 @@ export class MockPlatform implements Platform {
   readonly system = this.systemMock.system
   readonly workspace = this.preferencesMock.workspace
   readonly prefs = this.preferencesMock.prefs
-  readonly themes = this.themesMock.themes
+  readonly pages = this.pageFiles.pages
   readonly reports = this.mockReports.reports
   readonly updates = this.updatesMock.updates
   readonly requests = this.hostRequestsMock.requests
@@ -430,11 +430,6 @@ export class MockPlatform implements Platform {
 
   set folderTrash(value: { folder: 'trashed' } | { folder: 'stayed'; reason: string }) { this.projectsMock.folderTrash = value }
 
-  get themeFiles() { return this.themesMock.themeFiles }
-  set themeFiles(value: ThemesMock['themeFiles']) { this.themesMock.themeFiles = value }
-  get themeImportSources() { return this.themesMock.themeImportSources }
-  set themeImportSources(value: ThemesMock['themeImportSources']) { this.themesMock.themeImportSources = value }
-  get revealedThemes() { return this.themesMock.revealedThemes }
 
   get workspaceSnapshot() { return this.preferencesMock.workspaceSnapshot }
   set workspaceSnapshot(value: PreferencesMock['workspaceSnapshot']) { this.preferencesMock.workspaceSnapshot = value }
@@ -462,7 +457,6 @@ export class MockPlatform implements Platform {
   setHostBusy(...args: Parameters<KeeperMock['setHostBusy']>): ReturnType<KeeperMock['setHostBusy']> { return this.keeperMock.setHostBusy(...args) }
   agentApply(...args: Parameters<UpdatesMock['agentApply']>): ReturnType<UpdatesMock['agentApply']> { return this.updatesMock.agentApply(...args) }
   offerUpdate(...args: Parameters<UpdatesMock['offerUpdate']>): ReturnType<UpdatesMock['offerUpdate']> { return this.updatesMock.offerUpdate(...args) }
-  writeThemeFile(...args: Parameters<ThemesMock['writeThemeFile']>): ReturnType<ThemesMock['writeThemeFile']> { return this.themesMock.writeThemeFile(...args) }
   setConnectionState(...args: Parameters<EventBus['setConnectionState']>): ReturnType<EventBus['setConnectionState']> { return this.bus.setConnectionState(...args) }
   dispose(...args: Parameters<EventBus['dispose']>): ReturnType<EventBus['dispose']> { return this.bus.dispose(...args) }
   setExternalApps(...args: Parameters<AppRegistry['setExternalApps']>): ReturnType<AppRegistry['setExternalApps']> { return this.registry.setExternalApps(...args) }

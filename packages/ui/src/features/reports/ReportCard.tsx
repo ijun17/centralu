@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { formatWhen } from '@cc/core'
 import type { ReportEntry } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Badge } from '../../components/Badge.jsx'
@@ -26,8 +27,9 @@ function Preview({ src }: { src: string }) {
 export const projectNameOf = ({ projects }: Pick<AppState, 'projects'>, { projectId }: ReportEntry): string | null =>
   projectId ? (projects[projectId]?.name ?? null) : null
 
-function Origin({ report }: { report: ReportEntry }) {
-  const project = useStore((s) => projectNameOf(s, report))
+const factsOf = (report: ReportEntry, project: string | null) => ({ report: report.id, name: report.title, project: project ?? undefined, time: formatWhen(report.modifiedAt) })
+
+function Origin({ report, project }: { report: ReportEntry; project: string | null }) {
   const machine = useMachineName(report.machine)
   return (
     <>
@@ -61,13 +63,14 @@ function RowParts({ preview, title, origin }: { preview: string | null; title: s
 
 export function ReportRow({ report, onOpen }: { report: ReportEntry; onOpen: () => void }) {
   const preview = useReportPreview(usePlatform(), report)
+  const project = useStore((s) => projectNameOf(s, report))
   return (
-    <div className="group relative min-w-0" data-testid="report-card" data-report={report.id}>
+    <report-card {...factsOf(report, project)} className="group relative block min-w-0" data-testid="report-card">
       <Surface as="button" type="button" onClick={onOpen} title={report.title} className={`flex ${CARD}`}>
-        <RowParts preview={preview} title={report.title} origin={<Origin report={report} />} />
+        <RowParts preview={preview} title={report.title} origin={<Origin report={report} project={project} />} />
       </Surface>
       <ReportMenu report={report} onHover className="absolute right-1.5 top-1.5 rounded-md bg-surface-raised" />
-    </div>
+    </report-card>
   )
 }
 
@@ -79,13 +82,13 @@ export function ReportRowLoading() {
   )
 }
 
-export function ReportCard({ report, onOpen, leaving = false }: { report: ReportEntry; onOpen: () => void; leaving?: boolean }) {
+export function ReportCard({ report, project, onOpen, leaving = false }: { report: ReportEntry; project: string | null; onOpen: () => void; leaving?: boolean }) {
   const preview = useReportPreview(usePlatform(), report)
   return (
-    <div
-      className={`group relative min-w-0 transition-opacity duration-150 ${leaving ? 'pointer-events-none opacity-0' : 'cc-fade'}`}
+    <report-card
+      {...factsOf(report, project)}
+      className={`group relative block min-w-0 transition-opacity duration-150 ${leaving ? 'pointer-events-none opacity-0' : 'cc-fade'}`}
       data-testid="report-card"
-      data-report={report.id}
     >
       <Surface
         as="button"
@@ -106,7 +109,7 @@ export function ReportCard({ report, onOpen, leaving = false }: { report: Report
         <span className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
           <span className="line-clamp-2 min-h-[2lh] text-sm font-medium text-ink [overflow-wrap:anywhere]">{report.title}</span>
           <span className="truncate text-xs text-ink-faint">
-            <Origin report={report} />
+            <Origin report={report} project={project} />
           </span>
         </span>
       </Surface>
@@ -115,6 +118,6 @@ export function ReportCard({ report, onOpen, leaving = false }: { report: Report
         onHover
         className="absolute right-1.5 top-1.5 rounded-md bg-surface-raised"
       />
-    </div>
+    </report-card>
   )
 }

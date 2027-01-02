@@ -33,7 +33,7 @@ const hostSeen = (page: Page, id: string) => page.evaluate((sid) => ((window as 
 
 const item = (page: Page, id: string) => page.getByTestId(`mail-waiting-${id}`)
 const waitingCount = (page: Page) => page.getByTestId('count-waiting')
-const doneHint = (page: Page) => page.getByTestId('inbox').locator('header').getByText(/^D\s*Done$/)
+const doneHint = (page: Page) => page.locator('inbox-header').getByText(/^D\s*Done$/)
 
 async function openInbox(page: Page) {
   await page.getByTestId('counter').click()
@@ -202,7 +202,7 @@ export function inboxDoneTests() {
     expect(await stateOf(page, target)).toBe('idle')
     expect(await hostStateOf(page, target)).toBe('idle')
     await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
-    await expect(page.getByTestId('session-view').locator('[data-testid="msg-mark"][data-mark="failed"]')).toHaveText(['app-server exited (code 0)'])
+    await expect(page.getByTestId('session-view').locator('event-line[kind="failed"]')).toHaveText(['app-server exited (code 0)'])
 
     await fail(page, target, 'a second failure')
     await expect.poll(() => stateOf(page, target)).toBe('error')

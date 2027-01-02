@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { projectIdOf } from './control.js'
 import { newSession, setup } from './project-screen.js'
+import { setTextSize } from './pages.js'
 
-const PARENT = 'g-parent'
+export const PARENT = 'g-parent'
 const KIDS = ['g-kid-1', 'g-kid-2']
 const APP_SESSION = 'g-app-session'
 const APP_KID = 'g-app-kid'
 
-async function seed(page: Page): Promise<{ plain: string; projectId: string; appKey: string }> {
+export async function seed(page: Page): Promise<{ plain: string; projectId: string; appKey: string }> {
   const plain = await newSession(page, 'alpha')
   const projectId = await projectIdOf(page, 'alpha')
   await page.evaluate(
@@ -65,12 +66,12 @@ export function sidebarGroupTests(): void {
       const level1 = await markX(page, `session-row-${plain}`)
       expect(level1).toBeCloseTo(await x(page, 'project-header-alpha'), 0)
       expect(await markX(page, `session-row-${KIDS[0]}`)).toBeCloseTo(level1 + 20, 0)
-      await expect(page.locator(`li[data-level="1"]`).filter({ has: page.getByTestId(`session-row-${plain}`) })).toHaveCount(1)
-      await expect(page.locator(`li[data-level="2"]`).filter({ has: page.getByTestId(`session-row-${KIDS[0]}`) })).toHaveCount(1)
+      await expect(page.locator(`session-row[level="1"]`).filter({ has: page.getByTestId(`session-row-${plain}`) })).toHaveCount(1)
+      await expect(page.locator(`session-row[level="2"]`).filter({ has: page.getByTestId(`session-row-${KIDS[0]}`) })).toHaveCount(1)
 
-      await expect(page.locator('li[data-level="1"]').filter({ has: page.getByTestId(`app-row-${appKey}`) })).toHaveCount(1)
-      await expect(page.locator('li[data-level="2"]').filter({ has: page.getByTestId(`app-session-row-${APP_SESSION}`) })).toHaveCount(1)
-      await expect(page.locator('li[data-level="3"]').filter({ has: page.getByTestId(`app-session-row-${APP_KID}`) })).toHaveCount(1)
+      await expect(page.locator('app-row').filter({ has: page.getByTestId(`app-row-${appKey}`) })).toHaveCount(1)
+      await expect(page.locator('session-row[level="2"]').filter({ has: page.getByTestId(`app-session-row-${APP_SESSION}`) })).toHaveCount(1)
+      await expect(page.locator('session-row[level="3"]').filter({ has: page.getByTestId(`app-session-row-${APP_KID}`) })).toHaveCount(1)
 
       const spill = await page.evaluate(() => {
         const bar = document.querySelector('[data-testid="sidebar"]')!
@@ -112,13 +113,13 @@ export function sidebarGroupTests(): void {
         const project = (await page.getByTestId('project-fold-alpha').boundingBox())!
         expect(project.x + project.width).toBeLessThanOrEqual(name)
         expect(project.x + project.width / 2).toBeGreaterThan(name - 16)
-        const header = (await page.getByTestId('project-alpha').locator('> header').boundingBox())!
+        const header = (await page.getByTestId('project-alpha').locator('> project-row').boundingBox())!
         const dots = (await page.getByTestId('project-menu-alpha').boundingBox())!
         for (const [fold, row] of [[`children-fold-${PARENT}`, `session-row-${PARENT}`], [`app-fold-${appKey}`, `app-row-${appKey}`], [`children-fold-${APP_SESSION}`, `app-session-row-${APP_SESSION}`]] as const) {
           const content = (await page.getByTestId(row).boundingBox())!
-          const box = (await page.getByTestId(row).locator('xpath=ancestor::li[1]').boundingBox())!
+          const box = (await page.getByTestId(row).locator('xpath=ancestor::*[self::session-row or self::app-row][1]').boundingBox())!
           const arrow = (await page.getByTestId(fold).boundingBox())!
-          const mark = await left(page.getByTestId(row).locator('> span'))
+          const mark = await left(page.getByTestId(row).locator('> *'))
           expect(box.x, row).toBeCloseTo(mark - 6, 0)
           expect(box.x + box.width, row).toBeCloseTo(header.x + header.width, 0)
           expect(arrow.x + 1, fold).toBeGreaterThanOrEqual(content.x + content.width - 0.5)
@@ -132,7 +133,7 @@ export function sidebarGroupTests(): void {
         expect(spill).toBeLessThanOrEqual(0)
 
         for (const [id, parent] of [[plain, ''], [KIDS[0], PARENT]] as const) {
-          const li = page.getByTestId(`session-row-${id}`).locator('xpath=ancestor::li[1]')
+          const li = page.getByTestId(`session-row-${id}`).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')
           await li.evaluate((el, under) => {
             const dt = new DataTransfer()
             dt.setData('application/x-cc-session', 'someone-else')
@@ -239,7 +240,7 @@ export function sidebarGroupTests(): void {
       const { plain, appKey } = await seed(page)
       await page.setViewportSize({ width: 1280, height: 1200 })
       for (const [id, fromRight] of [[`session-row-${KIDS[0]}`, 3], [`app-row-${appKey}`, 3], [`session-row-${plain}`, 3], [`app-row-${appKey}`, 17]] as const) {
-        const li = page.getByTestId(id).locator('xpath=ancestor::li[1]')
+        const li = page.getByTestId(id).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')
         const { width, height } = (await li.boundingBox())!
         await li.click({ position: { x: width - fromRight, y: height / 2 } })
         await expect(page.getByTestId(id), `${id}, ${fromRight} px from its end`).toHaveAttribute('aria-current', 'page')
@@ -293,17 +294,14 @@ export function sidebarGroupTests(): void {
             above = id
           }
         }, PARENT)
-        await page.evaluate(([w, size]) => {
-          const state = (window as any).__store.getState()
-          void state.setPrefs({ textSize: size })
-          state.setSidebarWidth(w)
-        }, [width, textSize] as const)
+        await setTextSize(page, textSize)
+        await page.evaluate((w) => (window as any).__store.getState().setSidebarWidth(w), width)
         await expect.poll(async () => Math.round((await page.getByTestId('sidebar').boundingBox())!.width)).toBe(width || 180)
-        await expect(page.locator('li[data-level="5"]').first()).toBeVisible()
+        await expect(page.locator('session-row[level="5"]').first()).toBeVisible()
 
         const faults = await page.getByTestId('project-alpha').evaluate((project) => {
           const out: string[] = []
-          for (const li of project.querySelectorAll('li[data-level]')) {
+          for (const li of project.querySelectorAll('session-row[level]')) {
             li.scrollIntoView({ block: 'nearest' })
             const id = li.querySelector('[data-testid*="-row-"]')!.getAttribute('data-testid')
             const mark = li.querySelector('[data-testid^="tool-mark-"]')?.getBoundingClientRect()
@@ -472,7 +470,7 @@ export function sidebarGroupTests(): void {
 
       await page.dragAndDrop(`[data-testid="session-row-${KIDS[0]}"]`, `[data-testid="session-row-${plain}"]`, { targetPosition: { x: 10, y: 2 } })
       await expect.poll(order).toEqual([plain, PARENT, KIDS[1], KIDS[0]])
-      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]')).toHaveAttribute('data-level', '2')
+      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')).toHaveAttribute('level', '2')
 
       await page.evaluate((kid: string) => {
         const m = (window as any).__mock
@@ -489,12 +487,12 @@ export function sidebarGroupTests(): void {
         targetPosition: { x: 10, y: 2 },
       })
       await expect
-        .poll(async () => (await page.getByTestId('project-alpha').locator('li[data-level="1"] [data-testid^="session-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))))
+        .poll(async () => (await page.getByTestId('project-alpha').locator('session-row[level="1"] [data-testid^="session-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))))
         .toEqual([`session-row-${PARENT}`, `session-row-${plain}`])
 
       await page.getByTestId(`children-fold-${PARENT}`).click()
       await expect(page.getByTestId(`children-of-${PARENT}`)).toHaveAttribute('data-fold', 'open')
-      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]')).toHaveAttribute('draggable', 'true')
+      await expect(page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::*[self::session-row or self::app-row][1]')).toHaveAttribute('draggable', 'true')
 
       await page.evaluate((p: string) => ((window as any).__mock.nextPickedDirectory = p), '/tmp/beta')
       await page.getByTestId('add-project').click()

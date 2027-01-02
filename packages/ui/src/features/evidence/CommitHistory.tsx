@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
-import { laneCount, layoutCommits } from '@cc/core'
+import { formatWhen, laneCount, layoutCommits } from '@cc/core'
 import { CommitGraph, ROW_H } from '../../components/CommitGraph.jsx'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
@@ -54,11 +54,11 @@ export function CommitHistory({ projectId }: { projectId: string }) {
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col" data-testid="evidence-history">
+    <history-view className="flex min-h-0 flex-1 flex-col" data-testid="evidence-history">
       {failed}
       <ul className="min-h-0 flex-1 overflow-y-auto">
         {commits.map((c, i) => (
-          <li key={c.sha} className="flex" style={{ height: ROW_H }}>
+          <commit-row key={c.sha} role="listitem" commit={c.sha} text={c.subject} author={c.author} time={formatWhen(c.when)} className="flex" style={{ height: ROW_H }}>
             <OptionRow
               selected={openSha === c.sha}
               onClick={() => openCommit(c.sha)}
@@ -80,7 +80,7 @@ export function CommitHistory({ projectId }: { projectId: string }) {
                 </span>
               </span>
             </OptionRow>
-          </li>
+          </commit-row>
         ))}
       </ul>
       {commits.length >= COMMIT_LIMIT && (
@@ -91,6 +91,6 @@ export function CommitHistory({ projectId }: { projectId: string }) {
           Newest {COMMIT_LIMIT} commits — older ones are not listed
         </p>
       )}
-    </section>
+    </history-view>
   )
 }

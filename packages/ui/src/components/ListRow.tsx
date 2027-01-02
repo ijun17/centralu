@@ -1,9 +1,14 @@
 import type { ReactNode } from 'react'
+import type { Facts, PageName } from '../page/elements.js'
 
 export const rowFill = ({ selected = false, active = false }: { selected?: boolean; active?: boolean }) =>
   `transition-colors ${selected ? 'bg-surface-selected' : active ? 'bg-surface-hover/50' : 'hover:bg-surface-hover/25'}`
 
+type Named<N extends PageName> = N extends PageName ? { as: N; facts: Facts<N> } : never
+
 export function ListRow({
+  as: Tag,
+  facts,
   active = false,
   current = false,
   leaving = false,
@@ -14,7 +19,7 @@ export function ListRow({
   trailing,
   below,
   children,
-}: {
+}: Named<'mail-row' | 'schedule-row' | 'settings-tab'> & {
   active?: boolean
   current?: boolean
   leaving?: boolean
@@ -27,10 +32,11 @@ export function ListRow({
   children: ReactNode
 }) {
   return (
-    <li
-      data-cursor={active || undefined}
+    <Tag
+      role="listitem"
+      {...facts}
       inert={leaving || undefined}
-      className={`group/listrow @container rounded-field ${rowFill({ selected: current, active })} ${current ? 'text-ink' : ''} ${leaving ? 'cc-fade-out pointer-events-none' : ''}`}
+      className={`group/listrow @container block rounded-field ${rowFill({ selected: current, active })} ${current ? 'text-ink' : ''} ${leaving ? 'cc-fade-out pointer-events-none' : ''}`}
     >
       <div className="flex items-center">
         <button
@@ -45,7 +51,7 @@ export function ListRow({
         {trailing}
       </div>
       {below}
-    </li>
+    </Tag>
   )
 }
 

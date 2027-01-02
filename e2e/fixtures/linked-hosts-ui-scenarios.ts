@@ -40,7 +40,7 @@ async function addMachine(page: Page, name: string, target: string): Promise<voi
 
 const listed = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="sidebar"] section[data-testid^="project-"]')].map((el) => el.getAttribute('data-testid')!.slice('project-'.length)),
+    [...document.querySelectorAll('[data-testid="sidebar"] project-block')].map((el) => el.getAttribute('data-testid')!.slice('project-'.length)),
   )
 
 async function send(page: Page, text: string) {
@@ -323,7 +323,7 @@ export function linkedHostsUiTests(): void {
 
       await test.step('add the machine in Settings → Machines', async () => {
         await addMachine(page, 'Remote box', `direct:${pair.remotePort}`)
-        await expect(page.getByTestId('machine-row-remote-box')).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
+        await expect(page.getByTestId('machine-row-remote-box')).toHaveAttribute('state', 'connected', { timeout: 15_000 })
         await page.keyboard.press('Escape')
         await expect(page.getByTestId('settings')).toHaveCount(0)
       })
@@ -419,7 +419,7 @@ export function linkedHostsUiTests(): void {
       await test.step('the machine stops: its rows stay, dimmed, and nothing wakes them, not even opening one', async () => {
         await pair.remote.kill('SIGKILL')
         await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'unreachable', { timeout: 15_000 })
-        await expect(page.getByTestId('project-remote-project')).toHaveAttribute('data-away', 'true')
+        await expect(page.getByTestId('project-remote-project')).toHaveAttribute('away')
         await page.getByTestId(`session-row-${dormant.id}`).click()
         await expect(page.getByTestId('away-note')).toBeVisible()
         await page.getByTestId('prompt-input').focus()
@@ -430,7 +430,7 @@ export function linkedHostsUiTests(): void {
       await test.step('it comes back: the machine resyncs and wakes nothing, the session it held live included', async () => {
         await restartRemote(pair)
         await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 })
-        await expect(page.getByTestId('project-remote-project')).not.toHaveAttribute('data-away', 'true')
+        await expect(page.getByTestId('project-remote-project')).not.toHaveAttribute('away')
         await expect(page.getByTestId('away-note')).toHaveCount(0)
         await expect(page.getByTestId(`session-row-${live.id}`)).toBeVisible()
         await page.waitForTimeout(1000)
@@ -570,7 +570,7 @@ export function linkedHostsUiTests(): void {
       await test.step('another protocol: held, and the prompt says so', async () => {
         await addMachine(page, 'Old protocol', `direct:${pair.remotePort}:protocol=999`)
         const row = page.getByTestId('machine-row-old-protocol')
-        await expect(row).toHaveAttribute('data-status', 'versions_differ', { timeout: 15_000 })
+        await expect(row).toHaveAttribute('state', 'versions_differ', { timeout: 15_000 })
         await expect(page.getByTestId('machine-versions-text-old-protocol')).toContainText('Update this computer to connect')
         await page.getByTestId('machine-remove-old-protocol').click()
         await page.getByTestId('machine-remove-yes-old-protocol').click()
@@ -585,7 +585,7 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machines-add-command').fill('~/bin/centralu')
         await page.getByTestId('machines-add-confirm').click()
         const row = page.getByTestId('machine-row-own-command')
-        await expect(row).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
+        await expect(row).toHaveAttribute('state', 'connected', { timeout: 15_000 })
         await expect(page.getByTestId('machine-versions-text-own-command')).toContainText(`older than this computer's ${newer}`)
         await expect(page.getByTestId('machine-update-command-own-command')).toHaveText(`npm i -g centralu@${newer}`)
         await expect(page.getByTestId('machine-update-remote-own-command')).toHaveCount(0)
@@ -599,7 +599,7 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machines-add-name').fill('Remote box')
         await page.getByTestId('machines-add-target').fill(`direct:${pair.remotePort}`)
         await page.getByTestId('machines-add-confirm').click()
-        await expect(page.getByTestId('machine-row-remote-box')).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
+        await expect(page.getByTestId('machine-row-remote-box')).toHaveAttribute('state', 'connected', { timeout: 15_000 })
         await expect(page.getByTestId('machine-versions-text-remote-box')).toContainText(`older than this computer's ${newer}`)
         await expect(page.getByTestId('machine-update-command-remote-box')).toHaveCount(0)
         await expect(page.getByTestId('machine-update-remote-remote-box')).toHaveText(`Update Remote box to ${newer}`)

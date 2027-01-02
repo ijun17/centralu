@@ -7,6 +7,7 @@ import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
 import { GAP_ROW, missingAt, withGapRow } from '../../../store/historyGap.js'
 import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { currentStop, useWorkingSince } from '../../../store/selectors.js'
+import { formatSaidAt } from '../../../app/format.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
@@ -197,7 +198,7 @@ function ChatStream({
     <div
       className={`relative flex min-h-0 flex-col ${yieldSpace ? 'h-0 flex-none overflow-hidden' : 'flex-1'}`}
     >
-      <div
+      <chat-list
         ref={scrollRef}
         onScroll={onScroll}
         onWheel={(e) => {
@@ -208,13 +209,13 @@ function ChatStream({
         onPointerDown={(e) => press(e.target instanceof Element ? e.target : e.currentTarget)}
         onTouchMove={leave}
         onKeyDown={endLanding}
-        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 focus-visible:-outline-offset-1 text-md leading-body ${DOCK_ROOM} ${
+        className={`cc-scroll-overlay block min-h-0 flex-1 overflow-y-auto px-conversation pt-4 focus-visible:-outline-offset-1 text-md leading-body ${DOCK_ROOM} ${
           settling ? 'invisible' : chat.length > 0 ? 'cc-fade' : ''
         }`}
         role="region"
         aria-label="Conversation"
         data-testid="chat-stream"
-        data-settling={settling || undefined}
+        data-settling={settling ? 'true' : undefined}
       >
         <div>
           <StickyUser sticky={sticky} />
@@ -290,11 +291,13 @@ function ChatStream({
           </div>
           <AroundCommit before={missing.beforeCommit} after={missing.afterCommit} />
 
-          <RequestCards sessionId={sessionId} approval={pending} questions={questions} proposals={proposals > 0} waits={waits} />
+          <chat-cards className="block">
+            <RequestCards sessionId={sessionId} approval={pending} questions={questions} proposals={proposals > 0} waits={waits} />
+          </chat-cards>
 
           {working && !stated && <TurnLine {...turn} planned={!live} />}
         </div>
-      </div>
+      </chat-list>
       <div ref={fade.top} className="cc-edge-fade-top" style={{ height: EDGE_FADE_PX }} aria-hidden data-testid="chat-fade-top" />
       <div
         ref={fade.bottom}
@@ -340,9 +343,9 @@ export function AnswerBubble({ part, at, after, children }: { part: BubblePart |
   const ends = part === 'last' || part === 'solo'
   return (
     <>
-      <div className={`flow-root min-w-0 px-4 ${bubbleLook('theirs')} ${BUBBLE_EDGE[part]}`} data-bubble={part}>
+      <agent-message part={part} time={at === undefined ? undefined : formatSaidAt(at)} className={`flow-root min-w-0 px-4 ${bubbleLook('theirs')} ${BUBBLE_EDGE[part]}`}>
         {children}
-      </div>
+      </agent-message>
       {ends && after}
       {ends && at !== undefined && <SaidAt at={at} className="pl-2" />}
     </>
@@ -351,7 +354,7 @@ export function AnswerBubble({ part, at, after, children }: { part: BubblePart |
 
 function DayDivider({ label }: { label: string }) {
   return (
-    <div
+    <day-line
       className="flex items-center gap-3 pb-4 pt-2 text-2xs text-ink-faint"
       data-testid="day-divider"
       role="separator"
@@ -359,7 +362,7 @@ function DayDivider({ label }: { label: string }) {
       <span className="h-px flex-1 bg-line" />
       <span className="shrink-0">{label}</span>
       <span className="h-px flex-1 bg-line" />
-    </div>
+    </day-line>
   )
 }
 

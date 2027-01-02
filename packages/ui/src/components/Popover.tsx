@@ -30,8 +30,9 @@ type SurfaceProps = {
 
 export function PopoverSurface({ side = 'below', leaving = false, className = '', style, role, label, testId, onKeyDown, onContextMenu, surfaceRef, children }: SurfaceProps) {
   const { enter, leave, shadow } = SIDES[side]
+  const Box = role === 'menu' ? 'context-menu' : 'div'
   return (
-    <div
+    <Box
       ref={surfaceRef}
       role={role}
       tabIndex={role === 'dialog' ? -1 : undefined}
@@ -39,11 +40,11 @@ export function PopoverSurface({ side = 'below', leaving = false, className = ''
       data-testid={testId}
       onKeyDown={onKeyDown}
       onContextMenu={onContextMenu}
-      className={`${className} overflow-y-auto rounded-lg border border-line bg-surface-raised p-1 outline-none ${shadow} ${leaving ? `${leave} pointer-events-none` : enter}`}
+      className={`${className} block overflow-y-auto rounded-lg border border-line bg-surface-raised p-1 outline-none ${shadow} ${leaving ? `${leave} pointer-events-none` : enter}`}
       style={style}
     >
       {children}
-    </div>
+    </Box>
   )
 }
 
@@ -60,10 +61,10 @@ type PopoverProps = Omit<SurfaceProps, 'side' | 'leaving'> & {
 
 export function Popover(props: PopoverProps) {
   const { shown, leaving } = usePresence(props.open)
-  return shown ? <Placed {...props} leaving={leaving} /> : null
+  return shown ? <PlacedPopover {...props} leaving={leaving} /> : null
 }
 
-function Placed({ open, onClose, anchor, trigger, side = 'below', align = 'left', closeOnBlur, focusOn, leaving, className = '', style, surfaceRef, ...surface }: PopoverProps & { leaving: boolean }) {
+export function PlacedPopover({ open, onClose, anchor, trigger, side = 'below', align = 'left', closeOnBlur, focusOn, leaving, className = '', style, surfaceRef, ...surface }: PopoverProps & { leaving: boolean }) {
   const own = useRef<HTMLDivElement>(null)
   const ref = surfaceRef ?? own
   const place = useAnchoredPlacement(anchor, ref, true, { align, side })

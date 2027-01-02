@@ -198,11 +198,11 @@ export function appThemeTests() {
     expect(connected.hostContext.styles.variables['--font-sans']).toContain('Apple SD Gothic Neo')
     expect(connected.hostContext.styles.variables['--font-text-md-line-height']).toBe('1.65')
 
-    await page.evaluate(() => (window as any).__typography({ bodyFont: 'Inter', codeFont: 'JetBrains Mono', lineHeight: 'relaxed' }))
+    await page.evaluate(() => (window as any).__pageCss(':root { --body-font: Inter; --code-font: "JetBrains Mono"; --leading-body: 1.848 }'))
     await expect.poll(async () => (await entries(v, 'host-context-changed')).length).toBe(1)
     const [changed] = await entries(v, 'host-context-changed')
     const vars = changed.styles.variables
-    expect(vars['--font-sans']).toMatch(/^"Inter", ["']?Centralu Sans["']?,/)
+    expect(vars['--font-sans']).toMatch(/^["']?Inter["']?, ["']?Centralu Sans["']?,/)
     expect(vars['--font-sans']).toContain('Apple SD Gothic Neo')
     expect(vars['--font-mono']).toMatch(/^"JetBrains Mono", ["']?Centralu Code["']?,/)
     expect(vars['--font-text-md-line-height']).toBe('1.848')

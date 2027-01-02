@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { rootValue, setPrefs, writePage } from './pages.js'
 import { textRows } from './text-rows.js'
 
 const DEFAULT_SANS_START = `["']?Centralu Sans["']?,`
@@ -7,23 +8,14 @@ const DEFAULT_MONO_START = `["']?Centralu Code["']?,`
 const computed = (page: Page, testId: string, prop: 'fontFamily' | 'lineHeight' | 'fontSize') =>
   page.getByTestId(testId).first().evaluate((el, p) => getComputedStyle(el)[p], prop)
 
-const rootStyle = (page: Page, name: string) => page.evaluate((n) => document.documentElement.style.getPropertyValue(n), name)
-const rootToken = (page: Page, name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
+const textPage = async (page: Page, css: string) => {
+  await writePage(page, 'Text', `<style>:root { ${css} }</style>`)
+  await setPrefs(page, { page: 'Text' })
+}
 
 async function openDemo(page: Page) {
   await page.goto('/?demo')
   await expect(page.getByTestId('chat-stream')).toBeVisible()
-}
-
-async function openAppearance(page: Page) {
-  await page.getByTestId('open-settings').click()
-  await page.getByTestId('settings-tab-appearance').click()
-  await expect(page.getByTestId('settings-typography')).toBeVisible()
-}
-
-async function closeSettings(page: Page) {
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('settings-typography')).toHaveCount(0)
 }
 
 async function openTerminal(page: Page) {
@@ -64,100 +56,75 @@ export function typographyTests() {
     expect(await gap()).toBeLessThan(40)
   })
 
-  test('with nothing chosen, nothing is written on the root and the stylesheet’s fonts and line heights show', async ({ page }) => {
+  test('with no page on, our fonts and line heights show', async ({ page }) => {
     await openDemo(page)
-    for (const name of ['--font-sans', '--font-mono', '--leading-body', '--leading-code']) expect(await rootStyle(page, name)).toBe('')
     expect(await computed(page, 'markdown', 'fontFamily')).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
     expect(parseFloat(await computed(page, 'markdown', 'lineHeight'))).toBeCloseTo(21.45, 2)
   })
 
-  test('body font, code font and line height apply live from Settings and survive a reload', async ({ page }) => {
+  test('a page sets the fonts, the line height and the size live, ours stay behind a font it names, and all survive a reload', async ({ page }) => {
     await openDemo(page)
     const rows = await openTerminal(page)
     expect(await rows.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(new RegExp(`^${DEFAULT_MONO_START}`))
-    const lineHeight = async () => parseFloat(await computed(page, 'markdown', 'lineHeight'))
-    const normal = await lineHeight()
-
-    await openAppearance(page)
-    await page.getByTestId('settings-font-body').selectOption('Inter')
-    await expect.poll(() => rootToken(page, '--font-sans')).toMatch(/^"Inter", ["']?Centralu Sans["']?,/)
-    expect(await rootToken(page, '--font-sans')).toMatch(/["']Apple SD Gothic Neo["']/)
-    expect(await computed(page, 'settings-font-body-sample', 'fontFamily')).toMatch(/^"?Inter"?,/)
-
-    await page.getByTestId('settings-font-code').selectOption({ label: 'Other…' })
-    const other = page.getByTestId('settings-font-code-other')
-    await other.fill('Iosevka Term')
-    await other.press('Enter')
-    await expect.poll(() => rootToken(page, '--font-mono')).toMatch(/^"Iosevka Term", ["']?Centralu Code["']?,/)
-
-    await page.getByTestId('settings-line-height-relaxed').click()
-    await expect(page.getByTestId('settings-line-height-relaxed')).toHaveAttribute('aria-checked', 'true')
-    await closeSettings(page)
-
-    await expect.poll(() => computed(page, 'markdown', 'fontFamily')).toMatch(/^"?Inter"?,/)
-    const relaxed = await lineHeight()
-    expect(relaxed).toBeGreaterThan(normal)
+    const shown = async () => {
+      await expect.poll(() => computed(page, 'markdown', 'fontFamily')).toMatch(/^"?Inter"?, ["']?Centralu Sans["']?,.*Apple SD Gothic Neo/)
+      expect(parseFloat(await computed(page, 'markdown', 'lineHeight'))).toBeCloseTo(26, 1)
+      expect(await rootValue(page, '--font-mono')).toMatch(/^"Iosevka Term", ["']?Centralu Code["']?,/)
+      expect(await page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom))).toBeCloseTo(1.13)
+    }
+    await textPage(page, '--body-font: Inter; --code-font: "Iosevka Term"; --leading-body: 2; --text-zoom: 1.13')
+    await shown()
     await expect.poll(() => rows.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Iosevka Term"?,/)
-
     await page.reload()
     await expect(page.getByTestId('chat-stream')).toBeVisible()
-    expect(await rootToken(page, '--font-sans')).toMatch(/^"Inter",/)
-    expect(await rootToken(page, '--font-mono')).toMatch(/^"Iosevka Term",/)
-    expect(await lineHeight()).toBe(relaxed)
-    await openAppearance(page)
-    await expect(page.getByTestId('settings-font-body')).toHaveValue('Inter')
-    await expect(page.getByTestId('settings-font-code-other')).toHaveValue('Iosevka Term')
-    await expect(page.getByTestId('settings-line-height-relaxed')).toHaveAttribute('aria-checked', 'true')
-
-    await page.getByTestId('settings-font-body').selectOption('')
-    await page.getByTestId('settings-font-code').selectOption('')
-    await page.getByTestId('settings-line-height-normal').click()
-    await expect.poll(() => rootStyle(page, '--font-sans')).toBe('')
-    expect(await rootStyle(page, '--font-mono')).toBe('')
-    expect(await rootStyle(page, '--leading-body')).toBe('')
+    await shown()
+    await setPrefs(page, { page: null })
+    await expect.poll(() => computed(page, 'markdown', 'fontFamily')).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
+    expect(await rootValue(page, '--text-zoom')).toBe('1')
   })
 
-  test('the fonts and line height chosen last are on the root before the app has asked for anything', async ({ page }) => {
+  test('a change in the lists reads no style of the root: the size is read again only when the look changes', async ({ page }) => {
     await openDemo(page)
-    await page.evaluate(() => (window as any).__store.getState().setPrefs({ bodyFont: 'Inter', lineHeight: 'compact', textSize: 1.1 }))
-    await expect.poll(() => rootToken(page, '--leading-body')).toBe('1.452')
-    await page.addInitScript(() => {
-      document.addEventListener('DOMContentLoaded', () => {
-        const s = document.documentElement.style
-        ;(window as any).__atStart = { font: s.getPropertyValue('--font-sans'), leading: s.getPropertyValue('--leading-body'), zoom: s.getPropertyValue('--text-zoom') }
-      })
-    })
-    await page.reload()
-    await expect(page.getByTestId('chat-stream')).toBeVisible()
-    expect(await page.evaluate(() => (window as any).__atStart)).toEqual({ font: expect.stringMatching(/^"Inter",/), leading: '1.452', zoom: '1.1' })
+    const reads = (act: string) =>
+      page.evaluate(async (what) => {
+        const real = window.getComputedStyle
+        let count = 0
+        window.getComputedStyle = (el, pseudo) => {
+          if (el === document.documentElement) count++
+          return real(el, pseudo)
+        }
+        const store = (window as any).__store
+        for (let i = 0; i < 5; i++) {
+          if (what === 'look') window.dispatchEvent(new CustomEvent('cc-themechange'))
+          else store.setState({ sessions: Object.fromEntries(Object.entries(store.getState().sessions).map(([id, s]: [string, any]) => [id, { ...s, name: `${s.name}.` }])), sidebarWidth: store.getState().sidebarWidth + 1 })
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+        }
+        window.getComputedStyle = real
+        return count
+      }, act)
+    expect(await reads('look')).toBeGreaterThan(0)
+    expect(await reads('lists')).toBe(0)
   })
 
-  test('each text size button shows its own size, whichever size is on', async ({ page }) => {
+  test('a value that cannot be used leaves the text readable: our font, size 1', async ({ page }) => {
     await openDemo(page)
-    await openAppearance(page)
-    const sample = (i: number) => page.getByTestId(`settings-scale-${i}`).locator('span').evaluate((el) => el.getBoundingClientRect().height)
-    const atDefault = await sample(4)
-    await page.getByTestId('settings-scale-4').click()
-    await expect.poll(() => rootToken(page, '--text-zoom')).toBe('1.25')
-    expect(Math.abs((await sample(4)) - atDefault)).toBeLessThan(1)
+    for (const css of ['--body-font: ; --text-zoom: large', '--body-font: foo(; --text-zoom: 110%', '--text-zoom: -2']) {
+      await textPage(page, '--color-ink: #aaaaaa')
+      await expect.poll(() => rootValue(page, '--color-ink')).toBe('#aaaaaa')
+      await textPage(page, `--color-ink: #bbbbbb; ${css}`)
+      await expect.poll(() => rootValue(page, '--color-ink')).toBe('#bbbbbb')
+      expect(await computed(page, 'markdown', 'fontFamily'), css).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
+      expect(await page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom)), css).toBe(1)
+      await expect(page.getByTestId('sidebar')).toBeVisible()
+    }
   })
 
-  test('the arrow keys move the text size, as in every row of one of several', async ({ page }) => {
-    await openDemo(page)
-    await openAppearance(page)
-    await page.getByTestId('settings-scale-4').click()
-    await page.keyboard.press('ArrowLeft')
-    await expect(page.getByRole('radiogroup', { name: 'Text size' }).getByTestId('settings-scale-3')).toBeFocused()
-    await expect(page.getByTestId('settings-scale-3')).toHaveAttribute('aria-checked', 'true')
-    await expect.poll(() => rootToken(page, '--text-zoom')).not.toBe('1.25')
-  })
-
-  for (const lineHeight of ['compact', 'relaxed'] as const) {
-    test(`at ${lineHeight} line height, a wrapped line still moves the caret before it recalls history (#38)`, async ({ page }) => {
+  for (const leading of [1.452, 1.848]) {
+    test(`at line height ${leading}, a wrapped line still moves the caret before it recalls history (#38)`, async ({ page }) => {
       await page.goto('/?demo')
       await expect(page.getByTestId('chat-stream')).toBeVisible()
-      await page.evaluate((l) => (window as any).__store.getState().setPrefs({ lineHeight: l }), lineHeight)
-      await expect.poll(() => rootToken(page, '--leading-body')).not.toBe('')
+      await textPage(page, `--leading-body: ${leading}`)
+      await expect.poll(() => rootValue(page, '--leading-body')).toBe(String(leading))
       const input = page.getByTestId('prompt-input')
       await input.fill('sent message')
       await input.press('Enter')

@@ -21,7 +21,7 @@ export function FoldLine({
   return (
     <>
       {plannedIn && <TurnPlan sessionId={plannedIn} />}
-      <div className={turn ? 'grid grid-cols-[minmax(0,max-content)_minmax(min(7rem,50%),1fr)] items-center gap-x-2' : undefined}>
+      <tool-group className={turn ? 'grid grid-cols-[minmax(0,max-content)_minmax(min(7rem,50%),1fr)] items-center gap-x-2' : 'block'}>
         <Disclosure
           open={open}
           onToggle={onToggle}
@@ -39,7 +39,7 @@ export function FoldLine({
           )}
         </Disclosure>
         {turn && <TurnState {...turn} />}
-      </div>
+      </tool-group>
     </>
   )
 }

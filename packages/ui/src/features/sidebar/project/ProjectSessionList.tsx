@@ -9,11 +9,13 @@ import { SessionListRows } from '../rows/SessionListRow.jsx'
 
 export function ProjectSessionList({
   projectId,
+  project,
   sessions,
   groupedSessions,
   ...rows
 }: {
   projectId: string
+  project: string
   sessions: SessionSummary[]
   groupedSessions: ProjectAppSessions
 } & RowsUi) {
@@ -37,6 +39,7 @@ export function ProjectSessionList({
       <SessionListRows
         sessions={groupedSessions.project}
         projectId={projectId}
+        project={project}
         onReorder={onReorder}
         focusedSessionId={focusedSessionId}
         {...rows}

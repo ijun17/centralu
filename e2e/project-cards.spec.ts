@@ -20,7 +20,7 @@ test('create_project: the card in the Assistant names the folder and its full pa
     orc,
   )
   const card = page.getByTestId('approval-card')
-  await expect(card).toHaveAttribute('data-kind', 'project_create')
+  await expect(card).toHaveAttribute('kind', 'project_create')
   await expect(card.getByTestId('approval-detail')).toHaveText('Make a new project shop?')
   await expect(card.getByTestId('approval-path')).toHaveText('/Users/you/Centralu/projects/shop')
   await card.getByTestId('approve-allow').click()
@@ -42,7 +42,7 @@ test('a new-project card takes y and n from the keyboard, and a does nothing', a
   const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
   await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'project_create', name: 'shop', path: '/Users/you/Centralu/projects/shop' }, 'mk-2'), sid)
   const card = page.getByTestId('approval-card')
-  await expect(card).toHaveAttribute('data-kind', 'project_create')
+  await expect(card).toHaveAttribute('kind', 'project_create')
   await card.getByTestId('approval-detail').click()
   await page.keyboard.press('a')
   await page.keyboard.press('y')
@@ -117,7 +117,7 @@ test('add_project: the card shows the folder, and its machine, and answers allow
   }
   await page.evaluate(([sid, d]) => (window as any).__mock.requestApproval(sid, d, 'mk-a1'), [orc, here] as const)
   const card = page.getByTestId('approval-card')
-  await expect(card).toHaveAttribute('data-kind', 'project_add')
+  await expect(card).toHaveAttribute('kind', 'project_add')
   await expect(card.getByTestId('approval-detail')).toHaveText('Add the folder site as a project?')
   await expect(card.getByTestId('approval-machine')).toHaveCount(0)
   await expect(card.getByTestId('approval-path')).toHaveText('/Users/you/code/site')
@@ -166,7 +166,7 @@ test('an add-folder card takes y and n from the keyboard, and a does nothing', a
   const detail = { kind: 'project_add', name: 'site', path: '/Users/you/code/site', exists: true, folder: true, git: false, origin: null, text: 'Add the existing folder /Users/you/code/site as the project site?' }
   await page.evaluate(([s, d]) => (window as any).__mock.requestApproval(s, d, 'mk-a3'), [sid, detail] as const)
   const card = page.getByTestId('approval-card')
-  await expect(card).toHaveAttribute('data-kind', 'project_add')
+  await expect(card).toHaveAttribute('kind', 'project_add')
   await card.getByTestId('approval-detail').click()
   await page.keyboard.press('a')
   await page.keyboard.press('n')

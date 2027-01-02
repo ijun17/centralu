@@ -188,7 +188,7 @@ export function ArchiveSection() {
         ) : sessions.length === 0 ? null : (
           <ul className="divide-y divide-line" data-testid="trash-list">
             {sessions.map((s) => (
-              <li key={s.id} className="px-4 py-3" data-testid={`trash-row-${s.id}`}>
+              <settings-archived key={s.id} role="listitem" name={s.name} kind="session" project={s.project?.name} time={formatDay(s.deletedAt)} className="block px-4 py-3" data-testid={`trash-row-${s.id}`}>
                 <div className="flex items-baseline gap-2">
                   <NameAndNote>
                     <span className="text-sm text-ink">{s.name}</span>
@@ -249,7 +249,7 @@ export function ArchiveSection() {
                     onNo={() => setConfirming(null)}
                   />
                 )}
-              </li>
+              </settings-archived>
             ))}
           </ul>
         )}

@@ -286,11 +286,11 @@ export function CommandPalette() {
       inert={leaving}
     >
       <div className={`absolute inset-0 bg-scrim backdrop-blur-[2px] ${leaving ? 'cc-fade-out' : 'cc-fade'}`} />
-      <div
+      <command-palette
         ref={panelRef}
         {...dialog}
         aria-label="Command palette"
-        className={`relative w-[600px] max-w-[calc(92vw/var(--text-zoom))] overflow-hidden rounded-lg border border-line bg-surface-side shadow-(--shadow-modal) outline-none ${
+        className={`relative block w-[600px] max-w-[calc(92vw/var(--text-zoom))] overflow-hidden rounded-lg border border-line bg-surface-side shadow-(--shadow-modal) outline-none ${
           leaving ? 'cc-drop-out' : 'cc-drop'
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -330,7 +330,7 @@ export function CommandPalette() {
                 </EmptyState>
               ) : (
                 items.map((item, i) => (
-                  <li key={`${item.kind}-${item.id}`} role="presentation">
+                  <palette-row key={`${item.kind}-${item.id}`} role="presentation" name={item.label} kind={item.kind} selected={i === cursor} className="block">
                     <OptionRow
                       id={optionId(i)}
                       role="option"
@@ -354,7 +354,7 @@ export function CommandPalette() {
                         <span className="text-xs text-ink-faint">{item.sub}</span>
                       </NameAndNote>
                     </OptionRow>
-                  </li>
+                  </palette-row>
                 ))
               )}
             </ul>
@@ -367,7 +367,7 @@ export function CommandPalette() {
             </footer>
           </>
         )}
-      </div>
+      </command-palette>
     </div>
     </>
   )

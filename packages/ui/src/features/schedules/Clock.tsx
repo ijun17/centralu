@@ -34,14 +34,14 @@ export function Clock({ away, ref }: { away: boolean; ref: Ref<HTMLSpanElement> 
   }
   return (
     <span ref={ref} className={`flex shrink-0 ${away ? 'pointer-events-none invisible absolute opacity-0' : 'transition-opacity duration-150'}`}>
-      <span ref={anchor} className="flex">
+      <clock-button ref={anchor} className="flex">
         <Pill tone={count > 0 ? 'muted' : 'faint'} onClick={() => toggle()} title="Schedules" aria-label={`Schedules, ${count} to start`} aria-haspopup="dialog" aria-expanded={open} data-testid="clock">
           <ClockIcon size={TOP_BAR_ICON} />
           <span className="readout text-md leading-none" data-testid="clock-count">
             {count}
           </span>
         </Pill>
-      </span>
+      </clock-button>
       <Popover open={open} onClose={() => toggle(false)} anchor={anchor} closeOnBlur="into-frame" role="dialog" label="Schedules" testId="schedules" focusOn={form ? '[data-testid="schedule-text"], [data-testid="schedule-target"]' : undefined} className="w-[440px] max-w-[calc(100vw/var(--text-zoom)-1rem)]">
         <Schedules form={form} setForm={setForm} acting={acting} onAct={(id, what) => void act(id, what)} />
       </Popover>
@@ -78,7 +78,9 @@ function Schedules({ form, setForm, acting, onAct }: { form: OpenForm | null; se
       </header>
       <div key={form ? 'form' : 'list'} className="cc-fade -mx-1 -mb-1 max-h-[calc(70vh/var(--text-zoom))] overflow-y-auto">
         {draft ? (
-          <ScheduleForm form={form} draft={draft} onChange={change} onSave={() => void save()} onClose={close} />
+          <schedule-form className="block">
+            <ScheduleForm form={form} draft={draft} onChange={change} onSave={() => void save()} onClose={close} />
+          </schedule-form>
         ) : (
           <ScheduleList acting={acting} onAct={onAct} onEdit={(schedule) => setForm(openForm(schedule))} />
         )}

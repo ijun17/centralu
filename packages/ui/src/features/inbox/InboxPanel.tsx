@@ -4,6 +4,7 @@ import { focusablesIn, trapTarget } from '../../components/dialogFocus.js'
 import { Kbd } from '../../components/primitives.jsx'
 import type { PaneShows } from './inboxList.js'
 import { MailView } from './MailView.jsx'
+import { textZoom } from '../../app/textZoom.js'
 
 const INBOX_WIDE = 880
 const INBOX_NARROW = 560
@@ -27,14 +28,14 @@ export function InboxPanel({
   className = '',
   style,
   ...rest
-}: { layout: (typeof INBOX_LAYOUTS)[number]; header: ReactNode; list: ReactNode; pane: ReactNode } & Omit<ComponentPropsWithRef<'div'>, 'children'>) {
+}: { layout: (typeof INBOX_LAYOUTS)[number]; header: ReactNode; list: ReactNode; pane: ReactNode } & Omit<ComponentPropsWithRef<'inbox-panel'>, 'children'>) {
   const paneBox = (
     <div className="relative min-h-0 min-w-0 flex-1" data-testid="inbox-right">
       <div className="absolute inset-0 flex flex-col">{pane}</div>
     </div>
   )
   return (
-    <div
+    <inbox-panel
       className={`flex flex-col overflow-hidden rounded-bubble border border-line bg-surface-side shadow-(--shadow-modal) ${className}`}
       style={{ width: layout === 'wide' ? INBOX_WIDE : INBOX_NARROW, ...style }}
       data-layout={layout === 'wide' ? 'wide' : 'narrow'}
@@ -51,13 +52,13 @@ export function InboxPanel({
       ) : (
         list
       )}
-    </div>
+    </inbox-panel>
   )
 }
 
 export function InboxHeader({ count, choices, done }: { count: number; choices: number; done: boolean }) {
   return (
-    <header className="flex min-h-header flex-wrap content-center items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-1">
+    <inbox-header role="banner" className="flex min-h-header flex-wrap content-center items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-1">
       <h2 className="text-sm font-medium text-ink">Waiting</h2>
       <span className="readout text-xs text-ink-faint" data-testid="inbox-count">
         {count}
@@ -69,7 +70,7 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
         {done && <Hint keys={['D']} word="Done" />}
         <Hint keys={['esc']} word="Close" />
       </span>
-    </header>
+    </inbox-header>
   )
 }
 
@@ -99,7 +100,7 @@ export function useRoomRight(panel: RefObject<HTMLElement | null>): Room | null 
     const read = () => {
       const from = panel.current?.offsetParent?.getBoundingClientRect().left
       if (from === undefined) return
-      const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
+      const zoom = textZoom()
       const next = { right: Math.floor((window.innerWidth - from) / zoom) - EDGE, window: Math.floor(window.innerWidth / zoom) - 2 * EDGE }
       setRoom((was) => (was?.right === next.right && was.window === next.window ? was : next))
     }

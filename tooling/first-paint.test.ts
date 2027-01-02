@@ -21,14 +21,14 @@ function scriptSrc(): string[] {
   return directive!.slice(1)
 }
 
-type Cache = { mode: string; dark: Record<string, unknown>; light: Record<string, unknown> } | string | null
+type Cache = Record<string, unknown> | string | null
 
 function firstPaint(cache: Cache, systemDark = true): { backgroundColor?: string; colorScheme?: string } {
   const style: { backgroundColor?: string; colorScheme?: string } = {}
   runInNewContext(inlineScript('apps/desktop/index.html'), {
     localStorage: { getItem: (k: string) => (k === 'cc-theme' && cache !== null ? (typeof cache === 'string' ? cache : JSON.stringify(cache)) : null) },
     matchMedia: (q: string) => ({ matches: q === '(prefers-color-scheme: dark)' ? systemDark : false }),
-    CSS: { supports: (_p: string, v: string) => /^#[0-9a-f]{3,8}$/i.test(v) },
+    CSS: { supports: (_p: string, v: string) => /^(#[0-9a-f]{3,8}|rgb\([\d, ]+\))$/i.test(v) },
     document: { documentElement: { style } },
   })
   return style
@@ -51,7 +51,7 @@ describe('the first paint (#340)', () => {
     const css = read('packages/ui/src/styles/index.css')
     const floorIn = (block: RegExp) => new RegExp(`${block.source}[^}]*?--color-surface-floor:\\s*(#[0-9a-f]+)`, 'i').exec(css)?.[1]
     const fromCss: Record<string, string | undefined> = { dark: floorIn(/@theme\s*\{/) }
-    for (const p of THEME_PRESETS.filter((p) => p.id !== 'dark')) fromCss[p.id] = floorIn(new RegExp(`\\[data-theme='${p.id}'\\]\\s*\\{`))
+    for (const p of THEME_PRESETS.filter((p) => p.id !== 'dark')) fromCss[p.id] = floorIn(new RegExp(`\\[data-theme='${p.id}'\\]\\)\\s*\\{`))
     const floors = /var floors = (\{[^}]*\})/.exec(inlineScript('apps/desktop/index.html'))![1]!
     expect(runInNewContext(`(${floors})`)).toEqual(fromCss)
   })
@@ -62,7 +62,13 @@ describe('the first paint (#340)', () => {
     expect(firstPaint(null, false)).toEqual({ backgroundColor: '#1d1d1d', colorScheme: 'dark' })
   })
 
-  it('paints the light floor for a cached light theme', () => {
+  it('paints the floor and the side of the look the last run kept, and the floor of its preset when that one is no color', () => {
+    const kept = { base: 'light', preset: 'light', sheets: [':root {}'], floor: 'rgb(253, 246, 227)' }
+    expect(firstPaint(kept)).toEqual({ backgroundColor: 'rgb(253, 246, 227)', colorScheme: 'light' })
+    expect(firstPaint({ ...kept, floor: 'url(x)' })).toEqual({ backgroundColor: '#ffffff', colorScheme: 'light' })
+  })
+
+  it('paints the light floor for a light theme a build before pages cached', () => {
     expect(firstPaint(choice('light'))).toEqual({ backgroundColor: '#ffffff', colorScheme: 'light' })
   })
 

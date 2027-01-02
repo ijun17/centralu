@@ -138,7 +138,7 @@ export function internalDragTests(): void {
       const c = await newSession(page, 'alpha')
       await openGrid(page, [a, b])
 
-      await pickUp(page, `[data-testid="session-row-${c}"]`, 'li')
+      await pickUp(page, `[data-testid="session-row-${c}"]`, 'session-row')
       await letGo(page, chat(b), cell(b))
 
       await expect.poll(() => gridPanels(page)).toEqual([a, b, c])
@@ -202,7 +202,7 @@ export function internalDragTests(): void {
       await page.getByTestId('evidence-tab-files').click()
       await expect(page.getByTestId('file-tree')).toBeVisible()
 
-      await pickUp(page, `[data-testid="session-row-${a}"]`, 'li')
+      await pickUp(page, `[data-testid="session-row-${a}"]`, 'session-row')
       await letGo(page, '[data-testid="file-drop-root"]', '[data-testid="file-drop-root"]')
 
       await dropOsFile(page, '[data-testid="file-drop-root"]')

@@ -145,7 +145,7 @@ test('the collapsed composer does not cover the answering border of a panel', as
   const a = await newSession(page, 'alpha', 'claude', 'one')
   await openGrid(page, [a])
   const panel = page.getByTestId(`grid-panel-${a}`)
-  await expect(panel).toHaveAttribute('data-look', 'working')
+  await expect(panel).toHaveAttribute('state', 'working')
   const hit = await panel.evaluate((el) => {
     const r = el.getBoundingClientRect()
     return document.elementFromPoint(r.left + r.width / 2, r.bottom - 0.5) === el

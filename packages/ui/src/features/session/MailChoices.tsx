@@ -17,7 +17,7 @@ export function MailChoices({ mail: m, open, answer, ownRow, className }: { mail
   if (!m.choices) return null
   const picked = sending ?? (answer?.choice?.n || null)
   return (
-    <div className={className}>
+    <mail-choices className={`block ${className}`}>
       <ChoiceList
         choices={m.choices}
         label={choicesLabel(m.answered, picked !== null, open)}
@@ -28,6 +28,6 @@ export function MailChoices({ mail: m, open, answer, ownRow, className }: { mail
         ownWords={answer && picked === null ? ownWordsIn(answer) : null}
         testId={`mail-ask-choices-${m.id}`}
       />
-    </div>
+    </mail-choices>
   )
 }

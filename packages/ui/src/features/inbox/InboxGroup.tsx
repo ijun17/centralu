@@ -19,15 +19,17 @@ export function InboxGroup({
   const held = useHeld(count > 0 ? count : null) ?? count
   if (!presence.shown) return null
   return (
-    <section
+    <inbox-group
+      name={title}
+      count={held}
       data-testid={testId}
-      className={presence.leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'}
+      className={`block ${presence.leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'}`}
     >
       <Badge as="h3" className="flex gap-1.5 px-4 pt-2">
         {title}
         <span className="readout">{held}</span>
       </Badge>
       <ul className="flex flex-col gap-0.5 p-1">{children}</ul>
-    </section>
+    </inbox-group>
   )
 }

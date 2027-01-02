@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { openFolds } from './fixtures/folds.js'
 import { setup, newSession, failTurn } from './fixtures/control.js'
 import { screenshots } from './fixtures/screenshots.js'
+import { setTextSize } from './fixtures/pages.js'
 
 const PARSER = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 const YOU = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
@@ -43,7 +44,7 @@ test('Mail: a long line about a mail stays one line in the conversation, cut wit
     [sid, line] as const,
   )
   await openFolds(page)
-  const words = page.getByTestId('chat-stream').locator('[data-mark="mail"]').getByTestId('notice-summary')
+  const words = page.getByTestId('chat-stream').locator('event-line[kind="mail"]').getByTestId('notice-summary')
   await expect(words).toHaveText(line)
   await expect(words).toHaveAttribute('title', line)
   const fit = await words.evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight), cut: el.scrollWidth > el.clientWidth }))
@@ -279,7 +280,7 @@ test('Inbox: narrow, a number key on a mail row covers the list with that mail a
   const id = await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })
   await page.getByTestId('counter').click()
   await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'narrow')
-  await expect(page.getByTestId('inbox').locator('header')).not.toContainText('Choose')
+  await expect(page.locator('inbox-header')).not.toContainText('Choose')
   await holdHost(page, 'answer')
   await page.keyboard.press('1')
   await expect(right(page).getByTestId('mail-message')).toContainText('Which branch?')
@@ -313,10 +314,10 @@ test('Inbox: a mail waiting on the person is a row above the sessions, and a pic
   const row = page.getByTestId(`mail-waiting-${asked}`)
   await expect(row).toContainText('Parser')
   await expect(row).not.toContainText('Waiting on you')
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'answer')
+  await expect(page.locator('inbox-button')).toHaveAttribute('state', 'waiting')
   await page.getByTestId(`mail-ask-choices-${asked}-2`).click()
   await expect(row).toHaveCount(0)
-  await expect(page.getByTestId('counter')).not.toHaveAttribute('data-edge', 'answer')
+  await expect(page.locator('inbox-button')).not.toHaveAttribute('state')
 })
 
 test('Inbox: wide, a mail opened from its row and answered there leaves the pane to the cursor’s row (B17)', async ({ page }) => {
@@ -465,7 +466,7 @@ for (const [width, height, textSize] of [[1400, 1200, 1], [1400, 1200, 1.25], [1
   test(`Inbox: with its pane open the panel is 80% of the window and at most 760px, however many rows wait, and stays inside the window, at ${width}×${height} and text size ${textSize} (#2985)`, async ({ page }) => {
     await setup(page)
     await page.setViewportSize({ width, height })
-    await page.evaluate((z) => (window as any).__store.getState().setPrefs({ textSize: z }), textSize)
+    await setTextSize(page, textSize)
     const wanted = Math.min(760 * textSize, height * 0.8, height - 56 * textSize)
     const id = await seed(page, { from: PARSER, body: 'Question' })
     const openPane = async () => {
@@ -545,7 +546,7 @@ test('Inbox: the cursor takes the top row on open, follows it as rows arrive, an
   await failTurn(page, older)
   const asked = await seed(page, { from: PARSER, body: 'main or release?' })
   await page.getByTestId('counter').click()
-  const cursorOn = (testId: string) => expect(page.locator(`[data-cursor][data-testid="${testId}"], [data-cursor] [data-testid="${testId}"]`)).toHaveCount(1)
+  const cursorOn = (testId: string) => expect(page.locator('mail-row[selected]').getByTestId(testId)).toHaveCount(1)
   await cursorOn(`mail-waiting-${asked}`)
 
   await page.keyboard.press('Escape')
@@ -620,7 +621,7 @@ test('A button inside a fold that is opening stays where it ends when focus brin
     (s) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Claude Code', label: 'Notification', text: 'The build finished with two warnings.', summary: 'The build finished' }),
     sid,
   )
-  const toggle = page.locator('[data-mark="notice"]').getByTestId('mark-toggle')
+  const toggle = page.locator('event-line[kind="notice"]').getByTestId('mark-toggle')
   await toggle.click()
   await expect(page.getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
   await toggle.click()
@@ -653,7 +654,7 @@ test('Inbox: a wait arriving above the cursor, then the cursor row done: the cur
   await failTurn(page, middle)
   const arriving = await newSession(page, 'alpha', 'arriving task')
   await page.getByTestId('counter').click()
-  const cursorOn = (id: string) => expect(page.locator('[data-cursor]').getByTestId(`mail-waiting-${id}`)).toHaveCount(1)
+  const cursorOn = (id: string) => expect(page.locator('mail-row[selected]').getByTestId(`mail-waiting-${id}`)).toHaveCount(1)
   await cursorOn(middle)
   await failTurn(page, arriving)
   await expect(page.getByTestId(`mail-waiting-${arriving}`)).toBeVisible()
@@ -670,7 +671,7 @@ test('Inbox: while a question waits on the person the capsule hops, the press ar
   expect(await animation()).toBe('none')
 
   const id = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
-  await expect(button).toHaveAttribute('data-hop', 'true')
+  await expect(page.locator('inbox-button')).toHaveAttribute('state', 'waiting')
   await expect.poll(animation).toBe('cc-hop')
   const still = (await button.boundingBox())!
   const tops = new Set<number>()
@@ -684,7 +685,7 @@ test('Inbox: while a question waits on the person the capsule hops, the press ar
   await button.click()
   await expect(page.getByTestId('inbox')).toBeVisible()
   await page.getByTestId(`mail-ask-choices-${id}-2`).click()
-  await expect(button).not.toHaveAttribute('data-hop', 'true')
+  await expect(page.locator('inbox-button')).not.toHaveAttribute('state')
   await expect.poll(animation, { timeout: 5000 }).toBe('none')
 })
 
@@ -695,7 +696,7 @@ test('Inbox: with reduced motion a waiting question still changes the capsule’
   const fill = () => capsule.evaluate((el) => getComputedStyle(el).backgroundColor)
   const quiet = await fill()
   await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
-  await expect(page.getByTestId('counter')).toHaveAttribute('data-hop', 'true')
+  await expect(page.locator('inbox-button')).toHaveAttribute('state', 'waiting')
   await expect.poll(() => capsule.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   await expect.poll(fill).not.toBe(quiet)
 })

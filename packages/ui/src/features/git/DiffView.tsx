@@ -64,7 +64,7 @@ export function DiffView({
   const truncated = Boolean(data?.truncated)
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="diff-view">
+    <diff-view className="flex min-w-0 flex-1 flex-col" data-testid="diff-view">
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
         <span className="font-mono truncate text-xs text-ink-muted">{pathText(path)}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -165,6 +165,6 @@ export function DiffView({
           </p>
         )}
       </div>
-    </div>
+    </diff-view>
   )
 }

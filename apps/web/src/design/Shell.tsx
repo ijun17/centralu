@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { pickableThemes, type ThemeFileEntry } from '@cc/protocol/client'
+import { DEFAULT_UI_PREFERENCES, looksOf, type PageFile } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from '../../../../packages/ui/src/app/PlatformProvider.js'
-import { applyTheme, resolveSide } from '../../../../packages/ui/src/app/theme.js'
+import { applyLook, lookOf } from '../../../../packages/ui/src/app/theme.js'
 import { Segmented } from '../../../../packages/ui/src/components/Segmented.js'
 import { ENTRIES } from './entries.js'
 import { entryId, EntryView } from './EntryView.js'
@@ -10,13 +10,13 @@ import { Nav } from './Nav.js'
 import { TOKEN_PAGES } from './TokenPages.js'
 
 export function Shell({ platform }: { platform: Platform }) {
-  const [files, setFiles] = useState<readonly ThemeFileEntry[]>([])
+  const [files, setFiles] = useState<readonly PageFile[]>([])
   const [id, setId] = useState('')
   useEffect(() => {
-    void platform.themes.list().then(setFiles)
+    void platform.pages.list().then((read) => setFiles(read.files))
   }, [platform])
-  const theme = useMemo(() => resolveSide('dark', id, files), [id, files])
-  useLayoutEffect(() => applyTheme(theme), [theme])
+  const theme = useMemo(() => lookOf({ ...DEFAULT_UI_PREFERENCES, themeDark: id }, files), [id, files])
+  useLayoutEffect(() => applyLook(theme), [theme])
   return (
     <PlatformProvider platform={platform}>
       <div className="flex h-screen bg-surface-floor text-ink">
@@ -28,7 +28,7 @@ export function Shell({ platform }: { platform: Platform }) {
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center gap-3 border-b border-line-chrome px-6 py-2">
-            <Segmented label="Theme" size="sm" layout="wrap" value={theme.id} onChange={setId} options={pickableThemes(files).map((t) => ({ value: t.id, label: t.name }))} />
+            <Segmented label="Theme" size="sm" layout="wrap" value={theme.id} onChange={setId} options={looksOf(files).themes.map((t) => ({ value: t.id, label: t.name }))} />
           </header>
           <main className="flex-1 overflow-y-auto px-8 py-6">
             {TOKEN_PAGES.map(({ id: pageId, title, Page }) => (

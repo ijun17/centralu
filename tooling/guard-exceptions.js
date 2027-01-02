@@ -13,7 +13,7 @@ export const EXCEPTIONS = {
     'e2e/fixtures/linked-hosts-scenarios.ts': 1,
     'e2e/fixtures/linked-hosts-ui-scenarios.ts': 3,
     'e2e/fixtures/ssh-hosts.ts': 1,
-    'e2e/fixtures/theme.ts': 2,
+    'e2e/fixtures/theme.ts': 1,
     'e2e/fixtures/typography.ts': 2,
     'e2e/fixtures/usage-not-reported.ts': 1,
     'e2e/inbox-mail.spec.ts': 1,
@@ -59,7 +59,7 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/miniapps/runtime/reload.test.ts': 2,
     'packages/agent-host/src/os/kill-tree.test.ts': 3,
     'packages/agent-host/src/os/real.test.ts': 1,
-    'packages/agent-host/src/preferences/themes.test.ts': 1,
+    'packages/agent-host/src/preferences/pages.test.ts': 1,
     'packages/agent-host/src/process.test-helpers.ts': 1,
     'packages/agent-host/src/project-settings-events.test.ts': 3,
     'packages/agent-host/src/rpc.test.ts': 1,
@@ -355,10 +355,6 @@ export const EXCEPTIONS = {
       counts: { button: 1 },
       reason: "More, a link inside a setting's hint",
     },
-    'packages/ui/src/features/settings/ThemeSection.tsx': {
-      counts: { input: 1 },
-      reason: "a color swatch, the system's color picker",
-    },
     'packages/ui/src/features/sidebar/drawn/DrawnRow.tsx': {
       counts: { button: 2 },
       reason: "the presses of a row a layout file draws: the row for the keyboard and the screen reader, and a project's name",
@@ -413,7 +409,6 @@ export const EXCEPTIONS = {
 export const ARCHIVE_ALLOWED = [
   { own: true, file: "ui\\/src\\/features\\/files\\/FileTree\\.tsx$", text: "\\bto (the )?Trash\\b", why: "the OS bin that \"Move to Trash\" in the file tree uses" },
   { own: true, file: "(ui\\/src\\/features\\/(project\\/DeleteProjectDialog|reports\\/DeleteReportDialog)\\.tsx|agent-host\\/src\\/(os\\/trash|projects\\/project-deletion|host-request-targets)\\.ts|protocol\\/src\\/commands\\/methods\\/projects\\.results\\.ts|platform\\/src\\/mock\\/projects\\.ts)$", text: "The folder itself goes to the Trash|Move the folder to the Trash( too)?|Delete and trash folder|folder goes to this computer's trash|folder moves to the Trash|report to the Trash|to move its folder to its Trash|^trashed$|^\\.?Trash-?$|\\.trashinfo$|^\\[Trash Info\\]|trashItemAtURLResultingItemURLError|'trashed'", why: "the OS bin a project's or a report's folder is moved to, on this computer or a linked machine (#2874: the Recycle Bin, the macOS Trash, the freedesktop Trash)" },
-  { own: true, file: "ui\\/src\\/features\\/settings\\/ThemeSection\\.tsx$", text: "theme to the trash", why: "the OS bin a theme file is moved to" },
   { own: true, file: "platform\\/src\\/web\\/desktop-files\\.ts$", text: "A browser has no trash", why: "the OS bin a file is moved to, which a browser lacks" },
   { own: true, file: "platform\\/src\\/tauri\\/index\\.ts$", text: "^trash_path$", why: "the name of the shell command that moves a file to the OS bin" },
   { own: true, file: "platform/src/web/desktop-files.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },

@@ -51,6 +51,31 @@ export function firstPaintTests() {
       expect(shown).toEqual({ sheets: 0, root: 0, background: 'rgb(29, 29, 29)', scheme: 'dark' })
     })
 
+    test('the look of the last start stays until the settings are read, though the connection stands before them', async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem('cc-theme', JSON.stringify({ base: 'dark', preset: 'dark', sheets: [':root { --text-zoom: 1.5 }'], floor: '' }))
+        let held: any
+        Object.defineProperty(window, '__mock', {
+          get: () => held,
+          set(mock) {
+            held = mock
+            const read = mock.prefs.get
+            mock.prefs.get = async () => {
+              mock.setConnectionState('connected')
+              await new Promise((answer) => ((window as any).__answer = answer))
+              return read()
+            }
+          },
+        })
+      })
+      await page.goto('/?mock=1')
+      await page.waitForFunction(() => (window as any).__answer && (window as any).__store.getState().connection === 'connected')
+      const zoom = () => page.evaluate(() => new Promise((seen) => requestAnimationFrame(() => requestAnimationFrame(() => seen(getComputedStyle(document.documentElement).zoom)))))
+      expect(await zoom()).toBe('1.5')
+      await page.evaluate(() => (window as any).__answer())
+      await expect.poll(zoom).toBe('1')
+    })
+
     test('once a theme is applied the stylesheet owns the colours again, so a switch is not held to the first side', async ({ page }) => {
       await page.goto('/?demo')
       await expect(page.getByTestId('chat-stream')).toBeVisible()

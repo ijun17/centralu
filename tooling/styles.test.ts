@@ -120,7 +120,7 @@ describe('themes reach every token', () => {
 describe('High contrast dark keeps the neutral terminal greys', () => {
   it('sets term-black, term-white, term-bright-black and term-bright-white in its own block', () => {
     const css = readFileSync(join(ROOT, 'packages/ui/src/styles/index.css'), 'utf8')
-    const start = css.indexOf("[data-theme='hc-dark'] {")
+    const start = css.indexOf(":where([data-theme='hc-dark']) {")
     const block = css.slice(start, css.indexOf('\n}\n', start))
     const value = (name: string) => block.match(new RegExp(`--color-${name}:\\s*([^;]+);`))?.[1]
     expect({
@@ -129,19 +129,6 @@ describe('High contrast dark keeps the neutral terminal greys', () => {
       brightBlack: value('term-bright-black'),
       brightWhite: value('term-bright-white'),
     }).toEqual({ black: '#2e3436', white: '#d3d7cf', brightBlack: '#555753', brightWhite: '#eeeeec' })
-  })
-})
-
-describe('the typography settings start from the stylesheet', () => {
-  it('the fallback stacks and the Normal line heights are the ones @theme declares', async () => {
-    const t = await import('../packages/ui/src/app/typography.js')
-    const css = readFileSync(join(ROOT, 'packages/ui/src/styles/index.css'), 'utf8')
-    const block = css.slice(css.indexOf('@theme {'), css.indexOf('\n}\n', css.indexOf('@theme {')))
-    const value = (name: string) => block.match(new RegExp(`${name}:([^;]+);`))![1]!.replace(/\s+/g, ' ').trim()
-    expect(value('--font-sans')).toBe(t.DEFAULT_SANS)
-    expect(value('--font-mono')).toBe(t.DEFAULT_MONO)
-    expect(Number(value('--leading-body'))).toBe(t.LEADING_BODY)
-    expect(Number(value('--leading-code'))).toBe(t.LEADING_CODE)
   })
 })
 

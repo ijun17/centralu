@@ -35,7 +35,5 @@ export function desktopFiles(rpc: RpcClient, native?: NativeFiles): DesktopFiles
       }),
     removeReport: (id) => trash(() => rpc.call('reports.folder', { id })),
     openReport: (id) => onDesktop(native?.openReport, NO_DESKTOP_OPEN, () => rpc.call('reports.folder', { id })),
-    removeTheme: (id) => trash(() => rpc.call('themes.resolve', { id })),
-    revealTheme: (id) => reveal(() => rpc.call('themes.resolve', { id })),
   }
 }

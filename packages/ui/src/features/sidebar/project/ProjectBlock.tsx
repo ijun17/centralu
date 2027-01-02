@@ -55,22 +55,24 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const onScreen = open && (folded || !rowOnScreen)
 
   return (
-    <section
-      className={`relative ${away ? 'opacity-60' : ''} ${dropLine(drop.edge)}`}
+    <project-block
+      project={project.name}
+      folded={folded}
+      selected={open}
+      away={away}
+      className={`relative block ${away ? 'opacity-60' : ''} ${dropLine(drop.edge)}`}
       data-testid={`project-${project.name}`}
       data-machine={project.machine ?? undefined}
-      data-away={away || undefined}
-      data-folded={folded || undefined}
-      data-selected={open || undefined}
       {...(places ? {} : drop.handlers)}
     >
       {places ? (
-        <PlacesHeader project={project} folded={folded} onScreen={onScreen} onToggleFold={toggleFold} sessions={sessions} />
+        <PlacesHeader project={project} folded={folded} away={away} onScreen={onScreen} onToggleFold={toggleFold} sessions={sessions} />
       ) : (
         <ProjectHeader
           project={project}
           projectId={projectId}
           folded={folded}
+          away={away}
           onScreen={onScreen}
           onToggleFold={toggleFold}
           sessions={sessions}
@@ -83,15 +85,22 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       <FolderMissing projectId={projectId} className={`mx-2 pt-1 ${GROUP_END}`} />
       {askingTrust && <TrustAsk project={project} />}
 
-      <Fold open={!folded} quick instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? GROUP_END : undefined} testId={`project-rows-${project.name}`}>
-        <ProjectSessionList
-          projectId={projectId}
-          sessions={sessions}
-          groupedSessions={groupedSessions}
-          {...rows}
-        />
-        <PendingSessionRow projectId={projectId} sessions={sessions} />
-        <AppRows apps={projectApps} sessionsByApp={groupedSessions.byApp} testId={`project-apps-${project.name}`} />
+      <Fold open={!folded} quick instant={!workspaceReady} testId={`project-rows-${project.name}`}>
+        <project-rows className={`block ${sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? GROUP_END : ''}`}>
+          <project-sessions className="block">
+            <ProjectSessionList
+              projectId={projectId}
+              project={project.name}
+              sessions={sessions}
+              groupedSessions={groupedSessions}
+              {...rows}
+            />
+            <PendingSessionRow projectId={projectId} sessions={sessions} />
+          </project-sessions>
+          <project-apps className="block">
+            <AppRows apps={projectApps} project={project.name} sessionsByApp={groupedSessions.byApp} testId={`project-apps-${project.name}`} />
+          </project-apps>
+        </project-rows>
       </Fold>
 
       {newSessionOpen && <NewSessionDialog projectId={projectId} onClose={() => openNewSession(null)} />}
@@ -102,6 +111,6 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
         sessions={sessions}
         {...dialogs}
       />
-    </section>
+    </project-block>
   )
 }

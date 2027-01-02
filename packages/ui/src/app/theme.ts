@@ -1,145 +1,65 @@
-import { THEME_PRESETS, pickableThemes, THEME_TOKENS, THEME_TOKEN_BY_KEY, type ThemeFileEntry, type ThemePreset, type UiPreferences } from '@cc/protocol/client'
+import { THEME_PRESETS, isRecord, readPage, shownTheme, type PageFile, type ThemeBase, type UiPreferences } from '@cc/protocol/client'
+import { dropUnfit } from '../page/takes.js'
 import { readStored, writeStored } from './stored.js'
-
-export type ThemeBase = 'dark' | 'light'
 
 export { THEME_PRESETS }
 
-export { pickableThemes }
+export type Look = { id: string; base: ThemeBase; preset: string; sheets: readonly string[] }
 
-export function isValidTokenValue(key: string, value: string): boolean {
-  const token = THEME_TOKEN_BY_KEY.get(key)
-  if (!token || !value.trim() || value.length > 400) return false
-  if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return true
-  const property = token.kind === 'color' ? 'color' : token.kind === 'shadow' ? 'box-shadow' : 'width'
-  return CSS.supports(property, value)
-}
-
-export function unusableValues(entry: ThemeFileEntry): string[] {
-  return Object.entries(entry.tokens)
-    .filter(([key, value]) => !isValidTokenValue(key, value))
-    .map(([key, value]) => `"${value}" is not a usable value for ${key}; it is ignored.`)
-}
-
-export type ResolvedTheme = {
-  id: string
-  name: string
-  base: ThemeBase
-  preset: string
-  tokens: Record<string, string>
-}
-
-export function presetFor(base: ThemeBase): ThemePreset {
-  return THEME_PRESETS.find((p) => p.base === base) ?? THEME_PRESETS[0]!
-}
-
-export function activeSide(mode: UiPreferences['themeMode']): ThemeBase {
-  return mode === 'light' ? 'light' : 'dark'
-}
-
-export function resolveSide(
-  side: ThemeBase,
-  id: string,
-  themeFiles: readonly ThemeFileEntry[],
-): ResolvedTheme {
-  const file = themeFiles.find((f) => f.id === id && !f.broken)
-  if (file) {
-    const tokens: Record<string, string> = {}
-    for (const [key, value] of Object.entries(file.tokens)) {
-      if (isValidTokenValue(key, value)) tokens[THEME_TOKEN_BY_KEY.get(key)!.cssVar] = value
-    }
-    for (const token of THEME_TOKENS) {
-      const target = token.follows ? THEME_TOKEN_BY_KEY.get(token.follows) : undefined
-      if (target && !(token.cssVar in tokens)) tokens[token.cssVar] = `var(${target.cssVar})`
-    }
-    return { id, name: file.name, base: file.base, preset: presetFor(file.base).id, tokens }
-  }
-  const preset = THEME_PRESETS.find((p) => p.id === id) ?? presetFor(side)
-  return { id: preset.id, name: preset.name, base: preset.base, preset: preset.id, tokens: {} }
-}
-
-export type ThemeChoice = { mode: UiPreferences['themeMode']; dark: ResolvedTheme; light: ResolvedTheme }
-
-export function resolveChoice(prefs: UiPreferences, themeFiles: readonly ThemeFileEntry[]): ThemeChoice {
+export function lookOf(prefs: Pick<UiPreferences, 'themeMode' | 'themeDark' | 'themeLight' | 'page'>, files: readonly PageFile[]): Look {
+  const sheetsOf = (name: string | null | undefined) => readPage(files.find((f) => f.name === name)?.text ?? '')
+  const id = shownTheme(prefs)
+  const theme = sheetsOf(id)
+  const page = sheetsOf(prefs.page)
+  const base = theme.base ?? (prefs.themeMode === 'light' ? 'light' : 'dark')
+  const preset = THEME_PRESETS.find((p) => p.id === (theme.base ? theme.base : id)) ?? THEME_PRESETS.find((p) => p.id === base)!
   return {
-    mode: prefs.themeMode,
-    dark: resolveSide('dark', prefs.themeDark, themeFiles),
-    light: resolveSide('light', prefs.themeLight, themeFiles),
+    id: theme.base ? id : preset.id,
+    base: preset.base,
+    preset: preset.id,
+    sheets: [...(theme.base ? theme.styles : []), ...(page.base ? [] : page.styles)].map((s) => s.text),
   }
 }
 
-export function pickTheme(choice: ThemeChoice): ResolvedTheme {
-  return activeSide(choice.mode) === 'dark' ? choice.dark : choice.light
-}
+let applied = ''
 
-let written: string[] = []
-
-export function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentElement): void {
-  for (const name of written) root.style.removeProperty(name)
+export function applyLook({ base, preset, sheets }: Omit<Look, 'id'>): void {
+  const root = document.documentElement
   root.style.removeProperty('background-color')
   root.style.removeProperty('color-scheme')
-  root.dataset.theme = theme.preset
-  root.dataset.themeBase = theme.base
-  for (const [name, value] of Object.entries(theme.tokens)) root.style.setProperty(name, value)
-  written = Object.keys(theme.tokens)
+  const next = JSON.stringify([base, preset, sheets])
+  if (next === applied) return
+  applied = next
+  root.dataset.theme = preset
+  root.dataset.themeBase = base
+  document.adoptedStyleSheets = sheets.map((css) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    dropUnfit(sheet.cssRules)
+    return sheet
+  })
   window.dispatchEvent(new CustomEvent('cc-themechange'))
 }
 
 const CACHE_KEY = 'cc-theme'
 
-export function cacheChoice(choice: ThemeChoice): void {
-  writeStored(CACHE_KEY, choice)
+export function cacheLook({ base, preset, sheets }: Look, floor: string): void {
+  writeStored(CACHE_KEY, { base, preset, sheets, floor })
 }
 
-export function applyCachedTheme(): void {
-  try {
-    const choice = readStored(CACHE_KEY) as ThemeChoice | undefined
-    if (!choice?.dark || !choice?.light) return
-    const theme = pickTheme(choice)
-    const tokens: Record<string, string> = {}
-    const keyOf = new Map(THEME_TOKENS.map((token) => [token.cssVar, token.key]))
-    for (const [name, value] of Object.entries(theme.tokens ?? {})) {
-      const key = keyOf.get(name)
-      if (key && typeof value === 'string' && isValidTokenValue(key, value)) tokens[name] = value
-    }
-    applyTheme({ ...theme, tokens })
-  } catch {}
+const fromBeforePages = (tokens: unknown, text: unknown): string => {
+  const { textSize, bodyFont, codeFont } = isRecord(text) ? text : {}
+  const values = Object.entries({ ...(isRecord(tokens) ? tokens : {}), '--text-zoom': textSize, '--body-font': bodyFont, '--code-font': codeFont })
+  return `:root {${values.map(([name, value]) => (typeof value === 'string' || typeof value === 'number') && value !== '' ? `${name}: ${value};` : '').join('')}}`
 }
 
-export function cachedThemeFiles(): Record<string, ThemeFileEntry> {
-  const out: Record<string, ThemeFileEntry> = {}
-  const field = (value: unknown, key: string): unknown => (typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined)
-  const choice = readStored(CACHE_KEY)
-  for (const theme of [field(choice, 'dark'), field(choice, 'light')]) {
-    const id = field(theme, 'id')
-    const base = field(theme, 'base')
-    if (typeof id !== 'string' || THEME_PRESETS.some((p) => p.id === id) || (base !== 'dark' && base !== 'light')) continue
-    const tokens: Record<string, string> = {}
-    for (const token of THEME_TOKENS) {
-      const value = field(field(theme, 'tokens'), token.cssVar)
-      if (typeof value === 'string' && isValidTokenValue(token.key, value)) tokens[token.key] = value
-    }
-    const name = field(theme, 'name')
-    out[id] = { id, path: '', name: typeof name === 'string' ? name : id, base, tokens, problems: [], broken: false }
-  }
-  return out
-}
-
-export function readPresetTokens(preset: string, root: HTMLElement = document.documentElement): Record<string, string> {
-  const saved = written.map((name) => [name, root.style.getPropertyValue(name)] as const)
-  const savedTheme = root.dataset.theme
-  for (const name of written) root.style.removeProperty(name)
-  root.dataset.theme = preset
-  try {
-    const style = getComputedStyle(root)
-    const out: Record<string, string> = {}
-    for (const token of THEME_TOKENS) out[token.key] = style.getPropertyValue(token.cssVar).trim()
-    return out
-  } finally {
-    if (savedTheme === undefined) delete root.dataset.theme
-    else root.dataset.theme = savedTheme
-    for (const [name, value] of saved) root.style.setProperty(name, value)
-  }
+export function applyCachedLook(): void {
+  const held = readStored(CACHE_KEY)
+  if (!isRecord(held)) return
+  const look = held.mode === 'light' ? held.light : (held.dark ?? held)
+  if (!isRecord(look)) return
+  const preset = THEME_PRESETS.find((p) => p.id === look.preset)
+  if (preset) applyLook({ base: preset.base, preset: preset.id, sheets: Array.isArray(look.sheets) ? look.sheets.map(String) : [fromBeforePages(look.tokens, readStored('cc-typography'))] })
 }
 
 export const READING_SURFACES = [
@@ -204,11 +124,10 @@ export function urgencyBreaks(colors: Record<string, Rgba>): string[] {
   return breaks
 }
 
-export function resolveColors(tokens: Record<string, string>, names: readonly string[]): Record<string, Rgba> {
+export function resolveColors(names: readonly string[]): Record<string, Rgba> {
   const root = document.documentElement
   const probe = document.createElement('div')
   probe.style.display = 'none'
-  for (const [name, value] of Object.entries(tokens)) probe.style.setProperty(name, value)
   root.appendChild(probe)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1

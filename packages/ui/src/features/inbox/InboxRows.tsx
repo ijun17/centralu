@@ -38,7 +38,7 @@ export function InboxRows({
   const nothingWaiting = list.length === 0
   if (nothingWaiting && feed.length === 0) return <Nothing />
   return (
-    <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
+    <inbox-list className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
       {nothingWaiting && <Nothing />}
       {GROUPS.map(({ title, answers, testId }) => {
         const rows = shownRows.filter(({ row }) => answersRow(row) === answers)
@@ -71,7 +71,7 @@ export function InboxRows({
           )}
         </FoldedGroup>
       )}
-    </div>
+    </inbox-list>
   )
 }
 

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 import { entrancesOver } from './fixtures/motion.js'
+import { setTextSize } from './fixtures/pages.js'
 
 async function seedTree(page: Page, entries: Record<string, { name: string; isDir?: boolean; ignored?: boolean }[]>) {
   await page.evaluate((e: Record<string, { name: string; isDir?: boolean; ignored?: boolean }[]>) => {
@@ -163,8 +164,7 @@ test('with text zoomed in, the right-click menu still appears where clicked and 
   await setup(page, { projects: ['/tmp/alpha'] })
   await seedTree(page, { '': [{ name: 'a.ts' }] })
   await openTree(page)
-  await page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1.25 }))
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text-zoom').trim())).toBe('1.25')
+  await setTextSize(page, 1.25)
 
   const row = (await page.getByTestId('file-a.ts').boundingBox())!
   const at = { x: row.x + row.width - 10, y: row.y + row.height / 2 }

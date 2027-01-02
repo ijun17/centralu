@@ -20,7 +20,6 @@ export const hostDeps = (store: Store, dir: string, adapter: FakeAdapter): Assem
   keeperOpts: {},
   env: TEST_HOST_ENV,
   dataRoot: dir,
-  themesFolder: `${dir}/themes`,
   drain: new Drain(),
 })
 

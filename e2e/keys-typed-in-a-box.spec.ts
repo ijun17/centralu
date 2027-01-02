@@ -11,7 +11,7 @@ const answers = (page: Page) => page.evaluate(() => (window as any).__mock.appro
 const answerElsewhere = (page: Page, id: string) => page.evaluate((i) => (window as any).__mock.mail.answer({ id: i, text: 'Use 9090.' }).then(() => undefined), id)
 const repliesTo = (page: Page, id: string) => page.evaluate((i) => (window as any).__mock.mail.read({ id: i }).then((r: any) => r.chain.filter((m: any) => m.replyTo === i).map((x: any) => x.body)) as string[], id)
 const row = (page: Page, id: string) => page.getByTestId(`mail-waiting-${id}`)
-const lit = (page: Page) => page.locator('[data-testid="inbox"] [data-cursor]')
+const lit = (page: Page) => page.locator('[data-testid="inbox"] mail-row[selected]')
 
 async function threeSessions(page: Page) {
   await setup(page, { projects: [CWD] })
@@ -143,7 +143,7 @@ for (const { key, next, frozen } of [
       await expect(row(page, line)).toBeVisible()
       expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(front)
     }
-    await pressOnceShown(page, [resolved(b, 'rb')], { where: `[data-cursor] [data-testid="mail-waiting-${line}"]` }, key, { frozen })
+    await pressOnceShown(page, [resolved(b, 'rb')], { where: `mail-row[selected] [data-testid="mail-waiting-${line}"]` }, key, { frozen })
     await untouched()
     await expect(async () => {
       await page.keyboard.press(key)
@@ -167,7 +167,7 @@ test('d pressed just as a failed session starts again does nothing to the next o
   await expect(page.getByTestId('inbox')).toHaveCount(0)
   await failTurn(page, b)
   await onB()
-  await pressOnceShown(page, [{ type: 'state_change', sessionId: b, state: 'working' }], { where: `[data-cursor] [data-testid="mail-waiting-${a}"]` }, 'd')
+  await pressOnceShown(page, [{ type: 'state_change', sessionId: b, state: 'working' }], { where: `mail-row[selected] [data-testid="mail-waiting-${a}"]` }, 'd')
   await expect(row(page, a)).toBeVisible()
   expect(await page.evaluate(() => (window as any).__store.getState().settledHere.id)).toBe(b)
   await expect(async () => {

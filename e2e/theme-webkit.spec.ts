@@ -1,7 +1,8 @@
 import { test } from '@playwright/test'
-import { presetTests, themeTests } from './fixtures/theme.js'
+import { pageTests, presetTests, themeTests } from './fixtures/theme.js'
 
 test.use({ browserName: 'webkit' })
 
 themeTests()
+pageTests()
 presetTests()

@@ -86,7 +86,7 @@ export function ArchiveRuns({
           )}
           <ul className="divide-y divide-line">
             {g.runs.map((r) => (
-              <li key={r.runId} className="px-4 py-3" data-testid={`trash-run-${r.runId}`}>
+              <settings-archived key={r.runId} role="listitem" name={r.sessionName} kind="run" project={g.projectName ?? undefined} time={formatDay(r.startedAt)} className="block px-4 py-3" data-testid={`trash-run-${r.runId}`}>
                 <div className="flex items-baseline gap-2">
                   <span className="min-w-0 truncate text-sm text-ink">{r.sessionName}</span>
                   <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">{formatDay(r.startedAt)}</span>
@@ -122,7 +122,7 @@ export function ArchiveRuns({
                     testId="trash-confirm"
                   />
                 )}
-              </li>
+              </settings-archived>
             ))}
           </ul>
         </SettingsCard>

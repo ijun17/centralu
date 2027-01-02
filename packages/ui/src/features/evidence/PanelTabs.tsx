@@ -149,17 +149,18 @@ function TabGroup({
         <div ref={fitRef} className="flex min-w-0 flex-1 items-center gap-0.5">
           <div className="flex min-w-0 items-center gap-0.5 overflow-hidden">
             {shown.map((id) => (
-              <TabButton
-                key={id}
-                id={id}
-                active={group.active === id}
-                disabled={(id === 'git' || id === 'history') && !gitTabs}
-                groups={groups}
-                onLayout={onLayout}
-                onPick={setPanelTab}
-                projectId={projectId}
-                onMeasure={measure}
-              />
+              <panel-tab key={id} name={TAB_LABELS[id]} selected={group.active === id} className="flex">
+                <TabButton
+                  id={id}
+                  active={group.active === id}
+                  disabled={(id === 'git' || id === 'history') && !gitTabs}
+                  groups={groups}
+                  onLayout={onLayout}
+                  onPick={setPanelTab}
+                  projectId={projectId}
+                  onMeasure={measure}
+                />
+              </panel-tab>
             ))}
           </div>
           {hidden.length > 0 && <MoreTabs gi={gi} hidden={hidden} onPick={setPanelTab} />}

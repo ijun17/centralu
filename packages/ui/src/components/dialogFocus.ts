@@ -4,7 +4,7 @@ import { composingKey } from '../app/keys.js'
 export function useDialogFocus(
   panelRef: RefObject<HTMLElement | null>,
   open = true,
-): { role: 'dialog'; 'aria-modal': true; tabIndex: -1; onKeyDown: (e: KeyboardEvent<HTMLElement>) => void } {
+): { role: 'dialog'; 'aria-modal': 'true'; tabIndex: -1; onKeyDown: (e: KeyboardEvent<HTMLElement>) => void } {
   const headingId = useId()
   useEffect(() => {
     const panel = panelRef.current
@@ -47,7 +47,7 @@ export function useDialogFocus(
     [panelRef],
   )
 
-  return { role: 'dialog', 'aria-modal': true, tabIndex: -1, onKeyDown }
+  return { role: 'dialog', 'aria-modal': 'true', tabIndex: -1, onKeyDown }
 }
 
 const open_: HTMLElement[] = []

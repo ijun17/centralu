@@ -96,6 +96,10 @@ export class UiPreferenceStore {
     return { saved, changed: true }
   }
 
+  looksCarried(): boolean {
+    return this.brokenRow() || 'page' in this.storedUiPreferences()
+  }
+
   hubStamp(): HubSettingsStamp | null {
     const held = HubSettingsStamp.safeParse(this.storedUiPreferences()[HUB_STAMP])
     return held.success ? held.data : null

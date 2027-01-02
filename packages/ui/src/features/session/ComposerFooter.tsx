@@ -21,7 +21,7 @@ export const ComposerFooter = memo(function ComposerFooter({
   const estimated = session.context?.exactness === 'estimate'
   const warn = ctxPct !== null && ctxPct >= (compactPct !== null ? Math.max(1, compactPct - WARN_BEFORE_COMPACT) : 80)
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+    <input-tools className="flex min-w-0 flex-1 items-center gap-1.5">
       <SessionSettings
         sessionId={session.id}
         tool={session.tool}
@@ -72,6 +72,6 @@ export const ComposerFooter = memo(function ComposerFooter({
           )}
         </span>
       </span>
-    </div>
+    </input-tools>
   )
 })

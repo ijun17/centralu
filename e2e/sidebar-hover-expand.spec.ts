@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 
 const rows = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('[data-testid^="session-row-"]')
-const header = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('header')
+const header = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('project-row')
 const name = (page: Page, project: string) => page.getByTestId(`project-header-${project}`)
 
 async function exitEnds(page: Page, project: string) {
@@ -44,7 +44,7 @@ test('Project row: clicking the row background toggles fold open and closed with
   await expect(page.getByTestId('project-view')).toHaveCount(0)
   await clickRowBackground(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(1)
-  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('folded')
   await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Collapse alpha')
   await expect(page.getByTestId('project-view')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects?.length)).toBe(0)
@@ -54,7 +54,7 @@ test('Project row: clicking the row background toggles fold open and closed with
   await clickRowBackground(page, 'alpha')
   await exitEnds(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
   await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Expand alpha')
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects?.length)).toBe(1)
 })
@@ -65,24 +65,24 @@ test('Project row: clicking the project name opens the project screen without to
   await expect(page.getByTestId('project-view')).toBeVisible()
   await expect(page.getByTestId('project-view-name')).toHaveText('alpha')
   await expect(rows(page, 'alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
   await clickRowBackground(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(1)
   await name(page, 'alpha').click()
   await expect(page.getByTestId('project-view')).toBeVisible()
   await expect(rows(page, 'alpha')).toHaveCount(1)
-  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('folded')
 })
 
 test('Project row: clicking the chevron toggles once without double-toggling from the header handler', async ({ page }) => {
   await foldedProjects(page, ['alpha'])
   await page.getByTestId('project-fold-alpha').click()
   await expect(rows(page, 'alpha')).toHaveCount(1)
-  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('folded')
   await page.getByTestId('project-fold-alpha').click()
   await exitEnds(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
 })
 
 test('Project row: clicking the status summary chips toggles fold', async ({ page }) => {
@@ -107,7 +107,7 @@ test('Project row: clicking the menu button or an item inside the menu does not 
   await expect(rows(page, 'alpha')).toHaveCount(0)
   await page.getByTestId('toggle-trust-alpha').click()
   await expect(rows(page, 'alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
 })
 
 test('Project row: clicking the root app button opens the app without toggling fold', async ({ page }) => {
@@ -133,7 +133,7 @@ test('Project row: clicking the root app button opens the app without toggling f
   })
   await page.getByTestId('project-header-alpha').click()
   await expect(rows(page, 'alpha')).toHaveCount(0)
-  await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+  await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
 })
 
 test('Project row: hovering row background lights the chevron and row tint, while hovering the name or machine badge does not', async ({ page }) => {

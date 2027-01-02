@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { columnsThrough } from './fixtures/columns.js'
 import { setup, newSession, openGrid } from './fixtures/panel.js'
+import { setTextSize } from './fixtures/pages.js'
 
 test('grid: a file link opens from the project of the panel it was clicked in — not the focused panel (#182)', async ({ page }) => {
   await setup(page)
@@ -70,7 +71,7 @@ test('changing the text size leaves the grid in the columns it stands in, never 
   await expect(page.getByTestId(`grid-panel-${c}`)).toBeVisible()
 
   const counts = await columnsThrough(page, '[data-testid="grid"] > div', () =>
-    page.evaluate(() => (window as never as { __store: any }).__store.getState().setPrefs({ textSize: 1.25 })),
+    setTextSize(page, 1.25),
   )
   expect(counts).toEqual([2])
 })
@@ -81,14 +82,14 @@ test('clicking a different panel\'s composer in the grid moves the picked sessio
   const b = await newSession(page, 'alpha', 'claude', 'second')
   await openGrid(page, [a, b])
 
-  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('data-focused', 'true')
+  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('selected')
 
   const boxA = (await page.getByTestId(`grid-panel-${a}`).boundingBox())!
   await page.mouse.move(boxA.x + boxA.width / 2, boxA.y + boxA.height - 20)
   await page.getByTestId(`grid-panel-${a}`).getByTestId('prompt-input').click()
 
-  await expect(page.getByTestId(`grid-panel-${a}`)).toHaveAttribute('data-focused', 'true')
-  await expect(page.getByTestId(`grid-panel-${b}`)).not.toHaveAttribute('data-focused', 'true')
+  await expect(page.getByTestId(`grid-panel-${a}`)).toHaveAttribute('selected')
+  await expect(page.getByTestId(`grid-panel-${b}`)).not.toHaveAttribute('selected')
   await expect(page.getByTestId(`grid-panel-${b}`)).toBeVisible()
 })
 
@@ -393,8 +394,8 @@ test('a finished session opened from the inbox that is in the grid goes to that 
   await page.getByTestId('pane-open-session').click()
 
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('grid')
-  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('data-focused', 'true')
-  await expect(page.getByTestId(`grid-panel-${a}`)).not.toHaveAttribute('data-focused', 'true')
+  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('selected')
+  await expect(page.getByTestId(`grid-panel-${a}`)).not.toHaveAttribute('selected')
   await expect(page.getByTestId(`grid-panel-${b}`).getByTestId('prompt-input')).toBeFocused()
 })
 
@@ -403,7 +404,7 @@ test('opening the grid from its button focuses no composer', async ({ page }) =>
   const a = await newSession(page, 'alpha', 'claude', 'first')
   const b = await newSession(page, 'alpha', 'claude', 'second')
   await openGrid(page, [a, b])
-  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('data-focused', 'true')
+  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('selected')
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null)).not.toBe('prompt-input')
 })

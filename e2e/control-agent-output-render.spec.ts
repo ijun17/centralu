@@ -376,7 +376,7 @@ test('Retrying looks different from waiting for a response, and leaves no failur
 
   await emitEvent(page, 0, { type: 'activity', activity: null })
   await expect(page.getByTestId('turn-label')).toHaveText('Waiting for response')
-  await expect(page.locator('[data-testid="msg-mark"][data-mark="failed"]')).toHaveCount(0)
+  await expect(page.locator('event-line[kind="failed"]')).toHaveCount(0)
 })
 
 test('A lock error that arrives after the session was handed back says only that it could not resume', async ({ page }) => {
@@ -640,7 +640,7 @@ test("codex's plan shows as a checklist, updates replace the snapshot, and it di
     ],
   })
   await expect(page.getByTestId('turn-plan')).toBeVisible()
-  await expect(page.getByTestId('plan-step-0')).toHaveAttribute('data-status', 'inProgress')
+  await expect(page.getByTestId('plan-step-0')).toHaveAttribute('state', 'working')
   await expect(page.getByTestId('plan-step-1')).toContainText('Run the command')
 
   await emitEvent(page, 0, {
@@ -650,8 +650,8 @@ test("codex's plan shows as a checklist, updates replace the snapshot, and it di
       { text: 'Run the command', status: 'inProgress' },
     ],
   })
-  await expect(page.getByTestId('plan-step-0')).toHaveAttribute('data-status', 'completed')
-  await expect(page.getByTestId('plan-step-1')).toHaveAttribute('data-status', 'inProgress')
+  await expect(page.getByTestId('plan-step-0')).toHaveAttribute('state', 'finished')
+  await expect(page.getByTestId('plan-step-1')).toHaveAttribute('state', 'working')
 
   await emitEvent(page, 0, { type: 'turn_complete' })
   await expect(page.getByTestId('turn-plan')).toHaveCount(0)

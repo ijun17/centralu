@@ -142,8 +142,12 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
   const busy = app?.info.status === 'running' ? (app.info.busy ?? null) : null
 
   return (
-    <section
+    <mini-app
       ref={section}
+      role="region"
+      name={app?.title ?? pv.appId}
+      project={scope}
+      state={app?.info.status}
       className={
         mode === 'full'
           ? 'flex min-h-0 min-w-0 flex-1 flex-col'
@@ -251,7 +255,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
         {visible && versionsOpen && app && <VersionsPanel app={app} />}
       </div>
       {mode === 'slot' && <div ref={shieldHost} className="contents" data-testid="app-drag-shield-host" />}
-    </section>
+    </mini-app>
   )
 }
 

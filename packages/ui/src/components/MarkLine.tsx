@@ -2,11 +2,14 @@ import { useId, type ReactNode } from 'react'
 import { ChevronIcon } from './icons.jsx'
 import { Fold } from './Fold.jsx'
 import { Pill } from './Pill.jsx'
+import { factText } from '../page/facts.js'
 
 const Rule = () => <span className="h-px flex-1 bg-line" />
 const PROSE = 'max-w-[34rem]'
 
 export function MarkLine({
+  kind,
+  text,
   icon,
   failed,
   children,
@@ -15,6 +18,8 @@ export function MarkLine({
   onToggle,
   ...data
 }: {
+  kind: string
+  text: string
   icon: ReactNode
   failed?: boolean
   children: ReactNode
@@ -31,7 +36,7 @@ export function MarkLine({
     </>
   )
   return (
-    <div className="py-1" data-testid="msg-mark" {...data}>
+    <event-line kind={kind} text={factText(text)} className="block py-1" data-testid="msg-mark" {...data}>
       <div className="flex items-center gap-2">
         <Rule />
         {failed ? (
@@ -55,6 +60,6 @@ export function MarkLine({
           <div id={id}>{folded}</div>
         </Fold>
       )}
-    </div>
+    </event-line>
   )
 }

@@ -1,106 +1,93 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ThemeFileEntry } from '@cc/protocol'
-import { usableThemeFiles } from '../store/store.js'
-import { activeSide, cachedThemeFiles, contrast, pickableThemes, resolveSide, unusableValues, urgencyBreaks, type Rgba } from './theme.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_UI_PREFERENCES, type PageFile } from '@cc/protocol'
+import { applyCachedLook, applyLook, cacheLook, contrast, lookOf, urgencyBreaks, type Rgba } from './theme.js'
 
-const file = (over: Partial<ThemeFileEntry>): ThemeFileEntry => ({
-  id: 'mine',
-  path: '/data/themes/mine.json',
-  name: 'Mine',
-  base: 'light',
-  tokens: {},
-  problems: [],
-  broken: false,
-  ...over,
-})
+const file = (name: string, text: string): PageFile => ({ name, path: `/pages/${name}.html`, text })
+const theme = (name: string, base: string, css: string) => file(name, `<meta name="color-scheme" content="${base}"><style>${css}</style>`)
+const prefs = (over: Partial<typeof DEFAULT_UI_PREFERENCES>) => ({ ...DEFAULT_UI_PREFERENCES, ...over })
 
-describe('which side shows', () => {
-  it('follows the picked mode, never the OS; a stored System mode reads as Dark', () => {
-    expect(activeSide('dark')).toBe('dark')
-    expect(activeSide('light')).toBe('light')
-    expect(activeSide('system')).toBe('dark')
+describe('what the window shows', () => {
+  it('follows the picked side, never the OS; a stored System mode reads as Dark', () => {
+    expect(lookOf(prefs({ themeMode: 'light' }), [])).toEqual({ id: 'light', base: 'light', preset: 'light', sheets: [] })
+    expect(lookOf(prefs({ themeMode: 'system' }), [])).toMatchObject({ id: 'dark', base: 'dark' })
+  })
+
+  it('a theme file stands on our Dark or Light, and the page comes after it', () => {
+    const files = [theme('mine', 'dark', 'a {}'), file('Big names', '<style>b {}</style><style>c {}</style>')]
+    expect(lookOf(prefs({ themeDark: 'mine', page: 'Big names' }), files)).toEqual({ id: 'mine', base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}', 'c {}'] })
+    expect(lookOf(prefs({ themeDark: 'hc-dark', page: 'Big names' }), files)).toEqual({ id: 'hc-dark', base: 'dark', preset: 'hc-dark', sheets: ['b {}', 'c {}'] })
+  })
+
+  it('a page that has become a theme is no page, as in every list', () => {
+    expect(lookOf(prefs({ page: 'mine' }), [theme('mine', 'light', 'a {}')])).toMatchObject({ id: 'dark', sheets: [] })
+  })
+
+  it('a name that finds no file shows ours', () => {
+    expect(lookOf(prefs({ themeDark: 'gone', page: 'gone' }), [])).toEqual({ id: 'dark', base: 'dark', preset: 'dark', sheets: [] })
+    expect(lookOf(prefs({ themeDark: 'graphite' }), [])).toMatchObject({ preset: 'dark' })
+  })
+
+  it('a file under the name of one of ours takes its place (#2214)', () => {
+    expect(lookOf(prefs({ themeDark: 'hc-dark' }), [theme('hc-dark', 'dark', 'a {}')])).toEqual({ id: 'hc-dark', base: 'dark', preset: 'dark', sheets: ['a {}'] })
   })
 })
 
-describe('resolving a side', () => {
-  it('applies a theme file’s tokens as CSS variables over the preset for its base', () => {
-    const t = resolveSide('light', 'mine', [file({ tokens: { 'surface-floor': '#fafafa', 'shadow-modal': 'none' } })])
-    expect(t).toMatchObject({ id: 'mine', base: 'light', tokens: { '--color-surface-floor': '#fafafa', '--shadow-modal': 'none' } })
+describe('putting a look on', () => {
+  const heard = vi.fn()
+  let root: { dataset: Record<string, string>; style: { removeProperty: () => void } }
+  let doc: { documentElement: typeof root; adoptedStyleSheets: { css: string }[] }
+  let held: string | null
+
+  beforeEach(() => {
+    heard.mockClear()
+    held = null
+    root = { dataset: {}, style: { removeProperty: () => {} } }
+    doc = { documentElement: root, adoptedStyleSheets: [] }
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('window', { dispatchEvent: heard })
+    vi.stubGlobal('CSSStyleSheet', class { css = ''; cssRules = []; replaceSync(css: string) { this.css = css } })
+    vi.stubGlobal('localStorage', { getItem: () => held, setItem: (_: string, v: string) => void (held = v) })
   })
-
-  it('gives a theme file its own line as the window line unless the file sets one, and a preset keeps its own', () => {
-    expect(resolveSide('dark', 'mine', [file({ base: 'dark', tokens: { line: '#aa0000' } })]).tokens).toMatchObject({ '--color-line': '#aa0000', '--color-line-chrome': 'var(--color-line)' })
-    expect(resolveSide('dark', 'mine', [file({ base: 'dark', tokens: {} })]).tokens).toMatchObject({ '--color-line-chrome': 'var(--color-line)' })
-    expect(resolveSide('dark', 'mine', [file({ base: 'dark', tokens: { line: '#aa0000', 'line-chrome': '#00aa00' } })]).tokens['--color-line-chrome']).toBe('#00aa00')
-    expect(resolveSide('dark', 'hc-dark', []).tokens).toEqual({})
-  })
-
-  it('has every border a file leaves out follow the token THEME_TOKENS names, and a file that sets one keeps it', () => {
-    const tokens = resolveSide('light', 'mine', [file({ tokens: { line: '#f1cddb', 'line-strong': '#dfb0c4', 'line-answering': '#eeeeee' } })]).tokens
-    expect(tokens).toMatchObject({
-      '--color-line-panel': 'var(--color-line-strong)',
-      '--color-line-answering': '#eeeeee',
-      '--color-line-bubble-mine': 'var(--color-line-strong)',
-    })
-  })
-
-  it('falls back to the side’s preset when the id names nothing', () => {
-    expect(resolveSide('dark', 'gone', [])).toMatchObject({ id: 'dark', preset: 'dark', tokens: {} })
-    expect(resolveSide('light', 'gone', [])).toMatchObject({ id: 'light', preset: 'light', base: 'light' })
-    expect(resolveSide('dark', 'hc-dark', [])).toMatchObject({ preset: 'hc-dark', base: 'dark' })
-  })
-
-  it('lands a saved Graphite on Dark, which took its values, and leaves a theme file under that id as it is (#2335)', () => {
-    expect(resolveSide('dark', 'graphite', [])).toEqual({ id: 'dark', name: 'Dark', base: 'dark', preset: 'dark', tokens: {} })
-    expect(pickableThemes([]).map((c) => c.id)).not.toContain('graphite')
-    const own = file({ id: 'graphite', name: 'Dark Graphite', base: 'dark', tokens: { 'surface-floor': '#101820' } })
-    expect(resolveSide('dark', 'graphite', [own])).toMatchObject({ id: 'graphite', name: 'Dark Graphite', preset: 'dark', tokens: { '--color-surface-floor': '#101820' } })
-  })
-
-  it('does not apply a broken file (the store hands over its last clean version instead)', () => {
-    expect(resolveSide('light', 'mine', [file({ broken: true, tokens: { ink: '#000' } })]).tokens).toEqual({})
-  })
-})
-
-describe('a custom theme named like a preset (#2214)', () => {
-  const custom = file({ id: 'hc-dark-2', name: 'High contrast dark', base: 'dark', tokens: { 'surface-floor': '#223344' } })
-
-  it('is listed beside the preset, and each applies its own tokens', () => {
-    expect(pickableThemes([custom]).filter((c) => c.name === 'High contrast dark').map((c) => c.id)).toEqual(['hc-dark', 'hc-dark-2'])
-    expect(resolveSide('dark', 'hc-dark', [custom])).toMatchObject({ id: 'hc-dark', preset: 'hc-dark', tokens: {} })
-    expect(resolveSide('dark', 'hc-dark-2', [custom])).toMatchObject({ id: 'hc-dark-2', name: 'High contrast dark', tokens: { '--color-surface-floor': '#223344' } })
-  })
-
-  it('a file stored under the preset id before keeps shadowing it, and is listed once, where the preset was', () => {
-    const old = file({ id: 'hc-dark', name: 'My contrast', base: 'dark', tokens: { 'surface-floor': '#101820' } })
-    expect(pickableThemes([old]).filter((c) => c.id === 'hc-dark')).toEqual([{ id: 'hc-dark', name: 'My contrast', base: 'dark', file: true }])
-    expect(resolveSide('dark', 'hc-dark', [old])).toMatchObject({ name: 'My contrast', tokens: { '--color-surface-floor': '#101820' } })
-  })
-
-  it('a file that does not read is not offered and hides no preset, as the window does not apply it', () => {
-    const broken = file({ id: 'hc-dark', name: 'hc-dark', base: 'dark', broken: true })
-    expect(pickableThemes([broken]).filter((c) => c.id === 'hc-dark')).toEqual([{ id: 'hc-dark', name: 'High contrast dark', base: 'dark', file: false }])
-  })
-})
-
-describe('a value a theme file holds that this window cannot use', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('is listed alone, by key, and the usable ones are not', () => {
-    vi.stubGlobal('CSS', { supports: (_property: string, value: string) => !value.startsWith('not-') })
-    const entry = file({ tokens: { 'surface-floor': '#101010', 'surface-side': 'not-a-colour', 'surface-hover': '   ', 'surface-raised': `#${'0'.repeat(401)}` } })
-    expect(unusableValues(entry)).toEqual([
-      '"not-a-colour" is not a usable value for surface-side; it is ignored.',
-      '"   " is not a usable value for surface-hover; it is ignored.',
-      `"#${'0'.repeat(401)}" is not a usable value for surface-raised; it is ignored.`,
-    ])
+  it('replaces the styles of the one before, and does nothing for the same look again', () => {
+    applyLook({ base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}'] })
+    expect(doc.adoptedStyleSheets.map((s) => s.css)).toEqual(['a {}', 'b {}'])
+    const were = doc.adoptedStyleSheets
+    applyLook({ base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}'] })
+    expect(doc.adoptedStyleSheets).toBe(were)
+    applyLook({ base: 'light', preset: 'light', sheets: [] })
+    expect(doc.adoptedStyleSheets).toEqual([])
+    expect(root.dataset).toEqual({ theme: 'light', themeBase: 'light' })
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 
-  it('is applied for none of the tokens it names, and the rest still are', () => {
-    vi.stubGlobal('CSS', { supports: (_property: string, value: string) => !value.startsWith('not-') })
-    const r = resolveSide('light', 'mine', [file({ tokens: { 'surface-floor': '#101010', 'surface-side': 'not-a-colour' } })])
-    expect(r.tokens['--color-surface-floor']).toBe('#101010')
-    expect(r.tokens).not.toHaveProperty('--color-surface-side')
+  it('the next start shows the last look before the host has answered', () => {
+    cacheLook({ id: 'mine', base: 'dark', preset: 'hc-dark', sheets: ['kept {}'] }, 'rgb(1, 2, 3)')
+    applyCachedLook()
+    expect(root.dataset.theme).toBe('hc-dark')
+    expect(doc.adoptedStyleSheets.map((s) => s.css)).toEqual(['kept {}'])
+  })
+
+  it('the first start after the update shows the colors, size and fonts the older build kept', () => {
+    const kept: Record<string, string> = {
+      'cc-theme': JSON.stringify({ mode: 'dark', dark: { base: 'dark', preset: 'dark', tokens: { '--color-ink': '#abc' } }, light: {} }),
+      'cc-typography': JSON.stringify({ textSize: 1.1, bodyFont: 'Inter', codeFont: '', lineHeight: 'normal' }),
+    }
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept[key] ?? null })
+    applyCachedLook()
+    expect(doc.adoptedStyleSheets.map((s) => s.css)).toEqual([':root {--color-ink: #abc;--text-zoom: 1.1;--body-font: Inter;}'])
+  })
+
+  it('reads the side an older build kept, and nothing that is not ours', () => {
+    held = JSON.stringify({ mode: 'light', dark: { base: 'dark', preset: 'dark', tokens: {} }, light: { base: 'light', preset: 'hc-light', tokens: {} } })
+    applyCachedLook()
+    expect(root.dataset.theme).toBe('hc-light')
+    for (const odd of ['null', '3', '{"preset":"sepia","sheets":["x {}"]}', '{"mode":"light"}']) {
+      held = odd
+      applyCachedLook()
+    }
+    expect(root.dataset.theme).toBe('hc-light')
   })
 })
 
@@ -131,29 +118,5 @@ describe('the urgency order (contrast is urgency)', () => {
 
   it('measures contrast the WCAG way', () => {
     expect(contrast([0, 0, 0, 1], [255, 255, 255, 1])).toBeCloseTo(21, 5)
-  })
-})
-
-describe('a custom theme whose file is broken at start', () => {
-  const cache = {
-    mode: 'dark',
-    dark: { id: 'mine', name: 'Mine', base: 'dark', preset: 'dark', tokens: { '--color-surface-floor': '#101820', sparkle: '#fff' } },
-    light: { id: 'light', name: 'Light', base: 'light', preset: 'light', tokens: {} },
-  }
-
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('is read back from the cache, its known tokens only, and no preset', () => {
-    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(cache) })
-    expect(cachedThemeFiles()).toEqual({ mine: expect.objectContaining({ id: 'mine', base: 'dark', broken: false, tokens: { 'surface-floor': '#101820' } }) })
-  })
-
-  it('keeps the cached tokens in place of the broken file, and reads nothing when nothing is cached', () => {
-    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(cache) })
-    const broken = file({ id: 'mine', base: 'dark', broken: true })
-    const lastGoodThemes = cachedThemeFiles()
-    expect(resolveSide('dark', 'mine', usableThemeFiles({ themeFiles: [broken], lastGoodThemes }))).toMatchObject({ id: 'mine', tokens: { '--color-surface-floor': '#101820' } })
-    vi.stubGlobal('localStorage', { getItem: () => null })
-    expect(cachedThemeFiles()).toEqual({})
   })
 })

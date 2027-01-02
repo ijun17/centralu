@@ -311,6 +311,7 @@ export default tseslint.config(
     files: ['packages/agent-host/src/adapters/claude/{claude-sdk-fake.test-helpers,lsp-plugins.test,project-trust.test,reserved-mcp-name.test}.ts'],
     rules: { 'require-yield': 'off' },
   },
+  { name: 'React takes the types of our own elements only through its namespace', files: ['packages/ui/src/page/elements.ts'], rules: { '@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }], '@typescript-eslint/no-empty-object-type': ['error', { allowInterfaces: 'with-single-extends' }] } },
   { name: 'Playwright reads which fixtures a function uses from its first parameter', files: ['e2e/**/*'], rules: { 'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }] } },
   {
     files: ['packages/*/src/**/*.{ts,tsx,mts,mjs}', 'apps/*/src/**/*.{ts,tsx}', 'packaging/**/*.mjs'],

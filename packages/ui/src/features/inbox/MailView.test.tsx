@@ -128,7 +128,7 @@ describe('a mail and its replies (#2728)', () => {
     expect(html).toMatch(/data-testid="mail-bubble-c2" data-opened="true"/)
     expect(html).toMatch(/class="text-2xs text-ink" data-testid="mail-head-c2"/)
     for (const id of ['c1', 'c3']) expect(html).toMatch(new RegExp(`class="text-2xs text-ink-faint" data-testid="mail-head-${id}"`))
-    const wrapper = /<div class="([^"]*)" data-testid="mail-bubble-c2" data-opened="true">/.exec(html)?.[1]
+    const wrapper = /<mail-message [^>]*class="([^"]*)" data-testid="mail-bubble-c2" data-opened="true">/.exec(html)?.[1]
     expect(wrapper?.split(' ').filter((c) => c.startsWith('bg-') || c.startsWith('rounded'))).toEqual([])
     expect(html.indexOf('data-testid="mail-ask-choices-c2"')).toBeLessThan(at('c3'))
   })

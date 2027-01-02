@@ -47,8 +47,7 @@ async function mount(page: Page, key: string, props: Props) {
 async function setTextSize(page: Page, textSize: number) {
   await page.waitForFunction(() => (window as any).__store.getState().connection === 'connected')
   await page.evaluate((size) => {
-    ;(window as any).__typography({ textSize: size })
-    ;(window as any).__store.setState((s: any) => ({ prefs: { ...s.prefs, textSize: size } }))
+    ;(window as any).__pageCss(`:root { --text-zoom: ${size} }`)
   }, textSize)
 }
 
@@ -199,7 +198,7 @@ test('theme and font size go out in the host context, and changing font size sen
   expect(connected.hostContext).toMatchObject({ theme: 'dark', displayMode: 'inline', centralu: { fontScale: 1 } })
   expect(connected.hostContext.styles.variables['--color-text-primary']).toBe('#f5f5f7')
 
-  await page.evaluate(() => (window as any).__store.setState((s: any) => ({ prefs: { ...s.prefs, textSize: 1.25 } })))
+  await setTextSize(page, 1.25)
   const changed = (await entry(v, 'host-context-changed')) as { centralu: { fontScale: number; variables: Record<string, string> } }
   expect(Object.keys(changed)).toEqual(['centralu'])
   expect(changed.centralu.fontScale).toBe(1.25)

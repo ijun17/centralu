@@ -56,7 +56,7 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col border-b border-line" data-testid="evidence-git">
+    <changes-view className="flex min-h-0 flex-1 flex-col border-b border-line" data-testid="evidence-git">
       {files && files.length > 0 && (
         <TabActions>
           <ChangeCount count={changedFileCount(files)} />
@@ -121,7 +121,7 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
         </>
       )}
       {!denied && (files !== undefined || status.error !== null) && (
-        <div className="mt-auto border-t border-line px-3 py-2">
+        <commit-box className="mt-auto block border-t border-line px-3 py-2">
           <TextInput
             size="sm"
             surface="raised"
@@ -174,9 +174,9 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
               </Button>
             )}
           </div>
-        </div>
+        </commit-box>
       )}
-    </section>
+    </changes-view>
   )
 }
 
@@ -250,7 +250,7 @@ function ChangeRow({
       !!s.overlay.staged === file.staged,
   )
   return (
-    <li className="group/file relative">
+    <file-row role="listitem" path={file.path} state={CHANGED[file.status]} kind="file" selected={selected} staged={file.staged} className="group/file relative block">
       <button
         className={`flex w-full items-baseline gap-2 px-3 py-1 pr-14 text-left transition-colors ${
           selected ? 'bg-surface-selected text-ink' : 'text-ink-muted hover:bg-surface-hover/20'
@@ -275,7 +275,7 @@ function ChangeRow({
           </Button>
         </Tooltip>
       </span>
-    </li>
+    </file-row>
   )
 }
 
@@ -292,6 +292,8 @@ function ChangeCount({ count }: { count: number }) {
 function failure(verb: string, reason: string | undefined): string {
   return reason ? `Could not ${verb}: ${reason}` : `Could not ${verb}`
 }
+
+const CHANGED: Record<GitFileStatus['status'], string> = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', U: 'conflict', '?': 'added' }
 
 function statusMark(status: GitFileStatus['status']): string {
   return status === '?' ? 'A' : status.toUpperCase()

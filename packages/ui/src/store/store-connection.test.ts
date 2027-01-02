@@ -162,7 +162,7 @@ describe('the first screen (#3188)', () => {
 
   it('is ready on a host that answers only what starts no program, its login shell not having answered yet', async () => {
     const { mock } = await withProject()
-    const answered = ['projects.list', 'sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'miniapps.list', 'themes.list', 'machines.list', 'workspace.load']
+    const answered = ['projects.list', 'sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'miniapps.list', 'pages.list', 'machines.list', 'workspace.load']
     const calls = mock as unknown as Record<string, Record<string, () => Promise<unknown>> | undefined>
     for (const method of Object.keys(RpcMethods).filter((m) => !answered.includes(m))) {
       const [area, name] = method.split('.') as [string, string]
@@ -1070,10 +1070,10 @@ describe('linked machines (#82)', () => {
     expect(useStore.getState().toast).toBeNull()
   })
 
-  it('a reconnect reads again every list a broadcast keeps, the themes too: one missed in the gap never comes again (#2163)', async () => {
+  it('a reconnect reads again every list a broadcast keeps, the pages too: one missed in the gap never comes again (#2163)', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const reads = (['refreshThemes', 'refreshPrefs', 'refreshExternalApps', 'refreshMcpProposals', 'refreshSkillProposals', 'refreshProjects', 'refreshHostRequests', 'refreshMachines'] as const).map((k) => vi.spyOn(useStore.getState(), k))
+    const reads = (['refreshPages', 'refreshPrefs', 'refreshExternalApps', 'refreshMcpProposals', 'refreshSkillProposals', 'refreshProjects', 'refreshHostRequests', 'refreshMachines'] as const).map((k) => vi.spyOn(useStore.getState(), k))
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await settle()

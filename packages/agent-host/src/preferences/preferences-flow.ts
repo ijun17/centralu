@@ -1,4 +1,4 @@
-import { UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, looksOf, looksShown, type LookChoice, type PageFolder, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import { LAYOUTS, layoutNamed, readSidebarLayout, layoutWithoutComments, type LayoutFault } from '@cc/protocol/sidebar-layout'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
@@ -6,10 +6,8 @@ import type { FlowAnswer } from '../kernel/tool-answers.js'
 
 export type PreferenceChanges = {
   theme?: string
-  textSize?: number
-  bodyFont?: string
-  codeFont?: string
-  lineHeight?: LineHeight
+  page?: string
+  deletePage?: string
   idleSleepMinutes?: number | 'never'
   autoUpdate?: boolean
   updateAgentClis?: boolean
@@ -20,27 +18,24 @@ export type PreferenceChanges = {
   notifications?: { approval?: boolean; done?: boolean; whenFocused?: boolean; sound?: boolean }
   autoCompact?: { controlled?: boolean; share?: number; idleShare?: number; nudge?: boolean; nudgeFirst?: number; nudgeSecond?: number | null }
   agentModels?: Record<string, Partial<Record<'light' | 'standard' | 'heavy', { model: string; effort?: string } | null>>>
-  themeFile?: { id?: string; name: string; base: 'dark' | 'light'; tokens: Record<string, string> }
-  deleteThemeFile?: string
   sidebarLayout?: string
 }
 
-export type ThemeChoice = { id: string; name: string; base: 'dark' | 'light'; file: boolean }
+export type PutOn = { look: LookChoice | null; says: string[] | null }
 
 export type LayoutPart = 'now' | 'rules'
 
 export type PreferenceFacts = {
   prefs: UiPreferences
   levels: number
-  choices: ThemeChoice[]
-  files: readonly ThemeFileEntry[] | null
-  themeFile?: string
+  looks: ReturnType<typeof looksOf>
+  folder: string
   sleep: { afterMinutes: number | null } | null
   updates: UpdateStatus | null
   versions: { autoApply: boolean } | null
 }
 
-export type PreferencePart = 'appearance' | 'notifications' | 'autoCompact' | 'idleSleep' | 'autoUpdates' | 'agentVersions' | 'themeFile'
+export type PreferencePart = 'appearance' | 'notifications' | 'autoCompact' | 'idleSleep' | 'autoUpdates' | 'agentVersions' | 'page'
 
 export type PreferenceStays = 'approvalAndSound' | 'approval' | 'sound' | 'update'
 
@@ -48,13 +43,6 @@ export type PreferencesTexts = {
   noWindow: string
   unread(reason: string): string
   settings(f: PreferenceFacts): string
-  themeFileId(id: string): string
-  themeFileIssues(issues: string): string
-  themeFileHidden: string
-  themeFileTooLarge: string
-  presetId(id: string): string
-  textSize: string
-  fontHidden(key: 'bodyFont' | 'codeFont'): string
   issues(issues: string): string
   idleSleep: string
   notAgentCli(tool: string, known: readonly string[]): string
@@ -62,11 +50,11 @@ export type PreferencesTexts = {
   modelHidden: string
   notSessionId(id: string): string
   themeEmpty: string
-  themeHidden: string
-  severalThemes(wanted: string, ids: readonly string[]): string
-  noTheme(wanted: string, choices: readonly ThemeChoice[]): string
-  themeFileWritten(f: ThemeFileEntry): string
-  appearance(now: UiPreferences, set: readonly string[], theme: ThemeChoice | null): string
+  lookHidden: string
+  severalLooks(wanted: string, ids: readonly string[]): string
+  noLook(wanted: string, looks: ReturnType<typeof looksOf> & { folder: string }): string
+  look(look: LookChoice, on: boolean, says: string[] | null): string
+  appearance(now: UiPreferences, set: readonly string[], putOn: readonly PutOn[]): string
   modelNotListed(tool: string, model: string): string
   effortNotListed(effort: string, model: string, efforts: readonly string[]): string
   notifications(now: ReturnType<typeof notifyPolicyOf>): string
@@ -76,10 +64,8 @@ export type PreferencesTexts = {
   autoUpdates(now: Pick<UpdateStatus, 'auto' | 'autoApply'>): string
   autoUpdatesHalf(now: Pick<UpdateStatus, 'auto' | 'autoApply'>): string
   agentVersions(on: boolean): string
-  notThemeFileId(id: string): string
-  noThemeFile(id: string): string
-  themeFileRemoved(id: string, keptAt: string, back: boolean): string
-  themeNotPicked(why: string): string
+  shipped(look: LookChoice): string
+  lookRemoved(look: LookChoice, keptAt: string, on: boolean): string
   layout(now: string | null, part: LayoutPart): string
   noSuchLayout(name: string): string
   layoutFaults(faults: readonly LayoutFault[]): string
@@ -95,9 +81,9 @@ export type PreferencesTexts = {
 export type PreferencesMethod =
   | 'prefs.get'
   | 'prefs.set'
-  | 'themes.list'
-  | 'themes.save'
-  | 'themes.remove'
+  | 'pages.list'
+  | 'pages.remove'
+  | 'pages.ask'
   | 'agents.sleepPolicy'
   | 'agents.setSleepPolicy'
   | 'updates.status'
@@ -120,8 +106,6 @@ const UPDATE_CLIS_CARD =
   `Turn on "${UPDATE_AGENT_CLIS}"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, ` +
   'and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.'
 
-const THEME_FILE_MAX_BYTES = 256 * 1024
-
 const FOLDED_GROUPS_MAX = 500
 
 export class PreferencesFlow {
@@ -135,11 +119,21 @@ export class PreferencesFlow {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
-  get(themeFile?: string, sidebarLayout?: LayoutPart): Promise<FlowAnswer> {
+  async pagesFolder(): Promise<string> {
+    return (await this.host.window()?.('pages.list', {}))?.folder ?? ''
+  }
+
+  get(page?: string, sidebarLayout?: LayoutPart): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
-      const [prefs, themes, sleep, updates, versions] = await Promise.allSettled([
+      if (page) {
+        const found = this.find(await call('pages.list', {}), page, 'page')
+        if (typeof found === 'string') return { ok: false, error: found }
+        const now = await call('prefs.get', {})
+        return { ok: true, text: this.texts.look(found, looksShown(now).includes(found.id), await this.says(call, found)) }
+      }
+      const [prefs, pages, sleep, updates, versions] = await Promise.allSettled([
         call('prefs.get', {}),
-        call('themes.list', {}),
+        call('pages.list', {}),
         call('agents.sleepPolicy', {}),
         call('updates.status', { force: false }),
         call('agents.versions', { force: false }),
@@ -147,9 +141,9 @@ export class PreferencesFlow {
       if (prefs.status === 'rejected') return { ok: false, error: this.texts.unread(prefs.reason instanceof Error ? prefs.reason.message : String(prefs.reason)) }
       if (sidebarLayout) return { ok: true, text: this.texts.layout(prefs.value.sidebarLayout?.now ?? null, sidebarLayout) }
       const value = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null)
-      const files = value(themes)
+      const { folder, files } = value(pages) ?? { folder: '', files: [] }
       const text = this.texts.settings({
-        prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
+        prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), looks: looksOf(files), folder, sleep: value(sleep), updates: value(updates), versions: value(versions),
       })
       return { ok: true, text }
     })
@@ -158,40 +152,15 @@ export class PreferencesFlow {
   set(sessionId: string, changes: PreferenceChanges, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const patch: Record<string, unknown> = {}
-      let theme: ThemeChoice | null = null
       const done: string[] = []
       const failed: string[] = []
       const notes: string[] = []
-      const file = changes.themeFile
-      if (file !== undefined) {
-        const bad = this.themeFileRefusal(file)
-        if (bad) return { ok: false, error: bad }
-        const named = file.id?.trim()
-        if (named && isPresetThemeId(named) && !(await call('themes.list', {})).some((f) => f.id === named)) return { ok: false, error: this.texts.presetId(named) }
-      }
-      if (changes.theme !== undefined) {
-        const found = await this.theme(call, changes.theme)
-        const wanted = changes.theme.trim().toLowerCase()
-        const madeHere = file !== undefined && (file.name.trim().toLowerCase() === wanted || (await this.idOfFile(call, file)) === wanted)
-        if (typeof found === 'string' && !madeHere) return { ok: false, error: found }
-      }
-      if (changes.textSize !== undefined) {
-        if (!Number.isFinite(changes.textSize)) return { ok: false, error: this.texts.textSize }
-        patch.textSize = nearestTextSize(changes.textSize)
-      }
-      for (const key of ['bodyFont', 'codeFont'] as const) {
-        const value = changes[key]
-        if (value === undefined) continue
-        if (HIDDEN_CHARS.test(value)) return { ok: false, error: this.texts.fontHidden(key) }
-        patch[key] = value.trim()
-      }
       if (changes.agentModels !== undefined) {
         const merged = await this.mergedAgentModels(call, changes.agentModels)
         if (typeof merged === 'string') return { ok: false, error: merged }
         patch.agentModels = merged.models
         notes.push(...merged.warnings)
       }
-      if (changes.lineHeight !== undefined) patch.lineHeight = changes.lineHeight
       if (changes.sendWithModifierEnter !== undefined) patch.sendWithModifierEnter = changes.sendWithModifierEnter
       if (changes.continueAfterLimit !== undefined) patch.continueAfterLimit = changes.continueAfterLimit
       if (changes.continueOnNetwork !== undefined) patch.continueOnNetwork = changes.continueOnNetwork
@@ -220,27 +189,10 @@ export class PreferencesFlow {
         return { ok: false, error: this.texts.idleSleep }
       }
 
-      let written: ThemeFileEntry | null = null
-      if (file !== undefined) {
-        try {
-          const saved = await call('themes.save', { id: file.id?.trim() || null, content: { name: file.name.trim(), base: file.base, tokens: file.tokens } })
-          written = saved
-          done.push(this.texts.themeFileWritten(saved))
-        } catch (e) {
-          return { ok: false, error: errorMessage(e) }
-        }
-      }
-      let toApply = parsed.data
-      if (changes.theme !== undefined) {
-        const found = await this.theme(call, written && changes.theme.trim().toLowerCase() === written.name.toLowerCase() ? written.id : changes.theme)
-        if (typeof found === 'string') failed.push(this.texts.themeNotPicked(found))
-        else {
-          theme = found
-          patch.themeMode = found.base
-          patch[found.base === 'dark' ? 'themeDark' : 'themeLight'] = found.id
-          toApply = UiPreferencesPatch.parse(patch)
-        }
-      }
+      const putOn = await this.chosen(call, changes)
+      if (typeof putOn === 'string') return { ok: false, error: putOn }
+      for (const look of putOn) Object.assign(patch, look?.base ? { themeMode: look.base, [look.base === 'dark' ? 'themeDark' : 'themeLight']: look.id } : { page: look?.id ?? null })
+      const toApply = { ...parsed.data, ...UiPreferencesPatch.parse(patch) }
 
       const attempt = async (part: PreferencePart, run: () => Promise<string>) => {
         try {
@@ -253,7 +205,8 @@ export class PreferencesFlow {
       if (Object.keys(patch).length) {
         await attempt('appearance', async () => {
           const now = await call('prefs.set', { patch: toApply })
-          return [this.texts.appearance(now, Object.keys(patch), theme), ...notes].join(' ')
+          const judged = await Promise.all(putOn.map(async (look) => ({ look, says: look && (await this.says(call, look)) })))
+          return [this.texts.appearance(now, Object.keys(patch), judged), ...notes].join(' ')
         })
       }
       const switches: Record<string, boolean> = Object.fromEntries(Object.entries(changes.notifications ?? {}).filter(([, v]) => v !== undefined))
@@ -353,18 +306,15 @@ export class PreferencesFlow {
         }
       }
 
-      if (changes.deleteThemeFile !== undefined) {
-        const id = changes.deleteThemeFile.trim()
-        await attempt('themeFile', async () => {
-          if (!ThemeId.safeParse(id).success) throw new Error(this.texts.notThemeFileId(id))
-          const { removed, keptAt } = await call('themes.remove', { id })
-          if (!removed) throw new Error(this.texts.noThemeFile(id))
-          const now = await call('prefs.get', {})
-          const back: Record<string, string> = {}
-          if (now.themeDark === id) back.themeDark = 'dark'
-          if (now.themeLight === id) back.themeLight = 'light'
-          if (Object.keys(back).length) await call('prefs.set', { patch: back })
-          return this.texts.themeFileRemoved(id, keptAt ?? '', Object.keys(back).length > 0)
+      if (changes.deletePage !== undefined) {
+        const wanted = changes.deletePage
+        await attempt('page', async () => {
+          const found = this.find(await call('pages.list', {}), wanted, 'page')
+          if (typeof found === 'string') throw new Error(found)
+          const on = looksShown(await call('prefs.get', {})).includes(found.id)
+          const { keptAt } = await call('pages.remove', { name: found.id })
+          if (keptAt === null) throw new Error(this.texts.shipped(found))
+          return this.texts.lookRemoved(found, keptAt, on)
         })
       }
 
@@ -423,13 +373,6 @@ export class PreferencesFlow {
     return { models: out, warnings }
   }
 
-  private async idOfFile(call: Calls, file: NonNullable<PreferenceChanges['themeFile']>): Promise<string> {
-    const named = file.id?.trim().toLowerCase()
-    if (named) return named
-    const taken = new Set((await call('themes.list', {})).map((f) => f.id))
-    return freeThemeId(file.name.trim(), (id) => taken.has(id))
-  }
-
   applyVersions(): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const r = await call('agents.applyVersions', { keepQuiet: true })
@@ -438,31 +381,39 @@ export class PreferencesFlow {
     })
   }
 
-  private async theme(call: Calls, ref: string): Promise<ThemeChoice | string> {
-    const wanted = ref.trim()
+  private async chosen(call: Calls, changes: PreferenceChanges): Promise<(LookChoice | null)[] | string> {
+    const chosen: (LookChoice | null)[] = []
+    for (const key of ['theme', 'page'] as const) {
+      const wanted = changes[key]?.trim()
+      if (wanted === undefined) continue
+      if (wanted === '' && key === 'page') {
+        chosen.push(null)
+        continue
+      }
+      const found = this.find(await call('pages.list', {}), wanted, key)
+      if (typeof found === 'string') return found
+      chosen.push(found)
+    }
+    return chosen
+  }
+
+  private find({ folder, files }: PageFolder, ref: string, first: 'theme' | 'page'): LookChoice | string {
+    const wanted = ref.trim().toLowerCase()
     if (!wanted) return this.texts.themeEmpty
-    if (HIDDEN_CHARS.test(wanted)) return this.texts.themeHidden
-    const choices = pickableThemes(await call('themes.list', {}))
-    const byId = choices.find((c) => c.id === wanted.toLowerCase())
-    if (byId) return byId
-    const byName = choices.filter((c) => c.name.toLowerCase() === wanted.toLowerCase())
-    const [only, ...more] = byName
-    if (only && more.length === 0) return only
-    if (byName.length > 1) return this.texts.severalThemes(wanted, byName.map((c) => c.id))
-    return this.texts.noTheme(wanted, choices)
+    if (HIDDEN_CHARS.test(wanted)) return this.texts.lookHidden
+    const { themes, pages } = looksOf(files)
+    const all = first === 'theme' ? [...themes, ...pages] : [...pages, ...themes]
+    const named = all.filter((c) => c.name.toLowerCase() === wanted)
+    const found = all.find((c) => c.id === ref.trim()) ?? all.find((c) => c.id.toLowerCase() === wanted || c.path?.toLowerCase() === wanted) ?? (named.length === 1 ? named[0] : undefined)
+    if (found) return found
+    return named.length ? this.texts.severalLooks(ref.trim(), named.map((c) => c.id)) : this.texts.noLook(ref.trim(), { themes, pages, folder })
+  }
+
+  private async says(call: Calls, look: LookChoice): Promise<string[] | null> {
+    return look.path === null ? [] : (await call('pages.ask', { name: look.id })).says
   }
 
   private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, stays: PreferenceStays): Promise<string | null> {
     return this.host.askChange({ sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(stays), withdrawn: this.texts.withdrawn } })
   }
-
-  private themeFileRefusal(file: NonNullable<PreferenceChanges['themeFile']>): string | null {
-    if (file.id !== undefined && file.id.trim() && !ThemeId.safeParse(file.id.trim()).success) return this.texts.themeFileId(file.id)
-    const content = ThemeFileContent.safeParse({ name: file.name.trim(), base: file.base, tokens: file.tokens })
-    if (!content.success) return this.texts.themeFileIssues(issuesOf(content.error))
-    if (HIDDEN_CHARS.test(file.name) || Object.entries(file.tokens).some(([k, v]) => HIDDEN_CHARS.test(k) || HIDDEN_CHARS.test(v))) return this.texts.themeFileHidden
-    if (Buffer.byteLength(formatThemeFile(content.data)) > THEME_FILE_MAX_BYTES) return this.texts.themeFileTooLarge
-    return null
-  }
 }
-

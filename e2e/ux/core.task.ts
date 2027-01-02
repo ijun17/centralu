@@ -415,7 +415,7 @@ uxTask({
     await u.fill(page.getByTestId('machines-add-target'), 'me@build-box')
     await u.click(page.getByTestId('machines-add-confirm'))
   },
-  goal: async (page) => expect(page.getByTestId('machine-row-build-box')).toHaveAttribute('data-status', 'connected'),
+  goal: async (page) => expect(page.getByTestId('machine-row-build-box')).toHaveAttribute('state', 'connected'),
   budget: { operators: 43, M: 3, H: 5, seconds: 18.2 },
 })
 

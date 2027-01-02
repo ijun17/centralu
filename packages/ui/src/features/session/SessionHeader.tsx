@@ -50,9 +50,11 @@ export function SessionHeader({
           <CrownIcon size={14} />
         </span>
       )}
-      <h1 className="truncate text-md font-medium text-ink" data-testid="session-name">
-        {session.name}
-      </h1>
+      <chat-name className="flex min-w-0">
+        <h1 className="truncate text-md font-medium text-ink" data-testid="session-name">
+          {session.name}
+        </h1>
+      </chat-name>
       <ReplacingMark sessionId={session.id} />
 
       <SessionMachineTag sessionId={session.id} testId="session-machine" />
@@ -85,7 +87,7 @@ export function SessionHeader({
 
       <AgentVersionNotice session={session} />
 
-      <span className="ml-auto flex shrink-0 items-center gap-2">
+      <chat-actions className="ml-auto flex shrink-0 items-center gap-2">
         <SessionHeaderMenu session={session} />
         {session.projectId && <RunMenu projectId={session.projectId} open={runOpen} onOpenChange={setRunOpen} />}
         <IconButton
@@ -103,21 +105,21 @@ export function SessionHeader({
           </span>
         </IconButton>
         {headerExtra}
-      </span>
+      </chat-actions>
     </>
   )
 
   return headerDrag ? (
-    <div
+    <chat-header
       className={`${HEADER} cursor-grab active:cursor-grabbing`}
       draggable={!runOpen}
       onDragStart={headerDrag}
       data-testid="pane-header"
     >
       {header}
-    </div>
+    </chat-header>
   ) : (
-    <DragRegion className={HEADER} testId="pane-header">
+    <DragRegion as="chat-header" className={HEADER} testId="pane-header">
       {header}
     </DragRegion>
   )

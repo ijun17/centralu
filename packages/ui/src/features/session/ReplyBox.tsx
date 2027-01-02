@@ -13,7 +13,7 @@ export const ReplyBox = memo(function ReplyBox({ mail, own, older, pressed, onCl
   }
   const closes = own || answered
   return (
-    <div className={DOCK_SHADOW}>
+    <reply-box className={`block ${DOCK_SHADOW}`}>
       <TextComposer
         {...box}
         label="Your reply"
@@ -24,6 +24,6 @@ export const ReplyBox = memo(function ReplyBox({ mail, own, older, pressed, onCl
         strip={<ReplyStrip mail={closes || older ? mail : null} answered={answered} onClose={closes ? close : undefined} />}
         onEscape={closes ? close : undefined}
       />
-    </div>
+    </reply-box>
   )
 })
