@@ -30,7 +30,7 @@ export type SessionsSlice = {
   searchTargets: Record<string, { seq: number; at: number }>
   clearSearchTarget(sessionId: string, at: number): void
   openNewSession(projectId: string | null, opts?: { worktree?: boolean; draft?: string }): void
-  startSessionNow(projectId: string): Promise<void>
+  startSessionNow(projectId: string, text?: string): Promise<void>
   createSession(
     projectId: string,
     opts: {

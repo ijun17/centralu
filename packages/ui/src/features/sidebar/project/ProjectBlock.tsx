@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { isAway } from '@cc/core'
 import { groupProjectAppSessions } from '../tree.js'
 import { rootAppOf, useStore } from '../../../store/store.js'
-import { NewSessionDialog } from '../../project/NewSessionDialog.jsx'
 import { DeleteProjectDialog } from '../../project/DeleteProjectDialog.jsx'
 import { useIsProjectOpen, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useProjectApps } from '../../../store/app-catalog.js'
@@ -26,8 +25,6 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const places = useStore((s) => !s.projects[projectId])
   const sessions = useSidebarSessionsOf(projectId)
   const starting = useStore((s) => s.startingSessions[projectId])
-  const newSessionOpen = useStore((s) => s.newSessionFor === projectId)
-  const openNewSession = useStore((s) => s.openNewSession)
   const { rows, dialogs } = useRowsUi()
   const reorderProjects = useStore((s) => s.reorderProjects)
   const open = useIsProjectOpen(projectId)
@@ -103,7 +100,6 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
         </project-rows>
       </Fold>
 
-      {newSessionOpen && <NewSessionDialog projectId={projectId} onClose={() => openNewSession(null)} />}
       {deleting && <DeleteProjectDialog project={project} onClose={() => setDeleting(false)} />}
 
       <ProjectSessionDialogs

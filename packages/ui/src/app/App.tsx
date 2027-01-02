@@ -1,10 +1,14 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from './PlatformProvider.jsx'
 import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
 import { Gust } from './Gust.jsx'
+import { AskedDialogs } from './AskedDialogs.jsx'
+import { WindowDuties } from './WindowDuties.jsx'
+import { Placed } from '../page/PlacedParts.jsx'
+import { useOurs } from '../page/templates.js'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { useTextZoom } from './textZoom.js'
 import { applyLook, cacheLook, lookOf } from './theme.js'
@@ -85,12 +89,11 @@ export function App({
   return (
     <PlatformProvider platform={platform}>
       <ErrorBoundary platform={platform}>
+        <WindowDuties>
         <div className="relative flex h-full flex-col bg-surface-floor text-ink">
-          <app-screen className="flex min-h-0 flex-1 flex-col">
-            <TopBar />
-            {banner}
-            <Body />
-          </app-screen>
+          <Screen banner={banner} />
+          <Placed />
+          <AskedDialogs />
           <HostRequestCards />
           <CommandPalette />
           <OnceOpened open={settingsOpen}>
@@ -107,8 +110,25 @@ export function App({
             <span className="pointer-events-none absolute inset-y-0 right-0 border-l border-line" />
           </div>
         </div>
+        </WindowDuties>
       </ErrorBoundary>
     </PlatformProvider>
+  )
+}
+
+function Screen({ banner }: { banner: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  const ours = useOurs(ref)
+  return (
+    <app-screen ref={ref} className="relative flex min-h-0 flex-1 flex-col">
+      {ours ? (
+        <>
+          <TopBar />
+          {banner}
+          <Body />
+        </>
+      ) : null}
+    </app-screen>
   )
 }
 

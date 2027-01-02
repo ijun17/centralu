@@ -1,4 +1,5 @@
 export const CARDS_NAMES = {
+  'waiting-cards': ['empty'],
   'program-cards': [],
   'approval-card': ['kind', 'action', 'text'],
   'question-card': ['text'],

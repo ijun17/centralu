@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useOurs } from '../../page/templates.js'
 import { useStore, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from '../../store/store.js'
 import { blockProjectIds } from '../../store/names.js'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
@@ -13,7 +14,6 @@ import { FirstReadFailed, NoProjects } from './NoProjects.jsx'
 import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
-import { ChooseFolder } from '../project/FolderMissing.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { OVER_SLIDE, screenChanged, useOver, useSidebarShown } from '../../app/useNarrow.js'
 import { useTextZoom } from '../../app/textZoom.js'
@@ -24,6 +24,7 @@ export function Sidebar() {
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
   const zoom = useTextZoom()
   const asideRef = useRef<HTMLElement>(null)
+  const ours = useOurs(asideRef)
   const { narrow } = useOver('sidebar', asideRef, screenChanged)
   const shown = useSidebarShown()
   const [was, setWas] = useState(shown)
@@ -61,8 +62,7 @@ export function Sidebar() {
         onReset={() => setSidebarWidth(SIDEBAR_DEFAULT)}
         testId="sidebar-resize"
       />
-      {drawn === null ? <PresentSidebar /> : <DrawnSidebar text={drawn} otherwise={<PresentSidebar />} />}
-      <ChooseFolder />
+      {ours && (drawn === null ? <PresentSidebar /> : <DrawnSidebar text={drawn} otherwise={<PresentSidebar />} />)}
     </side-bar>
   )
 }
@@ -76,43 +76,57 @@ export function SidebarFailureInTheMiddle() {
   )
 }
 
+export const SearchBox = ({ className = '' }: { className?: string }) => (
+  <search-box className={`block ${className}`}>
+    <SearchField />
+  </search-box>
+)
+
+export const AddProject = () => (
+  <add-project className={ROW_END}>
+    <AddProjectButton />
+  </add-project>
+)
+
 function PresentSidebar() {
-  const projectIds = useStore((s) => blockProjectIds(s.projects).join(','))
-  const ids = projectIds ? projectIds.split(',') : []
-  const listRef = useRef<HTMLDivElement>(null)
   return (
     <>
       <side-nav className="flex shrink-0 flex-col px-2 pt-2.5">
-        <search-box className="mb-2 block">
-          <SearchField />
-        </search-box>
+        <SearchBox className="mb-2" />
         <AssistantButton />
         <GridButton />
         <ReportButton />
       </side-nav>
       <projects-header className="mt-5 flex shrink-0 items-center gap-0.5 pb-1 pl-4.25 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>
-        <add-project className={ROW_END}>
-          <AddProjectButton />
-        </add-project>
+        <AddProject />
       </projects-header>
-      <project-list className="relative flex min-h-[4.5rem] flex-1 flex-col">
-        <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
-          <FirstReadFailed />
-          {ids.length === 0 ? (
-            <NoProjects />
-          ) : (
-            <div className="cc-fade px-2 pb-2.5 pt-px">
-              {ids.map((id) => (
-                <ProjectBlock key={id} projectId={id} />
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="absolute inset-y-0 right-1 w-0">
-          <OverlayScrollbar scrollRef={listRef} testId="sidebar-scrollbar" />
-        </div>
-      </project-list>
+      <ProjectList />
     </>
+  )
+}
+
+export function ProjectList() {
+  const projectIds = useStore((s) => blockProjectIds(s.projects).join(','))
+  const ids = projectIds ? projectIds.split(',') : []
+  const listRef = useRef<HTMLDivElement>(null)
+  return (
+    <project-list className="relative flex min-h-[4.5rem] flex-1 flex-col">
+      <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
+        <FirstReadFailed />
+        {ids.length === 0 ? (
+          <NoProjects />
+        ) : (
+          <div className="cc-fade px-2 pb-2.5 pt-px">
+            {ids.map((id) => (
+              <ProjectBlock key={id} projectId={id} />
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="absolute inset-y-0 right-1 w-0">
+        <OverlayScrollbar scrollRef={listRef} testId="sidebar-scrollbar" />
+      </div>
+    </project-list>
   )
 }

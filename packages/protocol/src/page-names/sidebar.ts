@@ -19,6 +19,8 @@ export const SIDEBAR_NAMES = {
   'project-sessions': [],
   'project-apps': [],
   'app-row': ['name', 'project', 'state', 'folded', 'selected'],
+  'session-list': ['state', 'project', 'empty'],
+  'session-count': ['state'],
   'session-row': ['session', 'name', 'project', 'agent', 'state', 'level', 'folded', 'selected', 'starred'],
   'session-mark': [],
   'session-name': [],

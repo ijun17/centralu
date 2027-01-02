@@ -18,7 +18,7 @@ function openForm(of: OpenForm['of']): OpenForm {
   return { of, fresh, changed: {}, saving: false, error: null }
 }
 
-export function Clock({ away, ref }: { away: boolean; ref: Ref<HTMLSpanElement> }) {
+export function Clock({ away = false, ref }: { away?: boolean; ref?: Ref<HTMLSpanElement> }) {
   const open = useStore((s) => s.schedulesOpen)
   const toggle = useStore((s) => s.toggleSchedules)
   const count = useStore(startByThemselves)

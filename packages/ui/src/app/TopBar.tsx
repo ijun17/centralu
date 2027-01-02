@@ -1,16 +1,12 @@
-import { useEffect } from 'react'
 import { DragRegion } from '../components/DragRegion.jsx'
 import { useGivingWay } from '../components/givingWay.js'
 import { IconButton } from '../components/IconButton.jsx'
 import { SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
-import { Inbox } from '../features/inbox/Inbox.jsx'
-import { InboxPill } from '../features/inbox/InboxPill.jsx'
+import { InboxButton } from '../features/inbox/InboxButton.jsx'
 import { Clock } from '../features/schedules/Clock.jsx'
-import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
-import { numberOnIcon } from '../store/inbox.js'
-import { useCounts } from '../store/selectors.js'
+import { useIsPlaced } from '../page/places.js'
 import { canStep, screenExists, useStore } from '../store/store.js'
-import { useCapability, usePlatform } from './PlatformProvider.jsx'
+import { useCapability } from './PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from './shortcut.js'
 import { TopBarEnd } from './TopBarEnd.jsx'
 import { overToggles, useSidebarShown } from './useNarrow.js'
@@ -19,14 +15,9 @@ const EDGE_PADDING = 16
 const TIGHTER_BY = 28
 
 export function TopBar() {
-  const counts = useCounts()
-  const { system } = usePlatform()
-  const onIcon = useStore(numberOnIcon)
-  useEffect(() => void system.setBadge(onIcon), [system, onIcon])
-  const installed = useAutoApplyUpdate()
-
   const controlsInset = useCapability('windowControlsInset')
-  const sc = useShortcut()
+  const clockPlaced = useIsPlaced('clock-button')
+  const inboxPlaced = useIsPlaced('inbox-button')
   const { away, refs } = useGivingWay(TIGHTER_BY)
   return (
     <DragRegion
@@ -40,13 +31,10 @@ export function TopBar() {
         <NavButtons />
       </nav-buttons>
 
-      <Clock away={away > 3} ref={refs.last} />
-      <span className="relative flex min-w-min shrink-[9999]">
-        <InboxPill counts={counts} onOpen={() => useStore.getState().toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
-        <Inbox />
-      </span>
+      {!clockPlaced && <Clock away={away > 3} ref={refs.last} />}
+      {!inboxPlaced && <InboxButton />}
 
-      <TopBarEnd installed={installed} away={away} refs={refs} />
+      <TopBarEnd away={away} refs={refs} />
     </DragRegion>
   )
 }

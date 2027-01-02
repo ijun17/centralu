@@ -18,7 +18,7 @@ export const CONVERSATION_NAMES = {
   'turn-plan': [],
   'plan-step': ['text', 'state'],
   'event-line': ['kind', 'text'],
-  'chat-cards': [],
+  'chat-cards': ['session', 'name', 'project', 'agent', 'state'],
   'chat-input': [],
   'input-card': [],
   'input-tools': [],

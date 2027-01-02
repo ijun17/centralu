@@ -145,9 +145,12 @@ export const PageFolder = z.object({ folder: z.string(), files: z.array(PageFile
 export type PageFolder = z.infer<typeof PageFolder>
 
 type Placed = { text: string; line: number }
-export type PageParts = { title: string | null; base: ThemeBase | null; styles: Placed[]; leftOut: Placed[] }
+export type PageTemplate = { for: string; text: string }
+export type PageParts = { title: string | null; base: ThemeBase | null; styles: Placed[]; templates: (PageTemplate & { line: number })[]; leftOut: Placed[] }
 
-const PIECES = /<!--[\s\S]*?(?:-->|$)|<(style|title|script)\b([^<>]*)>([\s\S]*?)(?:<\/\1\s*>|$)|<([a-z][^<>]*)>/gi
+const PIECES = /<!--[\s\S]*?(?:-->|$)|<(style|title|script|template)\b((?:"[^"<]*"|'[^'<]*'|[^"'<>])*)>([\s\S]*?)(?:<\/\1\s*>|$)|<([a-z][^<>]*)>/gi
+const ATTRIBUTE = /(?<![\w-])([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g
+const attributeIn = (written: string, name: string): string | undefined => [...written.matchAll(ATTRIBUTE)].find(([, key]) => key?.toLowerCase() === name)?.slice(2).find((value) => value !== undefined)
 const FRAME = ['html', 'head', 'body', 'meta']
 
 export function lineCounter(text: string): (index: number) => number {
@@ -160,15 +163,18 @@ export function lineCounter(text: string): (index: number) => number {
 }
 
 export function readPage(text: string): PageParts {
-  const parts: PageParts = { title: null, base: null, styles: [], leftOut: [] }
+  const parts: PageParts = { title: null, base: null, styles: [], templates: [], leftOut: [] }
   const lineAt = lineCounter(text)
   for (const { 0: piece, 1: whole, 2: written = '', 3: inner = '', 4: open, index } of text.matchAll(PIECES)) {
     const tag = (whole ?? open?.split(/[\s/]/)[0])?.toLowerCase()
     if (tag === undefined) continue
+    const inside = index + piece.indexOf('>', 1 + tag.length + written.length) + 1
+    const where = tag === 'template' ? attributeIn(written, 'for') : undefined
     if (tag === 'style') {
-      const media = /\bmedia\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/i.exec(written)?.slice(1).find(Boolean)
-      parts.styles.push({ text: media ? `@media ${media} {${inner}}` : inner, line: lineAt(index + piece.indexOf('>') + 1) })
+      const media = attributeIn(written, 'media')
+      parts.styles.push({ text: media ? `@media ${media} {${inner}}` : inner, line: lineAt(inside) })
     }
+    else if (where) parts.templates.push({ for: where, text: inner, line: lineAt(inside) })
     else if (tag === 'title') parts.title ??= inner.trim() || null
     else if (tag === 'meta' && /name\s*=\s*["']?color-scheme\b/i.test(piece)) parts.base = /content\s*=\s*["']?(?:only\s+)?light\b/i.test(piece) ? 'light' : 'dark'
     else if (!FRAME.includes(tag)) parts.leftOut.push({ text: tag, line: lineAt(index) })

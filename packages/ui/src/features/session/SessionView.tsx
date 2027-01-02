@@ -22,6 +22,7 @@ import { UntrustedNotice } from '../project/UntrustedNotice.jsx'
 import { COMPOSER_REACH } from './foldedComposer.js'
 import { projectLabelOf } from '../../store/names.js'
 import { sessionFacts } from '../../page/facts.js'
+import { useOurs } from '../../page/templates.js'
 
 const FOLD_SHARE = 1 / 6
 const UNFOLD_SHARE = 0.16
@@ -87,6 +88,7 @@ export function SessionPane({
   const [dragOver, setDragOver] = useState(false)
   const composerDrop = useRef<ComposerDrop>(null)
   const paneRef = useRef<HTMLElement>(null)
+  const ours = useOurs(paneRef)
   useEffect(() => {
     const pane = paneRef.current
     if (!pane) return
@@ -191,72 +193,76 @@ export function SessionPane({
         })
       }}
     >
-      {dragOver && (
-        <div
-          className="pointer-events-none absolute inset-0 z-10 rounded-lg border border-ink-muted"
-          aria-hidden
-          data-testid="pane-drop-target"
-        />
-      )}
-      <SessionHeader
-        session={session}
-        projectRoot={projectRoot}
-        runOpen={runOpen}
-        setRunOpen={setRunOpen}
-        headerExtra={headerExtra}
-        headerDrag={headerDrag}
-        stop={notes.stop}
-      />
+      {ours && (
+        <>
+          {dragOver && (
+            <div
+              className="pointer-events-none absolute inset-0 z-10 rounded-lg border border-ink-muted"
+              aria-hidden
+              data-testid="pane-drop-target"
+            />
+          )}
+          <SessionHeader
+            session={session}
+            projectRoot={projectRoot}
+            runOpen={runOpen}
+            setRunOpen={setRunOpen}
+            headerExtra={headerExtra}
+            headerDrag={headerDrag}
+            stop={notes.stop}
+          />
 
-      <UntrustedNotice projectId={session.projectId} className="shrink-0 border-b border-line-chrome px-4 py-1.5" />
+          <UntrustedNotice projectId={session.projectId} className="shrink-0 border-b border-line-chrome px-4 py-1.5" />
 
-      {starting && session?.projectId && (
-        <SessionStart sessionId={sessionId} projectId={session.projectId} tool={session.tool} />
-      )}
-      <SessionChat
-        key={session.id}
-        yieldSpace={starting}
-        folded={fold}
-        dockUp={composerUp}
-        scrollRef={scrollRef}
-        pending={session.pendingApproval}
-        questions={session.pendingQuestions}
-        proposals={proposals}
-        sessionId={session.id}
-        projectRoot={projectRoot}
-        working={session.state === 'working'}
-      />
+          {starting && session?.projectId && (
+            <SessionStart sessionId={sessionId} projectId={session.projectId} tool={session.tool} />
+          )}
+          <SessionChat
+            key={session.id}
+            yieldSpace={starting}
+            folded={fold}
+            dockUp={composerUp}
+            scrollRef={scrollRef}
+            pending={session.pendingApproval}
+            questions={session.pendingQuestions}
+            proposals={proposals}
+            sessionId={session.id}
+            projectRoot={projectRoot}
+            working={session.state === 'working'}
+          />
 
-      <MessageDock>
-        <div className={`px-conversation ${SLIDE} ${composerUp ? 'translate-y-0' : 'translate-y-(--composer-height)'}`}>
-          {away ? <AwayNote machine={session.machine ?? null} /> : <DormantNote key={`asleep-${session.id}`} session={session} note={notes.asleep} />}
-          <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
-        </div>
-        <chat-input
-          className={`block ${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
-            composerUp ? `translate-y-0 ${DOCK_SHADOW}` : 'translate-y-full [--card-shadow:none]'
-          }`}
-          ref={composerRef}
-          data-testid="composer-shell"
-          data-up={fold && composerUp ? 'true' : undefined}
-          onMouseEnter={() => setOverComposer(true)}
-          onMouseLeave={() => setOverComposer(false)}
-          onFocusCapture={() => setComposerFocused(true)}
-          onBlurCapture={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
-          }}
-        >
-          <Composer sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
-        </chat-input>
-      </MessageDock>
+          <MessageDock>
+            <div className={`px-conversation ${SLIDE} ${composerUp ? 'translate-y-0' : 'translate-y-(--composer-height)'}`}>
+              {away ? <AwayNote machine={session.machine ?? null} /> : <DormantNote key={`asleep-${session.id}`} session={session} note={notes.asleep} />}
+              <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
+            </div>
+            <chat-input
+              className={`block ${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
+                composerUp ? `translate-y-0 ${DOCK_SHADOW}` : 'translate-y-full [--card-shadow:none]'
+              }`}
+              ref={composerRef}
+              data-testid="composer-shell"
+              data-up={fold && composerUp ? 'true' : undefined}
+              onMouseEnter={() => setOverComposer(true)}
+              onMouseLeave={() => setOverComposer(false)}
+              onFocusCapture={() => setComposerFocused(true)}
+              onBlurCapture={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
+              }}
+            >
+              <Composer sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+            </chat-input>
+          </MessageDock>
 
-      {runPresence.shown && session.projectId && (
-        <CommandRunnerOverlay
-          projectId={session.projectId}
-          sessionId={session.id}
-          leaving={runPresence.leaving}
-          onClose={() => setRunOpen(false)}
-        />
+          {runPresence.shown && session.projectId && (
+            <CommandRunnerOverlay
+              projectId={session.projectId}
+              sessionId={session.id}
+              leaving={runPresence.leaving}
+              onClose={() => setRunOpen(false)}
+            />
+          )}
+        </>
       )}
     </chat-pane>
   )

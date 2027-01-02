@@ -3,12 +3,13 @@ import { WindowControls } from './WindowControls.jsx'
 import type { GivingWay } from '../components/givingWay.js'
 import { IconButton } from '../components/IconButton.jsx'
 import { GearIcon, TOP_BAR_GEAR } from '../components/icons.jsx'
-import type { InstalledUpdate } from '../features/settings/apply-update.js'
 import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { UsageDonuts } from '../features/usage/UsageDonuts.jsx'
 import { useStore } from '../store/store.js'
+import { useInstalledUpdate } from './WindowDuties.jsx'
 
-export function TopBarEnd({ installed, away, refs }: { installed: InstalledUpdate } & GivingWay) {
+export function TopBarEnd({ away, refs }: GivingWay) {
+  const installed = useInstalledUpdate()
   const windowControls = useCapability('windowControls')
   const offline = useStore((s) => s.connection !== 'connected')
   const donutsAway = away > 0 && !offline

@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { SESSION_MIME, projectItemMime, siblingsMime } from '../../../app/reorder.js'
 import { groupRow, pressBeside, type RowLevel } from '../layout.js'
 import { contextMenu, type MenuPoint } from '../../../components/contextMenu.js'
 import type { SessionFacts } from '../../../page/facts.js'
+import { useOurs } from '../../../page/templates.js'
 import { useDropLine, dropLine } from '../dragDrop.js'
 
 export function SessionRow({
@@ -33,8 +34,11 @@ export function SessionRow({
   children: ReactNode
 }) {
   const drop = useDropLine(siblingsMime(parentId), onReorder)
+  const ref = useRef<HTMLElement>(null)
+  const ours = useOurs(ref)
   return (
     <session-row
+      ref={ref}
       role="listitem"
       {...facts}
       level={level}
@@ -52,7 +56,7 @@ export function SessionRow({
       }}
       {...drop.handlers}
     >
-      {children}
+      {ours && children}
     </session-row>
   )
 }

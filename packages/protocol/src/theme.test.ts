@@ -7,12 +7,23 @@ const file = (name: string, text: string) => ({ name, path: `/pages/${name}.html
 describe('the file of a page or a theme (#3653)', () => {
   it('gives its title, the side a theme is for, and each style with the line it begins on', () => {
     const text = '<!doctype html>\n<html><head>\n<title> Evening </title>\n<meta content="light" name="color-scheme">\n<style>\np {}\n</style></head>\n<body><style media="all">b {}</style></body></html>'
-    expect(readPage(text)).toEqual({ title: 'Evening', base: 'light', styles: [{ text: '\np {}\n', line: 5 }, { text: '@media all {b {}}', line: 8 }], leftOut: [] })
+    expect(readPage(text)).toEqual({ title: 'Evening', base: 'light', styles: [{ text: '\np {}\n', line: 5 }, { text: '@media all {b {}}', line: 8 }], templates: [], leftOut: [] })
     expect(readPage('<meta name="color-scheme" content="only light">').base).toBe('light')
   })
 
+  it('gives each template with the parts it is for and the line its content begins on', () => {
+    const text = '<style media="(width > 400px)">a {}</style>\n<template for="project-rows > session-row[state=waiting]">\n<slot></slot><style>b {}</style></template>\n<template\n  for=\'top-bar\'\n>x</template><template>y</template>'
+    expect(readPage(text)).toEqual({
+      title: null,
+      base: null,
+      styles: [{ text: '@media (width > 400px) {a {}}', line: 1 }],
+      templates: [{ for: 'project-rows > session-row[state=waiting]', text: '\n<slot></slot><style>b {}</style>', line: 2 }, { for: 'top-bar', text: 'x', line: 6 }],
+      leftOut: [{ text: 'template', line: 6 }],
+    })
+  })
+
   it('reads the largest file at once, whatever stands in it: every look in the folder is read on the one thread of the host', () => {
-    for (const piece of ['<a ', '<style ', '<', 'a', '<path d="M1 2L3 4"/>\n', '<!--', '</style ']) readPage(`<${piece.repeat(Math.floor((256 * 1024) / piece.length))}`)
+    for (const piece of ['<a ', '<style ', '<', 'a', '<path d="M1 2L3 4"/>\n', '<!--', '</style ', '<template for="', '<template \'"', '<template "\'"', '<template for=a>', 'a=', '<style a="']) for (const around of [['<', ''], ['<style ', '>']]) readPage(around.join(piece.repeat(Math.floor((256 * 1024) / piece.length))))
   })
 
   it('names what it leaves out with its line, looks into no script and no comment, and closes nothing early', () => {

@@ -1,0 +1,20 @@
+export const PLACED_PARTS = {
+  'side-bar': [],
+  'top-bar': [],
+  'search-box': [],
+  'assistant-button': [],
+  'grid-button': [],
+  'report-button': [],
+  'add-project': [],
+  'project-list': [],
+  'session-list': ['state', 'project', 'session'],
+  'session-count': ['state', 'project'],
+  'inbox-button': [],
+  'clock-button': [],
+  'inbox-list': [],
+  'mail-pane': [],
+  'chat-pane': ['session'],
+  'chat-input': ['session'],
+  'waiting-cards': ['session', 'project'],
+} as const
+export type PlacedPart = keyof typeof PLACED_PARTS

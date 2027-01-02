@@ -1,33 +1,36 @@
-import { THEME_PRESETS, isRecord, readPage, shownTheme, type PageFile, type ThemeBase, type UiPreferences } from '@cc/protocol/client'
+import { THEME_PRESETS, isRecord, readPage, shownTheme, type PageFile, type PageTemplate, type ThemeBase, type UiPreferences } from '@cc/protocol/client'
 import { dropUnfit } from '../page/takes.js'
+import { wearTemplates } from '../page/templates.js'
 import { readStored, writeStored } from './stored.js'
 
 export { THEME_PRESETS }
 
-export type Look = { id: string; base: ThemeBase; preset: string; sheets: readonly string[] }
+export type Look = { id: string; base: ThemeBase; preset: string; sheets: readonly string[]; templates: readonly PageTemplate[] }
 
 export function lookOf(prefs: Pick<UiPreferences, 'themeMode' | 'themeDark' | 'themeLight' | 'pages'>, files: readonly PageFile[]): Look {
   const sheetsOf = (name: string) => readPage(files.find((f) => f.name === name)?.text ?? '')
   const id = shownTheme(prefs)
   const theme = sheetsOf(id)
   const pages = (prefs.pages ?? []).map(sheetsOf).filter((page) => !page.base)
+  const on = [...(theme.base ? [theme] : []), ...pages]
   const base = theme.base ?? (prefs.themeMode === 'light' ? 'light' : 'dark')
   const preset = THEME_PRESETS.find((p) => p.id === (theme.base ? theme.base : id)) ?? THEME_PRESETS.find((p) => p.id === base)!
   return {
     id: theme.base ? id : preset.id,
     base: preset.base,
     preset: preset.id,
-    sheets: [...(theme.base ? [theme] : []), ...pages].flatMap((file) => file.styles.map((s) => s.text)),
+    sheets: on.flatMap((file) => file.styles.map((s) => s.text)),
+    templates: on.flatMap((file) => file.templates.map((t) => ({ for: t.for, text: t.text }))),
   }
 }
 
 let applied = ''
 
-export function applyLook({ base, preset, sheets }: Omit<Look, 'id'>): void {
+export function applyLook({ base, preset, sheets, templates }: Omit<Look, 'id'>): void {
   const root = document.documentElement
   root.style.removeProperty('background-color')
   root.style.removeProperty('color-scheme')
-  const next = JSON.stringify([base, preset, sheets])
+  const next = JSON.stringify([base, preset, sheets, templates])
   if (next === applied) return
   applied = next
   root.dataset.theme = preset
@@ -38,13 +41,14 @@ export function applyLook({ base, preset, sheets }: Omit<Look, 'id'>): void {
     dropUnfit(sheet.cssRules)
     return sheet
   })
+  wearTemplates(templates)
   window.dispatchEvent(new CustomEvent('cc-themechange'))
 }
 
 const CACHE_KEY = 'cc-theme'
 
-export function cacheLook({ base, preset, sheets }: Look, floor: string): void {
-  writeStored(CACHE_KEY, { base, preset, sheets, floor })
+export function cacheLook({ base, preset, sheets, templates }: Look, floor: string): void {
+  writeStored(CACHE_KEY, { base, preset, sheets, templates, floor })
 }
 
 const fromBeforePages = (tokens: unknown, text: unknown): string => {
@@ -53,13 +57,15 @@ const fromBeforePages = (tokens: unknown, text: unknown): string => {
   return `:root {${values.map(([name, value]) => (typeof value === 'string' || typeof value === 'number') && value !== '' ? `${name}: ${value};` : '').join('')}}`
 }
 
+const isTemplate = (held: unknown): held is PageTemplate => isRecord(held) && typeof held.for === 'string' && typeof held.text === 'string'
+
 export function applyCachedLook(): void {
   const held = readStored(CACHE_KEY)
   if (!isRecord(held)) return
   const look = held.mode === 'light' ? held.light : (held.dark ?? held)
   if (!isRecord(look)) return
   const preset = THEME_PRESETS.find((p) => p.id === look.preset)
-  if (preset) applyLook({ base: preset.base, preset: preset.id, sheets: Array.isArray(look.sheets) ? look.sheets.map(String) : [fromBeforePages(look.tokens, readStored('cc-typography'))] })
+  if (preset) applyLook({ base: preset.base, preset: preset.id, sheets: Array.isArray(look.sheets) ? look.sheets.map(String) : [fromBeforePages(look.tokens, readStored('cc-typography'))], templates: Array.isArray(look.templates) ? look.templates.filter(isTemplate) : [] })
 }
 
 export const READING_SURFACES = [

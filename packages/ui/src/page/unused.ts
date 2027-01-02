@@ -1,5 +1,5 @@
 import { PAGE_FILE_MAX_BYTES, lineCounter, readPage } from '@cc/protocol/client'
-import { PAGE_NAMES } from '@cc/protocol/page-names'
+import { factsOfName } from './names.js'
 import { TAKES, fitsName } from './takes.js'
 
 const QUOTED = /\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\burl\([^)]*\)|<!--|-->/g
@@ -9,8 +9,6 @@ const OWN_VARIABLE = /^--[\w-]+\s*:/
 const NAME = /\[[^\]]*\]|(?<![\w.#:-])([a-z]+(?:-[a-z]+)+)((?:\[[^\]]*\])*)/g
 const ON_ANY_ELEMENT = /^(aria-.+|data-.+|class|id|role|style|title)$/
 const SHOWN_MAX = 50
-
-const FACTS = new Map<string, readonly string[]>(Object.values(PAGE_NAMES).flatMap((names) => Object.entries(names)))
 
 const noName = (name: string): string => `${name} is not a name of this Centralu, so it does nothing.`
 
@@ -30,7 +28,7 @@ function inSelector(blank: string, selector: string, nested: boolean): string[] 
   if (!selectorReads(selector, nested)) return [`the selector "${selector}" cannot be read, so the rule does nothing.`]
   return [...blank.matchAll(NAME)].flatMap(([, name, tests = '']) => {
     if (name === undefined) return []
-    const facts = FACTS.get(name)
+    const facts = factsOfName(name)
     if (!facts) return [noName(name)]
     return [...tests.matchAll(/\[\s*([\w-]+)/g)].flatMap(([, fact = '']) => (facts.includes(fact) || ON_ANY_ELEMENT.test(fact) ? [] : [`${name} has no ${fact}. It has: ${facts.join(', ') || 'none'}.`]))
   })

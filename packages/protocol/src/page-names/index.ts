@@ -13,6 +13,8 @@ import { SCHEDULES_NAMES } from './schedules.js'
 import { USAGE_NAMES } from './usage.js'
 import { MINI_APPS_NAMES } from './mini-apps.js'
 
+export { PLACED_PARTS, type PlacedPart } from './placed.js'
+
 export const PAGE_NAMES = {
   screen: SCREEN_NAMES,
   sidebar: SIDEBAR_NAMES,

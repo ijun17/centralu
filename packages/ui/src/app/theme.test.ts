@@ -8,14 +8,14 @@ const prefs = (over: Partial<typeof DEFAULT_UI_PREFERENCES>) => ({ ...DEFAULT_UI
 
 describe('what the window shows', () => {
   it('follows the picked side, never the OS; a stored System mode reads as Dark', () => {
-    expect(lookOf(prefs({ themeMode: 'light' }), [])).toEqual({ id: 'light', base: 'light', preset: 'light', sheets: [] })
+    expect(lookOf(prefs({ themeMode: 'light' }), [])).toEqual({ id: 'light', base: 'light', preset: 'light', sheets: [], templates: [] })
     expect(lookOf(prefs({ themeMode: 'system' }), [])).toMatchObject({ id: 'dark', base: 'dark' })
   })
 
   it('a theme file stands on our Dark or Light, and the page comes after it', () => {
     const files = [theme('mine', 'dark', 'a {}'), file('Big names', '<style>b {}</style><style>c {}</style>')]
-    expect(lookOf(prefs({ themeDark: 'mine', pages: ['Big names'] }), files)).toEqual({ id: 'mine', base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}', 'c {}'] })
-    expect(lookOf(prefs({ themeDark: 'hc-dark', pages: ['Big names'] }), files)).toEqual({ id: 'hc-dark', base: 'dark', preset: 'hc-dark', sheets: ['b {}', 'c {}'] })
+    expect(lookOf(prefs({ themeDark: 'mine', pages: ['Big names'] }), files)).toEqual({ id: 'mine', base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}', 'c {}'], templates: [] })
+    expect(lookOf(prefs({ themeDark: 'hc-dark', pages: ['Big names'] }), files)).toEqual({ id: 'hc-dark', base: 'dark', preset: 'hc-dark', sheets: ['b {}', 'c {}'], templates: [] })
   })
 
   it('several pages come in their order, so the last one counts', () => {
@@ -28,12 +28,12 @@ describe('what the window shows', () => {
   })
 
   it('a name that finds no file shows ours', () => {
-    expect(lookOf(prefs({ themeDark: 'gone', pages: ['gone'] }), [])).toEqual({ id: 'dark', base: 'dark', preset: 'dark', sheets: [] })
+    expect(lookOf(prefs({ themeDark: 'gone', pages: ['gone'] }), [])).toEqual({ id: 'dark', base: 'dark', preset: 'dark', sheets: [], templates: [] })
     expect(lookOf(prefs({ themeDark: 'graphite' }), [])).toMatchObject({ preset: 'dark' })
   })
 
   it('a file under the name of one of ours takes its place (#2214)', () => {
-    expect(lookOf(prefs({ themeDark: 'hc-dark' }), [theme('hc-dark', 'dark', 'a {}')])).toEqual({ id: 'hc-dark', base: 'dark', preset: 'dark', sheets: ['a {}'] })
+    expect(lookOf(prefs({ themeDark: 'hc-dark' }), [theme('hc-dark', 'dark', 'a {}')])).toEqual({ id: 'hc-dark', base: 'dark', preset: 'dark', sheets: ['a {}'], templates: [] })
   })
 })
 
@@ -56,19 +56,19 @@ describe('putting a look on', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('replaces the styles of the one before, and does nothing for the same look again', () => {
-    applyLook({ base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}'] })
+    applyLook({ base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}'], templates: [] })
     expect(doc.adoptedStyleSheets.map((s) => s.css)).toEqual(['a {}', 'b {}'])
     const were = doc.adoptedStyleSheets
-    applyLook({ base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}'] })
+    applyLook({ base: 'dark', preset: 'dark', sheets: ['a {}', 'b {}'], templates: [] })
     expect(doc.adoptedStyleSheets).toBe(were)
-    applyLook({ base: 'light', preset: 'light', sheets: [] })
+    applyLook({ base: 'light', preset: 'light', sheets: [], templates: [] })
     expect(doc.adoptedStyleSheets).toEqual([])
     expect(root.dataset).toEqual({ theme: 'light', themeBase: 'light' })
     expect(heard).toHaveBeenCalledTimes(2)
   })
 
   it('the next start shows the last look before the host has answered', () => {
-    cacheLook({ id: 'mine', base: 'dark', preset: 'hc-dark', sheets: ['kept {}'] }, 'rgb(1, 2, 3)')
+    cacheLook({ id: 'mine', base: 'dark', preset: 'hc-dark', sheets: ['kept {}'], templates: [] }, 'rgb(1, 2, 3)')
     applyCachedLook()
     expect(root.dataset.theme).toBe('hc-dark')
     expect(doc.adoptedStyleSheets.map((s) => s.css)).toEqual(['kept {}'])

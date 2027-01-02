@@ -66,7 +66,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     })
   },
 
-  async startSessionNow(projectId) {
+  async startSessionNow(projectId, text = '') {
     const project = get().projects[projectId]
     const platform = get().platform
     if (!project || !platform || get().startingSessions[projectId] !== undefined) return
@@ -77,12 +77,13 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     try {
       const found = await platform.agents.detect({ tool: project.defaultTool ?? undefined, machine: project.machine ?? null }).catch(() => null)
       const tool = found ? usableChoice(found, project.defaultTool) : project.defaultTool
-      if (!tool || tool !== (project.defaultTool ?? tool)) return get().openNewSession(projectId)
+      if (!tool || tool !== (project.defaultTool ?? tool)) return get().openNewSession(projectId, { draft: text })
       starting(tool)
       const created = await get().createSession(projectId, { tool })
       get().askComposerFocus(created.id)
+      if (text.trim()) await get().send(created.id, text)
     } catch (e) {
-      get().openNewSession(projectId)
+      get().openNewSession(projectId, { draft: text })
       get().setToast(`Could not start a session: ${errorMessage(e)}`)
     } finally {
       starting(null)
