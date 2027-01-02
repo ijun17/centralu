@@ -18,6 +18,19 @@ public static class CentraluWorkJob {
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(IntPtr fromProcess, IntPtr handle, IntPtr toProcess, out IntPtr copy, int access, bool inherit, int options);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int infoClass, long[] info, int length, IntPtr returned);
+  static int ParentOf(int pid) {
+    long[] info = new long[6];
+    IntPtr process = OpenProcess(0x1000, false, pid);
+    NtQueryInformationProcess(process, 0, info, 48, IntPtr.Zero);
+    CloseHandle(process);
+    return (int)info[5];
+  }
+  static string HoldParentsParent(int pid, IntPtr host) {
+    IntPtr held = OpenProcess(0x1000, false, ParentOf(ParentOf(pid)));
+    if (held == IntPtr.Zero) return "open " + Marshal.GetLastWin32Error();
+    return DuplicateHandle(GetCurrentProcess(), held, host, out held, 0, false, 3) ? "holds" : "handle " + Marshal.GetLastWin32Error();
+  }
   public static string Join(int pid, uint limits) {
     IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
     if (job == IntPtr.Zero) return "create " + Marshal.GetLastWin32Error();
@@ -33,7 +46,7 @@ public static class CentraluWorkJob {
         // DUPLICATE_SAME_ACCESS, not inheritable
         if (!DuplicateHandle(GetCurrentProcess(), job, host, out copy, 0, false, 2)) return "handle " + Marshal.GetLastWin32Error();
         if (!AssignProcessToJobObject(job, host)) return "assign " + Marshal.GetLastWin32Error();
-        return "ok " + copy.ToInt64();
+        return "ok " + copy.ToInt64() + " " + HoldParentsParent(pid, host);
       } finally { CloseHandle(host); }
     } finally { CloseHandle(job); }
   }
@@ -42,7 +55,7 @@ public static class CentraluWorkJob {
 [CentraluWorkJob]::Join(${pid}, ${limits})
 `
 
-export type WorkJob = { state: 'joined'; handle: number } | { state: 'not needed' } | { state: 'failed'; reason: string }
+export type WorkJob = { state: 'joined'; handle: number; notHeld?: string } | { state: 'not needed' } | { state: 'failed'; reason: string }
 
 export type WorkJobOs = {
   needed: boolean
@@ -62,8 +75,8 @@ export async function joinWorkJob(pid: number = process.pid, os: WorkJobOs = REA
   if (!workJobWanted(os)) return { state: 'not needed' }
   try {
     const said = (await os.powershell(JOIN_SCRIPT(pid, WORK_JOB_LIMITS))).trim()
-    const joined = /^ok (\d+)$/.exec(said)
-    return joined ? { state: 'joined', handle: Number(joined[1]) } : { state: 'failed', reason: said || 'no answer' }
+    const joined = /^ok (\d+) (?:holds|(.+))$/.exec(said)
+    return joined ? { state: 'joined', handle: Number(joined[1]), ...(joined[2] ? { notHeld: joined[2] } : {}) } : { state: 'failed', reason: said || 'no answer' }
   } catch (e) {
     const err = e as { stderr?: string; message?: string }
     return { state: 'failed', reason: (err.stderr?.trim() || err.message || String(e)).split('\n')[0]!.slice(0, 300) }
@@ -75,7 +88,7 @@ export function workJobWanted(os: Pick<WorkJobOs, 'needed'> = REAL_OS): boolean 
 }
 
 export function workJobLine(job: WorkJob): string | null {
-  if (job.state === 'joined') return '[agent-host] work processes end with this host (a Windows job object); terminals are outside it'
+  if (job.state === 'joined') return `[agent-host] work processes end with this host (a Windows job object); terminals are outside it${job.notHeld ? `. The process two above this host could not be held (${job.notHeld}): a program that ends a tree by parent ids alone may take this host for its own` : ''}`
   if (job.state === 'failed') return `[agent-host] could not tie work processes to this host (a Windows job object): ${job.reason}. What they start may outlive it`
   return null
 }
