@@ -118,8 +118,16 @@ struct Seen {
     resources: Option<PathBuf>,
 }
 
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let plain = path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).map(|rest| match rest.strip_prefix(r"UNC\") {
+        Some(share) => format!(r"\\{share}").into(),
+        None => rest.into(),
+    });
+    plain.unwrap_or(path)
+}
+
 fn look(app: &AppHandle) -> Seen {
-    let resources = app.path().resource_dir().ok();
+    let resources = app.path().resource_dir().ok().map(without_verbatim_prefix);
     let found = resources.as_ref().map(|d| d.join("resources/host")).filter(|p| p.join("main.mjs").exists());
     let serve = centralu_keeper_core::os::serve_launcher();
     Seen { facts: Facts::window(Env::current(), found.is_some(), serve.is_some()), found, serve, resources }
@@ -381,6 +389,34 @@ mod tests {
         if cfg!(debug_assertions) && std::env::var("CC_USE_KEEPER").is_err() && std::env::var("CC_HOST_CMD").is_err() {
             assert!(!start_plan::plan(&Facts::window(Env::current(), true, false)).mode.keeper());
         }
+    }
+
+    #[test]
+    fn node_gets_the_plain_form_of_the_folder_tauri_names_because_it_runs_no_script_at_a_verbatim_path() {
+        let deep = "a".repeat(300);
+        for (named, plain) in [
+            (r"\\?\C:\Apps\Centralu".to_string(), r"C:\Apps\Centralu".to_string()),
+            (format!(r"\\?\D:\{deep}\Centralu"), format!(r"D:\{deep}\Centralu")),
+            (r"\\?\UNC\server\share\Centralu".into(), r"\\server\share\Centralu".into()),
+            (r"\\server\share\Centralu".into(), r"\\server\share\Centralu".into()),
+            (r"C:\Apps\Centralu".into(), r"C:\Apps\Centralu".into()),
+            ("/Applications/Centralu.app/Contents/Resources".into(), "/Applications/Centralu.app/Contents/Resources".into()),
+        ] {
+            assert_eq!(without_verbatim_prefix(named.into()), PathBuf::from(plain));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn node_runs_a_script_in_the_folder_as_the_window_hands_it_on() {
+        let dir = centralu_keeper_core::os::test_support::temp_dir("plain-folder");
+        std::fs::write(dir.join("main.mjs"), "console.log('ran')").expect("a script");
+        let node = centralu_keeper_core::host_proc::resolve_node(None).expect("node").program;
+        let handed = without_verbatim_prefix(dir.canonicalize().expect("the folder's real path"));
+
+        let said = std::process::Command::new(node).arg(handed.join("main.mjs")).output().expect("node starts").stdout;
+
+        assert_eq!(String::from_utf8_lossy(&said).trim(), "ran");
     }
 
     #[test]
