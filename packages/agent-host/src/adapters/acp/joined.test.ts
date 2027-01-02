@@ -63,6 +63,24 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
 
 const STOPPED = 'were still queued when the turn stopped'
 
+const bareProfile = (): AcpProfile => {
+  const { shape: _, ...plain } = openCodeProfile()
+  return plain
+}
+
+describe('a message during a turn of an agent that declares no way to take one', () => {
+  it('waits for the end of that turn, is not counted as read before, and then gets a turn of its own', async () => {
+    const w = await opened(bareProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    await w.speaks()
+    expect([w.sent(), w.reports, w.session.queuedInputs?.(), w.session.tellsReads?.()]).toEqual([['first'], ['took 1'], 1, true])
+    await w.answers('first', 'end_turn')
+    expect([w.sent(), w.reports, w.turns(), w.session.queuedInputs?.()]).toEqual([['first', 'second'], ['took 1', 'took 2'], ['working', 'end', 'working'], 0])
+    await w.session.dispose()
+  })
+})
+
 describe('a message into the running turn', () => {
   it('is taken once OpenCode says it is in that turn, which ends with the answer to its first prompt', async () => {
     const w = await opened(openCodeProfile, PROMPTS)

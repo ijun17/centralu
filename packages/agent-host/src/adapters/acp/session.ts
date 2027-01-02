@@ -107,7 +107,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
       followCentraluCalls(emit, opts.apps),
       new AcpWire(opts, deps),
     )
-    this.tellsReads = () => (deps.shape?.steer ?? deps.shape?.joinBy) !== undefined
+    this.tellsReads = () => !deps.shape?.joinedPromptTakesOver
   }
 
   updateSettings(settings: { model?: string | null; effort?: string | null }): void {
@@ -400,7 +400,8 @@ class AcpWire implements ToolWire {
   }
 
   join(input: TurnInput): void {
-    const turn = this.turn
+    const { turn, deps: { shape } } = this
+    if (!(shape?.steer ?? shape?.joinBy ?? shape?.joinedPromptTakesOver)) return
     if (!turn?.input || this.any('writing') || this.holds(turn.input.id)) return
     if ((!isCommand(turn.input.text) || turn.goalRuns) && !isCommand(input.text)) void this.prompt(input)
   }
@@ -464,8 +465,8 @@ class AcpWire implements ToolWire {
     const steer = this.deps.shape?.steer
     const takesOver = this.deps.shape?.joinedPromptTakesOver
     const joinBy = opens ? undefined : this.deps.shape?.joinBy
-    if (opens || !(steer || takesOver || joinBy)) this.noteRead(id)
-    if (takesOver || ((steer || joinBy) && !opens)) this.prompts.set(id, 'unread')
+    if (opens) this.noteRead(id)
+    if (takesOver || !opens) this.prompts.set(id, 'unread')
     const answered = (answer: unknown) => (joinBy ? this.joined(id, joinBy.took(answer)) : this.answered(id, answer))
     this.conn.ask(joinBy?.method ?? 'session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
     if (opens && this.turn?.core.stopAsked) this.interrupt()
