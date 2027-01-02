@@ -239,6 +239,18 @@ describe('what a tag publishes is the build its rehearsal kept', () => {
     expect(platform.permissions).toEqual({ contents: 'read', actions: 'read', checks: 'read' })
   })
 
+  it('a rehearsal starts the packed Windows window as a first start, after it was packed', () => {
+    const at = (text: string) => platform.steps.findIndex((s) => (s.run ?? '').includes(text))
+    const start = at('node scripts/first-start.mjs packaging/npm/win32-x64/Centralu/centralu.exe')
+    expect(start).toBeGreaterThan(at('pnpm release:npm $args'))
+    expect((platform.steps[start] as { if?: string }).if).toBe("matrix.target == 'win32-x64' && needs.guard.outputs.dry_run != 'false'")
+  })
+
+  it('the first start waits for words the sidebar of a connected window still says', () => {
+    const words = /getByTestId\('sidebar'\)\.getByText\('([^']+)'\)/.exec(readFileSync(new URL('../scripts/first-start.mjs', import.meta.url), 'utf8'))![1]!
+    expect(readFileSync(new URL('../packages/ui/src/features/sidebar/NoProjects.tsx', import.meta.url), 'utf8')).toContain(words)
+  })
+
   it('compiles nothing when it was given a kept build, and lets nothing catch a refused one', () => {
     const script = readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8')
     expect(script).toMatch(/\n {2}if \(keptBuild !== undefined\) \{\n {4}step\([^\n]+\n {4}takeBuild\(ROOT, target\.output, keptBuild, origin\)\n {4}console\.log\([^\n]+\n {2}\} else if \(skipBuild\) \{\n[^\n]+\n {2}\} else \{\n {4}step\('Building the release app'\)/)

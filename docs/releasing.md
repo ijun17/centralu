@@ -484,6 +484,10 @@ The release job differs from the other targets in three ways, each where `script
   console exe would open a console window on every start), the machine is x86-64, and the host's entry and ConPTY files
   sit beside it.
 
+A rehearsal in `release.yml` also starts the packed window with an empty data folder (`scripts/first-start.mjs`) and
+fails unless it connects. Such a window runs the host it carries. One with a `centralu.cmd` in its data folder, as on a
+linked computer, uses that host instead and hides a fault in the carried one.
+
 The launcher (`packaging/npm/centralu/bin/platform.mjs`, `tooling/launcher-platform.test.ts`) runs the app from the copy
 `centralu install` makes, not from the npm package, because Windows will not replace a running program's files.
 
