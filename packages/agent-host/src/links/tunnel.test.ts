@@ -60,7 +60,6 @@ const L = args.indexOf('-L')
 if (L !== -1) {
   if (process.env.FAKE_SSH_FORWARD_FAIL) { process.stderr.write('bind [127.0.0.1]:1: Address already in use\n'); process.exit(255) }
   const [bind, lport, rhost, rport] = args[L + 1].split(':')
-  if (process.env.FAKE_SSH_BIND_TAKEN === lport) { process.stderr.write('bind [127.0.0.1]:' + lport + ': Address already in use\n'); process.exit(255) }
   // Remote and local are one machine here: a forward to its own port would connect to itself without
   // end and use up the machine's ephemeral ports. A real remote has nothing listening there yet
   const server = net.createServer((c) => { if (rport === lport) return c.destroy(); const r = net.connect(Number(rport), rhost); c.pipe(r); r.pipe(c); c.on('error', () => r.destroy()); r.on('error', () => c.destroy()) })
@@ -241,22 +240,16 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     expect(echoed).toBe('still here')
   })
 
-  it('uses the same port number here when it is free, and another one when it is taken', async () => {
-    const ep = await tunnel({}).open()
-    expect(ep.localPort).not.toBe(remotePort)
-    const free = await freePort()
-    const ep2 = await tunnel({ FAKE_SSH_LINE: line({ port: free }) }).open()
-    expect(ep2.localPort).toBe(free)
-  })
-
-  it('tries once more, on a port the system picks, when the same number is taken between the check and the forward', async () => {
+  it('forwards once, from a port the system picks, also when the number of the host is free here', async () => {
     const port = await freePort()
-    const ep = await tunnel({ FAKE_SSH_LINE: line({ port }), FAKE_SSH_BIND_TAKEN: String(port) }).open()
+    const ep = await tunnel({ FAKE_SSH_LINE: line({ port }) }).open()
     expect(ep.localPort).not.toBe(port)
+    const taken = tunnel({ FAKE_SSH_LINE: line({ port }), FAKE_SSH_FORWARD_FAIL: '1' })
+    await expect(taken.open()).rejects.toThrow(/Address already in use/)
     const binds = logged()
       .filter((x): x is string[] => Array.isArray(x) && x.includes('-L'))
-      .map((a) => a[a.indexOf('-L') + 1])
-    expect(binds).toEqual([`127.0.0.1:${port}:127.0.0.1:${port}`, `127.0.0.1:${ep.localPort}:127.0.0.1:${port}`])
+      .map((args) => args[args.indexOf('-L') + 1])
+    expect(binds).toEqual([`127.0.0.1:${ep.localPort}:127.0.0.1:${port}`, expect.not.stringMatching(new RegExp(`^127\\.0\\.0\\.1:${port}:`))])
   })
 
   it('starts no ssh that could outlive the host: no shared connection, master or socket on any ssh it runs', async () => {

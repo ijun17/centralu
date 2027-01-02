@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { endsWorkWithJob, powershell, systemTool } from '../os.js'
+import { execText } from '../os/exec.js'
 import { settle } from '../dev-services/process-tree.test-helpers.js'
 import { fileHolding, ownProcesses } from '../process.test-helpers.js'
 import { WORK_JOB_LIMITS, joinWorkJob, workJobLine, workJobWanted } from './work-job.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 
 describe('joining the work job', () => {
   const os = (answer: (script: string) => Promise<string>, needed = true) => ({ needed, powershell: answer })
@@ -25,7 +26,7 @@ describe('joining the work job', () => {
   it('is joined under a keeper too: the keeper holds none of the host children, so nothing needs to outlive the host', async () => {
     vi.stubEnv('CC_KEEPER', '1')
     let asked = false
-    const job = await joinWorkJob(1234, os(async () => ((asked = true), 'ok 9')))
+    const job = await joinWorkJob(1234, os(async () => ((asked = true), 'ok 9 holds')))
     expect(job).toEqual({ state: 'joined', handle: 9 })
     expect(asked).toBe(true)
     expect(workJobWanted({ needed: true })).toBe(true)
@@ -34,12 +35,17 @@ describe('joining the work job', () => {
 
   it('asks for a job that ends its processes when closed, with no breakaway, for the pid given', async () => {
     let script = ''
-    const job = await joinWorkJob(4321, os(async (s) => ((script = s), 'ok 720\r\n')))
+    const job = await joinWorkJob(4321, os(async (s) => ((script = s), 'ok 720 holds\r\n')))
     expect(job).toEqual({ state: 'joined', handle: 720 })
     expect(WORK_JOB_LIMITS).toBe(0x2000)
     expect(script).toContain(`Join(4321, ${WORK_JOB_LIMITS})`)
     expect(script).toMatch(/DuplicateHandle\(GetCurrentProcess\(\), job, host, out copy, 0, false, 2\)/)
     expect(workJobLine(job)).toContain('end with this host')
+    expect(workJobLine(job)).not.toContain('could not be held')
+    const alone = await joinWorkJob(4321, os(async () => 'ok 720 open 5\r\n'))
+    expect(alone).toEqual({ state: 'joined', handle: 720, notHeld: 'open 5' })
+    expect(workJobLine(alone)).toContain('end with this host')
+    expect(workJobLine(alone)).toContain('could not be held (open 5)')
   })
 
   it('says why when Windows refused, or PowerShell could not run, and never throws', async () => {
@@ -75,6 +81,17 @@ public static class ReadJob {
 }
 '@
 [ReadJob]::Read(${pid}, ${handle})
+`
+
+const KEEPS_ITS_NUMBER = (pid: number) => `
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class Ended {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  public static bool Kept(int pid) { return OpenProcess(0x1000, false, pid) != IntPtr.Zero; }
+}
+'@
+[Ended]::Kept(${pid})
 `
 
 describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
@@ -114,6 +131,35 @@ describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
     expect(inIt, read).toBe('True')
     expect(Number(flags) & 0x2000, read).toBe(0x2000)
     expect(Number(flags) & (0x800 | 0x1000), read).toBe(0)
+  })
+
+  it('the number of the process that started the launcher is not given out again while the host runs', { timeout: 60_000 * SLOW }, async () => {
+    own = ownProcesses()
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-work-job-')))
+    const chain = join(dir, 'chain.cjs')
+    writeFileSync(
+      chain,
+      `const below = Number(process.argv[2])
+if (below) require('node:child_process').spawn(process.execPath, [__filename, String(below - 1)], { detached: true, stdio: 'inherit', windowsHide: true })
+else require('node:fs').writeFileSync(require('node:path').join(__dirname, 'host.json'), JSON.stringify([process.pid, process.ppid]))
+setTimeout(() => {}, 120_000)\n`,
+    )
+    const starter = spawn(process.execPath, [chain, '2'], { stdio: 'ignore', windowsHide: true })
+    started.push(starter.pid!)
+    const ended = new Promise((resolve) => starter.once('close', resolve))
+    const [standIn, launcher] = await fileHolding(join(dir, 'host.json'), (t) => JSON.parse(t) as [number, number], 30_000 * SLOW)
+    started.push(standIn, launcher)
+    const kept = async () => (await execText(powershell(), ['-NoProfile', '-NonInteractive', '-Command', KEEPS_ITS_NUMBER(starter.pid!)], { timeoutMs: 30_000 * SLOW })).stdout.trim()
+
+    expect(await joinWorkJob(standIn)).toEqual({ state: 'joined', handle: expect.any(Number) })
+    starter.kill()
+    await ended
+    expect(alive(starter.pid!)).toBe(false)
+    expect(await kept()).toBe('True')
+
+    process.kill(standIn)
+    expect(await settle(() => alive(standIn), (up) => !up, 10_000 * SLOW)).toBe(false)
+    await eventually(async () => (await kept()) === 'False')
   })
 
   it('a host killed takes its work with it, and leaves what a terminal started and a CLI update', { timeout: 60_000 * SLOW }, async () => {
