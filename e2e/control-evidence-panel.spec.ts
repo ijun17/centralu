@@ -246,7 +246,7 @@ test("An answering panel's border does not leak over the files/git screen", asyn
     }))
   }, id)
   await page.getByTestId('grid-button').click()
-  await expect(page.getByTestId(`grid-panel-${id}`)).toHaveAttribute('data-look', 'working')
+  await expect(page.getByTestId(`grid-panel-${id}`)).toHaveAttribute('state', 'working')
 
   await page.evaluate(() => (window as any).__store.getState().openGit())
   await expect(page.getByTestId('overlay')).toBeVisible()

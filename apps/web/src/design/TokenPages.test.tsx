@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createMockPlatform } from '@cc/platform/mock'
-import { THEME_TOKENS } from '@cc/protocol/client'
-import { resolveSide } from '../../../../packages/ui/src/app/theme.js'
+import { DEFAULT_UI_PREFERENCES, THEME_TOKENS } from '@cc/protocol/client'
+import { lookOf } from '../../../../packages/ui/src/app/theme.js'
 import { Shell } from './Shell.js'
 import { TOKEN_PAGES } from './TokenPages.js'
 
-const dark = resolveSide('dark', 'dark', [])
+const dark = lookOf(DEFAULT_UI_PREFERENCES, [])
 
 describe('the design gallery', () => {
   it('draws every token page without throwing, and the shell lists each in its contents', () => {

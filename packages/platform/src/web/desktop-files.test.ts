@@ -29,8 +29,6 @@ const ACTIONS: Action[] = [
   { name: 'revealing a file a message names', run: (p) => p.desktopFiles.revealMessageFile('s1', 'out/a.txt'), asks: ['messages.resolveFile', { sessionId: 's1', path: 'out/a.txt' }], answer: { ok: true, file: '/abs/out/a.txt' }, does: 'reveal', path: '/abs/out/a.txt', refusal: NO_REVEAL },
   { name: 'trashing a report', run: (p) => p.desktopFiles.removeReport('r1'), asks: ['reports.folder', { id: 'r1' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
   { name: 'opening a report in the browser', run: (p) => p.desktopFiles.openReport('r1'), asks: ['reports.folder', { id: 'r1' }], does: 'openReport', path: '/abs/it', refusal: NO_OPEN },
-  { name: 'trashing a theme', run: (p) => p.desktopFiles.removeTheme('t1'), asks: ['themes.resolve', { id: 't1' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
-  { name: 'revealing a theme', run: (p) => p.desktopFiles.revealTheme('t1'), asks: ['themes.resolve', { id: 't1' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
 ]
 
 async function withPlatform(answer: object, nativeFiles: WebPlatformOptions['nativeFiles'], body: (p: Platform, call: ReturnType<typeof vi.fn>) => Promise<void>) {

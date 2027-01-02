@@ -1,11 +1,10 @@
 import { autoCompactOf, errorMessage, DEFAULT_UI_PREFERENCES, notifyPolicyOf, parseUiPreferences } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { cachedThemeFiles } from '../app/theme.js'
-import { goodThemes } from './connection.js'
 import { shownFirst } from './shownFirst.js'
 
 let prefsSaves = 0
 let prefsRefreshWaiting = false
+let pagesAsked = 0
 
 function prefsSaved(get: () => { refreshPrefs(): Promise<void> }): void {
   prefsSaves--
@@ -15,21 +14,24 @@ function prefsSaved(get: () => { refreshPrefs(): Promise<void> }): void {
   }
 }
 
-export const preferenceState = (): Pick<AppState, 'prefs' | 'lastGoodThemes'> => ({
+export const preferenceState = (): Pick<AppState, 'prefs'> => ({
   prefs: DEFAULT_UI_PREFERENCES,
-  lastGoodThemes: cachedThemeFiles(),
 })
 
-type PreferenceActions = Pick<AppState, 'refreshThemes' | 'refreshPrefs' | 'setPrefs' | 'setNotifyPolicy'>
+type PreferenceActions = Pick<AppState, 'refreshPages' | 'answerPageQuestion' | 'refreshPrefs' | 'setPrefs' | 'setNotifyPolicy'>
 
 export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActions => ({
-  async refreshThemes() {
-    const platform = get().platform
-    if (!platform) return
-    try {
-      const themeFiles = await platform.themes.list()
-      set((st) => ({ themeFiles, lastGoodThemes: goodThemes(st.lastGoodThemes, themeFiles) }))
-    } catch {}
+  async refreshPages() {
+    const asked = ++pagesAsked
+    const read = await get().platform?.pages.list().catch(() => null)
+    if (read && asked === pagesAsked) set({ pages: read.files })
+  },
+
+  async answerPageQuestion(requestId, name) {
+    const page = (await get().platform?.pages.list().catch(() => null))?.files.find((f) => f.name === name)
+    if (!page) return
+    const { unused } = await import('../page/unused.js')
+    await get().platform?.pages.answer({ requestId, says: unused(page.text) }).catch(() => {})
   },
 
   async refreshPrefs() {

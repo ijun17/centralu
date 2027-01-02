@@ -57,7 +57,7 @@ export function SubagentStepsHeldList({
             .map((s) => {
               const r = row(s.sessionId)
               return (
-                <li key={s.sessionId} className="px-4 py-2.5" data-testid={`subagent-steps-held-${s.sessionId}`}>
+                <settings-row key={s.sessionId} role="listitem" className="block px-4 py-2.5" data-testid={`subagent-steps-held-${s.sessionId}`}>
                   <div className="flex items-center gap-2">
                     <NameAndNote>
                       <span className="text-sm text-ink">{s.name}</span>
@@ -81,7 +81,7 @@ export function SubagentStepsHeldList({
                       {r.error}
                     </p>
                   )}
-                </li>
+                </settings-row>
               )
             })}
         </SettingsCard>
@@ -115,7 +115,7 @@ export function TrashedSubagentStepsRow({
   onCancel: () => void
 }) {
   return (
-    <li className="px-4 py-3" data-testid={`trash-steps-row-${s.sessionId}`}>
+    <settings-archived role="listitem" name={s.name} kind="steps" project={s.project?.name} time={formatDay(s.deletedAt)} className="block px-4 py-3" data-testid={`trash-steps-row-${s.sessionId}`}>
       <div className="flex items-baseline gap-2">
         <NameAndNote>
           <span className="text-sm text-ink">Subagent steps of {s.name}</span>
@@ -150,6 +150,6 @@ export function TrashedSubagentStepsRow({
           testId="trash-confirm"
         />
       )}
-    </li>
+    </settings-archived>
   )
 }

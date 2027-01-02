@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { failTurn, inboxRows, newSession, setup } from './fixtures/control.js'
 import { countRenders, rendersSince } from './fixtures/renders.js'
 import { screenshots } from './fixtures/screenshots.js'
+import { setTextSize } from './fixtures/pages.js'
 
 const YOU = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = (sid: string, name: string) => ({ address: `session:mock/${sid}`, kind: 'session', sessionId: sid, name, state: 'idle' })
@@ -586,9 +587,9 @@ test('a stopped session’s pane has each action once, in its header, and the na
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
   await newSession(page, 'alpha', 'In front')
+  await setTextSize(page, 1.25)
   await page.evaluate((s) => {
     const m = (window as any).__mock
-    ;(window as any).__store.getState().setPrefs({ textSize: 1.25 })
     m.emit({ type: 'session_title', sessionId: s, title: 'Checkout flow: payment retries and the declined-card message', auto: false })
     m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'network', at: Date.now(), autoContinue: { attempt: 1 } } })
     m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'Half of it is done.' })

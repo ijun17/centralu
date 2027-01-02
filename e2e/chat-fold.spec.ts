@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { emitEvent, newSession, nextFrames, QUESTIONS, setup } from './fixtures/control.js'
 import { openFolds } from './fixtures/folds.js'
+import { setTextSize } from './fixtures/pages.js'
 
 type Row = Record<string, unknown>
 const user = (seq: number, text = 'question'): Row => ({ kind: 'user', seq, storedSeq: seq, text })
@@ -168,7 +169,7 @@ test("a live run's line stays one line and keeps the time whole, whatever it say
   const wrong: string[] = []
   for (const [width, textSize] of [[290, 1], [338, 1], [480, 1], [626, 1], [365, 1.25], [270, 1.25]] as const) {
     await page.setViewportSize({ width, height: 800 })
-    await page.evaluate((size) => (window as any).__store.getState().setPrefs({ textSize: size }), textSize)
+    await setTextSize(page, textSize)
     const seen = await page.evaluate(async (id) => {
       const { __store: store, __mock: mock } = window as any
       const part = (name: string) => document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!

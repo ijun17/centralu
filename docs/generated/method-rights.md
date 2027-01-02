@@ -91,6 +91,9 @@ With the limited credential: runs.
 - `miniapps.runs`
 - `miniapps.usage`
 - `miniapps.versions`
+- `pages.ask`
+- `pages.list`
+- `pages.remove`
 - `prefs.get`
 - `processes.stop`
 - `processes.strays`
@@ -121,11 +124,6 @@ With the limited credential: runs.
 - `terminal.list`
 - `terminal.resize`
 - `terminal.restart`
-- `themes.import`
-- `themes.list`
-- `themes.remove`
-- `themes.resolve`
-- `themes.save`
 - `trash.list`
 - `trash.read`
 - `trash.readRun`
@@ -213,6 +211,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `ownAgents.check`
 - `ownAgents.list`
 - `ownAgents.remove`
+- `pages.answer`
 - `programs.allow`
 - `programs.list`
 - `programs.revoke`

@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type HTMLAttributes, type ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { ListRow } from '../../components/ListRow.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
@@ -16,7 +16,7 @@ export function SettingsNav<Id extends string>({
     <nav className="w-[196px] shrink-0 overflow-y-auto border-r border-line p-2" data-testid="settings-nav" aria-label="Settings categories">
       <ul className="space-y-px">
         {categories.map((c) => (
-          <ListRow key={c.id} current={c.id === current} onClick={() => onPick(c.id)} testId={`settings-tab-${c.id}`}>
+          <ListRow key={c.id} as="settings-tab" facts={{ name: c.label, selected: c.id === current }} current={c.id === current} onClick={() => onPick(c.id)} testId={`settings-tab-${c.id}`}>
             <span
               className={`flex items-center gap-2.5 whitespace-nowrap text-md ${c.id === current ? '' : 'text-ink-muted group-hover/listrow:text-ink'}`}
             >
@@ -70,7 +70,7 @@ export function SettingsGroup({
   className?: string
 }) {
   return (
-    <div className={className} data-testid={testId}>
+    <settings-group className={`block ${className}`.trim()} data-testid={testId}>
       {(title || action) && (
         <div className="mb-2 flex items-end gap-3 px-1">
           <div className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function SettingsGroup({
         </div>
       )}
       <SettingsCard>{children}</SettingsCard>
-    </div>
+    </settings-group>
   )
 }
 
@@ -90,15 +90,14 @@ export function SettingsCard({
   children,
   className = '',
   testId,
-  ...rest
 }: {
-  as?: 'div' | 'li' | 'ul'
+  as?: 'div' | 'ul'
   children: ReactNode
   className?: string
   testId?: string
-} & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
+}) {
   return (
-    <Surface as={Tag} className={`divide-y divide-line ${className}`.trim()} data-testid={testId} {...rest}>
+    <Surface as={Tag} className={`divide-y divide-line ${className}`.trim()} data-testid={testId}>
       {children}
     </Surface>
   )
@@ -131,7 +130,7 @@ export function SettingsRow({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className={`px-4 py-3 ${className}`.trim()} data-testid={testId}>
+    <settings-row className={`block px-4 py-3 ${className}`.trim()} data-testid={testId}>
       <div className="flex items-center gap-4">
         <div className="min-w-0 flex-1">
           <div className="text-sm text-ink">{label}</div>
@@ -146,7 +145,7 @@ export function SettingsRow({
       </div>
       {more && <MoreText open={open}>{more}</MoreText>}
       {children}
-    </div>
+    </settings-row>
   )
 }
 

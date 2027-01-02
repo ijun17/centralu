@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { addSessionPanels, appPanelTests, dragRow, dragPanel, newSession, panels, setup, sidebarDropTests } from './fixtures/project-screen.js'
 import { columnsThrough } from './fixtures/columns.js'
 import { unstar } from './fixtures/control.js'
+import { setTextSize } from './fixtures/pages.js'
 
 test('an untouched project starts empty, sidebar dragging adds its sessions, and new sessions never appear automatically', async ({
   page,
@@ -187,7 +188,7 @@ test('changing the text size leaves the panels in the columns they stand in, nev
   expect(await panels(page)).toEqual([`session:${a}`, `session:${b}`])
 
   const counts = await columnsThrough(page, '[data-testid="project-grid"] > div', () =>
-    page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1.25 })),
+    setTextSize(page, 1.25),
   )
   expect(counts).toEqual([1])
 })

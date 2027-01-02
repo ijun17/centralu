@@ -94,6 +94,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   that from a hub; this build's hub pairs with `--pair-key` only and never falls back. Taking it from a hub goes once
   `MIN_SUPPORTED_VERSION` is a later build. Guard:
   `tooling/launcher-serve-run.test.ts`, `transport/limited-token.test.ts`, `links/tunnel.test.ts`.
+- **`themes.*` and `themes_changed`** went with the theme files of the old format. Every window since
+  `MIN_SUPPORTED_VERSION` takes the unknown-method error for an empty list at its start, says once that the theme files
+  could not be read and shows the preset; writing or removing a theme file there says the error. Their place is taken by `pages.*`, `pages_changed` and `page_question`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, the hub reading the version from a launcher that has no
@@ -192,6 +195,11 @@ processes):
   `store-unreadable-rows.test.ts`.
 - **A new settings field goes at the top level of its record**, never inside a nested object: an older build writes a
   nested object back with only the fields it knows. Guard: `ui-preferences.test.ts`.
+- **A theme or page file is read by every later build.** A name, an attribute or a variable the guide gives is not taken
+  back or given another meaning without a way for the files that hold it, except while the guide says that this is new and
+  may change. Settings name the file and nothing of what is in it. `themeDark`, `themeLight`, `textSize`, `bodyFont`,
+  `codeFont`, `lineHeight` and the files in `<data>/themes/` stay as the last build before the files left them, so that
+  build still shows them; this build writes none of the last five. Guard: `carried-looks.test.ts`.
 - **A stored sidebar layout is read again by the window that draws it** (`readSidebarLayout`). One it cannot read gives the
   built-in sidebar and a line in Settings, Appearance, and stays stored, so a file with a word of a newer build works
   again there. A word of the format is never taken back or given another meaning: files hold it. Guard:

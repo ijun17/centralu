@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { GridPanel, UiPreferences } from '../../entities.js'
-import { ThemeFileEntry } from '../../theme.js'
+import { PageFolder } from '../../theme.js'
 
 export const settingsResults = {
   'workspace.save': z.object({ ok: z.literal(true) }),
@@ -9,9 +9,8 @@ export const settingsResults = {
   'grid.set': z.array(GridPanel),
   'prefs.get': UiPreferences,
   'prefs.set': UiPreferences,
-  'themes.list': z.array(ThemeFileEntry),
-  'themes.save': ThemeFileEntry,
-  'themes.import': ThemeFileEntry,
-  'themes.remove': z.object({ removed: z.boolean(), keptAt: z.string().nullable() }),
-  'themes.resolve': z.object({ path: z.string() }),
+  'pages.list': PageFolder,
+  'pages.remove': z.object({ keptAt: z.string().nullable() }),
+  'pages.ask': z.object({ says: z.array(z.string()).nullable() }),
+  'pages.answer': z.object({ ok: z.literal(true) }),
 } as const

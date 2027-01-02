@@ -83,7 +83,7 @@ export function reachCardsTests(): void {
       await page.getByTestId('pane-open-session').click()
       await expect(page.getByTestId('inbox')).toBeHidden()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
-      await expect(page.locator('[data-testid="approval-card"][data-kind="project_add"]')).toBeVisible()
+      await expect(page.locator('approval-card[kind="project_add"]')).toBeVisible()
     })
 
     test('a card answered elsewhere takes its row away', async ({ page }) => {
@@ -100,7 +100,7 @@ export function reachCardsTests(): void {
       const { caller } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
       await addCard(page, caller, 'ag-on')
-      await expect(page.locator('[data-testid="approval-card"][data-kind="project_add"]')).toBeVisible()
+      await expect(page.locator('approval-card[kind="project_add"]')).toBeVisible()
       await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} asks for approval`)
     })
 

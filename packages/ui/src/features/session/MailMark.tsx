@@ -16,6 +16,7 @@ export function MailMark({ text, delivered = [], sent = false, place, arriving }
   const [fades] = useState(arriving)
   const failed = peeks.find((p) => p?.state === 'failed')
   const gone = peeks.filter((p) => p?.state === 'gone').length
+  const goneWords = gone === 1 ? '1 message is no longer kept' : `${gone} messages are no longer kept`
   const unread = delivered.length - mails.length - gone
   return (
     <div className="flex flex-col gap-3 has-[[data-mail]]:gap-6">
@@ -24,8 +25,9 @@ export function MailMark({ text, delivered = [], sent = false, place, arriving }
       ))}
       {(unread > 0 || delivered.length === 0) && (
         <MarkLine
+          kind="mail"
+          text={text}
           icon={<MailIcon />}
-          data-mark="mail"
           folded={failed && <Failed reason={failed.reason} />}
           open={open}
           onToggle={() => {
@@ -37,8 +39,8 @@ export function MailMark({ text, delivered = [], sent = false, place, arriving }
         </MarkLine>
       )}
       {gone > 0 && (
-        <MarkLine icon={<MailIcon />} data-mark="mail">
-          <span data-testid="mail-line-gone">{gone === 1 ? '1 message is no longer kept' : `${gone} messages are no longer kept`}</span>
+        <MarkLine kind="mail" text={goneWords} icon={<MailIcon />}>
+          <span data-testid="mail-line-gone">{goneWords}</span>
         </MarkLine>
       )}
     </div>

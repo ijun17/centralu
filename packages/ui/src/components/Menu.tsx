@@ -1,22 +1,12 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { Anchor } from './anchored.js'
 import { isMenuKey } from './contextMenu.js'
-import { Popover, type PopoverSide } from './Popover.js'
+import { PlacedPopover, type PopoverSide } from './Popover.js'
+import { usePresence } from './presence.js'
 
 const ITEMS = '[role^="menuitem"]:not(:disabled)'
 
-export function Menu({
-  open,
-  onClose,
-  anchor,
-  trigger = null,
-  testId,
-  className = 'w-48',
-  side,
-  align,
-  style,
-  children,
-}: {
+type MenuProps = {
   open: boolean
   onClose: () => void
   anchor: Anchor
@@ -27,7 +17,26 @@ export function Menu({
   align?: 'left' | 'right'
   style?: CSSProperties
   children: ReactNode
-}) {
+}
+
+export function Menu(props: MenuProps) {
+  const { shown, leaving } = usePresence(props.open)
+  return shown ? <ShownMenu {...props} leaving={leaving} /> : null
+}
+
+function ShownMenu({
+  open,
+  leaving,
+  onClose,
+  anchor,
+  trigger = null,
+  testId,
+  className = 'w-48',
+  side,
+  align,
+  style,
+  children,
+}: MenuProps & { leaving: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const items = () => [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
 
@@ -58,9 +67,9 @@ export function Menu({
   }
 
   return (
-    <Popover open={open} onClose={onClose} anchor={anchor} trigger={trigger} side={side} align={align} className={className} style={style} role="menu" testId={testId} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()} surfaceRef={ref} focusOn={anchor && 'byKey' in anchor ? ITEMS : undefined}>
+    <PlacedPopover open={open} leaving={leaving} onClose={onClose} anchor={anchor} trigger={trigger} side={side} align={align} className={className} style={style} role="menu" testId={testId} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()} surfaceRef={ref} focusOn={anchor && 'byKey' in anchor ? ITEMS : undefined}>
       {children}
-    </Popover>
+    </PlacedPopover>
   )
 }
 
@@ -86,23 +95,25 @@ export function MenuItem({
   describedBy?: string
 }) {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      data-testid={testId}
-      onClick={pending ? undefined : onClick}
-      disabled={disabled}
-      aria-disabled={pending || undefined}
-      aria-busy={pending || undefined}
-      title={title}
-      aria-describedby={describedBy}
-      className={`block w-full rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-hover/60 disabled:opacity-50 disabled:hover:bg-transparent aria-disabled:opacity-50 aria-disabled:hover:bg-transparent ${
-        danger ? 'text-ink-muted hover:text-ink-signal' : 'text-ink-muted hover:text-ink'
-      } ${trailing ? 'flex items-center justify-between gap-2' : ''}`}
-    >
-      {trailing ? <span className="truncate">{label}</span> : label}
-      {trailing}
-    </button>
+    <menu-item className="block" name={label}>
+      <button
+        type="button"
+        role="menuitem"
+        data-testid={testId}
+        onClick={pending ? undefined : onClick}
+        disabled={disabled}
+        aria-disabled={pending || undefined}
+        aria-busy={pending || undefined}
+        title={title}
+        aria-describedby={describedBy}
+        className={`block w-full rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-hover/60 disabled:opacity-50 disabled:hover:bg-transparent aria-disabled:opacity-50 aria-disabled:hover:bg-transparent ${
+          danger ? 'text-ink-muted hover:text-ink-signal' : 'text-ink-muted hover:text-ink'
+        } ${trailing ? 'flex items-center justify-between gap-2' : ''}`}
+      >
+        {trailing ? <span className="truncate">{label}</span> : label}
+        {trailing}
+      </button>
+    </menu-item>
   )
 }
 

@@ -29,7 +29,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:* ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-vrgqZb/P8x5/oTj1NivggbCjvhd9u/YKLgG2loF0NVw='; frame-src http://127.0.0.1:*"
+      "csp": "default-src 'self'; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:* ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-cQozO0Ju109tlEsKcoXlDqX7+oHg8D9T9TSV1dsjZu8='; frame-src http://127.0.0.1:*"
     },
     "macOSPrivateApi": true
   },

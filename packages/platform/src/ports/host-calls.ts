@@ -30,7 +30,7 @@ type NeverCalledByScreens =
   | 'projects.inspect'
   | 'projects.origin'
   | 'reports.document'
-  | 'themes.remove'
+  | 'pages.ask'
 
 type CalledByAppViewsAndDesktopFiles =
   | 'miniapps.inlineReopen'
@@ -39,7 +39,6 @@ type CalledByAppViewsAndDesktopFiles =
   | 'miniapps.recoverView'
   | 'messages.resolveFile'
   | 'reports.folder'
-  | 'themes.resolve'
 
 export type ScreenMethod = Exclude<RpcMethodName, NeverCalledByScreens | CalledByAppViewsAndDesktopFiles>
 

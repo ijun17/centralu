@@ -492,7 +492,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'miniapp_runs_changed', appId: 'notes', projectId: 'p1' },
   { type: 'miniapp_runs_changed', appId: 'timer', projectId: null },
   { type: 'miniapps_changed' },
-  { type: 'themes_changed' },
+  { type: 'pages_changed' },
+  { type: 'page_question', requestId: 'q1', name: 'Big names' },
   { type: 'reports_changed' },
   { type: 'schedules_changed' },
   { type: 'programs_changed' },
@@ -920,6 +921,7 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
     { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
     { type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' },
     { type: 'external_apps_changed' },
+    { type: 'themes_changed' },
     { type: 'app_view', sessionId: 's1', callId: 'c1', appId: 'notes', projectId: 'p1', tool: 'show', phase: 'open' },
   ])('drops a retired event an older host may still send: $type', (raw) => {
     expect(parseEventLenient(raw)).toBeNull()

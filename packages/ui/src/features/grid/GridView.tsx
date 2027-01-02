@@ -108,7 +108,7 @@ export function GridView() {
   const removePanel = (id: string) => void setGridPanels(panels.filter((p) => gridPanelKey(p) !== id))
 
   return (
-    <section
+    <grid-view
       ref={ref}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-deck p-2"
       data-testid="grid"
@@ -146,22 +146,25 @@ export function GridView() {
         >
           {visible.map((id) => {
             const panel = byKey.get(id)!
-            const look = (panel.kind === 'session' && looks[id]) || 'finished'
+            const look = panel.kind === 'session' ? looks[id] : undefined
             const cell = cellOf.get(id)
             if (!cell) return null
             const asked = askedOf(id)
             return (
-              <div
+              <grid-cell
                 key={id}
+                session={panel.kind === 'session' ? id : undefined}
+                state={look}
+                selected={panel.kind === 'session' && focusedSessionId === id}
+                column={cell.col + 1}
+                row={cell.row + 1}
                 ref={place(id)}
                 className={panelClass(dragging === id)}
-                data-look={look}
                 style={{
                   gridColumn: `${cell.col + 1} / span ${cell.cols}`,
                   gridRow: `${cell.row + 1} / span ${cell.rows}`,
                 }}
                 data-span={`${cell.cols}x${cell.rows}`}
-                data-focused={(panel.kind === 'session' && focusedSessionId === id) || undefined}
                 data-testid={`grid-panel-${id}`}
                 onFocusCapture={() => {
                   if (panel.kind === 'session' && focusedSessionId !== id)
@@ -234,11 +237,11 @@ export function GridView() {
                     }
                   />
                 )}
-              </div>
+              </grid-cell>
             )
           })}
         </div>
       )}
-    </section>
+    </grid-view>
   )
 }

@@ -7,7 +7,7 @@ import { ProjectSessionDialogs } from '../project/ProjectSessionDialogs.jsx'
 
 const NO_REORDER = () => {}
 
-export function ProjectAppSessions({ sessions, projectId, folded }: { sessions: SessionSummary[]; projectId: string; folded: boolean }) {
+export function ProjectAppSessions({ sessions, project, projectId, folded }: { sessions: SessionSummary[]; project: string; projectId: string; folded: boolean }) {
   const selected = useSelectedSessionId()
   const defaultTool = useStore((s) => s.projects[projectId]?.defaultTool ?? '')
   const { rows, dialogs } = useRowsUi()
@@ -17,6 +17,7 @@ export function ProjectAppSessions({ sessions, projectId, folded }: { sessions: 
         <SessionListRows
           sessions={sessions}
           projectId={projectId}
+          project={project}
           inApp
           onReorder={NO_REORDER}
           focusedSessionId={selected}

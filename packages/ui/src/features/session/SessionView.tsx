@@ -20,6 +20,8 @@ import { SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
 import { UntrustedNotice } from '../project/UntrustedNotice.jsx'
 import { COMPOSER_REACH } from './foldedComposer.js'
+import { projectLabelOf } from '../../store/names.js'
+import { sessionFacts } from '../../page/facts.js'
 
 const FOLD_SHARE = 1 / 6
 const UNFOLD_SHARE = 0.16
@@ -72,6 +74,7 @@ export function SessionPane({
   const empty = useStore((s) => !s.chat[sessionId]?.length)
   const proposals = useStore((s) => (s.assistantId === sessionId ? pendingProposals(s).length : 0))
   const projectRoot = useSessionFolder(sessionId)
+  const project = useStore((s) => projectLabelOf(s.projects, session?.projectId ?? null))
 
   const [runOpen, setRunOpen] = useState(false)
   const runPresence = usePresence(runOpen)
@@ -144,11 +147,12 @@ export function SessionPane({
     empty
 
   return (
-    <section
+    <chat-pane
+      {...sessionFacts(session, project)}
       ref={paneRef}
       className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor ${fold || rising ? 'overflow-clip' : ''}`}
       data-testid="session-view"
-      data-dock-pane
+      data-dock-pane=""
       onMouseMove={
         foldWhenShort
           ? (e) => {
@@ -228,13 +232,13 @@ export function SessionPane({
           {away ? <AwayNote machine={session.machine ?? null} /> : <DormantNote key={`asleep-${session.id}`} session={session} note={notes.asleep} />}
           <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
         </div>
-        <div
-          className={`${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
+        <chat-input
+          className={`block ${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
             composerUp ? `translate-y-0 ${DOCK_SHADOW}` : 'translate-y-full [--card-shadow:none]'
           }`}
           ref={composerRef}
           data-testid="composer-shell"
-          data-up={fold ? composerUp || undefined : undefined}
+          data-up={fold && composerUp ? 'true' : undefined}
           onMouseEnter={() => setOverComposer(true)}
           onMouseLeave={() => setOverComposer(false)}
           onFocusCapture={() => setComposerFocused(true)}
@@ -243,7 +247,7 @@ export function SessionPane({
           }}
         >
           <Composer sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
-        </div>
+        </chat-input>
       </MessageDock>
 
       {runPresence.shown && session.projectId && (
@@ -254,7 +258,7 @@ export function SessionPane({
           onClose={() => setRunOpen(false)}
         />
       )}
-    </section>
+    </chat-pane>
   )
 }
 

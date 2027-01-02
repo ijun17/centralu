@@ -123,7 +123,7 @@ test('Mail between agents joins the run of calls around it, and an opened run ha
   await mailLine(page, sid, ids)
   await ranCall(page, sid, 'c2')
   await expect(page.getByTestId('fold-summary')).toHaveText('2 tools · 2 mails')
-  await expect(page.locator('[data-mail], [data-mark="mail"]')).toHaveCount(0)
+  await expect(page.locator('[data-mail], event-line[kind="mail"]')).toHaveCount(0)
   await openFolds(page)
   await expect(bubble(page, ids[0]!).getByTestId('mail-line-body').locator('strong')).toHaveText('mail')
   await expect(bubble(page, ids[1]!).getByTestId('mail-line-body')).toHaveText('Second.')
@@ -147,7 +147,7 @@ test('A mail that arrives in a running turn comes in where it stays: one of an a
       return new Promise((answer) => (w.__answer = answer)).then(() => peek(q))
     }
     const draw = () => {
-      const now = [...document.querySelectorAll('[data-testid="chat-stream"] :is([data-testid="fold-summary"], [data-mail], [data-mark="mail"])')].map((el) => el.getAttribute('data-mail') ?? el.textContent).join(' | ')
+      const now = [...document.querySelectorAll('[data-testid="chat-stream"] :is([data-testid="fold-summary"], [data-mail], event-line[kind="mail"])')].map((el) => el.getAttribute('data-mail') ?? el.textContent).join(' | ')
       if (w.__drawn.at(-1) !== now) w.__drawn.push(now)
     }
     new MutationObserver(draw).observe(document.body, { subtree: true, childList: true, characterData: true })
@@ -294,11 +294,11 @@ test('A mail that could not be read is one line in the run with the reason, and 
   await mailLine(page, sid, [id])
   await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
   await openFolds(page)
-  const toggle = page.locator('[data-mark="mail"]').getByTestId('mark-toggle')
+  const toggle = page.locator('event-line[kind="mail"]').getByTestId('mark-toggle')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
   await expect(bubble(page, id).getByTestId('mail-line-body')).toHaveText('The port is 8080.')
-  await expect(page.locator('[data-mark="mail"]')).toHaveCount(0)
+  await expect(page.locator('event-line[kind="mail"]')).toHaveCount(0)
   await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
   await expect(page.getByTestId('mail-line-failed')).toHaveCount(0)
 })

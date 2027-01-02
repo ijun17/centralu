@@ -84,7 +84,7 @@ function BranchList({
       </Badge>
       <ul>
         {branches.map((b) => (
-          <li key={b.name}>
+          <branch-row key={b.name} role="listitem" name={b.name} selected={b.current} className="block">
             <OptionRow
               onClick={() => {
                 if (!b.current) void onPick(b.name)
@@ -99,7 +99,7 @@ function BranchList({
                 <span className="font-mono ml-auto shrink-0 text-2xs text-ink-faint">→ {b.upstream}</span>
               )}
             </OptionRow>
-          </li>
+          </branch-row>
         ))}
       </ul>
     </div>

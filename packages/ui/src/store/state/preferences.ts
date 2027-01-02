@@ -1,7 +1,7 @@
 import type {
   UiPreferences,
   UiPreferencesPatch,
-  ThemeFileEntry,
+  PageFile,
   UpdateStatus,
   AgentVersions,
   ToolSetup,
@@ -10,9 +10,9 @@ import type {
 } from '@cc/protocol/client'
 
 export type PreferencesSlice = {
-  themeFiles: ThemeFileEntry[]
-  lastGoodThemes: Record<string, ThemeFileEntry>
-  refreshThemes(): Promise<void>
+  pages: PageFile[]
+  refreshPages(): Promise<void>
+  answerPageQuestion(requestId: string, name: string): Promise<void>
   update: UpdateStatus | null
   agentVersions: AgentVersions | null
   toolSetups: Partial<Record<string, ToolSetup>>

@@ -4,9 +4,10 @@ import { IconButton } from '../components/IconButton.jsx'
 import { ResizeHandle } from '../components/ResizeHandle.jsx'
 import { ChevronIcon } from '../components/icons.jsx'
 import { usePresence } from '../components/presence.js'
-import { PANEL_MAX, PANEL_MIN, useStore, useTextZoom } from '../store/store.js'
+import { PANEL_MAX, PANEL_MIN, useStore } from '../store/store.js'
 import { useShortcut } from './shortcut.js'
 import { OVER_SLIDE, overToggles, useOver, type Over } from './useNarrow.js'
+import { useTextZoom } from './textZoom.js'
 
 const PANEL_FOLD_ICON = 16
 
@@ -17,6 +18,7 @@ const WIDTH_MOVES = 'transition-[width] duration-200 ease-out motion-reduce:tran
 const RAIL_MOVES = 'transition-[max-width] duration-200 ease-out motion-reduce:transition-none'
 
 type PanelId = Exclude<Over, 'sidebar'>
+const NAME: Record<PanelId, string> = { evidence: 'project', 'assistant-sessions': 'assistant' }
 
 export function SidePanel({
   id,
@@ -65,7 +67,9 @@ export function SidePanel({
   if (narrow) {
     return (
       <>
-        <aside
+        <side-panel
+          name={NAME[id]}
+          role="complementary"
           ref={shellRef}
           inert={!stands}
           className={`relative flex h-full shrink-0 flex-col overflow-hidden border-line-chrome bg-surface-side ${RAIL_MOVES} ${wide ? 'border-l' : ''}`}
@@ -73,8 +77,10 @@ export function SidePanel({
           data-testid={`${id}-rail-shell`}
         >
           <CollapsedRail id={id} />
-        </aside>
-        <aside
+        </side-panel>
+        <side-panel
+          name={NAME[id]}
+          role="complementary"
           ref={overRef}
           inert={!over}
           className={`absolute inset-y-0 right-0 z-30 flex flex-col overflow-hidden border-l border-line-chrome bg-surface-side ${OVER_SLIDE} ${
@@ -84,13 +90,15 @@ export function SidePanel({
           data-testid={over ? `${id}-panel` : `${id}-over-closed`}
         >
           {overOnce && content}
-        </aside>
+        </side-panel>
       </>
     )
   }
 
   return (
-    <aside
+    <side-panel
+      name={NAME[id]}
+      role="complementary"
       ref={shellRef}
       inert={!stands}
       className={`relative flex h-full min-w-0 shrink flex-col overflow-hidden border-line-chrome bg-surface-side ${resizing ? '' : WIDTH_MOVES} ${wide ? 'border-l' : ''}`}
@@ -113,7 +121,7 @@ export function SidePanel({
       ) : (
         <CollapsedRail id={id} />
       )}
-    </aside>
+    </side-panel>
   )
 }
 

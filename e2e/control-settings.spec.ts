@@ -3,6 +3,7 @@ import { setup, newSession, pickSetting } from './fixtures/control.js'
 import { columnsThrough } from './fixtures/columns.js'
 import { screenshots } from './fixtures/screenshots.js'
 import { openSessionDialog } from './fixtures/new-session.js'
+import { setTextSize } from './fixtures/pages.js'
 
 test('Send key: with the default setting, Enter sends', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -199,12 +200,7 @@ test('Settings: the composer stays inside the window even at the maximum text si
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
-  await page.keyboard.press('Meta+k')
-  await page.getByTestId('palette-input').fill('settings')
-  await page.getByTestId('palette-item-action').click()
-  await page.getByTestId('settings-tab-appearance').click()
-  await page.getByTestId('settings-scale-4').click()
-  await page.keyboard.press('Escape')
+  await setTextSize(page, 1.25)
 
   const viewport = page.viewportSize()!
   const bottomEdge = async () => {
@@ -212,12 +208,7 @@ test('Settings: the composer stays inside the window even at the maximum text si
     return box ? box.y + box.height : Number.POSITIVE_INFINITY
   }
   await expect.poll(bottomEdge).toBeLessThanOrEqual(viewport.height + 1)
-  await page.keyboard.press('Meta+k')
-  await page.getByTestId('palette-input').fill('settings')
-  await page.getByTestId('palette-item-action').click()
-  await page.getByTestId('settings-tab-appearance').click()
-  await page.getByTestId('settings-scale-0').click()
-  await page.keyboard.press('Escape')
+  await setTextSize(page, 0.85)
   await expect.poll(bottomEdge).toBeLessThanOrEqual(viewport.height + 1)
 })
 
@@ -243,15 +234,7 @@ test("Settings: changing the text size does not change the grid's column count",
   const before = await colsOf()
   expect(before).toBe(2)
 
-  await page.keyboard.press('Meta+k')
-  await page.getByTestId('palette-input').fill('settings')
-  await page.getByTestId('palette-item-action').click()
-  await page.getByTestId('settings-tab-appearance').click()
-  const counts = await columnsThrough(page, '[data-testid="grid"] div.grid', async () => {
-    await page.getByTestId('settings-scale-4').click()
-    await page.keyboard.press('Escape')
-    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--text-zoom'))).toBe('1.25')
-  })
+  const counts = await columnsThrough(page, '[data-testid="grid"] div.grid', () => setTextSize(page, 1.25))
 
   expect(counts).toEqual([2])
   expect(await colsOf()).toBe(2)
@@ -569,8 +552,8 @@ test("Switching sessions does not leave the previous tool's model list behind", 
 test('Settings: a pick-one row moves with the arrow keys, and Tab leaves it in one press', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.getByTestId('open-settings').click()
-  await page.getByTestId('settings-tab-appearance').click()
-  const group = page.getByRole('radiogroup', { name: 'Line height' })
+  await page.getByTestId('settings-tab-machines').click()
+  const group = page.getByRole('radiogroup', { name: 'Remote shell' })
   const radios = group.getByRole('radio')
   const count = await radios.count()
   expect(count).toBeGreaterThan(2)
@@ -595,7 +578,7 @@ test('Settings: a pick-one row moves with the arrow keys, and Tab leaves it in o
   await expect(radios.nth(0)).toHaveAttribute('aria-checked', 'true')
 
   await page.keyboard.press('Tab')
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="radiogroup"][aria-label="Line height"]'))).toBe(false)
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="radiogroup"][aria-label="Remote shell"]'))).toBe(false)
 })
 
 test('Settings: an agent of your own is added by its name and command, checked, changed and removed (#3643)', async ({ page }) => {

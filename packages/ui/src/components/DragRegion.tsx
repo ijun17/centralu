@@ -4,11 +4,13 @@ import { usePlatform } from '../app/PlatformProvider.jsx'
 import { useStore } from '../store/store.js'
 
 export function DragRegion({
+  as: Region = 'div',
   children,
   className,
   style,
   testId,
 }: {
+  as?: 'div' | 'top-bar' | 'chat-header' | 'project-header'
   children?: ReactNode
   className?: string
   style?: CSSProperties
@@ -19,11 +21,11 @@ export function DragRegion({
   const warned = useRef(false)
 
   return (
-    <div
+    <Region
       className={className}
       style={style}
       data-testid={testId}
-      data-tauri-drag-region
+      data-tauri-drag-region="true"
       onMouseDown={(e) => {
         if (e.button !== 0) return
         const el = e.target as HTMLElement
@@ -48,6 +50,6 @@ export function DragRegion({
       }}
     >
       {children}
-    </div>
+    </Region>
   )
 }

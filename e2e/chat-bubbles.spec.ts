@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { emitEvent, newSession, setup } from './fixtures/control.js'
 
 const bubbles = (page: import('@playwright/test').Page) =>
-  page.locator('[data-bubble]').evaluateAll((els) => els.map((el) => el.getAttribute('data-bubble')))
+  page.locator('agent-message').evaluateAll((els) => els.map((el) => el.getAttribute('part')))
 
 test("the agent's words share a bubble that a tool call or reasoning splits, and its time goes under the last one", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 9, 18, 15, 42))
@@ -18,14 +18,14 @@ test("the agent's words share a bubble that a tool call or reasoning splits, and
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'All good.' })
 
   await expect.poll(() => bubbles(page)).toEqual(['first', 'last', 'solo'])
-  await expect(page.locator('[data-bubble]').getByTestId('tool-card')).toHaveCount(0)
-  await expect(page.locator('[data-bubble]').getByTestId('msg-reasoning')).toHaveCount(0)
+  await expect(page.locator('agent-message').getByTestId('tool-card')).toHaveCount(0)
+  await expect(page.locator('agent-message').getByTestId('msg-reasoning')).toHaveCount(0)
 
   const times = page.getByTestId('said-at')
   await expect(times).toHaveCount(2)
   await expect(page.getByTestId('msg-user').getByTestId('said-at')).toHaveText(/^\d{1,2}:\d{2}\s[AP]M$/)
   await expect(page.getByTestId('chat-stream')).not.toHaveAttribute('data-settling', /.*/)
-  const lastBubble = page.locator('[data-bubble="solo"]')
+  const lastBubble = page.locator('agent-message[part="solo"]')
   await expect
     .poll(async () => {
       const underIt = await lastBubble.boundingBox()
@@ -88,11 +88,11 @@ test('a wide code block scrolls inside its bubble (#2408)', async ({ page }) => 
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'a wide one')
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: `Here:\n\n\`\`\`\n${'wide '.repeat(120)}\n\`\`\`` })
-  await expect(page.locator('[data-bubble] pre')).toBeVisible()
+  await expect(page.locator('agent-message pre')).toBeVisible()
   const wide = await page.evaluate(() => {
-    const pre = document.querySelector<HTMLElement>('[data-bubble] pre')!
+    const pre = document.querySelector<HTMLElement>('agent-message pre')!
     return {
-      bubbleRight: document.querySelector('[data-bubble]')!.getBoundingClientRect().right,
+      bubbleRight: document.querySelector('agent-message')!.getBoundingClientRect().right,
       preRight: pre.getBoundingClientRect().right,
       scrolls: pre.scrollWidth > pre.clientWidth,
     }

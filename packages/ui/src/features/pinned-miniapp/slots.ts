@@ -1,3 +1,5 @@
+import { textZoom } from '../../app/textZoom.js'
+
 const slots = new Map<string, HTMLElement>()
 const views = new Map<string, HTMLElement>()
 
@@ -8,7 +10,7 @@ function place(key: string): void {
   if (!view || !slot || !block || !slot.isConnected) return
   const b = block.getBoundingClientRect()
   const r = slot.getBoundingClientRect()
-  const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
+  const scale = textZoom()
   view.style.left = `${(r.left - b.left) / scale - block.clientLeft}px`
   view.style.top = `${(r.top - b.top) / scale - block.clientTop}px`
   view.style.width = `${r.width / scale}px`

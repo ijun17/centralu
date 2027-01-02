@@ -28,7 +28,7 @@ const waiting = (over: Partial<SessionSummary> = {}) =>
   ({ id: 's1', name: 'builder', tool: 'claude', state: 'waiting_approval', live: true, pendingQuestions: [], appId: 'x', projectId: 'p1', ...over }) as unknown as SessionSummary
 
 const render = (a: ReturnType<typeof app>, sessions: SessionSummary[], folded = false) =>
-  renderToStaticMarkup(<AppRow app={a} sessions={sessions} folded={folded} onFold={() => {}} />)
+  renderToStaticMarkup(<AppRow app={a} project="alpha" sessions={sessions} folded={folded} onFold={() => {}} />)
 
 describe('an app row whose folded sessions hold the one on screen (#3189)', () => {
   it('is marked in its place, and not once they are unfolded or another session is on screen', () => {

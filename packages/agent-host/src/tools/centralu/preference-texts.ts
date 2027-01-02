@@ -1,9 +1,8 @@
-import { UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, shownTheme, type AutoCompact, type LookChoice, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import { LAYOUT_GUIDE, LAYOUTS, layoutsToChoose, nameOfLayout } from '@cc/protocol/sidebar-layout'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../preferences/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
-import { notPlain } from './words.js'
 
 const onOff = (on: boolean) => (on ? 'on' : 'off')
 
@@ -20,23 +19,14 @@ function autoCompactText(c: AutoCompact): string {
   return `agents compact at ${Math.round(c.share * 100)}% of the model's window, set by Centralu; a session at rest is compacted over ${Math.round(c.idleShare * 100)}%; ${nudge}`
 }
 
-function themeFileLines(files: readonly ThemeFileEntry[], one?: string): string[] {
-  const state = (f: ThemeFileEntry) => (f.broken ? ', unreadable' : f.problems.length ? `, ${f.problems.length} problems` : '')
-  const lines = [
-    files.length
-      ? `- Theme files (set_preferences themeFile writes one, deleteThemeFile removes one): ${files.map((f) => `${plainQuoted(f.name)} [${f.id}] (${f.base}, ${Object.keys(f.tokens).length} tokens${state(f)})`).join(', ')}`
-      : '- Theme files: none (set_preferences themeFile writes one)',
-  ]
-  if (one) {
-    const f = files.find((x) => x.id === one.trim())
-    if (!f) lines.push(`- Theme file ${plainQuoted(one)}: no such file`)
-    else {
-      lines.push(`- Theme file ${plainQuoted(f.name)} [${f.id}], ${f.base}${f.problems.length ? `; problems: ${f.problems.map((x) => plainQuoted(x, 200)).join(' ')}` : ''}`)
-      lines.push(...Object.entries(f.tokens).map(([k, v]) => `  ${k}: ${plainQuoted(v, 400)}`))
-      lines.push(`  Token keys to set: ${THEME_TOKENS.map((t) => t.key).join(', ')}`)
-    }
-  }
-  return lines
+const named = ({ name, id }: LookChoice) => (name === id ? plainQuoted(name) : `${plainQuoted(name)} [${id}]`)
+
+const listed = (looks: readonly LookChoice[]) => looks.map((c) => `${named(c)}${c.base ? ` (${c.base})` : ''}`).join(', ') || 'none'
+
+const nothingIn = (look: LookChoice, says: readonly string[] | null): string => {
+  if (look.path === null) return ''
+  if (says === null) return ` No Centralu window answered, so nobody has looked at what in ${named(look)} does nothing; get_preferences page asks again.`
+  return says.length ? `\nDoes nothing in ${named(look)}:\n${says.map((x) => `- ${plainQuoted(x, 300)}`).join('\n')}` : ` Everything in ${named(look)} is used.`
 }
 
 function agentModelsText(models: UiPreferences['agentModels']): string {
@@ -53,7 +43,7 @@ const layoutShown = (now: string | null): string => {
 }
 
 const PARTS: Record<PreferencePart, string> = {
-  appearance: 'Appearance', notifications: 'Notifications', autoCompact: 'Auto compact', idleSleep: 'Idle sleep', autoUpdates: 'Automatic updates', agentVersions: UPDATE_AGENT_CLIS, themeFile: 'Theme file',
+  appearance: 'Appearance', notifications: 'Notifications', autoCompact: 'Auto compact', idleSleep: 'Idle sleep', autoUpdates: 'Automatic updates', agentVersions: UPDATE_AGENT_CLIS, page: 'Page',
 }
 
 const STAYS: Record<PreferenceStays, string> = {
@@ -62,20 +52,15 @@ const STAYS: Record<PreferenceStays, string> = {
 
 export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   unread: (reason) => `Could not read the preferences: ${reason}`,
-  settings: ({ prefs: p, levels, choices, files, themeFile, sleep, updates, versions }) => {
-    const named = (id: string) => {
-      const c = choices.find((x) => x.id === id)
-      return c ? `${plainQuoted(c.name)} [${c.id}]` : `[${plainQuoted(id)}] (no such theme; the stylesheet's own is shown)`
-    }
+  settings: ({ prefs: p, levels, looks, folder, sleep, updates, versions }) => {
+    const theme = looks.themes.find((c) => c.id === shownTheme(p))
+    const page = looks.pages.find((c) => c.id === p.page)
     const notify = notifyPolicyOf(p)
     return [
       'Appearance',
-      `- Theme mode: ${p.themeMode}; dark theme ${named(p.themeDark)}; light theme ${named(p.themeLight)}`,
-      `- Themes to choose from (set_preferences theme): ${choices.map((c) => `${plainQuoted(c.name)} [${c.id}] (${c.base}${c.file ? ', a theme file' : ''})`).join(', ')}`,
-      ...(files ? themeFileLines(files, themeFile) : []),
-      `- Text size: ${p.textSize} (${TEXT_SIZES.join(', ')}; 1 is the default)`,
-      `- Body font: ${p.bodyFont ? plainQuoted(p.bodyFont, 200) : "Centralu's own"}; code font: ${p.codeFont ? plainQuoted(p.codeFont, 200) : "Centralu's own"}`,
-      `- Line height: ${p.lineHeight} (compact, normal, relaxed)`,
+      `- Theme: ${theme ? named(theme) : "Centralu's own"}; to choose from (set_preferences theme): ${listed(looks.themes)}`,
+      `- Page: ${page ? named(page) : "none, Centralu's own look"}; to choose from (set_preferences page): ${listed(looks.pages)}`,
+      `- Colors, text size, fonts, line height and how each part looks are CSS in an HTML file in ${folder}: get_preferences guide "page" says how to write one`,
       `- Models for the agents a session starts (set_preferences agentModels): ${agentModelsText(p.agentModels)}`,
       'Notifications (set_preferences notifications)',
       `- Something waits for you (approval): ${onOff(notify.approval)}; even while Centralu is focused: ${onOff(notify.whenFocused)}; sound: ${onOff(notify.sound)}; turning the first off, or the sound while it notifies, asks the person`,
@@ -97,42 +82,24 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       `- Levels of sessions in a project: ${levels}`,
     ].join('\n')
   },
-  themeFileId: (id) => `themeFile.id ${plainQuoted(id)} is not a theme id: lowercase letters, digits and dashes, up to 60. Leave it out for a new file.`,
-  themeFileIssues: (issues) => `themeFile: ${issues}.`,
-  themeFileHidden: 'themeFile has a control or formatting character in its name or tokens; give plain text.',
-  themeFileTooLarge: 'themeFile is too large to be a theme file; leave out the tokens you do not change.',
-  presetId: (id) => `themeFile.id: ${presetIdRefusal(id)}`,
-  textSize: `textSize is a number: one of ${TEXT_SIZES.join(', ')}.`,
-  fontHidden: (key) => notPlain(key, 'a font family'),
   issues: (issues) => `${issues}.`,
   idleSleep: 'idleSleepMinutes is a whole number of minutes, or "never".',
   notAgentCli: (tool, known) => `agentModels: ${plainQuoted(tool, 80)} is not an agent CLI on this computer; agent_status lists them (${known.join(', ') || 'none'}).`,
   emptyModel: 'agentModels: a model is empty; give its id as plain text.',
   modelHidden: 'agentModels has a control or formatting character in a model or effort; give plain text.',
   notSessionId: (id) => `${plainQuoted(id)} is not a session id; ${call('sessions', 'find')} names them.`,
-  themeEmpty: 'theme is empty; get_preferences lists the themes to choose from.',
-  themeHidden: 'theme has a control or formatting character in it; give its id or name as plain text.',
-  severalThemes: (wanted, ids) => `Several themes are called ${plainQuoted(wanted)}; give one of their ids: ${ids.join(', ')}.`,
-  noTheme: (wanted, choices) => `No theme is called ${plainQuoted(wanted)}. Choose one of: ${choices.map((c) => `${plainQuoted(c.name)} [${c.id}]`).join(', ')}.`,
-  themeFileWritten: (f) => {
-    const problems = f.problems.length ? ` Problems the reader found, skipped when applied: ${f.problems.map((x) => plainQuoted(x, 200)).join(' ')}` : ''
-    return `Wrote the theme file ${plainQuoted(f.name)} [${f.id}] (${f.base}, ${Object.keys(f.tokens).length} tokens).${problems}`
-  },
-  appearance: (now, set, theme) => {
-    const parts: string[] = []
-    if (theme) {
-      const side = theme.base === 'dark' ? now.themeDark : now.themeLight
-      parts.push(`theme ${plainQuoted(theme.name)} [${side}] (the ${theme.base} theme, shown now; mode ${now.themeMode})`)
-    }
-    if (set.includes('textSize')) parts.push(`text size ${now.textSize}`)
-    if (set.includes('bodyFont')) parts.push(`body font ${now.bodyFont ? plainQuoted(now.bodyFont, 200) : "Centralu's own"}`)
-    if (set.includes('codeFont')) parts.push(`code font ${now.codeFont ? plainQuoted(now.codeFont, 200) : "Centralu's own"}`)
-    if (set.includes('lineHeight')) parts.push(`line height ${now.lineHeight}`)
+  themeEmpty: 'The name is empty; get_preferences lists the themes and pages to choose from.',
+  lookHidden: 'The name has a control or formatting character in it; give it as plain text.',
+  severalLooks: (wanted, ids) => `Several are called ${plainQuoted(wanted)}; give one of their ids: ${ids.join(', ')}.`,
+  noLook: (wanted, { themes, pages, folder }) => `Nothing is called ${plainQuoted(wanted)}. Themes: ${listed(themes)}. Pages: ${listed(pages)}. A new one is an HTML file in ${folder}.`,
+  look: (look, on, says) => `${named(look)} is ${look.base ? `a theme (${look.base})` : 'a page'}, ${on ? 'on now' : 'not on'}. ${look.path ? `Its file: ${look.path}.${on ? ' A save of it shows at once.' : ''}` : 'It is part of Centralu and has no file.'}${nothingIn(look, says)}`,
+  appearance: (now, set, putOn) => {
+    const parts: string[] = putOn.map(({ look }) => (look ? `the ${look.base ? `theme ${named(look)} (${look.base})` : `page ${named(look)}`} is on${look.path ? `, from ${look.path}: a save shows at once` : ''}` : "no page is on: Centralu's own look"))
     if (set.includes('sendWithModifierEnter')) parts.push(`send with ${now.sendWithModifierEnter ? 'Ctrl+Enter (Enter breaks the line)' : 'Enter'}`)
     if (set.includes('agentModels')) parts.push(`models for started agents: ${agentModelsText(now.agentModels)}`)
     if (set.includes('foldedGroups')) parts.push(`${now.foldedGroups.length} sidebar ${now.foldedGroups.length === 1 ? 'group' : 'groups'} folded`)
     if (set.includes('sidebarLayout')) parts.push(`the sidebar is drawn by ${layoutShown(now.sidebarLayout?.now ?? null)}; Settings, Appearance takes the person back to the one before`)
-    return `Now: ${parts.join('; ')}.`
+    return `Now: ${parts.join('; ')}.${putOn.map(({ look, says }) => (look ? nothingIn(look, says) : '')).join('')}`
   },
   modelNotListed: (tool, model) => `Note: ${plainQuoted(model, 200)} is not in ${tool}'s current list (agent_models); saved as typed.`,
   effortNotListed: (effort, model, efforts) => `Note: ${plainQuoted(effort, 80)} is not in the current efforts of ${plainQuoted(model, 200)} (${efforts.map((e) => plainQuoted(e, 40)).join(', ')}); saved as typed.`,
@@ -143,9 +110,8 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   autoUpdates: (now) => `Automatic updates are ${automatic(now)}.`,
   autoUpdatesHalf: (now) => `Automatic updates are now ${automatic(now)}.`,
   agentVersions: (on) => `${UPDATE_AGENT_CLIS}: ${onOff(on)}.`,
-  notThemeFileId: (id) => `${plainQuoted(id)} is not a theme file id; get_preferences lists them.`,
-  noThemeFile: (id) => `No theme file [${id}]; get_preferences lists them.`,
-  themeFileRemoved: (id, keptAt, back) => `Removed the theme file [${id}]; it is kept at ${plainQuoted(keptAt, 300)} (move it back to restore it).${back ? ' A side that showed it is back on its preset.' : ''}`,
+  shipped: (look) => `${named(look)} is part of Centralu; only a file of the person can be removed.`,
+  lookRemoved: (look, keptAt, on) => `Removed ${named(look)}; its file is kept at ${keptAt} (move it back to restore it).${on ? " It was on; Centralu's own look shows now." : ''}`,
   layout: (now, part) =>
     part === 'rules'
       ? LAYOUT_GUIDE
@@ -157,7 +123,6 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   noSuchLayout: (name) => `The sidebar stays as it is. ${JSON.stringify(name.slice(0, 60))} is no layout. Layouts: ${Object.keys(LAYOUTS).join(', ')}, or a layout file as text.`,
   layoutFaults: (faults) => `The sidebar stays as it is. ${faults.map((f) => `Line ${f.line}: ${f.reason}`).join('\n')}`,
   layoutWarnings: (warnings) => `Warning: ${warnings.join(' ')}`,
-  themeNotPicked: (why) => `Theme: not picked. ${why}`,
   failed: (part, why) => `${PARTS[part]}: ${why}`,
   answer: (done, failed) => [...done, ...(failed.length ? [`Not changed: ${failed.join(' ')}`] : [])].join('\n'),
   denied: (stays) => cardDenied(STAYS[stays]),

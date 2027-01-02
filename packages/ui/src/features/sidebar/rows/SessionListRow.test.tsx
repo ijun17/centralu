@@ -40,6 +40,7 @@ function session(over: Partial<SessionSummary> = {}): SessionSummary {
 }
 
 const rowProps = {
+  project: 'alpha',
   projectId: 'p1',
   onReorder: () => {},
   focusedSessionId: null,
@@ -55,6 +56,11 @@ const render = (s: SessionSummary, inApp: boolean, nested = false, depth = neste
   markup(<SessionListRow row={{ s, nested, depth, parentId: null, below: [], folded: false }} inApp={inApp} {...rowProps} />)
 
 describe('SessionListRow', () => {
+  it('draws a plain session with ten elements, each a named part, a mark, a press or a picture', () => {
+    const tags = [...render(session(), false).matchAll(/<([a-z][a-z-]*)/g)].map((m) => m[1])
+    expect(tags).toEqual(['session-row', 'button', 'session-mark', 'span', 'session-name', 'session-badges', 'session-actions', 'button', 'svg', 'path'])
+  })
+
   it('tells a merged session in an app list what the badge means, as it does in the project list', () => {
     const merged = session({ merged: true })
     for (const inApp of [false, true]) {
@@ -119,7 +125,7 @@ describe('SessionListRow', () => {
       const { prefs } = useStore.getState()
       state = { prefs: { ...prefs, foldedGroups } }
       const html = markup(<SessionListRows sessions={family} {...rowProps} focusedSessionId="grandchild" />)
-      return [...html.matchAll(/data-level="(\d)" class="([^"]*)".*?data-testid="session-row-([^"]+)"/g)]
+      return [...html.matchAll(/ level="(\d)"[^>]*? class="([^"]*)".*?data-testid="session-row-([^"]+)"/g)]
         .filter(([, level, look]) => look!.includes(groupRow(Number(level) as RowLevel, true)))
         .map((m) => m[3])
     }
@@ -131,10 +137,10 @@ describe('SessionListRow', () => {
   it('keeps each list its own test id and indentation', () => {
     expect(render(session(), false)).toContain('data-testid="session-row-s1"')
     expect(render(session(), true)).toContain('data-testid="app-session-row-s1"')
-    expect(render(session(), false)).toContain('data-level="1"')
-    expect(render(session(), true)).toContain('data-level="2"')
-    expect(render(session(), true, true)).toContain('data-level="3"')
-    expect(render(session(), false, true, 2)).toContain('data-level="3"')
-    expect(render(session(), true, true, 9)).toContain('data-level="5"')
+    expect(render(session(), false)).toContain(' level="1"')
+    expect(render(session(), true)).toContain(' level="2"')
+    expect(render(session(), true, true)).toContain(' level="3"')
+    expect(render(session(), false, true, 2)).toContain(' level="3"')
+    expect(render(session(), true, true, 9)).toContain(' level="5"')
   })
 })

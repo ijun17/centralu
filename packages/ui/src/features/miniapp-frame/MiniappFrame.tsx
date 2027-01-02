@@ -12,6 +12,7 @@ import { activeTheme, readHostStyles } from './hostStyles.js'
 import { settlingHeight } from './settlingHeight.js'
 import { BoundedText } from '../../components/BoundedText.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
+import { useTextZoom } from '../../app/textZoom.js'
 
 export type MiniappFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
 
@@ -98,7 +99,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
   ref,
 ) {
   const platform = usePlatform()
-  const scale = useStore((s) => s.prefs.textSize)
+  const scale = useTextZoom()
   const heard = useStore((s) => s.externalAppChanges[appKeyOf(projectId, appId)])
   const heardBy = useStore((s) => s.externalAppChangedBy[appKeyOf(projectId, appId)] ?? null)
   const signal = changeSignal ?? heard

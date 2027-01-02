@@ -90,21 +90,23 @@ export function ProjectView({ projectId }: { projectId: string }) {
   if (!project) return null
 
   return (
-    <section
+    <project-view
+      project={project.name}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor"
       data-testid="project-view"
       onDragOver={(e) => {
         if (dragVerdict(e.dataTransfer.types, projectId) === 'refuse') e.dataTransfer.dropEffect = 'none'
       }}
     >
-      <DragRegion className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line px-4 py-1">
-        <h1 className="truncate text-md font-medium text-ink" data-testid="project-view-name">
+      <DragRegion as="project-header" className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line px-4 py-1">
+        <project-title role="heading" aria-level={1} className="truncate text-md font-medium text-ink" data-testid="project-view-name">
           {project.name}
-        </h1>
-        <span className="font-mono truncate text-xs text-ink-faint">{pathText(project.path)}</span>
+        </project-title>
+        <project-path className="font-mono truncate text-xs text-ink-faint">{pathText(project.path)}</project-path>
       </DragRegion>
-      <div
+      <grid-view
         ref={ref}
+        project={project.name}
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-deck p-2"
         data-testid="project-grid"
         onDragOver={(e) => {
@@ -148,14 +150,14 @@ export function ProjectView({ projectId }: { projectId: string }) {
               const p = parsePanelId(id)
               const sessionId = p?.kind === 'session' ? p.id : null
               const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined
-              const look = session ? sessionLook(session) : 'finished'
               return (
-                <div
+                <grid-cell
                   key={id}
+                  session={session?.id}
+                  state={session && sessionLook(session)}
                   ref={place(id)}
                   className={panelClass(dragging === id)}
                   style={{ order: slotOf.get(id) }}
-                  data-look={look}
                   data-testid={`project-panel-${id}`}
                   data-drop={dropMark(id)}
                   onDragOver={(e) => {
@@ -213,12 +215,12 @@ export function ProjectView({ projectId }: { projectId: string }) {
                       openTestId={`project-open-app-${p.id}`}
                     />
                   ) : null}
-                </div>
+                </grid-cell>
               )
             })}
           </div>
         )}
-      </div>
-    </section>
+      </grid-view>
+    </project-view>
   )
 }

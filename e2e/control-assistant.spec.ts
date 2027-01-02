@@ -69,7 +69,7 @@ test('While viewing the Assistant, no session appears selected in the sidebar', 
 
   const row = page.getByTestId(`session-row-${id}`)
   await row.click()
-  const fill = row.locator('xpath=ancestor::li[1]')
+  const fill = row.locator('xpath=ancestor::session-row[1]')
   await expect(fill).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
   await page.getByTestId('assistant-button').click()

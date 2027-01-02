@@ -61,10 +61,12 @@ describe('the host process, started for real', () => {
   it.runIf(!posix)('Windows: asks which rights it runs with once its programs end with it, and before it builds its services (#3188)', async () => {
     const s = setup()
     const asked = join(s.dir, 'asked')
-    const noted = `import cp from 'node:child_process'; import { appendFileSync, existsSync, readFileSync } from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const { spawn } = cp; cp.spawn = (...a) => { if (a[0].endsWith('whoami.exe')) appendFileSync(${JSON.stringify(asked)}, JSON.stringify({ inItsJob: readFileSync(${JSON.stringify(join(s.dir, 'host.log'))}, 'utf8').includes('work processes end with this host'), services: existsSync(${JSON.stringify(join(s.dir, 'themes'))}) }) + '\\n'); return spawn(...a) }; syncBuiltinESMExports()`
+    mkdirSync(join(s.dir, 'themes'))
+    writeFileSync(join(s.dir, 'themes', 'mine.json'), '{"name":"Mine","base":"dark"}')
+    const noted = `import cp from 'node:child_process'; import { appendFileSync, existsSync, readFileSync } from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const { spawn } = cp; cp.spawn = (...a) => { if (a[0].endsWith('whoami.exe')) appendFileSync(${JSON.stringify(asked)}, JSON.stringify({ inItsJob: readFileSync(${JSON.stringify(join(s.dir, 'host.log'))}, 'utf8').includes('work processes end with this host'), services: existsSync(${JSON.stringify(join(s.dir, 'pages'))}) }) + '\\n'); return spawn(...a) }; syncBuiltinESMExports()`
     const host = startHost(s, ['--watch-parent'], {}, ['--import', `data:text/javascript,${encodeURIComponent(noted)}`])
     await host.ready
-    expect(existsSync(join(s.dir, 'themes'))).toBe(true)
+    expect(existsSync(join(s.dir, 'pages', 'mine.html'))).toBe(true)
     expect(readFileSync(asked, 'utf8')).toBe('{"inItsJob":true,"services":false}\n')
     host.p.stdin.end()
     expect(await host.exited).toBe(0)
@@ -221,7 +223,7 @@ describe('the host process, started for real', () => {
     await host.ready
     const dir = /the data folder is (.+) until the host exits/.exec(said)?.[1]
     expect(dir).toBeDefined()
-    expect(existsSync(join(dir!, 'themes', 'theme.schema.json'))).toBe(true)
+    expect(existsSync(dir!)).toBe(true)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(existsSync(dir!)).toBe(false)

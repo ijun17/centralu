@@ -284,7 +284,7 @@ async function cardTexts(page: Page): Promise<string[]> {
   return (await page.getByTestId('tool-card').allInnerTexts()).map(text)
 }
 
-const failure = async (page: Page) => (await page.locator('[data-testid="msg-mark"][data-mark="failed"]').allInnerTexts()).map(text)
+const failure = async (page: Page) => (await page.locator('event-line[kind="failed"]').allInnerTexts()).map(text)
 
 export const REPLAYS: Replay[] = [
   {

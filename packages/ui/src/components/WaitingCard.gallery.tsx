@@ -45,7 +45,8 @@ export default entry({
     { name: 'pill', meaning: 'The kind, in the capsule at the top left: "Awaiting approval" unless it asks; null draws none, where every such card is one kind (a waiting mail)' },
     { name: 'subtitle', meaning: 'The quiet line beside the capsule: what is blocked' },
     { name: 'keys', values: ['composer', 'bare'], meaning: 'Which keys answer it, the composer’s or bare ones, as data for the tests' },
-    { name: 'kind', meaning: 'What it asks for, as data for the tests (project_access)' },
+    { name: 'as', values: ['approval-card', 'question-card', 'request-card'], meaning: 'The name a page styles it by' },
+    { name: 'facts', meaning: 'What it asks for, as a page reads it: kind, action, text and who asks' },
   ],
   rules: ['design-system.md §8', 'design-system.md §11'],
   do: [

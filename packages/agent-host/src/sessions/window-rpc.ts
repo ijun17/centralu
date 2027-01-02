@@ -6,9 +6,9 @@ export type WindowRpc = (method: string, params: unknown, ctx?: CallContext) => 
 export const WINDOW_METHODS = [
   'prefs.get',
   'prefs.set',
-  'themes.list',
-  'themes.save',
-  'themes.remove',
+  'pages.list',
+  'pages.remove',
+  'pages.ask',
   'agents.sleepPolicy',
   'agents.setSleepPolicy',
   'updates.status',

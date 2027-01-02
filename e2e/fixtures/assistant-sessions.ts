@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { LAYOUTS } from '@cc/protocol/sidebar-layout'
 import { newSession, nextFrames, setup } from './control.js'
+import { setTextSize } from './pages.js'
 
 type AppWindow = { __mock: any; __store: any }
 
@@ -311,11 +312,8 @@ export function assistantSessionsTests(): void {
     test('at the smallest width and large text a long state leaves the name readable', async ({ page }) => {
       const name = 'alpha-with-a-name-that-is-much-longer-than-the-panel'
       await assistantWith(page, name)
-      await page.evaluate(() => {
-        const s = (window as unknown as AppWindow).__store.getState()
-        s.setPrefs({ textSize: 1.25 })
-        s.setAssistantPanelWidth(1)
-      })
+      await setTextSize(page, 1.25)
+      await page.evaluate(() => (window as unknown as AppWindow).__store.getState().setAssistantPanelWidth(1))
       await page.evaluate((id) => (window as unknown as AppWindow).__mock.emit({ type: 'background_tasks', sessionId: id, live: [{ id: 't', kind: 'shell', description: 'sleep 90', stopsWithTurn: false, stoppable: true }] }), `orc-child-${name}`)
       await expect(row(page, name)).toContainText('Waiting on background work')
       await settled(page)

@@ -10,12 +10,14 @@ import { ProjectFold } from './ProjectFold.jsx'
 export function PlacesHeader({
   project,
   folded,
+  away,
   onScreen,
   onToggleFold,
   sessions,
 }: {
   project: ProjectInfo
   folded: boolean
+  away: boolean
   onScreen: boolean
   onToggleFold: () => void
   sessions: SessionSummary[]
@@ -24,7 +26,11 @@ export function PlacesHeader({
   const foldShown = usePresence(summary.length > 0).shown
   const hubName = project.placeOf?.hubName
   return (
-    <header
+    <project-row
+      project={project.name}
+      folded={folded}
+      selected={onScreen}
+      away={away}
       className={projectRow(onScreen)}
       onClick={(e) => {
         if (e.target instanceof Element && e.target.closest('button')) return
@@ -32,7 +38,7 @@ export function PlacesHeader({
       }}
     >
       <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
-      <span className={PROJECT_NAME}>
+      <project-name className={PROJECT_NAME}>
         <span className="truncate font-medium tracking-tight text-ink" data-testid={`project-header-${project.name}`}>
           {project.name}
         </span>
@@ -41,13 +47,13 @@ export function PlacesHeader({
         ) : (
           hubName && <NameBadge name={hubName} testId={`project-machine-${project.name}`} className="-translate-y-px" />
         )}
-      </span>
+      </project-name>
       {foldShown && (
         <span className={COUNTS_AND_ACTIONS}>
           <FoldSummary name={project.name} counts={summary} />
           <span className={END_COLUMN} />
         </span>
       )}
-    </header>
+    </project-row>
   )
 }

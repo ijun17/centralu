@@ -29,7 +29,7 @@ export function Intro() {
   const cards = tools ?? []
 
   return (
-    <div className="flex flex-1 items-center justify-center px-8" data-testid="intro">
+    <intro-screen className="flex flex-1 items-center justify-center px-8" data-testid="intro">
       <div className="w-full max-w-xl">
         <h1 className="text-display font-medium tracking-tight text-ink" data-testid="intro-role">
           Meet your <span className="text-ink">Assistant</span>.
@@ -122,6 +122,6 @@ export function Intro() {
           </>
         )}
       </div>
-    </div>
+    </intro-screen>
   )
 }

@@ -78,7 +78,7 @@ export function FileTree({ projectId }: { projectId: string }) {
 
   return (
     <TreeCtx.Provider value={ctx}>
-      <section className="flex min-h-0 flex-1 flex-col" data-testid="file-tree">
+      <files-view className="flex min-h-0 flex-1 flex-col" data-testid="file-tree">
         <TabActions>
           <CheckRow
             checked={showIgnored}
@@ -90,7 +90,7 @@ export function FileTree({ projectId }: { projectId: string }) {
           </CheckRow>
         </TabActions>
         <TreeRoot showIgnored={showIgnored} projectId={projectId} />
-      </section>
+      </files-view>
       <FileMenu state={menu} close={() => setMenu(null)} />
     </TreeCtx.Provider>
   )
@@ -291,22 +291,24 @@ function DirRow({
 
   return (
     <li data-testid={`file-drop-${entry.path}`} {...drop.handlers}>
-      <button
-        className={`flex w-full items-center gap-1.5 py-0.5 pr-2 text-left text-sm transition-colors hover:text-ink ${
-          drop.over ? 'bg-surface-hover/40 text-ink' : 'text-ink-muted hover:bg-surface-hover/20'
-        }`}
-        style={{ paddingLeft: `${depth * 12 + 8}px` }}
-        onClick={() => toggleDir(projectId, entry.path)}
-        {...contextMenu((at) => openMenu({ path: entry.path, name: entry.name, isDir: true }, at))}
-        data-testid={`dir-${entry.path}`}
-        draggable
-        onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
-      >
-        <span className="flex w-7 shrink-0 justify-center text-ink-faint">
-          <ChevronIcon open={open} />
-        </span>
-        <span className={`truncate ${entry.ignored ? 'text-ink-faint' : ''}`}>{pathText(entry.name)}</span>
-      </button>
+      <file-row path={entry.path} state={entry.ignored ? 'ignored' : undefined} kind="folder" className="block">
+        <button
+          className={`flex w-full items-center gap-1.5 py-0.5 pr-2 text-left text-sm transition-colors hover:text-ink ${
+            drop.over ? 'bg-surface-hover/40 text-ink' : 'text-ink-muted hover:bg-surface-hover/20'
+          }`}
+          style={{ paddingLeft: `${depth * 12 + 8}px` }}
+          onClick={() => toggleDir(projectId, entry.path)}
+          {...contextMenu((at) => openMenu({ path: entry.path, name: entry.name, isDir: true }, at))}
+          data-testid={`dir-${entry.path}`}
+          draggable
+          onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
+        >
+          <span className="flex w-7 shrink-0 justify-center text-ink-faint">
+            <ChevronIcon open={open} />
+          </span>
+          <span className={`truncate ${entry.ignored ? 'text-ink-faint' : ''}`}>{pathText(entry.name)}</span>
+        </button>
+      </file-row>
       {open && <Dir projectId={projectId} path={entry.path} depth={depth + 1} showIgnored={showIgnored} defaultOpen />}
     </li>
   )
@@ -318,7 +320,7 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
   const { openMenu, touched } = useTree()
 
   return (
-    <li>
+    <file-row role="listitem" path={entry.path} state={touched.has(entry.path) ? 'edited' : entry.ignored ? 'ignored' : undefined} kind="file" selected={current === entry.path} className="block">
       <button
         className={`flex w-full items-center gap-1.5 py-0.5 pr-2 text-left text-sm transition-colors ${
           current === entry.path
@@ -343,7 +345,7 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
           />
         )}
       </button>
-    </li>
+    </file-row>
   )
 }
 

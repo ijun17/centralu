@@ -140,7 +140,7 @@ const FIRST_SCREEN: [string, unknown?][] = [
   ['agents.known'],
   ['prefs.get'],
   ['miniapps.list'],
-  ['themes.list'],
+  ['pages.list'],
   ['machines.list'],
   ['workspace.load'],
 ]

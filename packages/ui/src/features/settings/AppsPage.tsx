@@ -38,7 +38,7 @@ export function AppsPage() {
             <SettingsGroup key={pid} title={projectLabelOf(projects, pid)}>
               <ul className="divide-y divide-line">
                 {apps.map((a) => (
-                  <ExternalAppRow key={a.key} app={a} />
+                  <ExternalAppRow key={a.key} app={a} project={projectLabelOf(projects, pid)} />
                 ))}
               </ul>
             </SettingsGroup>
@@ -62,12 +62,12 @@ function UnplacedRow({ app }: { app: MiniappInfo }) {
   const status = appStatus(app)
   const machineName = useMachineName(app.machine)
   return (
-    <li className="px-4 py-3" data-testid={`external-app-${appKeyOf(null, app.appId)}`} data-status={app.status}>
+    <settings-app role="listitem" name={app.appId} state={app.status} className="block px-4 py-3" data-testid={`external-app-${appKeyOf(null, app.appId)}`}>
       <RowHead title={app.appId} aside={machineName} status={status} />
       <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-body text-ink-muted" data-testid="external-app-reason">
         {status.reason}
       </p>
-    </li>
+    </settings-app>
   )
 }
 
@@ -87,14 +87,14 @@ function RowHead({ title, aside, status }: { title: string; aside: ReactNode; st
   )
 }
 
-function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
+function ExternalAppRow({ app, project }: { app: ExternalCatalogApp; project: string }) {
   const { status } = app
   const stopApp = useStore((s) => s.stopApp)
   const busy = app.info.status === 'running' ? (app.info.busy ?? null) : null
   const [reason, setReason] = useState(status.reason)
   if (status.reason !== null && status.reason !== reason) setReason(status.reason)
   return (
-    <li className="px-4 py-3" data-testid={`external-app-${app.key}`} data-status={app.info.status}>
+    <settings-app role="listitem" name={app.title} project={project} state={app.info.status} className="block px-4 py-3" data-testid={`external-app-${app.key}`}>
       <RowHead title={app.title} aside={<span className="font-mono">{app.appId}</span>} status={status} />
       {busy && (
         <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted" data-testid="external-app-busy">
@@ -124,7 +124,7 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
         {app.info.root && app.info.usedIn && <UsedInLine app={app} usedIn={app.info.usedIn} />}
         <GridSpanLine app={app} />
       </div>
-    </li>
+    </settings-app>
   )
 }
 

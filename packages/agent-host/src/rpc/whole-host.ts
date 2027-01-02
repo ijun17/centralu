@@ -22,7 +22,7 @@ import type { UsedIn } from '../miniapps/used-in/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
 import type { FirstScreen } from './at-once.js'
-import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
+import type { PageFiles, UiPreferenceStore } from '../preferences/port.js'
 import type { MailPerson, MailAcross, SchedulesDoor, SessionMail } from '../mail/port.js'
 import type { MachinesPort } from '../machines/port.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'
@@ -44,7 +44,7 @@ export type RpcServices = {
   usedIn?: UsedIn
   views?: ViewHost
   inlineViews?: InlineViews
-  themes?: ThemeFiles
+  pages?: PageFiles
   reports?: Reports
   agentVersions?: AgentVersionService
   signIns?: ToolSignIns

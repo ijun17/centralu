@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { SHUTDOWN_WORDS, isLossAlone, turnStop, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
 import { useCapability } from '../app/PlatformProvider.jsx'
@@ -101,31 +101,19 @@ export function Kbd({
   )
 }
 
-export function Tooltip({
-  children,
-  content,
-  testId,
-  className = '',
-  placement = 'bottom',
-  align = 'left',
-}: {
-  children: ReactNode
-  content: ReactNode
-  testId?: string
-  className?: string
-  placement?: 'bottom' | 'top'
-  align?: 'left' | 'right'
-}) {
-  const [open, setOpen] = useState(false)
-  const anchorRef = useRef<HTMLSpanElement>(null)
-  const tipRef = useRef<HTMLSpanElement>(null)
-  const pressed = useRef<Element | null>(null)
-  const pos = useAnchoredPlacement(anchorRef, tipRef, open, {
+type TipProps = { content: ReactNode; testId?: string; placement?: 'bottom' | 'top'; align?: 'left' | 'right' }
+export type TipAnchor = Pick<HTMLAttributes<HTMLElement>, 'className' | 'aria-label'> & {
+  as?: 'span' | 'session-mark' | 'session-fold' | 'session-actions' | 'project-fold' | 'project-counts' | 'project-actions'
+  [data: `data-${string}`]: string | undefined
+}
+
+function Tip({ anchorRef, close: shut, content, testId, placement = 'bottom', align = 'left' }: TipProps & { anchorRef: RefObject<HTMLElement | null>; close: () => void }) {
+  const tipRef = useRef<HTMLElement>(null)
+  const pos = useAnchoredPlacement(anchorRef, tipRef, true, {
     align,
     side: placement === 'top' ? 'above' : 'below',
   })
   useEffect(() => {
-    if (!open) return
     const close = (event: Event) => {
       const target = event.target
       const anchor = anchorRef.current
@@ -135,14 +123,34 @@ export function Tooltip({
         target === document ||
         (target instanceof Element && anchor && target.contains(anchor))
       ) {
-        setOpen(false)
+        shut()
       }
     }
     window.addEventListener('scroll', close, true)
     return () => window.removeEventListener('scroll', close, true)
-  }, [open])
+  }, [anchorRef, shut])
+  return createPortal(
+    <tool-tip
+      ref={tipRef}
+      role="tooltip"
+      data-testid={testId}
+      className="pointer-events-none fixed z-50 w-max max-w-64 rounded-md border border-line bg-surface-raised px-2 py-1.5 text-xs leading-body text-ink-muted shadow-(--shadow-popover)"
+      style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+    >
+      {content}
+    </tool-tip>,
+    document.body,
+  )
+}
+
+export function Tooltip({ as: Anchor = 'span', children, content, testId, className = '', placement, align, ...anchor }: TipAnchor & TipProps & { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const anchorRef = useRef<HTMLElement>(null)
+  const pressed = useRef<Element | null>(null)
+  const close = useCallback(() => setOpen(false), [])
   return (
-    <span
+    <Anchor
+      {...anchor}
       ref={anchorRef}
       className={`relative inline-flex min-w-0 ${className}`}
       onMouseEnter={() => setOpen(true)}
@@ -167,19 +175,7 @@ export function Tooltip({
       onBlurCapture={() => setOpen(false)}
     >
       {children}
-      {open &&
-        createPortal(
-        <span
-          ref={tipRef}
-          role="tooltip"
-          data-testid={testId}
-          className="pointer-events-none fixed z-50 w-max max-w-64 rounded-md border border-line bg-surface-raised px-2 py-1.5 text-xs leading-body text-ink-muted shadow-(--shadow-popover)"
-          style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-        >
-          {content}
-        </span>,
-          document.body,
-        )}
-    </span>
+      {open && <Tip anchorRef={anchorRef} close={close} content={content} testId={testId} placement={placement} align={align} />}
+    </Anchor>
   )
 }

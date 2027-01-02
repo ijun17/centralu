@@ -21,6 +21,7 @@ import { Disclosure } from '../../../components/Disclosure.jsx'
 import { Fold } from '../../../components/Fold.jsx'
 import { LoadFailed } from '../../../components/LoadFailed.jsx'
 import { SkeletonLines } from '../../../components/Skeleton.jsx'
+import { factText } from '../../../page/facts.js'
 
 export const ChatRow = memo(function ChatRow({
   item,
@@ -44,7 +45,12 @@ export const ChatRow = memo(function ChatRow({
   if (item.kind === 'user') {
     const relayed = isRelayed(item)
     return (
-      <div className="flex flex-col items-end" data-testid="msg-user">
+      <user-message
+        time={item.at === undefined ? undefined : formatSaidAt(item.at)}
+        from={item.from?.name ?? item.fromApp?.name ?? item.fromScript?.credential}
+        className="flex flex-col items-end"
+        data-testid="msg-user"
+      >
         {item.from && (
           <div className="pb-0.5 text-xs text-ink-muted" data-testid="msg-user-from">
             {item.from.name} <FromArrowIcon />
@@ -68,15 +74,15 @@ export const ChatRow = memo(function ChatRow({
           </div>
         )}
         {(item.text || !item.attachments?.length) && (
-          <div
+          <user-bubble
             {...mineBubbleAttrs(relayed)}
-            className={`max-w-[75%] whitespace-pre-wrap break-words ${mineBubbleLook(relayed)}`}
+            className={`block max-w-[75%] whitespace-pre-wrap break-words ${mineBubbleLook(relayed)}`}
           >
             {item.text}
-          </div>
+          </user-bubble>
         )}
         {item.at !== undefined && <SaidAt at={item.at} className="pr-2" />}
-      </div>
+      </user-message>
     )
   }
   if (item.kind === 'assistant') {
@@ -88,27 +94,28 @@ export const ChatRow = memo(function ChatRow({
   }
   if (item.kind === 'reasoning') {
     return (
-      <div className="min-w-0" data-testid="msg-reasoning">
+      <thinking-block className="block min-w-0" data-testid="msg-reasoning">
         <Markdown text={splitRunTogetherHeadings(item.text)} projectRoot={projectRoot} projectId={projectId} linkSessionId={sessionId} tone="muted" />
-      </div>
+      </thinking-block>
     )
   }
   if (item.kind === 'approval') {
     if (!item.decision) return null
     return (
-      <p className="text-xs text-ink-faint" data-testid="msg-approval-log">
+      <event-line kind={item.decision === 'deny' ? 'denied' : 'allowed'} text={factText(item.summary)} className="block text-xs text-ink-faint" data-testid="msg-approval-log">
         {item.decision === 'deny' ? 'Denied' : 'Allowed'}
         <span className="font-mono"> · {item.summary}</span>
-      </p>
+      </event-line>
     )
   }
   if (item.kind === 'mark') {
     if (item.notice) return <NoticeMark notice={item.notice} place={{ sessionId, item, insideCall }} arriving={arriving} />
     return (
       <MarkLine
+        kind={item.mark}
+        text={item.text}
         icon={<MarkIcon kind={item.mark} />}
         failed={item.mark === 'failed'}
-        data-mark={item.mark}
       >
         {item.text}
       </MarkLine>
@@ -242,8 +249,8 @@ function trashedLine(trashed: number, more: boolean): string {
 
 export function SaidAt({ at, className = '' }: { at: number; className?: string }) {
   return (
-    <div className={`pt-1 text-2xs text-ink-faint ${className}`} data-testid="said-at">
+    <message-time className={`block pt-1 text-2xs text-ink-faint ${className}`} data-testid="said-at">
       {formatSaidAt(at)}
-    </div>
+    </message-time>
   )
 }

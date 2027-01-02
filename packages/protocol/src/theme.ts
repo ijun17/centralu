@@ -1,6 +1,4 @@
 import { z } from 'zod'
-import { errorMessage } from './error-message.js'
-import { isRecord } from './tolerant.js'
 
 export type ThemeTokenKind = 'color' | 'shadow' | 'length'
 export type ThemeTokenDef = {
@@ -114,23 +112,8 @@ export const THEME_TOKENS: readonly ThemeTokenDef[] = [
   ]),
 ]
 
-export const THEME_TOKEN_BY_KEY: ReadonlyMap<string, ThemeTokenDef> = new Map(
-  THEME_TOKENS.map((t) => [t.key, t]),
-)
-
-export const RETIRED_THEME_TOKENS: readonly string[] = [
-  'activity-1',
-  'activity-2',
-  'activity-3',
-  'activity-4',
-  'activity-5',
-  'shadow-dock',
-]
-const RETIRED_THEME_TOKEN_SET: ReadonlySet<string> = new Set(RETIRED_THEME_TOKENS)
-
-export const ThemeId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/)
-
-export type ThemePreset = { id: string; name: string; base: 'dark' | 'light' }
+export type ThemeBase = 'dark' | 'light'
+export type ThemePreset = { id: string; name: string; base: ThemeBase }
 
 export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: 'dark', name: 'Dark', base: 'dark' },
@@ -139,155 +122,70 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: 'hc-light', name: 'High contrast light', base: 'light' },
 ]
 
-export function themeSlug(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'theme'
-  )
-}
+type Chosen = { themeMode: string; themeDark: string; themeLight: string; page?: string | null | undefined }
 
-export function isPresetThemeId(id: string): boolean {
-  return THEME_PRESETS.some((p) => p.id === id)
-}
+export const shownTheme = ({ themeMode, themeDark, themeLight }: Chosen): string => (themeMode === 'light' ? themeLight : themeDark)
 
-export function presetIdRefusal(id: string): string {
-  return `${id} is a preset's id, and a theme file under it would hide the preset. Leave the id out and the file is filed under another one.`
-}
+export const looksShown = (chosen: Chosen): string[] => [shownTheme(chosen), chosen.page ?? ''].filter((name) => PageFileName.safeParse(name).success)
 
-export function freeThemeId(name: string, isTaken: (id: string) => boolean): string {
-  const base = themeSlug(name)
-  for (let n = 1; ; n++) {
-    const id = n === 1 ? base : `${base}-${n}`
-    if (!isTaken(id) && !isPresetThemeId(id)) return id
-  }
-}
-
-export const ThemeFileContent = z.object({
-  name: z.string().min(1).max(80),
-  base: z.enum(['dark', 'light']),
-  tokens: z.record(z.string().max(60), z.string().max(400)),
+export const withoutLook = ({ page, themeDark, themeLight }: Chosen, name: string): { page?: null; themeDark?: string; themeLight?: string } => ({
+  ...(page === name && { page: null }),
+  ...(themeDark === name && { themeDark: 'dark' }),
+  ...(themeLight === name && { themeLight: 'light' }),
 })
-export type ThemeFileContent = z.infer<typeof ThemeFileContent>
 
-export const ThemeFileEntry = z.object({
-  id: ThemeId,
-  path: z.string(),
-  name: z.string(),
-  base: z.enum(['dark', 'light']),
-  tokens: z.record(z.string(), z.string()),
-  problems: z.array(z.string()),
-  broken: z.boolean(),
-})
-export type ThemeFileEntry = z.infer<typeof ThemeFileEntry>
+export const PAGE_FILE_MAX_BYTES = 256 * 1024
 
-export function pickableThemes(files: readonly Pick<ThemeFileEntry, 'id' | 'name' | 'base' | 'broken'>[]): { id: string; name: string; base: 'dark' | 'light'; file: boolean }[] {
-  const usable = files.filter((f) => !f.broken)
-  return [
-    ...THEME_PRESETS.filter((p) => !usable.some((f) => f.id === p.id)).map((p) => ({ id: p.id, name: p.name, base: p.base, file: false })),
-    ...usable.map((f) => ({ id: f.id, name: f.name, base: f.base, file: true })),
-  ]
+export const PageFileName = z.string().regex(/^(?![. ])[^\\/:*?"<>|\p{Cc}]{1,80}(?<![. ])$/u)
+
+export const PageFile = z.object({ name: PageFileName, path: z.string(), text: z.string() })
+export type PageFile = z.infer<typeof PageFile>
+
+export const PageFolder = z.object({ folder: z.string(), files: z.array(PageFile) })
+export type PageFolder = z.infer<typeof PageFolder>
+
+type Placed = { text: string; line: number }
+export type PageParts = { title: string | null; base: ThemeBase | null; styles: Placed[]; leftOut: Placed[] }
+
+const PIECES = /<!--[\s\S]*?(?:-->|$)|<(style|title|script)\b([^<>]*)>([\s\S]*?)(?:<\/\1\s*>|$)|<([a-z][^<>]*)>/gi
+const FRAME = ['html', 'head', 'body', 'meta']
+
+export function lineCounter(text: string): (index: number) => number {
+  let line = 1
+  let end = text.indexOf('\n')
+  return (index) => {
+    for (; end !== -1 && end < index; end = text.indexOf('\n', end + 1)) line++
+    return line
+  }
 }
 
-export const THEME_SCHEMA_FILE = 'theme.schema.json'
-export const THEME_SCHEMA_REF = `./${THEME_SCHEMA_FILE}`
-
-export function parseThemeFile(id: string, path: string, text: string): ThemeFileEntry {
-  const problems: string[] = []
-  let raw: unknown
-  try {
-    raw = JSON.parse(text)
-  } catch (e) {
-    return {
-      id,
-      path,
-      name: id,
-      base: 'dark',
-      tokens: {},
-      problems: [`Not valid JSON: ${errorMessage(e)}`],
-      broken: true,
+export function readPage(text: string): PageParts {
+  const parts: PageParts = { title: null, base: null, styles: [], leftOut: [] }
+  const lineAt = lineCounter(text)
+  for (const { 0: piece, 1: whole, 2: written = '', 3: inner = '', 4: open, index } of text.matchAll(PIECES)) {
+    const tag = (whole ?? open?.split(/[\s/]/)[0])?.toLowerCase()
+    if (tag === undefined) continue
+    if (tag === 'style') {
+      const media = /\bmedia\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/i.exec(written)?.slice(1).find(Boolean)
+      parts.styles.push({ text: media ? `@media ${media} {${inner}}` : inner, line: lineAt(index + piece.indexOf('>') + 1) })
     }
+    else if (tag === 'title') parts.title ??= inner.trim() || null
+    else if (tag === 'meta' && /name\s*=\s*["']?color-scheme\b/i.test(piece)) parts.base = /content\s*=\s*["']?(?:only\s+)?light\b/i.test(piece) ? 'light' : 'dark'
+    else if (!FRAME.includes(tag)) parts.leftOut.push({ text: tag, line: lineAt(index) })
   }
-  if (!isRecord(raw)) {
-    return {
-      id,
-      path,
-      name: id,
-      base: 'dark',
-      tokens: {},
-      problems: ['The file is not a JSON object.'],
-      broken: true,
-    }
-  }
-  const file = raw
-  for (const key of Object.keys(file)) {
-    if (!['$schema', 'name', 'base', 'tokens'].includes(key))
-      problems.push(`Unknown key "${key}" is ignored.`)
-  }
-  let name = id
-  if (typeof file.name === 'string' && file.name.trim()) name = file.name.trim().slice(0, 80)
-  else problems.push('"name" is missing; the file name is used instead.')
-  let base: 'dark' | 'light' = 'dark'
-  if (file.base === 'dark' || file.base === 'light') base = file.base
-  else problems.push('"base" must be "dark" or "light"; "dark" is used.')
-  const tokens: Record<string, string> = {}
-  const rawTokens = file.tokens
-  if (rawTokens !== undefined && !isRecord(rawTokens)) {
-    problems.push('"tokens" must be an object of token names to values.')
-  } else {
-    for (const [key, value] of Object.entries(rawTokens ?? {})) {
-      if (RETIRED_THEME_TOKEN_SET.has(key)) continue
-      if (!THEME_TOKEN_BY_KEY.has(key)) problems.push(`Unknown token "${key}" is ignored.`)
-      else if (typeof value !== 'string' || !value.trim() || value.length > 400)
-        problems.push(`Token "${key}" needs a CSS value as a string.`)
-      else tokens[key] = value.trim()
-    }
-  }
-  return { id, path, name, base, tokens, problems, broken: false }
+  return parts
 }
 
-export function formatThemeFile(content: ThemeFileContent): string {
-  return `${JSON.stringify({ $schema: THEME_SCHEMA_REF, name: content.name, base: content.base, tokens: content.tokens }, null, 2)}\n`
-}
+export type LookChoice = { id: string; name: string; base: ThemeBase | null; path: string | null }
 
-export function themeFileJsonSchema(): Record<string, unknown> {
-  const kindText: Record<ThemeTokenKind, string> = {
-    color: 'A CSS colour: #rrggbb, rgb(), oklch(), color-mix() …',
-    shadow: 'A CSS box-shadow',
-    length: 'A CSS length, such as 10px',
-  }
+export function looksOf(files: readonly PageFile[]): { themes: (LookChoice & { base: ThemeBase })[]; pages: LookChoice[] } {
+  const own = files.map(({ name, path, text }) => {
+    const { title, base } = readPage(text)
+    return { id: name, name: title ?? name, base, path }
+  })
+  const themes = own.flatMap((f) => (f.base ? [{ ...f, base: f.base }] : []))
   return {
-    $schema: 'http://json-schema.org/draft-07/schema#',
-    title: 'Centralu theme',
-    description:
-      'A custom theme for Centralu. Tokens left out keep the value of the preset for the same side (base). See docs/themes.md.',
-    type: 'object',
-    required: ['name', 'base'],
-    additionalProperties: false,
-    properties: {
-      $schema: { type: 'string' },
-      name: { type: 'string', minLength: 1, maxLength: 80, description: 'Shown in Settings → Appearance' },
-      base: {
-        enum: ['dark', 'light'],
-        description: 'Which side this theme is for, and whose values fill the tokens left out',
-      },
-      tokens: {
-        type: 'object',
-        additionalProperties: false,
-        properties: Object.fromEntries([
-          ...THEME_TOKENS.map((t): [string, object] => [
-            t.key,
-            { type: 'string', maxLength: 400, description: `${t.group}: ${t.label}. ${kindText[t.kind]}${t.follows ? ` Left out, it follows "${t.follows}".` : ''}` },
-          ]),
-          ...RETIRED_THEME_TOKENS.map((key): [string, object] => [
-            key,
-            { type: 'string', description: 'Retired: Centralu no longer uses this token and ignores it.' },
-          ]),
-        ]),
-      },
-    },
+    themes: [...THEME_PRESETS.filter((p) => !themes.some((f) => f.id === p.id)).map((p) => ({ ...p, path: null })), ...themes],
+    pages: own.filter((f) => f.base === null),
   }
 }

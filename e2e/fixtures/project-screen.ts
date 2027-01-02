@@ -2,6 +2,7 @@ import { expect, test, type FrameLocator, type Locator, type Page } from '@playw
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 import { newSession as controlNewSession, setup as controlSetup } from './control.js'
 import { openMock } from './mock-page.js'
+import { setTextSize } from './pages.js'
 
 export const setup = (page: Page, projects: string[]) => controlSetup(page, { projects })
 
@@ -238,7 +239,7 @@ export function sidebarDropTests(): void {
             if (type === 'dragstart') w.__dt = new DataTransfer()
             document
               .querySelector(`[data-testid="session-row-${id}"]`)!
-              .closest('li')!
+              .closest('session-row')!
               .dispatchEvent(new DragEvent(type, { dataTransfer: w.__dt, bubbles: true }))
           },
           { id: b, type },
@@ -485,9 +486,9 @@ export function appPanelTests(): void {
       await expect(v.locator('li[data-k="connected"]')).toHaveCount(1)
       expect(await opened(page)).toBe(1)
 
-      await page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1.25 }))
+      await setTextSize(page, 1.25)
       await expectOverSlot(page, key)
-      await page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1 }))
+      await setTextSize(page, 1)
 
       const instanceId = await page.evaluate(
         () => (window as any).__store.getState().pinnedViews[0].instanceId as string,

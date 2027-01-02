@@ -10,6 +10,7 @@ export function SessionMark({ s, background }: Marked) {
   const machines = useStore((st) => st.machines)
   return (
     <ToolMark
+      as="session-mark"
       tool={s.tool}
       state={saidState(s)}
       look={sessionLook(s)}
@@ -18,14 +19,5 @@ export function SessionMark({ s, background }: Marked) {
       why={whyStopped(s)}
       background={background}
     />
-  )
-}
-
-export function SessionMarkName(marked: Marked) {
-  return (
-    <>
-      <SessionMark {...marked} />
-      <span className="truncate">{marked.s.name}</span>
-    </>
   )
 }

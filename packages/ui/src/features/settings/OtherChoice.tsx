@@ -32,20 +32,17 @@ export function OtherOption() {
   return <option value={OTHER}>Other…</option>
 }
 
-export function useOtherChoice(initial: { other: boolean; draft: string }) {
-  const [other, setOther] = useState(initial.other)
-  const [draft, setDraft] = useState(initial.draft)
-  const [asked, setAsked] = useState(false)
+export function useOtherChoice() {
+  const [other, setOther] = useState(false)
+  const [draft, setDraft] = useState('')
   return {
     other,
     draft,
     setDraft,
-    asked,
     shown: (value: string) => (other ? OTHER : value),
     onSelect: (e: ChangeEvent<HTMLSelectElement>, seed: string, pick: (value: string) => void) => {
       if (e.target.value === OTHER) {
         setOther(true)
-        setAsked(true)
         setDraft(seed)
         return
       }

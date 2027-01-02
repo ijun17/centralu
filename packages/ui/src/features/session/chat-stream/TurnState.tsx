@@ -4,6 +4,7 @@ import { useStore } from '../../../store/store.js'
 import { currentStop } from '../../../store/selectors.js'
 import { PlanStepIcon } from '../../../components/icons.jsx'
 import { formatElapsed, useElapsedNow } from '../elapsed.js'
+import { factText } from '../../../page/facts.js'
 
 export type Turn = { sessionId: string; call: string | null }
 
@@ -25,25 +26,29 @@ export function TurnLine({ sessionId, call, planned }: Turn & { planned: boolean
   )
 }
 
+const STEP_STATE = { pending: 'pending', inProgress: 'working', completed: 'finished' } as const
+
 export function TurnPlan({ sessionId }: { sessionId: string }) {
   const plan = useStore((s) => s.sessions[sessionId]?.plan ?? null)
   if (!plan?.length) return null
   return (
-    <ul className="mb-1.5 flex flex-col gap-0.5" data-testid="turn-plan">
+    <turn-plan role="list" className="mb-1.5 flex flex-col gap-0.5" data-testid="turn-plan">
       {plan.map((step, i) => (
-        <li
+        <plan-step
           key={i}
+          role="listitem"
+          text={factText(step.text)}
+          state={STEP_STATE[step.status]}
           className={`flex items-baseline gap-1.5 text-xs ${step.status === 'inProgress' ? 'text-ink' : 'text-ink-faint'}`}
           data-testid={`plan-step-${i}`}
-          data-status={step.status}
         >
           <PlanStepIcon status={step.status} />
           <span className={step.status === 'completed' ? 'line-through opacity-60' : undefined}>
             {step.text}
           </span>
-        </li>
+        </plan-step>
       ))}
-    </ul>
+    </turn-plan>
   )
 }
 
@@ -58,7 +63,7 @@ export function TurnState({ sessionId, call }: Turn) {
   const state = activity ? ACTIVITY[activity] : (call ?? (thinking ? 'Thinking' : 'Waiting for response'))
 
   return (
-    <div
+    <turn-line
       ref={ref}
       className="flex min-w-0 grow items-center gap-2 text-xs text-ink-muted"
       data-testid="turn-state"
@@ -78,6 +83,6 @@ export function TurnState({ sessionId, call }: Turn) {
           {formatElapsed(seconds)}
         </span>
       )}
-    </div>
+    </turn-line>
   )
 }

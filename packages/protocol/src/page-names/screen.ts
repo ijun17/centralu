@@ -1,0 +1,17 @@
+export const SCREEN_NAMES = {
+  'app-screen': [],
+  'top-bar': [],
+  'nav-buttons': [],
+  'clock-button': [],
+  'usage-button': [],
+  'settings-button': [],
+  'notice-bar': [],
+  'main-view': [],
+  'assistant-view': [],
+  'intro-screen': [],
+  'context-menu': [],
+  'menu-item': ['name'],
+  'dialog-box': [],
+  'tool-tip': [],
+  'toast-message': [],
+} as const

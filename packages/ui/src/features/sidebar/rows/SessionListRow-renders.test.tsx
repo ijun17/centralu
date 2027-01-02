@@ -28,6 +28,7 @@ function Block({ projectId }: { projectId: string }) {
   const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, [], projectId), [sessions, projectId])
   return createElement(ProjectSessionList, {
     projectId,
+    project: projectId,
     sessions,
     groupedSessions,
     renaming: null,

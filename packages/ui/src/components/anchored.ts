@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { textZoom } from '../app/textZoom.js'
 
 const GAP = 4
 export const EDGE = 8
@@ -64,7 +65,7 @@ export function useAnchoredPlacement(
       const a = anchorRef.current
       const el = popoverRef.current
       if (!el || a === null) return
-      const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
+      const zoom = textZoom()
       const borders = el.offsetHeight - el.clientHeight
       const size = { width: el.offsetWidth, height: el.scrollHeight + borders }
       const win = { width: window.innerWidth / zoom, height: window.innerHeight / zoom }

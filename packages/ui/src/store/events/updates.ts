@@ -11,6 +11,10 @@ export function updateEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): b
     void get().answerApplyRequest(e.requestId)
     return true
   }
+  if (e.type === 'page_question') {
+    void get().answerPageQuestion(e.requestId, e.name)
+    return true
+  }
   if (e.type === 'update_apply_go') {
     void get().runApplyRequest(e.requestId, e.ticket, e.unasked === true)
     return true

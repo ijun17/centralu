@@ -4,7 +4,7 @@ import { setup, newSession } from './control.js'
 const SIDEBAR_FOLD_MS = 100
 
 const rows = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('[data-testid^="session-row-"]')
-const header = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('header')
+const header = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('project-row')
 const region = (page: Page, project: string) => page.getByTestId(`project-rows-${project}`)
 const away = (page: Page) => page.mouse.move(900, 600)
 
@@ -24,7 +24,7 @@ async function emptySpacePoint(page: Page): Promise<{ x: number; y: number; hit:
   const y = box.y + box.height / 2
   const hit = await page.evaluate(([px, py]) => {
     const el = document.elementFromPoint(px, py)
-    return el?.closest('button') ? 'a button' : el?.tagName.toLowerCase() === 'header' ? 'the row' : (el?.tagName ?? 'nothing')
+    return el?.closest('button') ? 'a button' : el?.tagName.toLowerCase() === 'project-row' ? 'the row' : (el?.tagName ?? 'nothing')
   }, [x, y] as const)
   return { x, y, hit }
 }
@@ -57,7 +57,7 @@ async function heightsAlongTransition(list: Locator): Promise<{ property: string
     const total = Number(a.effect?.getComputedTiming().endTime)
     const seen = [0, 0.25, 0.5, 0.75, 1].map((f) => {
       a.currentTime = f * total
-      return { height: el.getBoundingClientRect().height, headers: [...document.querySelectorAll('section > header')].map((h) => h.getBoundingClientRect().y) }
+      return { height: el.getBoundingClientRect().height, headers: [...document.querySelectorAll('project-row')].map((h) => h.getBoundingClientRect().y) }
     })
     return { property: a.transitionProperty, heights: seen.map((s) => s.height), headers: seen.map((s) => s.headers) }
   })
@@ -124,7 +124,7 @@ export function sidebarFoldTests() {
     await clickEmptySpace(page)
     await expect(rows(page, 'alpha')).toHaveCount(1)
     await clickEmptySpace(page)
-    await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
+    await expect(page.getByTestId('project-alpha')).toHaveAttribute('folded')
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
     await expect(rows(page, 'alpha')).toHaveCount(1)
     await page.clock.runFor(SIDEBAR_FOLD_MS - 1)

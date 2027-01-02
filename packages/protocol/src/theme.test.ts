@@ -1,108 +1,53 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { agentDepthOf, DEFAULT_UI_PREFERENCES, parseUiPreferences } from './entities.js'
-import {
-  RETIRED_THEME_TOKENS,
-  THEME_TOKENS,
-  formatThemeFile,
-  parseThemeFile,
-  themeFileJsonSchema,
-} from './theme.js'
+import { PageFileName, looksOf, looksShown, readPage } from './theme.js'
 
-describe('the theme file format (#312)', () => {
-  it('docs/theme.schema.json is the schema the host writes (run scripts/theme-schema.mts when this fails)', () => {
-    const committed = JSON.parse(
-      readFileSync(new URL('../../../docs/theme.schema.json', import.meta.url), 'utf8'),
-    )
-    expect(committed).toEqual(themeFileJsonSchema())
+const file = (name: string, text: string) => ({ name, path: `/pages/${name}.html`, text })
+
+describe('the file of a page or a theme (#3653)', () => {
+  it('gives its title, the side a theme is for, and each style with the line it begins on', () => {
+    const text = '<!doctype html>\n<html><head>\n<title> Evening </title>\n<meta content="light" name="color-scheme">\n<style>\np {}\n</style></head>\n<body><style media="all">b {}</style></body></html>'
+    expect(readPage(text)).toEqual({ title: 'Evening', base: 'light', styles: [{ text: '\np {}\n', line: 5 }, { text: '@media all {b {}}', line: 8 }], leftOut: [] })
+    expect(readPage('<meta name="color-scheme" content="only light">').base).toBe('light')
   })
 
-  it('the schema lists exactly the tokens the reader accepts, then the retired ones it skips, and nothing else', () => {
-    const schema = themeFileJsonSchema() as {
-      properties: { tokens: { properties: object; additionalProperties: boolean } }
-    }
-    expect(Object.keys(schema.properties.tokens.properties)).toEqual([
-      ...THEME_TOKENS.map((t) => t.key),
-      ...RETIRED_THEME_TOKENS,
+  it('reads the largest file at once, whatever stands in it: every look in the folder is read on the one thread of the host', () => {
+    for (const piece of ['<a ', '<style ', '<', 'a', '<path d="M1 2L3 4"/>\n', '<!--', '</style ']) readPage(`<${piece.repeat(Math.floor((256 * 1024) / piece.length))}`)
+  })
+
+  it('names what it leaves out with its line, looks into no script and no comment, and closes nothing early', () => {
+    const text = '<div>\n<script>const a = "<b><style>p{}</style>"</script>\n</div><!-- <style>q {}</style> -->\n<session-list></session-list><style>i::after { content: "<b>" }</style>'
+    expect(readPage(text)).toMatchObject({
+      styles: [{ text: 'i::after { content: "<b>" }' }],
+      leftOut: [{ text: 'div', line: 1 }, { text: 'script', line: 2 }, { text: 'session-list', line: 4 }],
+    })
+  })
+
+  it('reads what a half-written file holds so far', () => {
+    for (const text of ['', '<', '<sty', '<!-- a', '<title>']) expect(readPage(text)).toMatchObject({ base: null, styles: [] })
+    expect(readPage('<style>p { color: red').styles).toEqual([{ text: 'p { color: red', line: 1 }])
+  })
+
+  it('a file with a color scheme stands among the themes, in place of one of ours of the same name, every other among the pages', () => {
+    const looks = looksOf([file('dark', '<title>My dark</title><meta name="color-scheme" content="dark">'), file('Big names', '<style></style>')])
+    expect(looks.themes.map((t) => [t.id, t.name, t.path])).toEqual([
+      ['light', 'Light', null],
+      ['hc-dark', 'High contrast dark', null],
+      ['hc-light', 'High contrast light', null],
+      ['dark', 'My dark', '/pages/dark.html'],
     ])
-    expect(schema.properties.tokens.additionalProperties).toBe(false)
+    expect(looks.pages).toEqual([{ id: 'Big names', name: 'Big names', base: null, path: '/pages/Big names.html' }])
   })
 
-  it('a theme made before a token was retired reads cleanly: the retired names are skipped without a problem (#844)', () => {
-    const before742 = JSON.stringify({
-      name: 'Old',
-      base: 'dark',
-      tokens: { ink: '#eee', 'activity-1': '#f00', 'activity-5': '#00f' },
-    })
-    expect(parseThemeFile('old', '/old', before742)).toMatchObject({
-      tokens: { ink: '#eee' },
-      problems: [],
-      broken: false,
-    })
-    expect(
-      parseThemeFile('odd', '/odd', '{"name":"O","base":"dark","tokens":{"activity-6":"#f00"}}').problems,
-    ).toEqual(['Unknown token "activity-6" is ignored.'])
-    for (const key of RETIRED_THEME_TOKENS) expect(THEME_TOKENS.some((t) => t.key === key)).toBe(false)
+  it('a name is a plain file name on every OS', () => {
+    for (const name of ['Big names', 'evening-blue', '내 화면', 'v1.2']) expect(PageFileName.safeParse(name).success, name).toBe(true)
+    for (const name of ['', '.removed', '../x', 'a/b', 'a\\b', 'a:b', 'a ', 'a.', 'a\u0000', 'x'.repeat(81)]) expect(PageFileName.safeParse(name).success, name).toBe(false)
   })
 
-  it('a theme that still sets the folded composer\'s resting shadow loads as before, that key ignored (owner, 2026-12-07)', () => {
-    const file = JSON.stringify({ name: 'Mine', base: 'dark', tokens: { 'shadow-dock': '0 0 1px #000', 'shadow-dock-raised': '0 -2px 4px #000' } })
-    expect(parseThemeFile('mine', '/mine', file)).toMatchObject({ tokens: { 'shadow-dock-raised': '0 -2px 4px #000' }, problems: [], broken: false })
-  })
-
-  it('line-chrome reads as a token, and a token this build does not know (what an older build sees of it) is listed alone while the rest is kept', () => {
-    const file = JSON.stringify({ name: 'Mine', base: 'dark', tokens: { line: '#111111', 'line-chrome': '#222222', 'line-from-a-newer-build': '#333333' } })
-    expect(parseThemeFile('mine', '/mine', file)).toMatchObject({
-      tokens: { line: '#111111', 'line-chrome': '#222222' },
-      problems: ['Unknown token "line-from-a-newer-build" is ignored.'],
-      broken: false,
-    })
-    expect(parseThemeFile('old', '/old', JSON.stringify({ name: 'Old', base: 'dark', tokens: { line: '#111111' } }))).toMatchObject({ tokens: { line: '#111111' }, problems: [], broken: false })
-  })
-
-  it('a file the app writes reads back the same, with $schema first', () => {
-    const text = formatThemeFile({ name: 'Paper', base: 'light', tokens: { 'surface-floor': '#fafafa' } })
-    expect(Object.keys(JSON.parse(text))).toEqual(['$schema', 'name', 'base', 'tokens'])
-    expect(parseThemeFile('paper', '/p', text)).toEqual({
-      id: 'paper',
-      path: '/p',
-      name: 'Paper',
-      base: 'light',
-      tokens: { 'surface-floor': '#fafafa' },
-      problems: [],
-      broken: false,
-    })
-  })
-
-  it('a partial file is fine: only the tokens it sets come back', () => {
-    expect(parseThemeFile('a', '/a', '{"name":"A","base":"dark","tokens":{"ink":"#fff"}}').tokens).toEqual({
-      ink: '#fff',
-    })
-    expect(parseThemeFile('b', '/b', '{"name":"B","base":"dark"}')).toMatchObject({
-      tokens: {},
-      problems: [],
-      broken: false,
-    })
-  })
-
-  it('never throws on what a person halfway through an edit might save', () => {
-    for (const text of [
-      '',
-      '{',
-      '[]',
-      'null',
-      '"x"',
-      '{"tokens":[]}',
-      '{"base":"blue","tokens":{"ink":42}}',
-    ]) {
-      expect(() => parseThemeFile('x', '/x', text)).not.toThrow()
-    }
-    expect(parseThemeFile('x', '/x', '[]')).toMatchObject({ broken: true })
-    expect(parseThemeFile('x', '/x', '{"base":"blue"}')).toMatchObject({
-      base: 'dark',
-      name: 'x',
-      broken: false,
-    })
+  it('what is shown is the theme of the side that is on and the page', () => {
+    const prefs = { ...DEFAULT_UI_PREFERENCES, themeLight: 'paper' }
+    expect(looksShown(prefs)).toEqual(['dark'])
+    expect(looksShown({ ...prefs, themeMode: 'light', page: 'Big names' })).toEqual(['paper', 'Big names'])
   })
 })
 

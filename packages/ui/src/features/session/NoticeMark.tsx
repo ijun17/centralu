@@ -17,8 +17,9 @@ export function NoticeMark({ notice, place, arriving = false }: { notice: Notice
   const shown = audienceShown(notice)
   return (
     <MarkLine
+      kind="notice"
+      text={notice.head}
       icon={<MarkIcon kind="notice" />}
-      data-mark="notice"
       data-notice-audience={notice.audience ?? ''}
       folded={<Explanation notice={notice} place={place} />}
       open={open}

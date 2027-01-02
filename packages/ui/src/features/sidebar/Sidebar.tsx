@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useStore, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useTextZoom } from '../../store/store.js'
+import { useStore, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from '../../store/store.js'
 import { blockProjectIds } from '../../store/names.js'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
 import { SIDEBAR_VARS } from '../../components/RowMenu.jsx'
@@ -16,6 +16,7 @@ import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { ChooseFolder } from '../project/FolderMissing.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { OVER_SLIDE, screenChanged, useOver, useSidebarShown } from '../../app/useNarrow.js'
+import { useTextZoom } from '../../app/textZoom.js'
 
 export function Sidebar() {
   const drawn = useShownLayout()
@@ -32,7 +33,8 @@ export function Sidebar() {
     setMoving(true)
   }
   return (
-    <aside
+    <side-bar
+      role="complementary"
       ref={asideRef}
       inert={!shown}
       className={`flex h-full flex-col overflow-hidden border-line bg-surface-side ${
@@ -46,7 +48,7 @@ export function Sidebar() {
         ...SIDEBAR_VARS,
       }}
       data-testid="sidebar"
-      data-shown={shown}
+      data-shown={String(shown)}
       onTransitionEnd={(e) => {
         if (e.target === e.currentTarget) setMoving(false)
       }}
@@ -61,7 +63,7 @@ export function Sidebar() {
       />
       {drawn === null ? <PresentSidebar /> : <DrawnSidebar text={drawn} otherwise={<PresentSidebar />} />}
       <ChooseFolder />
-    </aside>
+    </side-bar>
   )
 }
 
@@ -80,21 +82,21 @@ function PresentSidebar() {
   const listRef = useRef<HTMLDivElement>(null)
   return (
     <>
-      <div className="flex shrink-0 flex-col gap-2 px-2 pt-2.5">
-        <SearchField />
-        <div>
-          <AssistantButton />
-          <GridButton />
-          <ReportButton />
-        </div>
-      </div>
-      <div className="mt-5 flex shrink-0 items-center gap-0.5 pb-1 pl-4.25 pr-2" data-testid="sidebar-projects-head">
+      <side-nav className="flex shrink-0 flex-col px-2 pt-2.5">
+        <search-box className="mb-2 block">
+          <SearchField />
+        </search-box>
+        <AssistantButton />
+        <GridButton />
+        <ReportButton />
+      </side-nav>
+      <projects-header className="mt-5 flex shrink-0 items-center gap-0.5 pb-1 pl-4.25 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>
-        <span className={ROW_END}>
+        <add-project className={ROW_END}>
           <AddProjectButton />
-        </span>
-      </div>
-      <div className="relative flex min-h-[4.5rem] flex-1 flex-col">
+        </add-project>
+      </projects-header>
+      <project-list className="relative flex min-h-[4.5rem] flex-1 flex-col">
         <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
           <FirstReadFailed />
           {ids.length === 0 ? (
@@ -110,7 +112,7 @@ function PresentSidebar() {
         <div className="absolute inset-y-0 right-1 w-0">
           <OverlayScrollbar scrollRef={listRef} testId="sidebar-scrollbar" />
         </div>
-      </div>
+      </project-list>
     </>
   )
 }

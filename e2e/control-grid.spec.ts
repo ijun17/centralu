@@ -420,14 +420,14 @@ test('Grid: only the responding panel has the answering border', async ({ page }
   const panelB = page.getByTestId(`grid-panel-${b}`)
 
   for (const idx of [0, 1]) await emitEvent(page, idx, { type: 'turn_complete' })
-  await expect(panelA).toHaveAttribute('data-look', 'finished')
-  await expect(panelB).toHaveAttribute('data-look', 'finished')
+  await expect(panelA).toHaveAttribute('state', 'finished')
+  await expect(panelB).toHaveAttribute('state', 'finished')
 
   await page.getByTestId(`grid-panel-${a}`).getByTestId('prompt-input').fill('something that takes a while')
   await page.getByTestId(`grid-panel-${a}`).getByTestId('prompt-input').press('Enter')
 
-  await expect(panelA).toHaveAttribute('data-look', 'working')
-  await expect(panelB).toHaveAttribute('data-look', 'finished')
+  await expect(panelA).toHaveAttribute('state', 'working')
+  await expect(panelB).toHaveAttribute('state', 'finished')
 })
 
 test('stuck to the bottom of a grid panel, still there after looking away (#31)', async ({ page }) => {
