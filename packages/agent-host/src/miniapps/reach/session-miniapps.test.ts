@@ -272,9 +272,36 @@ describe('a call no app gets', () => {
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toEqual(['nope rejected'])
   })
 
+  it.each([1, 3])('a tool of one that does not start is refused with the reason, at once, planned or listed, when %i failed starts end its tries (#3630)', async (maxFailures) => {
+    const own = attachWorld(kit, { maxFailures, backoffBaseMs: 1 })
+    onTestFinished(() => own.dispose())
+    own.plant('p1', 'broken', ['--mode', 'crash-on-start'])
+    own.rt.refresh()
+    const broken = { projectId: 'p1', appId: 'broken' }
+    const attached = () => new SessionMiniappsHub(own.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 }).attach(worker('p1'))
+    const said = JSON.stringify((await attached().call('app-broken', 'add', {})).content)
+    expect(said).toContain('exited before it was ready (code ')
+    expect(said).not.toContain('no tool')
+    await own.rt.restart(broken)
+    const reason = /^broken did not list its tools: "exited before it was ready \(code \d+\)"\./
+    expect(await attached().planned('app-broken', 'add', {})).toEqual({ refused: expect.stringMatching(new RegExp(`${reason.source} Nothing ran\\.$`)) })
+    await own.rt.restart(broken)
+    await expect(attached().tools('app-broken')).rejects.toThrow(new RegExp(`${reason.source}$`))
+  })
+
+  it('a call that came before a slow start was done says that nothing ran and to call again, which then works (#3630)', async () => {
+    const hurried = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 1, callJoinWaitMs: 300 }).attach(worker('p1'))
+    expect(JSON.stringify((await hurried.call('app-notes', 'peek', {})).content)).toContain("peek was not in the caller's tool list when it called, so nothing ran. Call it again.")
+    expect(JSON.stringify((await hurried.call('app-notes', 'peek', {})).content)).toContain('peeked')
+  })
+
+  it("a schedule's call of one on a linked computer that is not offered now says so (#3630)", async () => {
+    expect(await hub.callAs(worker('p1'), { projectId: 'm1.p', appId: 'board' }, 'peek', {}, {})).toBe('That mini app is not offered to this session from its computer now. Nothing ran.')
+  })
+
   it("a tool the caller's list did not hold never runs, even one the runtime would run (a stale list): refused and recorded", async () => {
     const out = await w.rt.call({ projectId: 'p1', appId: 'notes' }, 'poke', { to: 4 }, { kind: 'session', sessionId: 'claude-s1' }, { notListed: true })
-    expect(out).toMatchObject({ status: 'rejected', error: "poke was not in the caller's tool list when it called" })
+    expect(out).toMatchObject({ status: 'rejected', error: "poke was not in the caller's tool list when it called, so nothing ran. Call it again." })
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toEqual(['poke rejected'])
   })
 

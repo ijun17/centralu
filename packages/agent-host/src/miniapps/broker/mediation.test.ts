@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CALLER_TOOLS } from './broker.js'
 import { Miniapps, resultText, type MiniappCaller, type MiniappRef, type BrokerHost } from '../runtime/runtime.js'
-import { PROJECT_MINIAPPS, fakeBrokerHost, plantMiniapp, until } from '../runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, fakeBrokerHost, plantMiniapp, sentRuns, until } from '../runtime/test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
@@ -32,7 +32,7 @@ const plant = (id: string, over: Record<string, unknown> = {}) =>
 const ref = (appId: string): MiniappRef => ({ projectId: 'p1', appId })
 const openRunOf = (appId: string) =>
   until(
-    () => [...(rt as unknown as { calls: { openRuns: Map<string, { entry: { ref: MiniappRef } }> } }).calls.openRuns].find(([, r]) => r.entry.ref.appId === appId)?.[0],
+    () => sentRuns(rt, appId)[0],
     (id) => id !== undefined,
   ) as Promise<string>
 const VIEW: MiniappCaller = { kind: 'view' }

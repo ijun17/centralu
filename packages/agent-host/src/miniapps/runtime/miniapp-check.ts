@@ -92,7 +92,7 @@ export async function checkMiniapp(host: CheckHost, ref: MiniappRef): Promise<Mi
       stderr = proc.log.tail() || null
     })
   } catch (err) {
-    findings.push({ level: 'problem', where: 'start', message: mask((err as Error).message) })
+    findings.push({ level: 'problem', where: 'start', message: host.blocker(e, { fresh: true })?.reason ?? mask((err as Error).message) })
   }
   return report(stderr)
 }

@@ -35,6 +35,18 @@
 > centralu {"action":"check_miniapp","args":{"miniapp":"notes"}}
 <! Nothing changed: "App notes" (id "notes") of the project "notes" has 1 call in progress ("echo") from another session, screen or mini app; stopping it would end it. Try again when they are done, or leave it to the person.
 
+## what a linked machine writes, and calls in progress > sees a screen's call that no record holds, from its start to its end, and not one of a hook or of another mini app (#3580)
+> centralu {"action":"restart_miniapp","args":{"miniapp":"notes"}}
+<! Nothing changed: "App notes" (id "notes") of the project "notes" has 1 call in progress ("slow") from another session, screen or mini app; stopping it would end it. Try again when they are done, or leave it to the person.
+> centralu {"action":"check_miniapp","args":{"miniapp":"notes"}}
+<! Nothing changed: "App notes" (id "notes") of the project "notes" has 1 call in progress ("slow") from another session, screen or mini app; stopping it would end it. Try again when they are done, or leave it to the person.
+> centralu {"action":"restart_miniapp","args":{"miniapp":"notes"}}
+<! Nothing changed: "App notes" (id "notes") of the project "notes" has 1 call in progress ("slow") from another session, screen or mini app; stopping it would end it. Try again when they are done, or leave it to the person.
+> centralu {"action":"check_miniapp","args":{"miniapp":"notes"}}
+<! Nothing changed: "App notes" (id "notes") of the project "notes" has 1 call in progress ("slow") from another session, screen or mini app; stopping it would end it. Try again when they are done, or leave it to the person.
+> centralu {"action":"restart_miniapp","args":{"miniapp":"notes"}}
+< Restarted "App notes" (id "notes") of the project "notes": it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.
+
 ## what a linked machine writes, and calls in progress > does not count the Assistant's own call, or one that has ended, as in progress
 > centralu {"action":"restart_miniapp","args":{"miniapp":"notes"}}
 < Restarted "App notes" (id "notes") of the project "notes": it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.

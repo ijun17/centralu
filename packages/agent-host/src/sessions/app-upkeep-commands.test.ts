@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { removeTree } from '../../../../tooling/remove-tree.js'
 import { ASSISTANT_CHANGE, type AppVersions, type ProjectInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
+import { PROJECT_MINIAPPS, plantMiniapp, sentRuns, until } from '../miniapps/runtime/test-helpers.js'
 import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -179,6 +179,30 @@ describe('what a linked machine writes, and calls in progress', () => {
     }
     expect(calls).not.toContain('miniapps.restart')
     expect(calls).not.toContain('miniapps.check')
+  })
+
+  it("sees a screen's call that no record holds, from its start to its end, and not one of a hook or of another mini app (#3580)", async () => {
+    await rootApp('notes', { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, 'notes.jsonl'), '--mode', 'mediation'] } })
+    const orc = await mgr.assistantSlot.assistant()
+    const refused = async () => {
+      for (const command of ['restart_miniapp', 'check_miniapp'] as const) expect((await run(orc.id, command, { miniapp: 'notes' })).text).toContain('has 1 call in progress ("slow") from another session, screen or mini app')
+    }
+    const pressed = new AbortController()
+    const call = rt.call(ref('notes'), 'slow', {}, { kind: 'view' }, { signal: pressed.signal })
+    await refused()
+    await until(() => sentRuns(rt), (ids) => ids.length === 1)
+    await refused()
+    expect(await rpc('miniapps.runs', ref('notes'))).toEqual([])
+    pressed.abort()
+    await call
+    await rootApp('other', { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, 'other.jsonl'), '--mode', 'mediation'] } })
+    const pressedThere = new AbortController()
+    const there = rt.call(ref('other'), 'slow', {}, { kind: 'view' }, { signal: pressedThere.signal })
+    const hook = rt.call(ref('notes'), 'slow', {}, { kind: 'hook', sessionId: null })
+    expect((await run(orc.id, 'restart_miniapp', { miniapp: 'notes' })).text).toMatch(/^Restarted /)
+    await hook
+    pressedThere.abort()
+    await there
   })
 
   it("does not count the Assistant's own call, or one that has ended, as in progress", async () => {

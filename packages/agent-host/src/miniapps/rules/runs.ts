@@ -96,15 +96,12 @@ export class RunRow {
   open(): void {
     if (this.described || !this.ledger) return
     this.described = describeArgs(this.args, this.redact)
-    this.ledger.begin({
-      ...this.head,
-      status: 'running',
-      durationMs: null,
-      argsDigest: this.described.digest,
-      argsSummary: this.described.summary,
-      error: null,
-      sessionId: null,
-    })
+    this.ledger.begin(this.running())
+  }
+
+  running(): MiniappRunRow {
+    const { digest, summary } = this.described ?? describeArgs(this.args, this.redact)
+    return { ...this.head, status: 'running', durationMs: null, argsDigest: digest, argsSummary: summary, error: null, sessionId: null }
   }
 
   link(sessionId: string): void {

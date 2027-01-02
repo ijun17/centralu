@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Miniapps, resultText, type MiniappRef, type RuntimeTiming } from './runtime.js'
 import { miniappTemplateDir } from '../found/discovery.js'
 import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
-import { until } from './test-helpers.js'
+import { sentRuns, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
@@ -213,7 +213,7 @@ describe('a call in progress runs to completion even if the manifest changes', (
     await rt.tools(ref)
     const before = await pid()
     const held = rt.call(ref, 'hold', {}, SESSION)
-    await until(() => (rt as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
+    await until(() => sentRuns(rt).length, (n) => n === 1)
     const mf = join(projRoot, '.centralu', 'apps', ID, 'centralu.miniapp.json')
     writeFileSync(mf, readFileSync(mf, 'utf8').replace('"description": "counter"', '"description": "counter, renamed"'))
     rt.refresh()

@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { oneLineText } from '@cc/protocol'
+import { errorMessage, oneLineText } from '@cc/protocol'
 import type { AppToolResult, AppToolSpec } from '../adapters/contract/session-apps.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
-import { counted } from '../kernel/tool-answers.js'
+import { counted, plainQuoted } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
@@ -49,7 +49,8 @@ async function findApps(args: { words?: string | string[]; miniapp?: string }, c
     const reached = ctx.appsModule.namedMiniapp(own, args.miniapp) ?? (await attached(args.miniapp, ctx))
     const entry = reached && !('error' in reached) ? reached : undefined
     if (!entry || !live) return unusable('found', args.miniapp, reached, ctx)
-    const tools = await live.tools(entry.server)
+    const tools = await live.tools(entry.server).catch(errorMessage)
+    if (typeof tools === 'string') return toolRefusal('found', tools)
     const help = tools.find((t) => t.name === 'help')
     const here = ctx.appsModule.namedMiniapp(own, args.miniapp) ? ' (this project)' : ''
     return toolDone(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
@@ -78,7 +79,7 @@ function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
     case 'untrusted':
       return `${n.ref} is in a project the person has not trusted, so it does not run.`
     case 'cannotRun':
-      return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${n.error}` : ''}).`
+      return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${plainQuoted(n.error, 300)}` : ''}).`
     case 'insideProject':
       return ctx.appsModule.insideProjectRefusal(n.ref)
     case 'other':

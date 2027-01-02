@@ -37,7 +37,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const found = access.find(H1)
     expect(found).toMatchObject({ ok: true, apps: [{ ref: 'board', project: 'remote-project', machine: 'Remote box' }] })
 
-    expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true, server: 'app-board', tools: ['echo', 'peek', 'poke', 'hold'] })
+    expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true, server: 'app-board' })
     expect(hub.mgr.table.listSessions().find((s) => s.id === H1)?.pendingApproval ?? null).toBeNull()
 
     const r = await live.call('app-board', 'peek', {})
@@ -362,6 +362,14 @@ describe('a session whose app call was refused while its host was away hears onc
     older(false)
     linked.back('m1')
     expect(told.map(([id]) => id)).toEqual(['s1'])
+  })
+
+  it('has no empty list for one whose tools are not known: it says so, or that its computer is away (#3630)', async () => {
+    const { linked, ref, away, unlisted } = rig()
+    unlisted()
+    await expect(linked.tools('s1', ref('board'))).rejects.toThrow('its computer gave no list')
+    away(true)
+    await expect(linked.tools('s1', ref('board'))).rejects.toThrow(/could not be asked for its mini apps \(.+\)$/)
   })
 
   it("tells nothing of a call of a tool not in the session's list, which would not run there either, but tells of one when it has no list yet", async () => {

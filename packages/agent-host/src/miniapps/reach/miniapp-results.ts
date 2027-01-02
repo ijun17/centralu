@@ -5,6 +5,7 @@ import type { MiniappCallOutcome } from '../runtime/runtime.js'
 export type MiniappCallTexts = {
   appNotHere(app: string): string
   appNoTool(app: string, tool: string, tools: readonly string[]): string
+  appNoList(app: string, why: string): string
   appWrongArgs(tool: string, issues: string, schema: unknown): string
   runRunning(runId: string, seconds?: number): string
   runFinished(runId: string, status: string, durationMs?: number): string

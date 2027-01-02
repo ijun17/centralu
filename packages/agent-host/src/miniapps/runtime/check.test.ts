@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Miniapps, resultText, type MiniappRef, type RuntimeTiming } from './runtime.js'
 import { miniappTemplateDir } from '../found/discovery.js'
 import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
-import { until } from './test-helpers.js'
+import { sentRuns, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
@@ -190,7 +190,7 @@ describe('a check never leaves the app in a strange state', () => {
     const r = make()
     await r.tools(ref('busy'))
     const call = r.call(ref('busy'), 'hold', {}, { kind: 'session', sessionId: 's1' })
-    await until(() => (r as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
+    await until(() => sentRuns(r).length, (n) => n === 1)
     writeFileSync(join(dir, 'server.mjs'), readFileSync(join(dir, 'server.mjs'), 'utf8').replace("  return server\n", "  centralu.tool(server, 'added', { description: 'New', annotations: { readOnlyHint: true } }, async () => ({ content: [] }))\n  return server\n"))
     let checked = false
     const report = r.check(ref('busy')).then((x) => ((checked = true), x))
@@ -218,7 +218,7 @@ describe('a check never leaves the app in a strange state', () => {
     )
     const r = make({ checkDrainMs: 200 })
     const call = r.call(ref('slow'), 'hold', {}, { kind: 'session', sessionId: 's1' })
-    await until(() => (r as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
+    await until(() => sentRuns(r).length, (n) => n === 1)
     const rep = await r.check(ref('slow'))
     expect(rep.text).toContain(
       '- note: 1 call was still running after 200 milliseconds, so the mini app was not restarted — this report is about the process that was already running, which may not have your latest code',

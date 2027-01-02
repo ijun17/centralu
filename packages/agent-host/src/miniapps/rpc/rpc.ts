@@ -139,7 +139,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
   declare('miniapps.runs', {
     rights: 'everyday',
     route: app(each((r, q) => q.appRun(r))),
-    handler: async ({ appId, projectId, limit }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).runs({ appId, projectId }, limit),
+    handler: async ({ appId, projectId, limit, open }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).runs({ appId, projectId }, limit, open),
   }),
   declare('miniapps.tools', { rights: 'window', route: app(), handler: pressableTools }),
   declare('miniapps.restart', {

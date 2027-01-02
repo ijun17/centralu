@@ -44,7 +44,6 @@ function newAccess(boundaryOpen?: () => boolean): MiniappAccess {
     session: (id) => sessions.get(id) ?? null,
     projects: () => projects,
     matchProjects: PROJECT_HELPERS.matchProjects,
-    toolListWaitMs: 10_000,
   })
 }
 
@@ -117,7 +116,6 @@ describe('attaching', () => {
 
     const r = await access.attach('w1', 'Beta/board')
     expect(r).toMatchObject({ ok: true, server: 'app-board' })
-    expect((r as { tools: string[] }).tools.sort()).toEqual(['echo', 'hold', 'peek', 'poke'])
     expect(a.current().map((x) => [x.server, x.name])).toEqual([['app-notes', 'notes'], ['app-board', 'board']])
     expect((await a.tools('app-board')).map((t) => t.name).sort()).toEqual(['echo', 'hold', 'peek', 'poke', 'run_status'])
     expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, already: true, server: 'app-board' })
@@ -270,6 +268,20 @@ describe('a project that is an app (#1141)', () => {
     expect(access.allowed(session('w1', 'p1'), own)).toBe(false)
     expect(access.allowed(session('w2', 'p2'), own)).toBe(true)
     expect(hub.reach({ id: 'o', kind: 'orchestrator', projectId: null }, { projectId: 'p2', appId: 'secret' })).toEqual({ reachable: false, reason: 'other-project' })
+  })
+
+  it('one of the session\'s own project that cannot run is refused with its reason, not as attached already (#3630)', async () => {
+    w.plant('p1', 'broken', ['--mode', 'crash-on-start'])
+    w.rt.refresh()
+    session('w1', 'p1')
+    for (let i = 0; i < 3; i++) await w.rt.tools({ projectId: 'p1', appId: 'broken' }).catch(() => {})
+    expect(await access.attach('w1', 'broken')).toMatchObject({ ok: false, notAttachable: { why: 'cannotRun', status: 'failed', error: expect.stringContaining('exited before it was ready') } })
+  })
+
+  it('attaching starts nothing', async () => {
+    session('w1', 'p1')
+    expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true })
+    expect(w.rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
   })
 
   it("another project's root mini app a session has not attached: what stops it is said, and only then that it is not attached", () => {

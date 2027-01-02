@@ -9,7 +9,7 @@ import { RUN_META, type CallOrigin } from '../rules/broker-terms.js'
 import type { NewError } from './errors.js'
 import { NOTICE_META } from './notices.js'
 import type { MiniappRef } from '../rules/ref.js'
-import { RunRow, type RunLedger } from '../rules/runs.js'
+import { RunRow, type MiniappRunListed, type RunLedger } from '../rules/runs.js'
 import type { MiniappCallOutcome, MiniappCaller, MiniappRunStatus, RuntimeTiming } from './runtime-types.js'
 import type { Audience } from '../rules/visibility.js'
 
@@ -49,6 +49,11 @@ export class MiniappCalls {
     const run = chainStart(this.openRuns, runId)
     if (run?.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
     return run?.caller.kind === 'view' ? { kind: 'view', app: run.entry.ref } : null
+  }
+
+  openOf(e: MiniappEntry): MiniappRunListed[] {
+    const open = [...this.openRuns.values()].filter((r) => r.entry === e && r.caller.kind !== 'hook')
+    return open.map((r) => ({ ...r.row.running(), tokens: null, failure: null }))
   }
 
   async call(e: MiniappEntry, name: string, args: Record<string, unknown>, caller: MiniappCaller, opts: MiniappCallOptions = {}): Promise<MiniappCallOutcome> {
@@ -99,7 +104,7 @@ export class MiniappCalls {
     }
 
     const blocked = this.host.blocker(e)
-    if (blocked) return done('rejected', null, blocked.reason)
+    if (blocked) return done('rejected', null, (caller.kind === 'view' && blocked.forPerson) || blocked.reason)
     let parent: OpenRun | null = null
     if (caller.kind === 'app') {
       parent = this.openRuns.get(caller.parentRunId) ?? null
@@ -107,6 +112,9 @@ export class MiniappCalls {
     }
     if (opts.signal?.aborted) return done('cancelled', null, 'Cancelled before the call was sent')
 
+    const abort = new AbortController()
+    const open: OpenRun = { entry: e, pipeId: null, row, tool: name, caller, abort }
+    this.openRuns.set(runId, open)
     try {
       return await this.host.lifecycle.use(e, async (proc) => {
         const found = e.life.tools?.find((t) => t.tool.name === name)
@@ -115,17 +123,16 @@ export class MiniappCalls {
         if (caller.kind !== 'hook' && !found.visibility.includes(need)) {
           return done('rejected', null, `${name} is not open to ${need === 'app' ? 'views' : 'agents'} (visibility: ${JSON.stringify(found.visibility)})`)
         }
-        if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called`)
+        if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called, so nothing ran. Call it again.`)
 
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
         if (caller.kind === 'app' && !chainStart(this.openRuns, caller.parentRunId)) return done('rejected', null, 'The call that started this chain has ended')
         if (upstream.some((sig) => sig.aborted)) return done('cancelled', null, 'Cancelled while the mini app was starting')
         readOnly = found.tool.annotations?.readOnlyHint === true
         if (!readOnly) row.open()
-        const abort = new AbortController()
         const onUp = () => abort.abort(new Error('the caller cancelled this call'))
         for (const sig of upstream) sig.addEventListener('abort', onUp, { once: true })
-        this.openRuns.set(runId, { entry: e, pipeId: e.life.pipeId, tool: name, caller, abort })
+        open.pipeId = e.life.pipeId
         sent = true
         callee = proc
         const origin = this.chainOrigin(runId)
@@ -148,13 +155,14 @@ export class MiniappCalls {
           if (proc.stoppedFor) return done('error', null, `${e.ref.appId} was stopped while this call ran (${proc.stoppedFor}), so it may have done part of it.`)
           return done('error', null, isTooLarge(err) ? toolAnswerTooLarge(name) : (err as Error).message)
         } finally {
-          this.openRuns.delete(runId)
           abort.abort()
           for (const sig of upstream) sig.removeEventListener('abort', onUp)
         }
       })
     } catch (err) {
       return done('error', null, (err as Error).message)
+    } finally {
+      this.openRuns.delete(runId)
     }
   }
 }

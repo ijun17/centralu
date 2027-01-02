@@ -6,6 +6,7 @@ import type { ScannedMiniapp } from '../found/discovery.js'
 import { realOs } from '../../os/real.js'
 import { miniappIdRefusal, type MiniappManifest } from '../rules/manifest.js'
 import type { MiniappRef } from '../rules/ref.js'
+import type { RunRow } from '../rules/runs.js'
 import type { MiniappCaller } from './runtime-types.js'
 import type { Audience } from '../rules/visibility.js'
 
@@ -37,7 +38,7 @@ export type Life = {
 
 export type MiniappTool = { tool: Tool; visibility: Audience[] }
 
-export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string }
+export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string; forPerson?: string }
 
 export function resetLife(L: Life): void {
   Object.assign(L, { failures: 0, retryAt: 0, lastError: null, gaveUp: false, verdict: undefined })
@@ -45,7 +46,8 @@ export function resetLife(L: Life): void {
 
 export type OpenRun = {
   entry: MiniappEntry
-  pipeId: number
+  pipeId: number | null
+  row: RunRow
   tool: string
   caller: MiniappCaller
   abort: AbortController

@@ -233,6 +233,7 @@ describe('an app turned off on this computer (#1938)', () => {
     expect(info(r, 'queue')?.busy).toBeUndefined()
     const refused = await r.call(ref('queue'), 'pid', {}, caller)
     expect(refused).toMatchObject({ status: 'rejected', error: "queue is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps)." })
+    await expect(r.tools(ref('queue'))).rejects.toThrow('Turn it on in Settings → Mini apps.')
     await pastIdle()
     expect(info(r, 'queue')?.status).toBe('stopped')
 
@@ -242,16 +243,20 @@ describe('an app turned off on this computer (#1938)', () => {
     expect(Number(await call(r, 'queue', 'pid'))).not.toBe(pid)
   })
 
-  it('a call running when it is turned off is told so, and that it may have done part of it', async () => {
+  it('a call running when it is turned off is told so, and that it may have done part of it; a check that waited for it reads the agent\'s reason, a press the person\'s (#3631)', async () => {
     plant('queue')
     const r = runtime()
     const running = r.call(ref('queue'), 'stall', {}, caller)
     await until(() => info(r, 'queue')?.busy, (b) => b === 'stalling')
+    const checked = r.check(ref('queue'))
     usedIn.setOff(ref('queue'), true)
     expect(await running).toMatchObject({
       status: 'error',
       error: 'queue was stopped while this call ran (turned off on this computer), so it may have done part of it.',
     })
+    expect((await checked).text).toContain('queue is turned off on this computer, so nothing ran. Only the person can turn it on')
+    const pressed = await r.call(ref('queue'), 'pid', {}, { kind: 'view' })
+    expect(pressed).toMatchObject({ status: 'rejected', error: `${info(r, 'queue')?.name} is turned off, so nothing ran. Turn it on in Settings → Mini apps.` })
   })
 })
 

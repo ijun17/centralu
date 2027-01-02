@@ -52,6 +52,7 @@ export const appsParams = {
     projectId: ProjectId.nullable(),
     ...machineParam,
     limit: z.number().int().min(1).max(500).default(100),
+    open: z.literal(true).optional(),
   }),
   'miniapps.tools': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   'miniapps.restart': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),

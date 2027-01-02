@@ -42,7 +42,7 @@ export { resourceUriOf } from '../rules/visibility.js'
 export type { MiniappCaller, MiniappCallOutcome, RuntimeDeps, RuntimeTiming } from './runtime-types.js'
 import { miniappOf, invalidReason, keepsVersions, newEntry, reachesMiniapp, resetLife, type MiniappEntry, type Blocker, type Scope } from './miniapp-entry.js'
 import { DEFAULT_TIMING, type MiniappHook, type MiniappCaller, type MiniappCallOutcome, type RuntimeDeps, type RuntimeTiming } from './runtime-types.js'
-import { offRefusal } from '../rules/unusable.js'
+import { offForPerson, offRefusal } from '../rules/unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
 export { resultText } from './miniapp-calls.js'
@@ -161,8 +161,9 @@ export class Miniapps {
     }
   }
 
-  runs(ref: MiniappRef, limit = 100): MiniappRunListed[] {
+  runs(ref: MiniappRef, limit = 100, open = false): MiniappRunListed[] {
     ref = this.resolve(ref)
+    if (open) return this.calls.openOf(this.require(ref))
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
 
@@ -484,7 +485,7 @@ export class Miniapps {
     if (!e.scope.trusted) {
       return { kind: 'untrusted', reason: "This mini app's project is not trusted, so the mini app does not start — trust the project and it will" }
     }
-    if (this.isOff(e)) return { kind: 'off', reason: offRefusal(e.ref.appId) }
+    if (this.isOff(e)) return { kind: 'off', reason: offRefusal(e.ref.appId), forPerson: offForPerson(e.manifest.name) }
     if (e.life.gaveUp && !opts.fresh) {
       return {
         kind: 'failed',
@@ -492,6 +493,11 @@ export class Miniapps {
       }
     }
     return null
+  }
+
+  refusal(ref: MiniappRef): string | null {
+    const e = this.find(this.resolve(ref))
+    return (e && this.blocker(e)?.reason) ?? null
   }
 
   private isOff(e: MiniappEntry): boolean {

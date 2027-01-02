@@ -68,7 +68,7 @@ export class MiniappUpkeepFlow {
   }
 
   private async callsInProgress(call: Calls, caller: string, label: string, ref: Ref): Promise<string | null> {
-    const runs = await call('miniapps.runs', { ...ref, limit: 50 })
+    const runs = await call('miniapps.runs', { ...ref, limit: 50, open: true })
     const open = runs.filter((r) => r.status === 'running' && r.kind === 'tool' && r.callerSessionId !== caller)
     if (!open.length) return null
     return this.texts.busy(label, open.length, [...new Set(open.map((r) => r.tool))].slice(0, 5))
