@@ -7,6 +7,7 @@ import { call, FILL } from '../kernel/call-shape.js'
 import { choicesText, mailText, partyText, quotedFirstLine, settledWords } from './mail-reading.js'
 import { sessionLabel, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { notice } from '../kernel/notice.js'
+import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 import { acrossRefused } from './remote-texts.js'
 import { SCHEDULE_TEXTS, scheduleRefusal } from './schedule-texts.js'
 
@@ -53,6 +54,7 @@ export const MAIL_TEXTS: MailTexts = {
     reason.why === 'person' || reason.why === 'stoppedBy'
       ? notice(`${sessionLabel(by)} was stopped (${STOPPED[reason.why](reason)}) before answering your ${m.id} ${quotedFirstLine(m)}. It still owes you the reply, and gets your mail when it runs again.`)
       : notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled.`),
+  cannotStart: (m, by, error) => notice(`${sessionLabel(by)} cannot start, so your ${m.id} ${quotedFirstLine(m)} is not answered. The reason: ${plainQuoted(withoutStop(error), 300)}. It still owes you the reply, and gets your mail once it can start again. If you no longer need it: ${call('mail', 'handled', { mailId: m.id })}.`),
   senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}.`),
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
   refused: (r, view) => mailRefusal(r, 'sent', view).text,

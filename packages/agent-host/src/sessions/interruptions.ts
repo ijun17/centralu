@@ -87,7 +87,7 @@ export type StopCause = 'network' | 'limit' | 'sign_in'
 export const continuedCause = (i: Interruption | null | undefined): StopCause | null =>
   i?.reason === 'network' || i?.reason === 'limit' || i?.reason === 'sign_in' ? i.reason : null
 
-export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'sign_in' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued'
+export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'sign_in' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued' | 'no_start'
 
 export const PROCESS_CLOSED = 'process_closed'
 

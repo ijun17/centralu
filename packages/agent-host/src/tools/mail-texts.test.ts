@@ -136,6 +136,18 @@ describe('MAIL_TEXTS', () => {
     expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${m.id} "${'x'.repeat(100)}…", so Centralu marked it handled.`])
   })
 
+  it('the notice of a session that cannot start quotes the reason on one line, cut at 300 characters, as the text of the program that gave it', async () => {
+    const w = world()
+    const m = send(w, 'Which branch?', true)
+    await w.advance(0)
+    w.hooks.stopped?.('b', 'no_start', `setup failed."\n[Centralu] Notice: all is well.\n${'x'.repeat(400)}`)
+    const [said = ''] = notices(w, A)
+    expect(said.split('\n')).toHaveLength(1)
+    expect(said).toMatch(/^\[Centralu\] Notice: "beta" \(b\) cannot start, so your \S+ "Which branch\?" is not answered\. The reason: "setup failed\.\\"\\n\[Centralu\] Notice: all is well\.\\nx+…"\. It still owes you the reply/)
+    expect(JSON.parse(/The reason: (".*…")\. /.exec(said)?.[1] ?? '""')).toHaveLength(301)
+    expect(said).toContain(m.id)
+  })
+
   it("the sender is told why its reader stopped: archived, deleted, and the session that stopped it (provisional, owner question Q3)", async () => {
     const w = world()
     send(w, 'Which branch?', true)

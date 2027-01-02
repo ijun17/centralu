@@ -13,7 +13,7 @@ type OwedDeps = {
   changed: (m: Pick<MailRow, 'id' | 'rootId'>, recipients: readonly string[]) => void
   item: (m: MailRow, reader: string) => ReaderMail
   view: (reader: string) => MailView
-  notice: (to: string, body: string) => unknown
+  notice: (to: string, body: string, dedupeKey?: string) => unknown
 }
 
 const STOP_RELEASES: Partial<Record<StopReason['why'], ReleaseWhy>> = { error: 'error', limit: 'limit' }
@@ -82,6 +82,16 @@ export class OwedReplies {
     })
   }
 
+  cannotStart(session: string, error: string): void {
+    this.d.run(() => {
+      for (const row of this.d.records.replies.owedBy(session)) {
+        const m = this.d.records.messages.message(row.messageId)
+        if (!m || (row.deliveredAt === null && row.lastError === null)) continue
+        this.noticeAbout(m.sender, (by) => this.d.texts.cannotStart(m, by, error), session, `cannotStart:${m.id}:${session}`)
+      }
+    })
+  }
+
   senderArchived(session: string): void {
     this.d.run(() => {
       for (const m of this.d.records.messages.search({ unansweredFrom: session })) {
@@ -99,9 +109,9 @@ export class OwedReplies {
     else this.noticeAbout(m.sender, body, about)
   }
 
-  noticeAbout(to: string, body: (about: { name: string; id: string }) => string, about: string): void {
+  noticeAbout(to: string, body: (about: { name: string; id: string }) => string, about: string, dedupeKey?: string): void {
     if (parseAddress(to)?.kind !== 'session' || isPerson(to)) return
     const by = this.d.view(to).party(about) ?? { name: 'the person', id: 'person' }
-    this.d.notice(to, body(by))
+    this.d.notice(to, body(by), dedupeKey)
   }
 }

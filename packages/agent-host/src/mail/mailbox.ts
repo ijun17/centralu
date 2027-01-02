@@ -55,7 +55,7 @@ export class Mailbox {
     this.reads = new MailReads({ records, reach, now: () => this.now(), assistant: opts.assistant })
     this.owed = new OwedReplies({
       records, texts: opts.texts, now: () => this.now(), run: (fn) => this.run(fn), changed: (m, to) => this.changed(m, to),
-      item: (m, reader) => this.reads.item(m, reader), view: (reader) => this.reads.view(reader), notice: (to, body) => this.notice(to, { body, facts: {} }),
+      item: (m, reader) => this.reads.item(m, reader), view: (reader) => this.reads.view(reader), notice: (to, body, dedupeKey) => this.notice(to, { body, facts: {}, dedupeKey }),
     })
   }
 

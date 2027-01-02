@@ -15,6 +15,7 @@ export type MailTexts = {
   reminder(items: readonly ReaderMail[], view: MailView, toPerson: readonly MailRow[]): string
   unansweredAfterReminders(mail: MailRow, by: { name: string; id: string }): string
   stoppedWithout(mail: MailRow, by: { name: string; id: string }, reason: StopReason): string
+  cannotStart(mail: MailRow, by: { name: string; id: string }, error: string): string
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
   unknownMessage(id: string): string
   refused(r: Refusal, view: MailView): string
