@@ -5,7 +5,7 @@ A **theme** is a set of values for the screen's tokens (`packages/ui/src/styles/
 ## Choosing
 
 - Settings → Appearance has one list of themes, the presets and then the person's own, and one list of pages. One theme and one page are on together; the page comes after the theme.
-- Picking a theme sets the side (`themeMode`) and that side's theme (`themeDark` or `themeLight` in `UiPreferences`); the other side keeps its last theme. `page` holds the name of the page.
+- Picking a theme sets the side (`themeMode`) and that side's theme (`themeDark` or `themeLight` in `UiPreferences`); the other side keeps its last theme. `pages` holds the names of the pages that are on, in the order they apply: the last one counts. Settings and the tool put one on at a time.
 - Centralu never follows the OS: Dark is the default, and nothing switches it behind the person's back.
 - A name without a file shows Centralu's own: that side's preset, or no page.
 - No theme of ours colors the signal for decoration: `ink-signal` is reserved for what waits on the person.
@@ -29,7 +29,7 @@ Each theme or page is one file, `<data>/pages/<name>.html`. **The file is the tr
 - **Mistakes never stop Centralu.** The browser skips a declaration it cannot use, but takes any text for a variable, so a variable of ours whose value does not fit is taken out when the file is put on (`packages/ui/src/page/takes.ts`), and ours shows. What in a file does nothing is said with its line, in Settings and to the agent that wrote it (`packages/ui/src/page/unused.ts`).
 - **Saved is shown.** The host watches the folder while a name that is not one of ours is chosen, and only then, also when the folder is made anew; a save reaches every open window (`pages_changed`).
 - A removed file goes to `.removed` in that folder. A page is a file in the folder.
-- **From before the files.** At the first start with this build each theme file of the old format and the text settings a person had changed become files in the folder, and the page with the text is put on. The old files and values stay where they are. No file that is there is written over. `page` is written once all of it is there, and is the sign that it was done; a start that could not finish leaves it to the next one.
+- **From before the files.** At the first start with this build each theme file of the old format and the text settings a person had changed become files in the folder, and the page with the text is put on. The old files and values stay where they are. No file that is there is written over. `pages` is written once all of it is there, and is the sign that it was done; a start that could not finish leaves it to the next one.
 
 ## The urgency order
 

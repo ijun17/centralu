@@ -266,7 +266,7 @@ export function pageTests() {
     await openDemo(page)
     await writeTheme(page, 'mine', 'dark', '--color-ink: #aaaaaa')
     await writePage(page, 'Big names', '<style>:root { --color-ink: #bbbbbb }\nsession-name { font-size: 20px }</style>')
-    await setPrefs(page, { themeDark: 'mine', page: 'Big names' })
+    await setPrefs(page, { themeDark: 'mine', pages: ['Big names'] })
     await expect.poll(() => token(page, '--color-ink')).toBe('#bbbbbb')
     await expect(page.locator('session-name').first()).toHaveCSS('font-size', '20px')
     await openAppearance(page)
@@ -359,7 +359,7 @@ export function pageTests() {
     await expect.poll(() => token(page, '--color-ink')).not.toBe(ours.dark)
     ours.light = await token(page, '--color-ink')
     await writePage(page, 'odd', '<style>html { --color-ink: #12; --color-surface-floor: reddish; --color-danger: rgb(1, 2, 3) } @media all { :root { --color-ink: nope } }</style>')
-    await setPrefs(page, { page: 'odd' })
+    await setPrefs(page, { pages: ['odd'] })
     for (const side of ['light', 'dark'] as const) {
       await setPrefs(page, { themeMode: side })
       await expect.poll(() => token(page, '--color-ink')).toBe(ours[side])
@@ -372,7 +372,7 @@ export function pageTests() {
     const asked: string[] = []
     page.on('request', (r) => asked.push(r.url()))
     await writePage(page, 'odd', '<script>window.__ran = 1</script><img src="https://elsewhere.example/a.png" onerror="window.__ran = 2"><link rel="stylesheet" href="https://elsewhere.example/a.css"><style>@import "https://elsewhere.example/b.css"; session-name { font-size: 20px }</style>')
-    await setPrefs(page, { page: 'odd' })
+    await setPrefs(page, { pages: ['odd'] })
     await expect(page.locator('session-name').first()).toHaveCSS('font-size', '20px')
     expect(asked.filter((url) => url.includes('elsewhere'))).toEqual([])
     expect(await page.evaluate(() => (window as any).__ran)).toBeUndefined()

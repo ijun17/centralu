@@ -1318,14 +1318,14 @@ This Centralu reads <style>, <title> and <meta name="color-scheme">. Everything 
 
 Text, on :root: --text-zoom is the size of everything (1 is normal, any number), --body-font and --code-font name a font (Centralu's own stay behind it), --leading-body and --leading-code are the line heights (1.65 and 1.5).
 
-Every part of the screen is an element with a name, and what it shows stands in its attributes. Style the name, not our classes: they change. Your CSS wins over ours without !important. Hide a part with display: none, reorder parts that stand side by side with order.
+Every part of the screen is an element with a name, and what it shows stands in its attributes. Style the name, not our classes: they change. For a part inside another write session-row session-name, not session-row > session-name, and do not count children: what stands between two names may change. Your CSS wins over ours without !important. Hide a part with display: none, reorder parts that stand side by side with order.
 state is waiting, working, paused, stopped or finished; selected, folded and starred are there or not.
 
 The names, an area at a time (preferences(action="get_preferences", args={guide: "sidebar"})): screen, sidebar, conversation, cards, inbox, grid, project, side-panel, settings, reports, palette, schedules, usage, mini-apps.
 
 Colors: preferences(action="get_preferences", args={guide: "theme"}). A file with <meta name="color-scheme" content="dark"> (or light) is a theme instead of a page. One theme and one page are on together, the page after the theme, so text size and layout belong in a page: they stay when the person switches the theme.
 > centralu {"action":"get_preferences","args":{"guide":"sidebar"}}
-< Names, outer before inner, with their attributes:
+< Names, with their attributes:
 side-bar
 side-nav
 search-box

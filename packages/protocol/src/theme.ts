@@ -122,14 +122,14 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: 'hc-light', name: 'High contrast light', base: 'light' },
 ]
 
-type Chosen = { themeMode: string; themeDark: string; themeLight: string; page?: string | null | undefined }
+type Chosen = { themeMode: string; themeDark: string; themeLight: string; pages?: readonly string[] | undefined }
 
 export const shownTheme = ({ themeMode, themeDark, themeLight }: Chosen): string => (themeMode === 'light' ? themeLight : themeDark)
 
-export const looksShown = (chosen: Chosen): string[] => [shownTheme(chosen), chosen.page ?? ''].filter((name) => PageFileName.safeParse(name).success)
+export const looksShown = (chosen: Chosen): string[] => [shownTheme(chosen), ...(chosen.pages ?? [])].filter((name) => PageFileName.safeParse(name).success)
 
-export const withoutLook = ({ page, themeDark, themeLight }: Chosen, name: string): { page?: null; themeDark?: string; themeLight?: string } => ({
-  ...(page === name && { page: null }),
+export const withoutLook = ({ pages, themeDark, themeLight }: Chosen, name: string): { pages?: string[]; themeDark?: string; themeLight?: string } => ({
+  ...(pages?.includes(name) && { pages: pages.filter((page) => page !== name) }),
   ...(themeDark === name && { themeDark: 'dark' }),
   ...(themeLight === name && { themeLight: 'light' }),
 })

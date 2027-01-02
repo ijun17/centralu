@@ -817,11 +817,11 @@ describe('a page and a theme of the person (#3653)', () => {
     const on = await run(orc.id, 'set_preferences', { page: 'big names' })
     expect(on.text).toContain('Now: the page "Big names" is on')
     expect(on.text).toContain('Does nothing in "Big names":\n- "Line 14: key-cap is not a name of this Centralu, so it does nothing."')
-    expect(await prefs()).toMatchObject({ page: 'Big names', themeDark: 'dark', themeMode: 'dark' })
+    expect(await prefs()).toMatchObject({ pages: ['Big names'], themeDark: 'dark', themeMode: 'dark' })
     expect(announced).toContain('pages_changed')
     const off = await run(orc.id, 'set_preferences', { page: '' })
     expect(off.text).toBe("Now: no page is on: Centralu's own look.")
-    expect(await prefs()).toMatchObject({ page: null })
+    expect(await prefs()).toMatchObject({ pages: [] })
   })
 
   it('a page is a file in the folder, named by its name or its path', async () => {
@@ -852,7 +852,7 @@ describe('a page and a theme of the person (#3653)', () => {
     await run(orc.id, 'set_preferences', { page: 'Serif' })
     const r = await run(orc.id, 'set_preferences', { deletePage: 'Serif' })
     expect(r.text).toMatch(/^Removed "Serif"; its file is kept at .*\.removed.* It was on; Centralu's own look shows now\.$/)
-    expect(await prefs()).toMatchObject({ page: null })
+    expect(await prefs()).toMatchObject({ pages: [] })
     expect(readdirSync(pagesDir())).toEqual(['.removed'])
     expect((await run(orc.id, 'set_preferences', { deletePage: 'dark' })).text).toContain('only a file of the person can be removed')
   })

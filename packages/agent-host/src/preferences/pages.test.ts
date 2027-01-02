@@ -17,7 +17,7 @@ let pages: PageFiles
 
 const changes = () => said.filter((e) => e.type === 'pages_changed').length
 const write = (name: string, text = TEXT) => disk.writeFileSync(at.join(dir, `${name}.html`), text)
-const showing = (page: string | null) => ({ ...DEFAULT_UI_PREFERENCES, page })
+const showing = (page: string | null) => ({ ...DEFAULT_UI_PREFERENCES, pages: page === null ? [] : [page] })
 
 beforeEach(() => {
   root = tempRoot('cc-pages-')

@@ -25,7 +25,7 @@ export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> =
   sleepAfterMinutes: { tool: 'set_preferences', field: 'idleSleepMinutes' },
   updateAgentClis: { tool: 'set_preferences', field: 'updateAgentClis' },
   foldedGroups: { tool: 'set_preferences', field: 'foldedGroups' },
-  page: { tool: 'set_preferences', field: 'page' },
+  pages: { tool: 'set_preferences', field: 'page' },
   sidebarLayout: { tool: 'set_preferences', field: 'sidebarLayout' },
   notifyPolicy: { tool: 'set_preferences', field: 'notifications' },
   autoCompact: { tool: 'set_preferences', field: 'autoCompact' },

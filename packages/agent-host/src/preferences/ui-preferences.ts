@@ -97,7 +97,7 @@ export class UiPreferenceStore {
   }
 
   looksCarried(): boolean {
-    return this.brokenRow() || 'page' in this.storedUiPreferences()
+    return this.brokenRow() || 'pages' in this.storedUiPreferences()
   }
 
   hubStamp(): HubSettingsStamp | null {

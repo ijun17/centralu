@@ -136,7 +136,7 @@ export const UiPreferences = z.object({
   sleepAfterMinutes: z.number().int().positive().nullable().optional(),
   updateAgentClis: z.boolean().optional(),
   foldedGroups: z.array(z.string().max(300)).max(500),
-  page: z.string().max(80).nullable().optional(),
+  pages: z.array(z.string().max(80)).max(20).optional(),
   sidebarLayout: z.object({ now: LayoutText, before: LayoutText }).optional(),
   notifyPolicy: z
     .unknown()

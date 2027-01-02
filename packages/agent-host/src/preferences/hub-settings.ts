@@ -23,7 +23,7 @@ const FOLLOWS_HUB = {
   sleepAfterMinutes: sleepAfterOf,
   updateAgentClis: updatesAgentClisOf,
   foldedGroups: false,
-  page: false,
+  pages: false,
   sidebarLayout: false,
   notifyPolicy: false,
   autoCompact: autoCompactOf,

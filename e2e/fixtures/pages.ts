@@ -12,6 +12,6 @@ export const rootValue = (page: Page, name: string): Promise<string> => page.eva
 
 export async function setTextSize(page: Page, size: number): Promise<void> {
   await writePage(page, 'Text size', `<style>:root { --text-zoom: ${size} }</style>`)
-  await setPrefs(page, { page: 'Text size' })
+  await setPrefs(page, { pages: ['Text size'] })
   await expect.poll(() => rootValue(page, '--text-zoom')).toBe(String(size))
 }
