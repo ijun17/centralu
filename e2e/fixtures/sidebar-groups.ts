@@ -214,7 +214,7 @@ export function sidebarGroupTests(): void {
     }
 
     test('the marks at the right stand in two columns: the plus over the dots, a project’s last count over the fold arrows', async ({ page }) => {
-      await seed(page)
+      const { projectId } = await seed(page)
       await page.evaluate((id) => (window as any).__mock.emit({ type: 'state_change', sessionId: id, state: 'working' }), PARENT)
       const middle = async (testId: string) => {
         const box = (await page.getByTestId(testId).boundingBox())!
@@ -225,6 +225,13 @@ export function sidebarGroupTests(): void {
       expect(await middle(`session-menu-${PARENT}`)).toBeCloseTo(dots, 0)
       const arrow = await middle(`children-fold-${PARENT}`)
       await expect(page.getByTestId('fold-summary-alpha')).toHaveText('1')
+      expect(await middle('fold-summary-alpha')).toBeCloseTo(arrow, 0)
+      await page.evaluate((id) => {
+        const store = (window as any).__store
+        const { projects } = store.getState()
+        store.setState({ projects: { ...projects, [id]: { ...projects[id], placeOf: { hubId: 'hub', projectId: 'elsewhere', hubName: 'Attic' } } } })
+      }, projectId)
+      await expect(page.getByTestId('project-machine-alpha')).toHaveText('Attic')
       expect(await middle('fold-summary-alpha')).toBeCloseTo(arrow, 0)
     })
 

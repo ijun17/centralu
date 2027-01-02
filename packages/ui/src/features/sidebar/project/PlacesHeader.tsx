@@ -4,7 +4,7 @@ import { MachineBadge, NameBadge } from '../../machines/MachineTag.jsx'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
-import { PROJECT_NAME, projectRow } from '../layout.js'
+import { COUNTS_AND_ACTIONS, END_COLUMN, PROJECT_NAME, projectRow } from '../layout.js'
 import { ProjectFold } from './ProjectFold.jsx'
 
 export function PlacesHeader({
@@ -42,7 +42,12 @@ export function PlacesHeader({
           hubName && <NameBadge name={hubName} testId={`project-machine-${project.name}`} className="-translate-y-px" />
         )}
       </span>
-      {foldShown && <FoldSummary name={project.name} counts={summary} />}
+      {foldShown && (
+        <span className={COUNTS_AND_ACTIONS}>
+          <FoldSummary name={project.name} counts={summary} />
+          <span className={END_COLUMN} />
+        </span>
+      )}
     </header>
   )
 }
