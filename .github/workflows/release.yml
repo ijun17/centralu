@@ -299,6 +299,11 @@ jobs:
           echo "pnpm release:npm $args"
           pnpm release:npm $args
 
+      - name: Start the packed window with an empty data folder
+        if: matrix.target == 'win32-x64' && needs.guard.outputs.dry_run != 'false'
+        timeout-minutes: 3
+        run: node scripts/first-start.mjs packaging/npm/win32-x64/Centralu/centralu.exe
+
       - name: Keep the content manifest
         if: matrix.target == 'darwin-arm64'
         continue-on-error: true
