@@ -33,7 +33,6 @@ describe('the frame recorder', () => {
       {
         descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: 'install it', login: 'log in' },
         capabilities: {} as AdapterCapabilities,
-        surface: undefined as never,
         launch: async () => ({ command: 'fake', args: [] }),
         detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
         installedVersion: async () => null,

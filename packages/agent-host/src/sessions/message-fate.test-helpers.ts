@@ -360,7 +360,6 @@ class AcpAgent extends StandInTool {
 const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
   capabilities: { verbosities: [], exclusiveWriter: false },
-  surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',

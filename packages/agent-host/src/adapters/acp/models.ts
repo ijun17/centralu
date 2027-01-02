@@ -1,6 +1,7 @@
 import { errorMessage, ModelOption } from '@cc/protocol'
 import { z } from 'zod'
 import { asObj, tryParseJson } from '../../kernel/json-value.js'
+import { dataRoot } from '../../data-dir.js'
 import { NO_SESSION_FOR_MODELS } from '../contract.js'
 import { realOs } from '../../os/real.js'
 import { writeFileWholeAsync } from '../../os/write-file-whole.js'
@@ -51,6 +52,8 @@ export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOpt
 
 const SavedModels = z.object({ version: z.string().nullable(), models: z.array(ModelOption).min(1) })
 type SavedModels = z.infer<typeof SavedModels>
+
+export const modelsFile = (agent: string): string => realOs().paths.path.join(dataRoot(), 'acp-models', `${agent}.json`)
 
 export function offeredModels(
   file: string,

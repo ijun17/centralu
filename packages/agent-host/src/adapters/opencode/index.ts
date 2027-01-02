@@ -48,7 +48,6 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     descriptor: DESCRIPTOR,
     setup,
     capabilities: CAPABILITIES,
-    surface: OPENCODE_SURFACE,
     shape: {
       readCall: readOpenCodeCall,
       mcpCallOf: openCodeMcpCall,
@@ -85,6 +84,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
 
 export class OpenCodeAdapter extends AcpAdapter {
   readonly tool = 'opencode'
+  readonly surface = OPENCODE_SURFACE
 
   constructor(private readonly detection = openCodeDetection(DESCRIPTOR)) {
     super(openCodeProfile({ detection }))

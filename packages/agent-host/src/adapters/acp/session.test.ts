@@ -25,7 +25,6 @@ class FakeAdapter extends AcpAdapter {
 const profile: AcpProfile = {
   descriptor: { name: 'fake', label: 'Fake', mark: 'F', install: 'install it', login: 'log in' },
   capabilities: { verbosities: [], exclusiveWriter: false },
-  surface: undefined as never,
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',

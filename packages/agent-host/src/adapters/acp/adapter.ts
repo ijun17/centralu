@@ -17,9 +17,7 @@ import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { lastLines } from '../history-events.js'
 import type { UpdateRun } from '../self-update.js'
 import { spawnLocalAgent } from '../local-process.js'
-import { dataRoot } from '../../data-dir.js'
-import { realOs } from '../../os/real.js'
-import { offeredModels } from './models.js'
+import { modelsFile, offeredModels } from './models.js'
 import { launchedIn, type AcpProfile } from './profile.js'
 import { STOP_CONFIRM_MS } from '../core/stop-wait.js'
 import { toolNotInstalled } from '../core/tool-process.js'
@@ -37,7 +35,7 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (listUsage) this.listUsage = listUsage
     const localUsage = profile.localUsage?.bind(profile)
     if (localUsage) this.localUsage = localUsage
-    this.offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', `${profile.descriptor.name}.json`), () => profile.installedVersion())
+    this.offered = offeredModels(modelsFile(profile.descriptor.name), () => profile.installedVersion())
     const update = profile.update?.bind(profile)
     if (update) this.update = update
     if (profile.setup) this.setup = profile.setup
@@ -99,10 +97,6 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   get capabilities() {
     return this.profile.capabilities
-  }
-
-  get surface() {
-    return this.profile.surface
   }
 
   detect() {

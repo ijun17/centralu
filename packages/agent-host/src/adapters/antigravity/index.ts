@@ -56,7 +56,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
     descriptor: DESCRIPTOR,
     setup,
     capabilities: CAPABILITIES,
-    surface: AGY_SURFACE,
     async launch() {
       const install = await usable()
       if (!install) return null
@@ -102,6 +101,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
 
 export class AntigravityAdapter extends AcpAdapter {
   readonly tool = 'antigravity'
+  readonly surface = AGY_SURFACE
 
   constructor(profile: AcpProfile = antigravityProfile(), spawn?: (spec: AgentSpawnSpec) => AgentProcess) {
     super(profile, spawn)

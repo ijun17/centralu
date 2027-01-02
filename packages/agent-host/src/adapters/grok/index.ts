@@ -47,7 +47,6 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     descriptor: DESCRIPTOR,
     setup,
     capabilities: CAPABILITIES,
-    surface: GROK_SURFACE,
     takesCompactPoint: true,
     async launch(opts) {
       const install = await installed()
@@ -90,6 +89,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
 
 export class GrokAdapter extends AcpAdapter {
   readonly tool = 'grok'
+  readonly surface = GROK_SURFACE
 
   constructor(profile: AcpProfile = grokProfile(), spawn?: (spec: AgentSpawnSpec) => AgentProcess) {
     super(profile, spawn)
