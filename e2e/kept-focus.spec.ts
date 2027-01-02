@@ -150,6 +150,18 @@ test('the keys scroll the conversation after a kept focus, and after a click in 
   await scrollsUp()
 })
 
+test('the keyboard in a conversation goes on to the next one shown', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const [a, b] = [await newSession(page, 'alpha', 'one'), await newSession(page, 'alpha', 'two')]
+  const stream = page.getByTestId('chat-stream')
+  await mock(page, 'stop', b)
+  await pressed(page, page.getByTestId('stop-note-done'))
+  await expect(stream).toBeFocused()
+  await page.evaluate((id) => (window as any).__store.getState().focusSession(id), a)
+  await expect(stream).toContainText('one')
+  await expect(stream).toBeFocused()
+})
+
 test('a button that stays keeps the keyboard while its session goes on, and so does one of the panel beside it (#3460)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const [a, b] = [await newSession(page, 'alpha', 'one'), await newSession(page, 'alpha', 'two')]

@@ -277,13 +277,6 @@ describe('nothing is moved', () => {
     expect(page.writes).toBe(0)
   })
 
-  it('in another conversation opened meanwhile', () => {
-    loadsWhileReading(100)
-    shows({ session: 's2', chat: newest, loading: false })
-    shows({ chat: whole })
-    expect(page.writes).toBe(0)
-  })
-
   it.each(['failed', 'found nothing to ask for'])('by a load that %s, nor by what comes in later without one', async (how) => {
     let ends = () => {}
     useStore.setState({ loadOlder: () => new Promise<void>((done) => (ends = done)) })

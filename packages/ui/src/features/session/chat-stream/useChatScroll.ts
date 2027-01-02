@@ -153,7 +153,8 @@ export function useChatScroll({
       const { behind } = pressed.current
       pressed.current = null
       noteInput()
-      if (behind) requestAnimationFrame(() => scrollRef.current && followRef.current(scrollRef.current))
+      const el = scrollRef.current
+      if (behind && el) requestAnimationFrame(() => followRef.current(el))
     }
     const onMove = (e: PointerEvent) => {
       if (e.buttons === 0) release()
@@ -243,14 +244,7 @@ export function useChatScroll({
   useLayoutEffect(() => {
     const el = scrollRef.current
     end.settle(el, useStore.getState().stickToBottom[sessionId] !== false)
-    lastTop.current = el?.scrollTop ?? 0
-    lastHeight.current = el?.scrollHeight ?? 0
-    landed.current = false
-    landedSearchAt.current = null
     anchor.current = useStore.getState().scrollAnchor[sessionId] ?? null
-    writtenSinceFold.current = null
-    pressed.current = null
-    setAnchoring(true)
     return () => {
       cancelAnimationFrame(landing.current)
       if (el && !stillLanding.current) {
@@ -258,9 +252,8 @@ export function useChatScroll({
         setScrollAnchor(sessionId, kept)
         setStickToBottom(sessionId, kept === null)
       }
-      stillLanding.current = false
     }
-  }, [sessionId, scrollRef, setStickToBottom, setScrollAnchor, end, setAnchoring])
+  }, [sessionId, scrollRef, setStickToBottom, setScrollAnchor, end])
 
   useLayoutEffect(() => {
     if (searchTarget && landedSearchAt.current !== searchTarget.at) {

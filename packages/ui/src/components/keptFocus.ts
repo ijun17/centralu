@@ -2,7 +2,8 @@ import { useLayoutEffect, type RefObject } from 'react'
 
 export function useKeptFocus(place: RefObject<HTMLElement | null>, keeper = place): void {
   const active = typeof document === 'undefined' ? null : document.activeElement
-  const holder = active?.matches('button:focus-visible') && place.current?.contains(active) ? active : null
+  const goesOn = active?.matches('button:focus-visible') || active === keeper.current
+  const holder = goesOn && place.current?.contains(active) ? active : null
   useLayoutEffect(() => {
     const now = document.activeElement
     if (holder && (now === document.body || now?.closest('[inert]'))) focusOnce(keeper.current)
