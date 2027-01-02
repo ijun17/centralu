@@ -28,8 +28,8 @@ export function LookSection() {
           <Pick
             label="Page"
             choices={[{ id: '', name: 'Centralu’s own' }, ...pages]}
-            value={pages.find((p) => p.id === prefs.page)?.id ?? ''}
-            onPick={(id) => void setPrefs({ page: id || null })}
+            value={pages.find((p) => p.id === prefs.pages?.at(-1))?.id ?? ''}
+            onPick={(id) => void setPrefs({ pages: id ? [id] : [] })}
             testId="settings-page-pick"
           />
         }

@@ -46,7 +46,7 @@ describe('what a person had before pages', () => {
     expect(looksOf(files).themes.find((t) => t.id === 'evening-blue')).toMatchObject({ name: 'Evening blue', base: 'dark' })
     expect(files[0]!.text).toContain('  --color-surface-floor: #101820;\n')
     expect(files[0]!.text).toContain('  --color-line-chrome: var(--color-line);\n')
-    expect(prefs.uiPreferences()).toMatchObject({ themeDark: 'evening-blue', page: null })
+    expect(prefs.uiPreferences()).toMatchObject({ themeDark: 'evening-blue', pages: [] })
     expect(disk.readdirSync(themes())).toContain('evening-blue.json')
   })
 
@@ -56,25 +56,25 @@ describe('what a person had before pages', () => {
     expect(disk.readFileSync(at.join(root, 'pages', 'My look.html'), 'utf8')).toBe(
       '<title>My look</title>\n<style>\n:root {\n  --text-zoom: 1.1;\n  --body-font: Inter, "3270 Nerd";\n  --leading-body: 1.848;\n  --leading-code: 1.68;\n}\n</style>\n',
     )
-    expect(prefs.uiPreferences()).toMatchObject({ page: 'My look', textSize: 1.1, bodyFont: 'Inter, 3270 Nerd' })
+    expect(prefs.uiPreferences()).toMatchObject({ pages: ['My look'], textSize: 1.1, bodyFont: 'Inter, 3270 Nerd' })
   })
 
   it('happens once: a page taken off or a theme removed since does not come back', async () => {
     theme('mine', { name: 'Mine', base: 'light', tokens: {} })
     prefs.setUiPreferences({ textSize: 1.25 })
     await carry()
-    prefs.setUiPreferences({ page: null })
+    prefs.setUiPreferences({ pages: [] })
     for (const name of ['mine', 'My look']) await pages.remove(name)
     await carry()
     expect(names()).toEqual(['.removed'])
-    expect(prefs.uiPreferences().page).toBeNull()
+    expect(prefs.uiPreferences().pages).toEqual([])
   })
 
   it('with nothing to carry it writes no file, and a theme that does not read is left where it is', async () => {
     theme('half', '{ "name": "Half", "base": ')
     await carry()
     expect((await pages.list()).files).toEqual([])
-    expect(prefs.uiPreferences().page).toBeNull()
+    expect(prefs.uiPreferences().pages).toEqual([])
   })
 
   it('writes over no file that is there, in whatever case, and the text still gets a page', async () => {
@@ -85,7 +85,7 @@ describe('what a person had before pages', () => {
     await carry()
     expect(names()).toEqual(['Mine.html', 'My look 2.html', 'my look.html'])
     expect((await pages.read('Mine'))?.text).toBe('theirs')
-    expect(prefs.uiPreferences().page).toBe('My look 2')
+    expect(prefs.uiPreferences().pages).toEqual(['My look 2'])
   })
 
   it('what could not be carried is carried at the next start, and once', async () => {
@@ -99,15 +99,15 @@ describe('what a person had before pages', () => {
     await carry()
     await carry()
     expect(names()).toEqual(['My look.html', 'mine.html'])
-    expect(prefs.uiPreferences().page).toBe('My look')
+    expect(prefs.uiPreferences().pages).toEqual(['My look'])
   })
 
   it('at each start what is shown is watched, also when nothing is left to carry', async () => {
     const follow = vi.spyOn(pages, 'follow').mockImplementation(() => {})
     await carry()
-    prefs.setUiPreferences({ page: 'Big names' })
+    prefs.setUiPreferences({ pages: ['Big names'] })
     await carry()
-    expect(follow.mock.calls.map(([p]) => p.page)).toEqual([null, 'Big names'])
+    expect(follow.mock.calls.map(([p]) => p.pages)).toEqual([[], ['Big names']])
   })
 
   it('settings that cannot be read are not written over', async () => {

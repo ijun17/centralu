@@ -17,7 +17,7 @@ type PreferencesContext = {
   agentVersions?: { current(): AgentVersions }
 }
 
-const LOOKS = ['themeMode', 'themeDark', 'themeLight', 'page'] as const
+const LOOKS = ['themeMode', 'themeDark', 'themeLight', 'pages'] as const
 
 function changePreferences({ hubs, machines, pages, prefs }: PreferencesContext, { patch, stamp }: RpcParams<'prefs.set'>, ctx: CallContext | undefined): UiPreferences {
   const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined

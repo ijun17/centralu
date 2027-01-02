@@ -23,7 +23,7 @@ This Centralu reads <style>, <title> and <meta name="color-scheme">. Everything 
 
 Text, on :root: --text-zoom is the size of everything (1 is normal, any number), --body-font and --code-font name a font (Centralu's own stay behind it), --leading-body and --leading-code are the line heights (1.65 and 1.5).
 
-Every part of the screen is an element with a name, and what it shows stands in its attributes. Style the name, not our classes: they change. Your CSS wins over ours without !important. Hide a part with display: none, reorder parts that stand side by side with order.
+Every part of the screen is an element with a name, and what it shows stands in its attributes. Style the name, not our classes: they change. For a part inside another write session-row session-name, not session-row > session-name, and do not count children: what stands between two names may change. Your CSS wins over ours without !important. Hide a part with display: none, reorder parts that stand side by side with order.
 state is waiting, working, paused, stopped or finished; selected, folded and starred are there or not.
 
 The names, an area at a time (${shown({ guide: 'sidebar' })}): ${AREAS.map(([area]) => area).join(', ')}.
@@ -43,7 +43,7 @@ The inks must stand out in this order on every surface: ink-signal (something wa
 ${THEME_TOKENS.map((t) => `${t.cssVar}: ${t.group}, ${t.label}${t.follows ? ` (goes with --color-${t.follows}: set both)` : ''}`).join('\n')}`
 
 const AREA = (names: Record<string, readonly string[]>): string =>
-  ['Names, outer before inner, with their attributes:', ...Object.entries(names).map(([name, facts]) => (facts.length ? `${name} [${facts.join(', ')}]` : name))].join('\n')
+  ['Names, with their attributes:', ...Object.entries(names).map(([name, facts]) => (facts.length ? `${name} [${facts.join(', ')}]` : name))].join('\n')
 
 export function pageGuide(area: (typeof GUIDE_AREAS)[number], folder: string): string {
   const names = AREAS.find(([name]) => name === area)?.[1]

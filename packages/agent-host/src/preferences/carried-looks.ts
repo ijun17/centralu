@@ -66,7 +66,7 @@ async function carryLooks(pages: PageFiles, prefs: UiPreferenceStore, themesDir:
   let name = TEXT_PAGE
   for (let n = 2; text !== null && had.has(name.toLowerCase()) && (await pages.read(name))?.text !== text; n++) name = `${TEXT_PAGE} ${n}`
   if (text !== null) await pages.write(name, text)
-  prefs.setUiPreferences({ page: text === null ? null : name })
+  prefs.setUiPreferences({ pages: text === null ? [] : [name] })
 }
 
 export async function startLooks(pages: PageFiles, prefs: UiPreferenceStore, themesDir: string): Promise<void> {
