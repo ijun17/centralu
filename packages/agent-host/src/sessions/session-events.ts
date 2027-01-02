@@ -414,6 +414,7 @@ export class SessionEvents {
 
   private async wake(sessionId: string): Promise<void> {
     const r = await this.own().processes.resumeSession(sessionId)
+    if (!r.resumed && !r.withdrawn) this.modules().mail.view.mailStopped(sessionId, 'no_start', r.reason)
     if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
     this.own().restartPolicy.applyDeferredRestart(sessionId)
   }

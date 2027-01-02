@@ -173,6 +173,24 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     expect(machine.store.mailbox.messages.recipient(id, at(machine, C1))?.settled).toBeNull()
   })
 
+  it('an ask to a session across that cannot start: its asker on the hub is told, and why, after the ask itself is known there (#3649)', async () => {
+    const { machine, hub } = await rig()
+    await machine.mgr.processes.sleepSession(C1)
+    vi.spyOn(machine.mgr.processes, 'resumeSession').mockImplementation(async (id) => ({ session: machine.mgr.table.sessionInfo(id)!, resumed: false, reason: 'Codex is not installed.' }))
+    machine.mail!.delivery.start()
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${C1}`, text: 'which branch?', kind: 'ask' }))
+    const tries = () => machine.store.mailbox.messages.recipient(id, at(machine, C1))?.attempts ?? 0
+    await eventually(() => tries() >= 1)
+    await eventually(async () => {
+      await machine.mail!.delivery.process(at(machine, C1), true)
+      return tries() >= 3
+    })
+    const told = () => hub.store.mailbox.messages.feedOf(at(hub, H1), { limit: 10 }).filter((m) => m.body.includes(`cannot start, so your ${id}`))
+    await eventually(() => told().length > 0)
+    expect(told().map((m) => m.body)).toEqual([expect.stringContaining('"which branch?" is not answered. The reason: "Codex is not installed". It still owes you the reply')])
+    expect(machine.store.mailbox.messages.recipient(id, at(machine, C1))?.settled).toBeNull()
+  })
+
   it('a session gone from its computer is refused by the id the sender used, and the computer it was on', async () => {
     const { machine, hub } = await rig()
     await machine.mgr.archive.trash.trashSession(W1)

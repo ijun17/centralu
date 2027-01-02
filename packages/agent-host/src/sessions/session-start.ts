@@ -95,7 +95,7 @@ class FolderMissing extends Error {
   }
 }
 
-export type WakeResult = RpcResult<'agents.resumeSession'>
+export type WakeResult = RpcResult<'agents.resumeSession'> & { withdrawn?: true }
 
 export class SessionStarts {
   readonly creating = new Set<Promise<SessionInfo>>()
@@ -556,7 +556,7 @@ export class SessionStarts {
       })
     } catch (err) {
       const why = withdrawn()
-      if (why) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why) }
+      if (why) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why), withdrawn: true }
       if (err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone') {
         const again = startedOver ? null : await this.startOver(m)
         return again ?? this.neverOpens(m, { why: 'gone', tool: this.own().toolRegistry.toolLabel(m.tool) })

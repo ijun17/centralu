@@ -276,6 +276,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     runs: (id) => store.settings.deleteAppSetting(stoppedKey(id)),
     stopped: (id, why, error, by, at = now()) => {
+      if (why === 'no_start') return mailbox.owed.cannotStart(addressOf(id), error ?? 'unknown reason')
       if (why === 'stopped') store.settings.setAppSetting(stoppedKey(id), String(at))
       const reason = by !== undefined && why === 'stopped' ? { why: 'stoppedBy' as const, by } : stopReason(why, error)
       if (reason) mailbox.owed.stopped(addressOf(id), reason, at)

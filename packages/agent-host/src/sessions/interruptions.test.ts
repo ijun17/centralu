@@ -1314,7 +1314,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     await eventually(() => cutEnds(child).length === 1)
   })
 
-  it("one that cannot be continued ends as a quit's does: marked stopped, its parent told nothing, and it leaves the list", async () => {
+  it("one that cannot be continued ends as a quit's does, marked stopped, and leaves the list; its parent is told that it cannot start, and why (#3649)", async () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
@@ -1332,7 +1332,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     await eventually(() => info(b, child).state === 'idle')
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
     expect(taskTo(parent, child).row.settled).toBeNull()
-    expect(noticesTo(parent)).toEqual([])
+    expect(noticesTo(parent).map((n) => n.body)).toEqual([expect.stringMatching(/ cannot start, so your .* is not answered\. The reason: "its conversation is gone there"\. It still owes you the reply/)])
     expect(f.ids()).toBeNull()
     expect(store.messages.nextSeq(child) - 1).toBeGreaterThan(listedAt)
     expect(b.mgr.tenure.updateContinued()).toEqual([])
