@@ -12,7 +12,6 @@ function stubPage(active: string | null = null, focused = true) {
     getElementsByTagName: () => ({ length: 900 }),
     querySelectorAll: (q: string) => ({ length: q.includes('[data-index]') ? 30 : 2 }),
     images: { length: 4 },
-    getAnimations: () => [1, 2],
     visibilityState: 'visible',
     hasFocus: () => focused,
   })
@@ -41,7 +40,7 @@ describe("the window's memory counts", () => {
   it('are named whole numbers the protocol takes, and count the page', () => {
     const counts = memoryCounts(() => ({ events: 3 }))
     expect(RpcMethods['ui.reportMemory'].params.safeParse({ counts }).success).toBe(true)
-    expect(counts).toMatchObject({ domElements: 900, rowsMounted: 30, chatStreams: 2, images: 4, animations: 2, 'window.scale100': 200, 'window.visible': 1, 'listeners.events': 3 })
+    expect(counts).toMatchObject({ domElements: 900, rowsMounted: 30, chatStreams: 2, images: 4, 'window.scale100': 200, 'window.visible': 1, 'listeners.events': 3 })
   })
 })
 

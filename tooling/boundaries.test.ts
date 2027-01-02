@@ -41,6 +41,13 @@ describe('ui layer boundary', () => {
     }
   })
 
+  it('an animation held by a script is an error in the UI and in an app: WebKit keeps its element for good', async () => {
+    for (const file of ['packages/ui/src/x.tsx', 'apps/web/src/x.tsx']) {
+      expect(ruleIds(await lint(file, `export const a = (el: HTMLElement) => el.animate([], 200)`))).toEqual(['no-restricted-syntax'])
+      expect(ruleIds(await lint(file, `export const a = (el?: HTMLElement) => el?.getAnimations().length`))).toEqual(['no-restricted-syntax'])
+    }
+  })
+
   it('rejects importing @tauri-apps', async () => {
     const msgs = await lint('packages/ui/src/x.tsx', `import { invoke } from '@tauri-apps/api/core'\nexport const a = invoke`)
     expect(ruleIds(msgs)).toContain('no-restricted-imports')

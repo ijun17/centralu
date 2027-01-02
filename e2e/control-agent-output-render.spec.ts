@@ -735,6 +735,22 @@ test('A tool that prints for long keeps its card one height once the log fills i
   expect(await out.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
 })
 
+test('With reduced motion the whole output of a tool stands there at once when it ends', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'work')
+  const printed = Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\n')
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'long-1', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
+  await emitEvent(page, 0, { type: 'tool_output_delta', callId: 'long-1', text: printed })
+  await openFolds(page)
+  await page.getByTestId('tool-card-toggle').click()
+  await expect(page.getByTestId('tool-card-live')).toContainText('line 399')
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'long-1', ok: true, summary: printed })
+  const out = page.getByTestId('tool-card-output')
+  await expect(out).toContainText('line 399')
+  expect(await out.evaluate((el) => [el.classList.contains('cc-grow'), el.scrollHeight - el.clientHeight > 1])).toEqual([false, false])
+})
+
 test('My own sent message does not render twice', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
