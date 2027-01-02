@@ -557,7 +557,8 @@ test('a conversation fades in when its first rows arrive, on a switch to its end
   const show = (id: string) => page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), id)
 
   await rowsMeasured(page, stream)
-  await fadesOnce(() => page.evaluate((sid) => (window as any).__store.setState((st: any) => ({ chat: { ...st.chat, [sid]: [] } })), two))
+  await page.evaluate((sid) => (window as any).__store.setState((st: any) => ({ chat: { ...st.chat, [sid]: [] } })), two)
+  await expect(stream.locator('[data-index]')).toHaveCount(0)
   await fadesOnce(() => seedLongChat(page, two))
   await fadesOnce(() => show(one))
   expect(await distanceFromBottom(stream)).toBeLessThan(2)
@@ -568,6 +569,35 @@ test('a conversation fades in when its first rows arrive, on a switch to its end
   await fadesOnce(() => show(one))
   await fadesOnce(() => show(two))
   expect(await distanceFromBottom(stream)).toBeGreaterThan(80)
+})
+
+test('a conversation opened while the one before still goes back to its place is shown, not left hidden', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const read = await newSession(page, 'alpha', 'read')
+  await seedLongChat(page, read)
+  const next = await newSession(page, 'alpha', 'next')
+  await seedLongChat(page, next)
+  const show = (id: string) => page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), id)
+  const stream = page.getByTestId('chat-stream')
+  await show(read)
+  await rowsMeasured(page, stream)
+  await stream.hover()
+  await wheelUpToRead(page, stream)
+  await show(next)
+  await rowsMeasured(page, stream)
+
+  await page.evaluate(
+    async ([a, b]) => {
+      const { focusSession } = (window as any).__store.getState()
+      focusSession(a)
+      while (!document.querySelector('[data-testid="chat-stream"][data-settling]')) await new Promise(requestAnimationFrame)
+      focusSession(b)
+    },
+    [read, next] as const,
+  )
+  await expect(stream).toHaveCSS('visibility', 'visible')
+  await expect(stream).not.toHaveAttribute('data-settling')
+  expect(await distanceFromBottom(stream)).toBeLessThan(2)
 })
 
 test('a conversation whose rows are lower than guessed opens at its end every time (#2792)', async ({ page }) => {

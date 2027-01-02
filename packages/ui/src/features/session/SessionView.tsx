@@ -210,6 +210,7 @@ export function SessionPane({
         <SessionStart sessionId={sessionId} projectId={session.projectId} tool={session.tool} />
       )}
       <SessionChat
+        key={session.id}
         yieldSpace={starting}
         folded={fold}
         dockUp={composerUp}

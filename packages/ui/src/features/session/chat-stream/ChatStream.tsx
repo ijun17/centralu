@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useShallow } from 'zustand/react/shallow'
@@ -85,21 +85,20 @@ function ChatStream({
   const inbox = useStore((s) => s.mail)
   const facts = useMemo(() => foldFacts(views, peeks, inbox), [views, peeks, inbox])
   const { runs, runOf } = useMemo(() => foldRuns(chat, facts), [chat, facts])
-  const [motion, setMotion] = useState<{ sessionId: string; first: number; kind: 'in' | 'out' } | null>(null)
+  const [motion, setMotion] = useState<{ first: number; kind: 'in' | 'out' } | null>(null)
   const motionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(motionTimer.current), [])
-  const mine = motion?.sessionId === sessionId ? motion : null
   const folds = useMemo(() => {
     const heads = new Map<number, { fold: Fold; open: boolean; closing: boolean }>()
     const hidden = new Uint8Array(chat.length)
     for (const fold of runs) {
-      const closing = mine?.kind === 'out' && mine.first === fold.first
+      const closing = motion?.kind === 'out' && motion.first === fold.first
       const open = foldIsOpen(fold, opened, hit < 0 ? null : hit) || closing
       heads.set(fold.first, { fold, open, closing })
       if (!open) hidden.fill(1, fold.first + 1, fold.last + 1)
     }
     return { heads, hidden }
-  }, [runs, opened, hit, chat.length, mine])
+  }, [runs, opened, hit, chat.length, motion])
   useEffect(() => {
     const head = hit < 0 ? -1 : (runOf[hit] ?? -1)
     const run = head < 0 ? undefined : folds.heads.get(head)?.fold
@@ -111,17 +110,17 @@ function ChatStream({
     const settle = () => {
       if (fade) motionTimer.current = setTimeout(() => setMotion(null), FOLD_FADE_MS + 50)
     }
-    const closing = mine?.kind === 'out' && mine.first === fold.first
+    const closing = motion?.kind === 'out' && motion.first === fold.first
     if (!open || closing) {
       letGo()
       useStore.getState().setFoldOpen(sessionId, fold.keys, true)
-      setMotion(fade && !closing ? { sessionId, first: fold.first, kind: 'in' } : null)
+      setMotion(fade && !closing ? { first: fold.first, kind: 'in' } : null)
       return settle()
     }
     followOnceFolded()
     if (searchTarget && hit >= fold.first && hit <= fold.last) useStore.getState().clearSearchTarget(sessionId, searchTarget.at)
     useStore.getState().setFoldOpen(sessionId, fold.keys, false)
-    setMotion(fade ? { sessionId, first: fold.first, kind: 'out' } : null)
+    setMotion(fade ? { first: fold.first, kind: 'out' } : null)
     settle()
   }
   const keys = useMemo(() => rowKeys(chat).map((k, i) => (folds.hidden[i] ? `${k}~fold` : k)), [chat, folds])
@@ -148,6 +147,7 @@ function ChatStream({
   const virtualizer = useVirtualizer({
     count: chat.length,
     getScrollElement: () => scrollRef.current,
+    initialOffset: () => (searchTarget || useStore.getState().stickToBottom[sessionId] === false ? 0 : chat.length * 64),
     estimateSize: (i) => (folds.hidden[i] ? 0 : 64),
     overscan: CHAT_OVERSCAN,
     rangeExtractor,
@@ -178,15 +178,6 @@ function ChatStream({
   const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, atEnd })
 
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
-  const empty = chat.length === 0
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el || settling) return
-    el.classList.remove('cc-fade')
-    void el.offsetWidth
-    el.classList.add('cc-fade')
-  }, [sessionId, empty, settling, scrollRef])
-
   const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, proposals, working], atEnd)
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
@@ -218,7 +209,7 @@ function ChatStream({
         onTouchMove={leave}
         onKeyDown={endLanding}
         className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 focus-visible:-outline-offset-1 text-md leading-body ${DOCK_ROOM} ${
-          settling ? 'invisible' : ''
+          settling ? 'invisible' : chat.length > 0 ? 'cc-fade' : ''
         }`}
         role="region"
         aria-label="Conversation"
@@ -242,7 +233,7 @@ function ChatStream({
                 const item = chat[v.index]
                 if (!item) return null
                 const head = folds.heads.get(v.index)
-                const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
+                const inMotion = motion !== null && v.index > motion.first && v.index <= (folds.heads.get(motion.first)?.fold.last ?? -1)
                 const hit = searchTarget !== null && item.storedSeq === searchTarget.seq
                 return (
                 <div
@@ -258,7 +249,7 @@ function ChatStream({
                           ? 'pb-1'
                           : 'pb-3'
                   } ${v.index === stickyIndex && sticky.stickyCovers ? 'invisible' : ''} ${
-                    inMotion ? (mine.kind === 'in' ? 'cc-fade' : 'cc-fade-out') : ''
+                    inMotion ? (motion.kind === 'in' ? 'cc-fade' : 'cc-fade-out') : ''
                   } ${
                     hit ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted' : ''
                   }`}

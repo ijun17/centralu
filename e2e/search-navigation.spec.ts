@@ -87,3 +87,32 @@ test('a search hit repositions an already open session and clears only when it i
   await page.mouse.wheel(0, 240)
   await expect(page.locator('[data-search-hit="true"]')).toHaveCount(0)
 })
+
+test('a short conversation that fits the window shows every row of it, opened by a search hit and without one', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await setup(page, ['/tmp/alpha'])
+  const target = await newSession(page, 'alpha')
+  const other = await newSession(page, 'alpha')
+  await page.evaluate((id) => {
+    const m = (window as any).__mock
+    m.heldMessages.set(
+      id,
+      Array.from({ length: 20 }, (_, i) => ({ sessionId: id, seq: i + 1, role: 'assistant', kind: 'text', payload: { text: i === 1 ? 'needle' : `row ${i + 1}` }, ts: i + 1 })),
+    )
+    m.searchResults = [{ sessionId: id, seq: 2, snippet: 'needle' }]
+  }, target)
+  const rows = page.getByTestId('chat-stream').locator('[data-index]')
+  for (const opened of ['first', 'again']) {
+    await page.getByTestId(`session-row-${other}`).click()
+    await expect(rows, opened).toHaveCount(0)
+    await openHit(page, 'needle')
+    await expect(rows, opened).toHaveCount(20)
+  }
+  await page.getByTestId(`session-row-${other}`).click()
+  await page.evaluate((id) => {
+    const st = (window as any).__store.getState()
+    st.clearSearchTarget(id, st.searchTargets[id].at)
+  }, target)
+  await page.getByTestId(`session-row-${target}`).click()
+  await expect(rows).toHaveCount(20)
+})

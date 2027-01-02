@@ -38,10 +38,9 @@ export function useMissingRows({
   )
   const empty = chat.length === 0
   useLayoutEffect(() => {
-    asked.current = null
     keepEnd(!empty && atEnd() ? AT_END : null)
     drawAgain()
-  }, [sessionId, empty, atEnd, keepEnd])
+  }, [empty, atEnd, keepEnd])
 
   const inView = (edge: 'top' | 'bottom') => (listRef.current?.getBoundingClientRect()[edge] ?? 0) - (scrollRef.current?.getBoundingClientRect().top ?? 0)
   const heightDrawn = (index: number) => listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.offsetHeight

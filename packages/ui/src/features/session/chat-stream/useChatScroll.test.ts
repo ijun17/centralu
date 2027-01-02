@@ -1,4 +1,4 @@
-import { act, createElement, useLayoutEffect, useRef, useState } from 'react'
+import { act, createElement, useLayoutEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -42,6 +42,8 @@ let frames: Map<number, FrameRequestCallback>
 let nextFrame: number
 let root: Root
 let scroller: Scroller
+let shown: string | null
+const scrollRef: { current: HTMLDivElement | null } = { current: null }
 let view: ReturnType<typeof useChatScroll>
 let painted: { top: number; settling: boolean }[]
 
@@ -60,7 +62,6 @@ function runFrames(n = 60) {
 type Hit = { seq: number; at: number }
 
 function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit: Hit | null }) {
-  const scrollRef = useRef(scroller as unknown as HTMLDivElement)
   const [end] = useState(trackEnd)
   view = useChatScroll({
     sessionId: props.sessionId,
@@ -80,10 +81,13 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit:
 }
 
 function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = null) {
+  if (shown !== null && shown !== sessionId) scroller = Object.assign(new Scroller(), { style: scroller.style })
+  shown = sessionId
+  scrollRef.current = scroller as unknown as HTMLDivElement
   scroller.scrollHeight = chat.length * ROW + grown
   act(() => {
     useStore.setState({ chat: { [sessionId]: chat } })
-    root.render(createElement(Probe, { sessionId, chat, grown, hit }))
+    root.render(createElement(Probe, { key: sessionId, sessionId, chat, grown, hit }))
   })
 }
 
@@ -114,6 +118,7 @@ function wheelTo(top: number) {
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  shown = null
   frames = new Map()
   nextFrame = 0
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => {
@@ -563,6 +568,16 @@ describe('a press in the conversation (#3203)', () => {
     pointer('pointerup')
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('that opens another conversation as it ends leaves that one at its reading place', () => {
+    useStore.setState({ stickToBottom: { s2: false }, scrollAnchor: {} })
+    pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    pointer('pointerup')
+    show('s2', rows(101, 20))
+    runFrames()
+    expect(scroller.scrollTop).toBe(0)
   })
 
   it('whose button left the page moves nothing', () => {
