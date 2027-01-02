@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
+import { createConnection, createServer } from 'node:net'
 import { PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES } from '@cc/protocol'
 import { HostServer } from '../transport/server.js'
 import { credentialProof, hostProof } from '../transport/host-proof.js'
@@ -112,6 +113,33 @@ describe('the link client (#82)', () => {
     await eventually(() => seen.downs.length === 2)
     expect(seen.downs[1]).toBe('closed (1001)')
     expect(seen.downDetails[1]).toBe("the machine's host closed it first: 1001 going away")
+  })
+
+  it('a host reached at another address sends what was missed, and another host there is read from the start', async () => {
+    const { server, port } = await host()
+    const relay = createServer((c) => void c.pipe(createConnection(port, '127.0.0.1')).on('error', () => c.destroy()).pipe(c).on('error', () => c.destroy()))
+    await new Promise<void>((r) => relay.listen(0, '127.0.0.1', () => r()))
+    cleanups.push(() => new Promise<void>((r) => relay.close(() => r())))
+    const { c, seen } = client(port)
+    c.connect()
+    await eventually(() => c.connected)
+    server.broadcast(ev('a'))
+    await eventually(() => seen.events.length === 1)
+    c.updateEndpoint(`ws://127.0.0.1:${(relay.address() as { port: number }).port}`, authTo(port))
+    server.broadcast(ev('b'))
+    await eventually(() => c.connected)
+    expect(seen.hellos.at(-1)).toMatchObject({ resync: false, newLifetime: false })
+    await eventually(() => seen.events.length === 2)
+    expect(seen.events).toEqual([ev('a'), ev('b')])
+
+    const other = await host()
+    for (const text of ['x', 'y', 'z']) other.server.broadcast(ev(text))
+    c.updateEndpoint(`ws://127.0.0.1:${other.port}`, authTo(other.port))
+    await eventually(() => c.connected)
+    expect(seen.hellos.at(-1)).toMatchObject({ resync: true, newLifetime: true })
+    other.server.broadcast(ev('c'))
+    await eventually(() => seen.events.length === 3)
+    expect(seen.events.at(-1)).toEqual(ev('c'))
   })
 
   it('a host restarted at the same address is a new lifetime: the hub has to read its snapshot again', async () => {

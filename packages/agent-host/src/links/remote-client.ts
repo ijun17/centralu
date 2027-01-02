@@ -152,11 +152,7 @@ export class RemoteClient {
   }
 
   updateEndpoint(url: string, auth: LinkAuth): void {
-    const sameHost = this.opts.url === url
     this.opts = { ...this.opts, url, auth }
-    if (!sameHost) {
-      this.cursor.forget()
-    }
     this.attempt = 0
     this.shortLived = 0
     if (this.ws) {

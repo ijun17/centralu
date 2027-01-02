@@ -493,15 +493,8 @@ export class SshTunnel implements Tunnel {
       return { url: '', auth: null, line, localPort: 0 }
     }
     const hosting = !line.hostRunning
-    let localPort = (await portFree(line.port)) ? line.port : await freePort()
-    try {
-      await this.forward(localPort, line.port, hosting)
-    } catch (err) {
-      if (localPort !== line.port) throw err
-      this.ifClosed()
-      localPort = await freePort()
-      await this.forward(localPort, line.port, hosting)
-    }
+    const localPort = await freePort()
+    await this.forward(localPort, line.port, hosting)
     if (this.closing) {
       await this.stopChild()
       this.ifClosed()
@@ -848,14 +841,6 @@ function accepts(port: number): Promise<boolean> {
       resolve(true)
     })
     s.once('error', () => resolve(false))
-  })
-}
-
-function portFree(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const probe = createServer()
-    probe.once('error', () => resolve(false))
-    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
   })
 }
 
